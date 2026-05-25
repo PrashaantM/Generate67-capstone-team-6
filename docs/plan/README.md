@@ -1,4 +1,4 @@
-# Project Proposal for Project #2
+# Project Proposal
 
 **Team Number:** Team 06
 
