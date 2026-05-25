@@ -409,12 +409,12 @@ The system boundary is that it supports the management and analysis of optically
 | Use Case and DFD Diagrams | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | ER Diagram and Database Design | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | User Interface Design and Mockups | ✓ |  |  |  | ✓ | ✓ |
-| Frontend Development | ✓ |  |  |  | ✓ | ✓ |
+| Frontend Development | ✓ |  |  | ✓ | ✓ |  |
 | Backend API Development |  | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Authentication and Role-Based Access | ✓ | ✓ | ✓ |  |  | ✓ |
 | Course and Question Bank Features | ✓ | ✓ |  |  |  | ✓ |
 | Exam Creation and Variant Generation | ✓ |  | ✓ | ✓ | ✓ |  |
-| CSV Import and Result Management |  |  |  | ✓ | ✓ | ✓ |
+| CSV Import and Result Management |  |  | ✓ | ✓ | ✓ |  |
 | Analytics Dashboard | ✓ | ✓ |  |  |  | ✓ |
 | Testing and QA |  |  |  | ✓ | ✓ | ✓ |
 | Documentation |  | ✓ |  |  | ✓ | ✓ |
