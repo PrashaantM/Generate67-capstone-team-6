@@ -2,7 +2,32 @@
 
 **Team Number:** Team 06
 
-**Team Members:** Ishaan Singh Yadav, Thanmay Gopal, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan
+**Team Members:** 
+1. **Ishaan Singh Yadav**  
+   **Student Number:** 92298769  
+
+
+2. **Thanmay Gopal**  
+   **Student Number:** 40631657  
+
+
+3. **Kohei Sawabe**  
+   **Student Number:** 54743190  
+  
+
+4. **Gabriel Sofekun**  
+   **Student Number:** 30503395  
+ 
+
+5. **Prashaant Mudgala**  
+   **Student Number:** 52030210  
+ 
+
+6. **Khushi Lakshmi Kishan**  
+   **Student Number:** 76552520  
+
+
+---
 
 ## Overview
 
