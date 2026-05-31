@@ -6,11 +6,11 @@ Clockify Report
 
 ### Current Tasks
   * [UBCO-COSC499-S2026/capstone-team-6#11](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/11)
-    * ER diagrams to identify all entities and attributes along with their relationships to other entities.
+    * Create ER Diagram for Exam Generation and Analysis System.
   * [UBCO-COSC499-S2026/capstone-team-6#12](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/12)
-    *
+    * Create UML Diagrams for Exam Generation and Analysis System.
   * [UBCO-COSC499-S2026/capstone-team-6#13](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/13)
-    *
+    * Plan and create System Architecture for Exam Generation and Analysis System.
 
 ### Progress Update
 <table>
