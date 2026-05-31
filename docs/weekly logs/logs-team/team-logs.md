@@ -69,7 +69,7 @@ May 24, 2026 - May 29, 2026
 | Ishaan Singh Yadav | 2:25:01 |
 | Kohei Sawabe | See individual Clockify report (kohei-1-clockify.png) |
 | Prashaant Mudgala | 4:16:00 |
-| Khushi Lakshmi Kishan | N/A |
+| Khushi Lakshmi Kishan | 9:15:00 ![alt text](Khushi(24thMay-29thMay).png) |
 | Thanmay Gopal | N/A |
 
 Prashaant Clockify Report (May 24 - May 29, 2026): [prashaant_clockify image - to be added]
