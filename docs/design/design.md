@@ -186,7 +186,6 @@ D6 File / Artifact Store: stores uploaded result files and generated/exported PD
 
 ![Use Case Diagram](use-case.png)
 
-
 <h3 align="center"><strong>Use Case Explanation</strong></h3>
 
 <h3><strong>System Overview</strong></h3>
@@ -195,656 +194,74 @@ The Exam Generation & Analysis System is a web-based platform that supports the 
 
 <h3><strong>Actors</strong></h3>
 
-<h4><strong>Admin</strong></h4>
-
-The administrator is responsible for managing system configuration, user accounts, permissions, courses, and question banks.
-
-<strong>Responsibilities</strong>
-
-- Log into the system
-- Manage courses and course offerings
-- Manage instructor accounts
-- Manage system permissions
-- Manage question banks
-
-<h4><strong>Instructor</strong></h4>
-
-The instructor is responsible for creating exams, generating variants, importing results, viewing analytics, and exporting reports.
-
-<strong>Responsibilities</strong>
-
-- Construct exams
-- Generate exam variants
-- Export exams
-- Review imported results
-- View analytics dashboards
-- Export results and reports
-
-<h3><strong>Use Cases</strong></h3>
-
-<h4 ><strong>UC-01: Login</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Admin
-
-<strong>Description</strong>
-
-Allows an administrator to access the system using valid credentials.
-
-<strong>Preconditions</strong>
-
-- Administrator account exists.
-- Administrator is active.
-
-<strong>Main Flow</strong>
-
-1. Admin enters credentials.
-2. System authenticates the user.
-3. System grants access to authorized functions.
-
-<strong>Includes</strong>
-
-- Authenticate User
-
-<strong>Postconditions</strong>
-
-User is successfully logged in.
-
-<h4 ><strong>UC-02: Authenticate User</strong></h4>
-
-<strong>Primary Actor</strong>
-
-System
-
-<strong>Description</strong>
-
-Validates user credentials against stored account information.
-
-<strong>Preconditions</strong>
-
-Credentials are provided.
-
-<strong>Main Flow</strong>
-
-1. System receives credentials.
-2. System compares credentials against stored user data.
-3. System confirms authentication.
-
-<strong>Postconditions</strong>
-
-User identity is verified.
-
-<h4 ><strong>UC-03: Manage Courses and Course Offerings</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Admin
-
-<strong>Description</strong>
-
-Allows administrators to create, update, and manage courses and their offerings.
-
-<strong>Preconditions</strong>
-
-Admin is authenticated.
-
-<strong>Main Flow</strong>
-
-1. Admin selects course management.
-2. Admin creates or modifies course information.
-3. Admin creates or updates course offerings.
-4. System saves changes.
-
-<strong>Postconditions</strong>
-
-Course information is updated.
-
-<h4 ><strong>UC-04: Manage Instructor Accounts</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Admin
-
-<strong>Description</strong>
-
-Allows administrators to create, update, activate, or deactivate instructor accounts.
-
-<strong>Preconditions</strong>
-
-Admin is authenticated.
-
-<strong>Main Flow</strong>
-
-1. Admin selects instructor management.
-2. Admin creates or edits instructor details.
-3. System validates account information.
-4. System saves changes.
-
-<strong>Extended By</strong>
-
-- Authorize by Role
-
-<strong>Postconditions</strong>
-
-Instructor account information is updated.
-
-<h4><strong>UC-05: Manage System Permissions</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Admin
-
-<strong>Description</strong>
-
-Allows administrators to manage user roles and permissions.
-
-<strong>Preconditions</strong>
-
-Admin is authenticated.
-
-<strong>Main Flow</strong>
-
-1. Admin accesses permission settings.
-2. Admin assigns or modifies permissions.
-3. System updates role assignments.
-
-<strong>Extended By</strong>
-
-- Authorize by Role
-
-<strong>Postconditions</strong>
-
-Permissions are updated.
-
-<h4 ><strong>UC-06: Authorize by Role</strong></h4>
-
-<strong>Description</strong>
-
-Applies role-based access control to determine available system functions.
-
-<strong>Extends</strong>
-
-- Manage Instructor Accounts
-- Manage System Permissions
-
-<strong>Postconditions</strong>
-
-Appropriate permissions are enforced.
-
-<h4 ><strong>UC-07: Manage Question Bank</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Admin
-
-<strong>Description</strong>
-
-Allows administrators to maintain collections of reusable exam questions.
-
-<strong>Preconditions</strong>
-
-Admin is authenticated.
-
-<strong>Main Flow</strong>
-
-1. Admin accesses a question bank.
-2. Admin uploads or edits questions.
-3. System validates uploaded files.
-4. System parses CSV content.
-5. Questions are added or updated.
-
-<strong>Includes</strong>
-
-- Validate Uploaded Files
-- Parse CSV
-
-<strong>Postconditions</strong>
-
-Question bank is updated.
-
-<h4 ><strong>UC-08: Validate Uploaded Files</strong></h4>
-
-<strong>Description</strong>
-
-Validates uploaded files before processing.
-
-<strong>Included By</strong>
-
-- Manage Question Bank
-- Import Marked Results
-
-<strong>Main Flow</strong>
-
-1. System receives uploaded file.
-2. System verifies file type and format.
-3. System confirms validity.
-
-<strong>Postconditions</strong>
-
-File is approved for processing.
-
-<h4 ><strong>UC-09: Parse CSV</strong></h4>
-
-<strong>Description</strong>
-
-Extracts data from uploaded CSV files.
-
-<strong>Included By</strong>
-
-- Manage Question Bank
-- Import Marked Results
-
-<strong>Main Flow</strong>
-
-1. System reads CSV file.
-2. System extracts records.
-3. System converts data into system format.
-
-<strong>Postconditions</strong>
-
-Data is available for import.
-
-<h3 ><strong>Exam Construction and Variants</strong></h3>
-
-<h4 ><strong>UC-10: Construct Exam</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Allows instructors to create exams using available questions.
-
-<strong>Preconditions</strong>
-
-- Instructor is authenticated.
-- Question bank contains questions.
-
-<strong>Main Flow</strong>
-
-1. Instructor creates a new exam.
-2. Instructor selects questions.
-3. Instructor configures exam settings.
-4. System saves the exam.
-
-<strong>Extended By</strong>
-
-- Save as Draft
-- Duplicate Existing Exam
-
-<strong>Postconditions</strong>
-
-Exam is created.
-
-<h4 ><strong>UC-11: Save as Draft</strong></h4>
-
-<strong>Description</strong>
-
-Allows instructors to save unfinished exams.
-
-<strong>Extends</strong>
-
-- Construct Exam
-
-<strong>Postconditions</strong>
-
-Draft version is stored.
-
-<h4 ><strong>UC-12: Duplicate Existing Exam</strong></h4>
-
-<strong>Description</strong>
-
-Allows instructors to create a copy of an existing exam.
-
-<strong>Extends</strong>
-
-- Construct Exam
-
-<strong>Postconditions</strong>
-
-New exam is created from an existing template.
-
-<h4 ><strong>UC-13: Generate Exam Variants</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Generates multiple randomized versions of an exam.
-
-<strong>Preconditions</strong>
-
-Exam exists.
-
-<strong>Main Flow</strong>
-
-1. Instructor selects an exam.
-2. System generates variants.
-3. System creates answer keys.
-
-<strong>Includes</strong>
-
-- Randomize Question and Option Order
-- Generate Answer Keys
-
-<strong>Postconditions</strong>
-
-Exam variants are generated.
-
-<h4 ><strong>UC-14: Randomize Question and Option Order</strong></h4>
-
-<strong>Description</strong>
-
-Randomizes question sequence and answer option ordering.
-
-<strong>Included By</strong>
-
-- Generate Exam Variants
-
-<strong>Postconditions</strong>
-
-Variant ordering is generated.
-
-<h4 ><strong>UC-15: Generate Answer Keys</strong></h4>
-
-<strong>Description</strong>
-
-Creates answer keys for generated variants.
-
-<strong>Included By</strong>
-
-- Generate Exam Variants
-
-<strong>Postconditions</strong>
-
-Variant answer keys are created.
-
-<h3 ><strong>Exam Export</strong></h3>
-
-<h4><strong>UC-16: Export Exam</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Exports finalized exams for distribution.
-
-<strong>Preconditions</strong>
-
-Exam is finalized.
-
-<strong>Main Flow</strong>
-
-1. Instructor selects an exam.
-2. Instructor requests export.
-3. System generates export file.
-
-<strong>Includes</strong>
-
-- Export as PDF
-
-<strong>Postconditions</strong>
-
-Exam file is produced.
-
-<h4><strong>UC-17: Export as PDF</strong></h4>
-
-<strong>Description</strong>
-
-Generates a PDF version of the exam.
-
-<strong>Included By</strong>
-
-- Export Exam
-
-<strong>Postconditions</strong>
-
-PDF file is generated.
-
-<h3 ><strong>Results Import and Review</strong></h3>
-
-<h4><strong>UC-18: Review Imported Results</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Allows instructors to review imported exam results.
-
-<strong>Preconditions</strong>
-
-Results have been uploaded.
-
-<strong>Main Flow</strong>
-
-1. Instructor accesses imported results.
-2. System displays imported data.
-3. Instructor verifies imported information.
-
-<strong>Includes</strong>
-
-- Import Marked Results
-
-<strong>Postconditions</strong>
-
-Results are available for analysis.
-
-<h4 ><strong>UC-19: Import Marked Results</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Imports marked examination results from external sources.
-
-<strong>Preconditions</strong>
-
-Result file exists.
-
-<strong>Main Flow</strong>
-
-1. Instructor uploads results file.
-2. System validates file.
-3. System parses CSV data.
-4. Student results are imported.
-5. Question responses are imported.
-
-<strong>Includes</strong>
-
-- Validate Uploaded Files
-- Parse CSV
-- Import Student Exam Results
-- Import Question Responses
-
-<strong>Postconditions</strong>
-
-Results are stored in the system.
-
-<h4 ><strong>UC-20: Import Student Exam Results</strong></h4>
-
-<strong>Description</strong>
-
-Imports student-level examination scores.
-
-<strong>Included By</strong>
-
-- Import Marked Results
-
-<strong>Postconditions</strong>
-
-Student scores are stored.
-
-<h4 ><strong>UC-21: Import Question Responses</strong></h4>
-
-<strong>Description</strong>
-
-Imports detailed student responses for each question.
-
-<strong>Included By</strong>
-
-- Import Marked Results
-
-<strong>Postconditions</strong>
-
-Question-level response data is stored.
-
-<h3 ><strong>Analytics and Reporting</strong></h3>
-
-<h4 ><strong>UC-22: View Analytics Dashboard</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Displays exam performance metrics and visual analytics.
-
-<strong>Preconditions</strong>
-
-Results data exists.
-
-<strong>Main Flow</strong>
-
-1. Instructor opens analytics dashboard.
-2. System calculates statistics.
-3. System displays analytics.
-
-<strong>Includes</strong>
-
-- Calculate Summary Statistics
-
-<strong>Extended By</strong>
-
-- Compare Year-over-Year
-- Filter Analytics
-
-<strong>Postconditions</strong>
-
-Analytics are displayed.
-
-<h4 ><strong>UC-23: Calculate Summary Statistics</strong></h4>
-
-<strong>Description</strong>
-
-Calculates performance metrics for analytics.
-
-<strong>Included By</strong>
-
-- View Analytics Dashboard
-
-<strong>Postconditions</strong>
-
-Statistics are generated.
-
-<h4><strong>UC-24: Compare Year-over-Year</strong></h4>
-
-<strong>Description</strong>
-
-Allows comparison of performance across academic years.
-
-<strong>Extends</strong>
-
-- View Analytics Dashboard
-
-<strong>Postconditions</strong>
-
-Comparative analysis is displayed.
-
-<h4 ><strong>UC-25: Filter Analytics</strong></h4>
-
-<strong>Description</strong>
-
-Allows instructors to filter analytics results.
-
-<strong>Extends</strong>
-
-- View Analytics Dashboard
-
-<strong>Postconditions</strong>
-
-Filtered analytics are displayed.
-
-<h4><strong>UC-26: Export Results and Reports</strong></h4>
-
-<strong>Primary Actor</strong>
-
-Instructor
-
-<strong>Description</strong>
-
-Exports examination results and analytical reports.
-
-<strong>Preconditions</strong>
-
-Results data exists.
-
-<strong>Main Flow</strong>
-
-1. Instructor selects export option.
-2. System generates report.
-3. Report is exported.
-
-<strong>Includes</strong>
-
-- Export CSV / Summary Statistics
-
-<strong>Postconditions</strong>
-
-Report is exported.
-
-<h4><strong>UC-27: Export CSV / Summary Statistics</strong></h4>
-
-<strong>Description</strong>
-
-Generates CSV exports and statistical summaries.
-
-<strong>Included By</strong>
-
-- Export Results and Reports
-
-<strong>Postconditions</strong>
-
-CSV files and summary reports are generated.
-
-<h3 ><strong>Relationship Summary</strong></h3>
+| Actor | Description | Responsibilities |
+|---------|-------------|------------------|
+| Admin | Responsible for system administration, user management, permissions, courses, and question banks. | Log into the system; Manage courses and course offerings; Manage instructor accounts; Manage system permissions; Manage question banks |
+| Instructor | Responsible for exam creation, variant generation, result import, analytics, and reporting. | Construct exams; Generate exam variants; Export exams; Review imported results; View analytics dashboards; Export results and reports |
+
+<h3><strong>Use Case Summary</strong></h3>
+
+| ID | Use Case | Primary Actor | Brief Description |
+|----|-----------|---------------|------------------|
+| UC-01 | Login | Admin | Allows an administrator to access the system using valid credentials. |
+| UC-02 | Authenticate User | System | Validates user credentials against stored account information. |
+| UC-03 | Manage Courses and Course Offerings | Admin | Create, update, and manage courses and course offerings. |
+| UC-04 | Manage Instructor Accounts | Admin | Create, update, activate, or deactivate instructor accounts. |
+| UC-05 | Manage System Permissions | Admin | Manage user roles and permissions. |
+| UC-06 | Authorize by Role | System | Apply role-based access control to enforce permissions. |
+| UC-07 | Manage Question Bank | Admin | Maintain reusable exam question collections. |
+| UC-08 | Validate Uploaded Files | System | Validate uploaded files before processing. |
+| UC-09 | Parse CSV | System | Extract and convert CSV data into system format. |
+| UC-10 | Construct Exam | Instructor | Create exams using available question bank content. |
+| UC-11 | Save as Draft | Instructor | Save unfinished exams for later completion. |
+| UC-12 | Duplicate Existing Exam | Instructor | Create a copy of an existing exam. |
+| UC-13 | Generate Exam Variants | Instructor | Generate randomized exam variants and answer keys. |
+| UC-14 | Randomize Question and Option Order | System | Randomize question and answer option ordering. |
+| UC-15 | Generate Answer Keys | System | Generate answer keys for exam variants. |
+| UC-16 | Export Exam | Instructor | Export finalized exams for distribution. |
+| UC-17 | Export as PDF | System | Generate PDF versions of exams. |
+| UC-18 | Review Imported Results | Instructor | Review imported examination results. |
+| UC-19 | Import Marked Results | Instructor | Import marked results from external files. |
+| UC-20 | Import Student Exam Results | System | Import student-level examination scores. |
+| UC-21 | Import Question Responses | System | Import detailed student response data. |
+| UC-22 | View Analytics Dashboard | Instructor | Display performance metrics and analytics. |
+| UC-23 | Calculate Summary Statistics | System | Generate statistics used by analytics dashboards. |
+| UC-24 | Compare Year-over-Year | Instructor | Compare performance across academic years. |
+| UC-25 | Filter Analytics | Instructor | Filter analytics results based on selected criteria. |
+| UC-26 | Export Results and Reports | Instructor | Export examination results and analytical reports. |
+| UC-27 | Export CSV / Summary Statistics | System | Generate CSV exports and summary reports. |
+
+<h3><strong>Relationship Summary</strong></h3>
 
 <h4><strong>Include Relationships</strong></h4>
 
-- Login → Authenticate User
-- Manage Question Bank → Validate Uploaded Files
-- Manage Question Bank → Parse CSV
-- Generate Exam Variants → Randomize Question and Option Order
-- Generate Exam Variants → Generate Answer Keys
-- Export Exam → Export as PDF
-- Review Imported Results → Import Marked Results
-- Import Marked Results → Validate Uploaded Files
-- Import Marked Results → Parse CSV
-- Import Marked Results → Import Student Exam Results
-- Import Marked Results → Import Question Responses
-- View Analytics Dashboard → Calculate Summary Statistics
-- Export Results and Reports → Export CSV / Summary Statistics
+| Parent Use Case | Included Use Case |
+|----------------|------------------|
+| Login | Authenticate User |
+| Manage Question Bank | Validate Uploaded Files |
+| Manage Question Bank | Parse CSV |
+| Generate Exam Variants | Randomize Question and Option Order |
+| Generate Exam Variants | Generate Answer Keys |
+| Export Exam | Export as PDF |
+| Review Imported Results | Import Marked Results |
+| Import Marked Results | Validate Uploaded Files |
+| Import Marked Results | Parse CSV |
+| Import Marked Results | Import Student Exam Results |
+| Import Marked Results | Import Question Responses |
+| View Analytics Dashboard | Calculate Summary Statistics |
+| Export Results and Reports | Export CSV / Summary Statistics |
 
-<h4 ><strong>Extend Relationships</strong></h4>
+<h4><strong>Extend Relationships</strong></h4>
 
-- Authorize by Role → Manage Instructor Accounts
-- Authorize by Role → Manage System Permissions
-- Save as Draft → Construct Exam
-- Duplicate Existing Exam → Construct Exam
-- Compare Year-over-Year → View Analytics Dashboard
-- Filter Analytics → View Analytics Dashboard
+| Extension Use Case | Base Use Case |
+|-------------------|--------------|
+| Authorize by Role | Manage Instructor Accounts |
+| Authorize by Role | Manage System Permissions |
+| Save as Draft | Construct Exam |
+| Duplicate Existing Exam | Construct Exam |
+| Compare Year-over-Year | View Analytics Dashboard |
+| Filter Analytics | View Analytics Dashboard |
 
-This documentation is consistent with the final use case diagram and the ERD, including the change to internal authentication.
 
 <h2 align="center"><strong>Prototype Mock-Up UIs</strong></h2>
 
