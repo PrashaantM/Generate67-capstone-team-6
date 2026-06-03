@@ -1,0 +1,10 @@
+# Database connectivity
+asyncpg==0.30.0
+
+# Environment variable loading
+python-dotenv==1.0.1
+
+# ── Future task queue integration ────────────────────────────────────────────
+# Uncomment when replacing the polling loop with a real task queue:
+# celery[redis]==5.4.0
+# redis==5.2.0
