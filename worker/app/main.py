@@ -1,11 +1,17 @@
 """
 Worker bootstrap for the MCQ Exam Management Platform.
 
-Architecture note: the polling loop here is intentionally simple so the team can
-validate the container wiring before committing to a task queue library.  When the
-project is ready for Celery or RQ, replace `_worker_loop` with a Celery worker
-entry point and update the CMD in worker/Dockerfile accordingly.
+This worker runs a simple polling loop that executes background task handlers.
+
+It is intentionally lightweight so the system can be validated without a task queue dependency. 
+
+It can later be replaced without changing the overall architecture.
 """
+
+
+
+
+
 import asyncio
 import logging
 import os
@@ -21,7 +27,10 @@ logger = logging.getLogger(__name__)
 _shutdown: Optional[asyncio.Event] = None
 
 
-# ─── Signal handling ──────────────────────────────────────────────────────────
+
+
+
+# Signal handling 
 
 def _handle_signal(sig: int, _frame) -> None:
     """Translate OS signal into an asyncio shutdown event."""
@@ -30,7 +39,10 @@ def _handle_signal(sig: int, _frame) -> None:
         _shutdown.set()
 
 
-# ─── Database connectivity ────────────────────────────────────────────────────
+
+
+
+# Database connectivity
 
 async def _check_db() -> None:
     """Verify the worker can reach PostgreSQL before entering the task loop."""
@@ -47,7 +59,10 @@ async def _check_db() -> None:
         logger.error("Database connection failed: %s", exc)
 
 
-# ─── Task handlers (replace with Celery tasks later) ─────────────────────────
+
+
+
+# Task handlers (replace with Celery tasks later)
 
 async def _process_exam_variants() -> None:
     """Generate question-order permutations for each exam variant."""
@@ -69,7 +84,10 @@ async def _process_analytics() -> None:
     logger.debug("analytics: placeholder — no work queued")
 
 
-# ─── Main loop ────────────────────────────────────────────────────────────────
+
+
+
+# Main loop
 
 async def _worker_loop(shutdown: asyncio.Event) -> None:
     """
@@ -102,7 +120,10 @@ async def _worker_loop(shutdown: asyncio.Event) -> None:
     logger.info("Worker loop exited cleanly")
 
 
-# ─── Entry point ─────────────────────────────────────────────────────────────
+
+
+
+# Entry point
 
 async def main() -> None:
     global _shutdown
