@@ -1,26 +1,40 @@
--- MCQ Exam Management Platform — Initial Schema
---
--- PostgreSQL executes every file in /docker-entrypoint-initdb.d alphabetically
--- the FIRST time the data volume is created.  Subsequent schema changes must
--- go through Alembic migrations (backend/alembic/) so that running containers
--- are not disrupted.
---
+-- STAGE: DATABASE INITIALIZATION
+-- -   Sets up the initial PostgreSQL schema for the MCQ Exam Management Platform.
+-- -   This file is executed automatically the first time the database volume is created.
+-- -   After initial creation, all changes must go through Alembic migrations
+-- -   (backend/alembic/) to avoid breaking existing data.
+
 -- Naming conventions:
 --   Tables:  plural snake_case        (users, exam_variants)
 --   Columns: singular snake_case      (created_at, owner_id)
 --   Indexes: idx_<table>_<column(s)>
---   FKs:     reference the parent table's PK directly
+--   Foreign Keys: reference parent table primary key directly
+
 
 \set ON_ERROR_STOP on
 
--- uuid_generate_v4() comes from the uuid-ossp extension.
--- pgcrypto is available for future password hashing inside SQL if needed.
+
+
+
+-- EXTENSIONS
+
+-- Enable required PostgreSQL extensions used across the schema.
+--   uuid-ossp        Provides uuid_generate_v4() for primary keys.
+--   pgcrypto         Reserved for cryptographic utilities (e.g., hashing).
+
+
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- ─── Users ────────────────────────────────────────────────────────────────────
--- Single table for both instructors and administrators; role column
--- distinguishes them so permission logic stays in the application layer.
+
+
+
+-- USERS TABLE
+
+-- Stores both instructors and administrators.
+-- Role-based access control is handled at the application layer.
+
+
 CREATE TABLE IF NOT EXISTS users (
     id            UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
     email         VARCHAR(255) UNIQUE NOT NULL,
@@ -33,8 +47,13 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- ─── Question Banks ───────────────────────────────────────────────────────────
--- A question bank is a named collection of MCQ questions owned by an instructor.
+
+
+
+-- Question Banks Table
+-- Logical grouping of MCQ questions owned by an instructor.
+
+
 CREATE TABLE IF NOT EXISTS question_banks (
     id          UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
     name        VARCHAR(255) NOT NULL,
@@ -44,9 +63,24 @@ CREATE TABLE IF NOT EXISTS question_banks (
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- ─── Questions ────────────────────────────────────────────────────────────────
--- options JSONB schema: [{"label": "A", "text": "Option text"}, ...]
--- correct_option: zero-based index into the options array.
+
+
+
+-- Questions Table
+
+-- Stores MCQ questions belonging to a question bank.
+
+-- options format:
+--   JSONB array of objects:
+--   [
+--     { "label": "A", "text": "Option text" },
+--     ...
+--   ]
+
+-- correct_option:
+--   zero-based index into options array
+
+
 CREATE TABLE IF NOT EXISTS questions (
     id             UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
     bank_id        UUID         NOT NULL REFERENCES question_banks(id) ON DELETE CASCADE,
@@ -58,7 +92,14 @@ CREATE TABLE IF NOT EXISTS questions (
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- ─── Exams ────────────────────────────────────────────────────────────────────
+
+
+
+-- Exams 
+
+-- Represents an exam created from a question bank.
+
+
 CREATE TABLE IF NOT EXISTS exams (
     id          UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
     title       VARCHAR(255) NOT NULL,
@@ -71,10 +112,20 @@ CREATE TABLE IF NOT EXISTS exams (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ─── Exam Variants ────────────────────────────────────────────────────────────
--- Each variant is a shuffled ordering of the parent exam's questions.
--- question_order JSONB: ordered list of question UUIDs.
--- answer_key JSONB:     {"<question_uuid>": <correct_option_index>}
+
+
+
+-- Exam Variants
+
+-- Each variant represents a shuffled version of an exam.
+
+-- question_order:
+--   ordered list of question UUIDs (JSONB array)
+
+-- answer_key:
+--   map of question_uuid → correct_option_index
+
+
 CREATE TABLE IF NOT EXISTS exam_variants (
     id             UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
     exam_id        UUID        NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
@@ -85,10 +136,20 @@ CREATE TABLE IF NOT EXISTS exam_variants (
     UNIQUE (exam_id, variant_label)
 );
 
--- ─── Exam Results ─────────────────────────────────────────────────────────────
--- Populated by the CSV import pipeline.  student_id is a string so it can
--- hold any institutional identifier without requiring a users record.
--- answers JSONB: {"<question_uuid>": <selected_option_index>}
+
+
+
+-- Exam Results
+
+-- Stores student submissions imported via CSV pipeline.
+
+-- student_id:
+--   external identifier (not necessarily linked to users table)
+
+-- answers format:
+--   JSONB map of question_uuid → selected_option_index
+
+
 CREATE TABLE IF NOT EXISTS exam_results (
     id          UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
     exam_id     UUID         NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
@@ -99,7 +160,14 @@ CREATE TABLE IF NOT EXISTS exam_results (
     imported_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- ─── Indexes ──────────────────────────────────────────────────────────────────
+
+
+
+-- Indexes
+
+-- Improves lookup performance for common query patterns.
+
+
 CREATE INDEX IF NOT EXISTS idx_question_banks_owner_id   ON question_banks(owner_id);
 CREATE INDEX IF NOT EXISTS idx_questions_bank_id          ON questions(bank_id);
 CREATE INDEX IF NOT EXISTS idx_exams_owner_id             ON exams(owner_id);
