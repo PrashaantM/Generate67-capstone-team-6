@@ -1,5 +1,40 @@
 ## Individual Project Log
 
+# Individual Project Log
+## Cycle Date Range: June 2, 2026 - June 8, 2026
+
+### Daily log: June 2, 2026
+
+#### Time Reporting
+
+* **Total Hours this Cycle:** 07:20:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Design document finalization and video presentation preparation.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+| Task Description | Associated Board Task | Time Spent | Status | Size  | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Team update meeting with professor | #ID: N/A | 00:25:00 | Completed | S | Joined the team to formally update the professor on our project progress. |
+| Finalize design documents | #ID: N/A | 04:06:00 | Completed | L | Finalized the design documents with the team, making all necessary corrections prior to final submission. |
+| Create presentation slides | #ID: N/A | 02:49:00 | Completed | M | Designed and created the team's PowerPoint slides for the upcoming design document video presentation. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 3
+* **Work In Progress (WIPs):** Recording/Finalizing the video presentation.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** We successfully pushed through the final review of our design documents and seamlessly pivoted to building out the presentation slides.
+* **What was done:** Met with the professor for a progress update, finalized and submitted our design architecture documents, and completed the PowerPoint slide deck.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** Transitioning to logging and committing immediately after daily work sessions to ensure highly accurate time tracking.
+
+### Next Cycle Goals (Personal plan for next session)
+* Record and finalize the design document video presentation.
+* Continue establishing the system testing architecture.
+
+
+
 <br>
 
 ## Cycle Date Range: May 29, 2026 - June 1, 2026
