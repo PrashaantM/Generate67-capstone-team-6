@@ -26,4 +26,4 @@ VALUES
         'Test',
         'Instructor'
     )
-ON CONFLICT (email) DO NOTHING;i
+ON CONFLICT (email) DO NOTHING;
