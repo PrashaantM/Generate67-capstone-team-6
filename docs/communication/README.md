@@ -44,3 +44,11 @@ These communication logs help show how the team coordinates work, discusses desi
 ## Note
 
 The CSV files are exported from Discord and may contain raw message data. They are included only for project documentation and communication tracking.
+
+## Meeting Logs
+
+Formal meeting logs and meeting-related documents are stored in the team Google Drive folder:
+
+[Team Meeting Logs - Google Drive](https://drive.google.com/drive/folders/1ryYeT4FKyLbjR_K6h5g1_KvbLEJR4-bK?usp=share_link)
+
+This folder is used for meeting notes, meeting records, and shared discussion documents that are easier to maintain collaboratively in Google Drive.
