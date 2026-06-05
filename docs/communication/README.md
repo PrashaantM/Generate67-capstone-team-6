@@ -21,6 +21,22 @@ The Discord server includes the following main channels:
 
 The server also includes an informal chat channel for casual conversation and non-project discussion. This is not treated as a formal project record unless something relevant to the project is discussed there.
 
+## Discord User Mapping
+
+The Discord server uses display names/usernames that may be different from each team member's real name. The mapping below is included so the exported communication logs are easier to understand.
+
+| Discord Display Name / Username | Team Member Name |
+|---|---|
+| Gabi | Gabriel Sofekun |
+| snow | Prashaant Mudgala |
+| cyberScript | Khushi Lakshmi Kishan |
+| Kohei | Kohei Sawabe |
+| isy7369 | Ishaan Singh Yadav |
+| Prymal- Thanmay | Thanmay Gopal |
+| bot | Discord archive/export bot |
+
+The bot account is not a team member. It was used only for exporting or archiving Discord messages.
+
 ## Purpose
 
 These communication logs help show how the team coordinates work, discusses design decisions, tracks progress, and reviews each other's contributions. They also support transparency by keeping a record of important project communication alongside the rest of the project documentation.
