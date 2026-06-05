@@ -1,4 +1,106 @@
 # Individual Log - Ishaan Singh Yadav
+
+## Design Follow-up Cycle: June 1 - June 4, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-june4.png)
+
+Total tracked time: **07:35:00**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Mon, June 1 | Team meeting and design review | Design document review / professor preparation | 01:40:00 |
+| Tue, June 2 | Team meeting after professor/TA feedback | Design document finalization / use case review | 02:30:00 |
+| Thu, June 4 | Communication log documentation | Communication logs / Discord export documentation | 01:55:00 |
+| Thu, June 4 | Design video planning | Design video preparation | 01:30:00 |
+| Total |  |  | **07:35:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Design document final review
+  - Participated in team meetings to review the design document after professor/TA feedback.
+  - Discussed final improvements for the design artifacts and checked that the diagrams and written explanations were consistent.
+  - Reviewed the use case model more deeply as part of the final design cleanup.
+
+- Communication logs
+  - Worked on documenting the team communication process.
+  - Added communication README information explaining how the team uses Discord.
+  - Documented the main Discord channels used for project discussion, meetings, PR review, and informal communication.
+  - Added Discord user mapping so the exported communication logs are easier to understand.
+
+- Design video planning
+  - Started planning how to explain the design work in the upcoming design video.
+  - Focused on how to present the ERD, UML, DFD, use case diagram, and overall system workflow clearly.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Issue | Status | Size | Notes |
+|---|---|---|---|
+| Design Document Review | Complete / Final Review | M | Reviewed design artifacts after team/professor feedback. |
+| Use Case Review | Complete / Reviewed | M | Reviewed use case model for consistency with system workflow. |
+| Communication Logs Documentation | Complete / Final Review | M | Updated communication README and documented Discord channel usage. |
+| Design Video Planning | In Progress | M | Started planning video explanation and design walkthrough. |
+| Team Meetings | Complete | M | Participated in team meetings on June 1 and June 2. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Participated in team meetings for design review and feedback discussion.
+- Reviewed the design document after professor/TA feedback.
+- Helped review the use case model and how it connects to the rest of the system design.
+- Worked on the communication logs documentation.
+- Added explanation of the Discord server communication structure.
+- Documented the main communication channels used by the team.
+- Added Discord user mapping to make the exported CSV communication logs easier to read.
+- Started planning the design video and how to explain the system workflow clearly.
+
+---
+
+### In Progress
+
+- Design video planning and preparation.
+- Preparing a clear explanation of the final system design for the video.
+- Final checking of documentation before submission.
+
+---
+
+### WIP Count
+
+Current WIP: **2**
+
+- Design video planning
+- Final documentation checking
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle was focused more on review, documentation cleanup, and preparing for the next deliverable. After the professor/TA feedback, the team met to go through the design document and check whether the main design artifacts still made sense together. This included reviewing the ERD, UML, DFDs, and use case model as connected parts of the same system rather than separate diagrams.
+
+One thing that went well was that the team had clearer agreement on the final design direction. The core design decisions around exam variants, shuffled answer options, result uploads, and communication records are now easier to explain. I also worked on the communication README so that the project repository shows how our team communicates and tracks Discord discussions.
+
+One challenge was that the design document has many connected artifacts, so small changes in one part can affect the others. This made it important to keep checking consistency across diagrams, written explanations, and repository documentation.
+
+---
+
+### Next Cycle Goals
+
+- Continue working on the design video due June 5, 2026.
+- Help prepare a clear and simple explanation of the system workflow for the video.
+- Make any final documentation updates needed before submission.
+- Keep Clockify updated for the next work cycle.
+- Continue connecting time entries to project tasks and documentation updates.
+
+---
+
 ## Design Cycle: May 29 - June 1, 2026
 
 ### Timesheet
