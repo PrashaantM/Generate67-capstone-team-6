@@ -10,55 +10,51 @@ import asyncpg
 
 async def generate_exam_variants(conn: asyncpg.Connection) -> None:
     """
-    For each published exam that has no variants yet, generate all
-    question-order permutations and write them to exam_variants.
+    Should allow newly published exams to receive randomized question-order
+    variants when none exist yet.
 
-    Steps:
-    1. SELECT exams where status = 'published' and id NOT IN (SELECT exam_id FROM exam_variants)
-    2. For each exam, fetch question IDs from the linked question_bank
-    3. Generate N random permutations of the question list (N = configurable variant count)
-    4. INSERT into exam_variants (exam_id, variant_label, question_order)
+    - Should select published exams that have no entries in exam_variants
+    - Should fetch question IDs from the exam's linked question bank
+    - Should produce N random permutations of the question list (N = configurable)
+    - Should insert each permutation into exam_variants with a unique variant label
     """
     pass
 
 
 async def generate_answer_keys(conn: asyncpg.Connection) -> None:
     """
-    For each exam_variant that has no answer_key yet, compute the answer
-    key aligned to that variant's question_order and write it back.
+    Should allow each exam variant to expose a pre-computed answer key aligned
+    to its specific question order.
 
-    Steps:
-    1. SELECT variants where answer_key IS NULL
-    2. For each variant, fetch correct_option for every question in question_order
-    3. Build a dict {question_id: correct_option, ...}
-    4. UPDATE exam_variants SET answer_key = <json> WHERE id = <variant_id>
+    - Should select variants where answer_key is not yet populated
+    - Should fetch the correct option for every question in the variant's order
+    - Should build an answer-key mapping of question_id -> correct_option
+    - Should persist the answer key back to the variant row
     """
     pass
 
 
 async def import_csv_results(conn: asyncpg.Connection) -> None:
     """
-    Process any pending CSV result imports and write rows to exam_results.
+    Should allow student result CSV files to be ingested and persisted as
+    scored exam results.
 
-    Steps (to be refined once file-upload API is implemented):
-    1. Poll an import queue table (to be created) for pending imports
-    2. Parse the CSV: columns expected are student_id, variant_label, answers (JSON)
-    3. Lookup exam_id and variant_id from exam_variants
-    4. INSERT into exam_results (exam_id, variant_id, student_id, score, answers)
-    5. Mark the import record as processed
+    - Should poll the import queue for pending CSV records
+    - Should parse each row into student_id, variant_label, and answers
+    - Should resolve the matching exam_id and variant_id from exam_variants
+    - Should insert the scored result into exam_results
+    - Should mark each import record as processed to prevent re-processing
     """
     pass
 
 
 async def compute_analytics(conn: asyncpg.Connection) -> None:
     """
-    Aggregate per-exam statistics and cache them for the analytics API.
+    Should allow the analytics API to serve pre-aggregated exam statistics
+    without performing expensive queries on request.
 
-    Steps:
-    1. For each exam with new results since the last analytics run:
-       - Average score across all submissions
-       - Per-question correct-answer rate
-       - Score distribution histogram buckets
-    2. Write results to an analytics cache table (to be created)
+    - Should process exams that have received new results since the last run
+    - Should compute average score, per-question pass rate, and score distribution
+    - Should write the aggregated statistics to an analytics cache table
     """
     pass
