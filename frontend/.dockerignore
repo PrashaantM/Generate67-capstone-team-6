@@ -1,0 +1,12 @@
+# Exclude from the Docker build context to keep the image small and fast.
+node_modules
+dist
+.npm
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.git
+.gitignore
+README.md

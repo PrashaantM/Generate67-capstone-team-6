@@ -1,0 +1,22 @@
+# Web framework and ASGI server
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+
+# Authentication
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# Database
+asyncpg==0.30.0
+sqlalchemy[asyncio]==2.0.36
+alembic==1.14.0
+
+# Settings and validation
+pydantic-settings==2.6.1
+python-dotenv==1.0.1
+
+# Multipart form support (file uploads, CSV import)
+python-multipart==0.0.12
+
+# HTTP client (internal service calls, webhooks)
+httpx==0.28.0
