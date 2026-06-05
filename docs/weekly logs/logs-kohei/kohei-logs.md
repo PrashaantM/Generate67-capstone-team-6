@@ -1,3 +1,65 @@
+## 6/2 - 6/4
+
+### Timesheet
+Clockify report
+![alt text](kohei-3-clockify.png)
+- Total hours this cycle: 06:34:29
+
+### Current Tasks (Provide sufficient detail)
+  * Review PR #34: Docker Infrastructure Setup
+    * Reviewed the SQL schema and confirmed Docker runs correctly; requested changes so the tables follow the ERD and noted the PR scope was too large to review effectively
+  * Team meeting
+    * Matching the DFDs to the ER diagram
+  * Video of design document
+    * Created the slides and recording for the Data Flow Diagram Level 1
+
+### Progress Update (since 6/1/2026)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Match DFDs to ER Diagram
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Video of Design Document (DFD Level 1)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #34 (Docker setup)
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+Both the Design Documentation and the Design Video went well and are finished. Finalizing the documentation, which included aligning the DFDs with the ER diagram, took more time than expected. Reviewing the Docker setup PR has been the main difficulty because its scope is too large to review effectively.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+- Finish the Docker setup
+- complete the environment setup
+- start feature development.
+
+---
+
 ## 5/29 - 6/1
 
 ### Timesheet
