@@ -17,7 +17,7 @@ Implementation notes:
 """
 from fastapi import APIRouter
 
-router = APIRouter(tags=["questions"])
+router = APIRouter(prefix="/banks", tags=["questions"])
 
 
 # TODO: implement bank CRUD endpoints

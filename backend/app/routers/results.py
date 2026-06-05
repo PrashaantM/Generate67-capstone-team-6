@@ -12,7 +12,7 @@ Implementation notes:
 """
 from fastapi import APIRouter
 
-router = APIRouter(tags=["results"])
+router = APIRouter(prefix="/exams", tags=["results"])
 
 
 # TODO: implement CSV upload endpoint
