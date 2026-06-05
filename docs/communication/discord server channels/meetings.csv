@@ -1,0 +1,75 @@
+message_id,guild_id,guild_name,channel_id,channel_name,author_id,author_name,author_display_name,author_bot,created_at_utc,edited_at_utc,content,clean_content,jump_url,attachments,embeds_count,reactions,reply_to_message_id
+1507466685333114970,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-22T19:34:25.160000+00:00,,@everyone just to confirm. we are meeting at 1 in library?,@​everyone just to confirm. we are meeting at 1 in library?,https://discord.com/channels/1506337001576726652/1506347802731745460/1507466685333114970,[],0,[],
+1507466747081396275,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,887060840019267604,gabrielsofekun6684,Gabi,False,2026-05-22T19:34:39.882000+00:00,,Yes.👍,Yes.👍,https://discord.com/channels/1506337001576726652/1506347802731745460/1507466747081396275,[],0,[],
+1507466872033906723,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-22T19:35:09.673000+00:00,,Yup,Yup,https://discord.com/channels/1506337001576726652/1506347802731745460/1507466872033906723,[],0,[],
+1507466973376806952,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,556755455318425601,ham1532,ham,False,2026-05-22T19:35:33.835000+00:00,,Yes,Yes,https://discord.com/channels/1506337001576726652/1506347802731745460/1507466973376806952,[],0,[],
+1507471085350682764,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,1193496678645375088,cyberscriptz,cyberScript,False,2026-05-22T19:51:54.206000+00:00,,Weren’t we supposed to start the general meetings from next week? I can meet today but not for long,Weren’t we supposed to start the general meetings from next week? I can meet today but not for long,https://discord.com/channels/1506337001576726652/1506347802731745460/1507471085350682764,[],0,[],
+1507471714597077072,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,887060840019267604,gabrielsofekun6684,Gabi,False,2026-05-22T19:54:24.230000+00:00,,"Yes, today’s meeting should be short.","Yes, today’s meeting should be short.",https://discord.com/channels/1506337001576726652/1506347802731745460/1507471714597077072,[],0,[],
+1507482531862413353,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,556755455318425601,ham1532,ham,False,2026-05-22T20:37:23.267000+00:00,,3:30 5/23 on discord,3:30 5/23 on discord,https://discord.com/channels/1506337001576726652/1506347802731745460/1507482531862413353,[],0,"[{""emoji"": ""👍"", ""count"": 1}]",
+1507874497339064321,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-23T22:34:55.119000+00:00,,<@515064055740891146> <@453208608868401170> are you guys joining soon?,@isy7369 @Prymal- Thanmay are you guys joining soon?,https://discord.com/channels/1506337001576726652/1506347802731745460/1507874497339064321,[],0,[],
+1507909066255630377,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-24T00:52:16.991000+00:00,,,,https://discord.com/channels/1506337001576726652/1506347802731745460/1507909066255630377,[],0,[],
+1507924175011057775,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-24T01:52:19.199000+00:00,,,,https://discord.com/channels/1506337001576726652/1506347802731745460/1507924175011057775,[],1,[],1507909066255630377
+1507924454007902328,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-24T01:53:25.717000+00:00,,Next meeting will be on Monday at 9am on Discord then,Next meeting will be on Monday at 9am on Discord then,https://discord.com/channels/1506337001576726652/1506347802731745460/1507924454007902328,[],0,"[{""emoji"": ""👍"", ""count"": 2}]",
+1508500920688836669,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,887060840019267604,gabrielsofekun6684,Gabi,False,2026-05-25T16:04:06.084000+00:00,2026-05-25T16:04:46.971000+00:00,"Hello @everyone, it is time for the planning meeting. Let's know if you are joining.","Hello @​everyone, it is time for the planning meeting. Let's know if you are joining.",https://discord.com/channels/1506337001576726652/1506347802731745460/1508500920688836669,[],0,[],
+1508539455647121568,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-25T18:37:13.534000+00:00,2026-05-25T18:44:28.171000+00:00,"Meeting Structure / Documentation 
+
+All scheduled sessions are documented meetings. Purely work only sessions are individually tracked. (Effective until planning phase ends ~June 11th) 
+
+Meetings are for discussion and documented. Work sessions are scheduled separately for collaborative task work/coding. Members who attend will track their time individually and document their contributions on GitHub (Effective as of coding/ feature implementation phase)","Meeting Structure / Documentation 
+
+All scheduled sessions are documented meetings. Purely work only sessions are individually tracked. (Effective until planning phase ends ~June 11th) 
+
+Meetings are for discussion and documented. Work sessions are scheduled separately for collaborative task work/coding. Members who attend will track their time individually and document their contributions on GitHub (Effective as of coding/ feature implementation phase)",https://discord.com/channels/1506337001576726652/1506347802731745460/1508539455647121568,[],0,[],
+1509792243697848361,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-05-29T05:35:21.481000+00:00,,@everyone Meeting with Scott at 9am in LIB,@​everyone Meeting with Scott at 9am in LIB,https://discord.com/channels/1506337001576726652/1506347802731745460/1509792243697848361,[],0,"[{""emoji"": ""👍"", ""count"": 2}]",
+1510003681565610157,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,556755455318425601,ham1532,ham,False,2026-05-29T19:35:32.197000+00:00,,"3pm discord meeting for finalizing design document 
+5/30","3pm discord meeting for finalizing design document 
+5/30",https://discord.com/channels/1506337001576726652/1506347802731745460/1510003681565610157,[],0,"[{""emoji"": ""👍"", ""count"": 1}]",
+1510404871608598528,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:09:43.357000+00:00,,,,https://discord.com/channels/1506337001576726652/1506347802731745460/1510404871608598528,[],0,[],
+1510404962033864845,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:10:04.916000+00:00,,,,https://discord.com/channels/1506337001576726652/1506347802731745460/1510404962033864845,[],0,[],
+1510406322149920838,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:15:29.193000+00:00,,@everyone monday meeting,@​everyone monday meeting,https://discord.com/channels/1506337001576726652/1506347802731745460/1510406322149920838,[],0,[],
+1510408092171501649,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:22:31.199000+00:00,,sunday 9pm,sunday 9pm,https://discord.com/channels/1506337001576726652/1506347802731745460/1510408092171501649,[],0,[],
+1510408333276745738,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:23:28.683000+00:00,,sunday noon,sunday noon,https://discord.com/channels/1506337001576726652/1506347802731745460/1510408333276745738,[],0,[],
+1510408589968281610,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:24:29.883000+00:00,,comments by 4pm,comments by 4pm,https://discord.com/channels/1506337001576726652/1506347802731745460/1510408589968281610,[],0,[],
+1510408612546084885,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:24:35.266000+00:00,,meeting at 9pm,meeting at 9pm,https://discord.com/channels/1506337001576726652/1506347802731745460/1510408612546084885,[],0,[],
+1510409211513667594,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:26:58.071000+00:00,,"@everyone 
+
+Sunday 31st May, 2026:
+Draft Deadline at 12 pm
+Give Individual Feedback for every draft by 4 pm
+General Meeting with the team at 9 pm","@​everyone 
+
+Sunday 31st May, 2026:
+Draft Deadline at 12 pm
+Give Individual Feedback for every draft by 4 pm
+General Meeting with the team at 9 pm",https://discord.com/channels/1506337001576726652/1506347802731745460/1510409211513667594,[],0,[],
+1510409277196734534,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-30T22:27:13.731000+00:00,,vote for monday,vote for monday,https://discord.com/channels/1506337001576726652/1506347802731745460/1510409277196734534,[],0,[],1510404871608598528
+1510410893211467807,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,1193496678645375088,cyberscriptz,cyberScript,False,2026-05-30T22:33:39.019000+00:00,2026-05-30T22:35:03.554000+00:00,"**‼️ Sunday 31st May, 2026:**
+-  First Draft of Design Documents Deadline at 12 pm
+- Give Individual Feedback for every Draft by 4 pm
+
+
+**‼️ Monday 1st July, 2026:**
+- Final Draft of Design Documents by 3 pm
+- Meeting at 4 pm (Virtual)
+
+
+**‼️ Tuesday 2nd July, 2026**
+- Meeting during/ after class (In Person)
+- Submit by 1 pm","**‼️ Sunday 31st May, 2026:**
+-  First Draft of Design Documents Deadline at 12 pm
+- Give Individual Feedback for every Draft by 4 pm
+
+
+**‼️ Monday 1st July, 2026:**
+- Final Draft of Design Documents by 3 pm
+- Meeting at 4 pm (Virtual)
+
+
+**‼️ Tuesday 2nd July, 2026**
+- Meeting during/ after class (In Person)
+- Submit by 1 pm",https://discord.com/channels/1506337001576726652/1506347802731745460/1510410893211467807,[],0,[],
+1510465280403308544,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-31T02:09:45.936000+00:00,,,,https://discord.com/channels/1506337001576726652/1506347802731745460/1510465280403308544,[],1,[],1510404871608598528
+1510525768164180154,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,515064055740891146,isy7369,isy7369,False,2026-05-31T06:10:07.342000+00:00,,,,https://discord.com/channels/1506337001576726652/1506347802731745460/1510525768164180154,[],1,[],1510404962033864845
+1511944756576653464,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,887060840019267604,gabrielsofekun6684,Gabi,False,2026-06-04T04:08:40.543000+00:00,2026-06-04T18:18:52.438000+00:00,"@everyone, there's no Jasper at 9:50 am, so I booked 10:15 am meeting for us for Friday.  The Jasper other options are 9 and 10:40 am. Let me know if this works for you? We can change it but I wanted us to get something close to what we have on Tuesday before it gets filled up.","@​everyone, there's no Jasper at 9:50 am, so I booked 10:15 am meeting for us for Friday.  The Jasper other options are 9 and 10:40 am. Let me know if this works for you? We can change it but I wanted us to get something close to what we have on Tuesday before it gets filled up.",https://discord.com/channels/1506337001576726652/1506347802731745460/1511944756576653464,[],0,"[{""emoji"": ""👍"", ""count"": 1}]",
+1511948138578186273,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,556755455318425601,ham1532,ham,False,2026-06-04T04:22:06.875000+00:00,,10:15 works for me. Thank you for booking!,10:15 works for me. Thank you for booking!,https://discord.com/channels/1506337001576726652/1506347802731745460/1511948138578186273,[],0,[],
+1511948673624309800,1506337001576726652,cosc499 project group 6,1506347802731745460,meetings,451510285560184832,sn0wflake07,snow,False,2026-06-04T04:24:14.440000+00:00,,"Same here, Thank you for booking","Same here, Thank you for booking",https://discord.com/channels/1506337001576726652/1506347802731745460/1511948673624309800,[],0,[],

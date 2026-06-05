@@ -1,1 +1,30 @@
 The home for you communications log where you keep meeting minutes and design decisions.  Don't forget to document communcations with the client as well. 
+
+# Communication Logs
+
+This folder documents the team's main communication records for the project.
+
+Our team mainly communicates through our Discord server. The Discord server is used for project discussion, meeting planning, design decisions, PR review, and informal team communication. The exported CSV files in this folder contain the current message history from the main project channels so that our communication process is documented in the repository.
+
+## Discord Channels
+
+The Discord server includes the following main channels:
+
+- `general.csv`
+  - Used for general project communication, team updates, quick questions, and coordination.
+
+- `meetings.csv`
+  - Used for meeting-related communication, meeting planning, discussion summaries, and follow-up items.
+
+- `pr-review-channel.csv`
+  - Used for pull request review, GitHub-related discussion, feedback, and merge coordination.
+
+The server also includes an informal chat channel for casual conversation and non-project discussion. This is not treated as a formal project record unless something relevant to the project is discussed there.
+
+## Purpose
+
+These communication logs help show how the team coordinates work, discusses design decisions, tracks progress, and reviews each other's contributions. They also support transparency by keeping a record of important project communication alongside the rest of the project documentation.
+
+## Note
+
+The CSV files are exported from Discord and may contain raw message data. They are included only for project documentation and communication tracking.
