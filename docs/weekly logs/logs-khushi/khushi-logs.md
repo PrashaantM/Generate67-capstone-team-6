@@ -1,6 +1,7 @@
-# Weekly Progress
+# **Weekly Team Log**
 
 ---
+# 30th May, 2026 (Satuday) - 4th June, 2026 (Thursday)
 
 ## 2nd June, 2026 (Tuesday) - 4th June, 2026 (Thursday)
 
@@ -51,7 +52,6 @@ Clockify Report
 * Finish up the schema set up by 3:30 pm on 7th June, 2026.
 * Discuss and divide features to start coding work on for the first phase during the next meeting on the 7th June, 2026.
 
----
 
 ## 30th May, 2026 (Saturday) - 1st June, 2026 (Monday)
 
