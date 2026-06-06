@@ -6,6 +6,253 @@
 
 ## Date Range
 
+May 30th, 2026 - June 4th, 2026
+
+---
+
+## Features in the Project Plan Cycle
+
+1. Finalizing design documentation and architecture diagrams.
+2. Reviewing and updating ER, UML, DFD, Use Case, System Architecture and Prototypes.
+3. Preparing and recording the design document video presentation.
+4. Setting up Docker infrastructure and shared development environment.
+5. Cleaning and standardizing individual/team logs and GitHub workflow.
+
+---
+
+## Associated Tasks from Project Board
+
+| Task ID | Description | Feature | Assigned To | Status |
+|---------|-------------|---------|-------------|--------|
+| #11 | Create ER Diagram | Design documentation | Khushi Laskhmi Kishan, Ishan Singh Yadav | Completed |
+| #12 | Create UML Diagram | Design documentation | Khushi Laskhmi Kishan, Ishan Singh Yadav | Completed |
+| #13 | Create System Architecture Diagram | Design documentation | Khushi Laskhmi Kishan, Ishan Singh Yadav | Completed |
+| #7 | Create Data Flow Diagram Level 0 | Design documentation | Kohei Sawabe, Thanmay Gopal | Completed |
+| #8 | Create Data Flow Diagram Level 1 | Design documentation | Kohei Sawabe, Thanmay Gopal | Completed |
+| #10 | Create Use Case | Design documentation | Prashaant Mudgala, Gabriel Sofekun | Completed |
+| #9 | Create Figma Prototype (Mock ups) | Design documentation | Prashaant Mudgala, Gabriel Sofekun | Completed |
+| #29 | Design Documentation | Design documentation | All members | Completed |
+| PR #34 | Docker Infrastructure setup | Docker | Prashaant Mudgala | Completed |
+| # N/A | Cleaning and splitting up the Docker PR | Docker | Prashaant Mudgala | In Progress |
+| #46 | Setting up the schemas | Docker | Ishan Singh Yadav, Khushi Lakshmi Kishan | To Do |
+
+---
+
+## Tasks for Next Cycle
+
+| Task ID | Description | Estimated Time (hrs) | Assigned To |
+|---------|-------------|----------------------|-------------|
+| # N/A | Cleaning and splitting up the Docker PR | 2 hours | Prashaant Mudgala |
+| #46 | Setting up the schemas | 2 - 3 hours | Ishan Singh Yadav, Khushi Lakshmi Kishan | 
+
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-2.png)
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|-------------|-------------|
+| Gabriel Sofekun | 18:45:00 |
+| Ishaan Singh Yadav | 07:35:00  |
+| Kohei Sawabe | 18:49:20 |
+| Prashaant Mudgala | 6:22:00 |
+| Khushi Lakshmi Kishan | 13:37:53 |
+| Thanmay Gopal | 01:51:01 |
+
+
+---
+
+## Completed Tasks
+
+| Task ID | Description | Completed By |
+|---------|-------------|-------------|
+| #11 | Create ER Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav 
+| #12 | Create UML Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav 
+| #13 | Create System Architecture Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav 
+| #7 | Create Data Flow Diagram Level 0 | Kohei Sawabe, Thanmay Gopal 
+| #8 | Create Data Flow Diagram Level 1 | Kohei Sawabe, Thanmay Gopal
+| #10 | Create Use Case | Prashaant Mudgala, Gabriel Sofekun 
+| #9 | Create Figma Prototype (Mock ups) | Prashaant Mudgala, Gabriel Sofekun 
+| #29 | Design Documentation | All members 
+| PR #34 | Docker Infrastructure setup | Prashaant Mudgala 
+
+---
+
+## In Progress Tasks / To Do
+
+| Task ID | Description | Assigned To |
+|---------|-------------|-------------|
+| # N/A | Cleaning and splitting up the Docker PR | Prashaant Mudgala 
+| #46 | Setting up the schemas | Ishan Singh Yadav, Khushi Lakshmi Kishan 
+
+---
+
+## Test Report / Testing Status
+
+N/A
+
+---
+
+## Overview
+
+This week, the team focused on completing the design phase of the project. The ER diagram, UML diagram, system architecture, DFD Level 0, DFD Level 1, Use Case Diagram, and prototype mockups were reviewed, corrected, and aligned with one another. A major focus was making sure that the diagrams reflected the same system workflow and data model, especially around exam creation, variants, result uploads, question banks, analytics, and user roles.
+
+The team also met with Scott and received feedback on improving the clarity of the UML and written documentation. Based on this feedback, the team added explanations for the purpose of the ER entities, UML classes, and relationships so the design document would be easier for professors and TAs to understand.
+
+The design document was finalized and submitted. After submission, the team shifted focus toward preparing the design video. Slides were created, sections were divided among members, and the final video was recorded. GitHub workflow improvements, duplicate cleanup, log naming conventions, and Docker infrastructure setup were also completed or moved into review.
+
+The next cycle will focus on completing Docker/environment setup, starting feature development, continuing PR reviews, maintaining logs, and addressing any feedback from the design document or video submission.
+
+---
+
+## Meeting Notes
+
+## Meeting Notes
+
+### Meeting 1 - May 30, 2026
+
+| | |
+|--|--|
+| **Date** | May 30, 2026 |
+| **Agenda** | Design planning discussion |
+| **Duration** | 3:00 pm - 4:21 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan |
+
+**Notes:**
+- Reviewed the current progress of everyone's design documents.
+- Discussed how the first drafts would be completed and how future meetings would be structured.
+- Established the Team Log cycle:
+  - Cycle structure: Friday → Thursday.
+  - Create Team Log PR by Friday 11:59 pm in `team-logs.md`.
+  - Update new date ranges above previous logs.
+  - Merge Team Log by Friday 11:59 pm.
+- Established the Personal Log cycle:
+  - Update logs regularly in the same markdown file.
+  - Push updates twice per week to dev:
+    - Friday → Monday:
+      - Create PR by Monday 11:59 pm.
+      - Merge by Tuesday 11:59 pm.
+    - Tuesday → Thursday:
+      - Create PR by Thursday 11:59 pm.
+      - Merge by Friday 12:00 pm.
+
+**Additional Tasks:**
+- Complete the first draft of all design documents by 12:00 pm on Sunday, May 31, 2026.
+
+**Next Steps / Action Items:**
+- Give individual feedback for every draft by 4:00 pm on Sunday, May 31, 2026.
+- Complete the final draft of all design documents by 3:00 pm on Monday, June 1, 2026.
+
+---
+
+### Meeting 2 - June 1, 2026
+
+| | |
+|--|--|
+| **Date** | June 1, 2026 |
+| **Agenda** | Design planning draft evaluation |
+| **Duration** | 4:00 pm - 5:51 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:**
+
+- **DFD Level 1 Changes**
+  - Add External Authentication using JWT.
+  - Use strict DFD symbols instead of arrows.
+
+- **Use Case Diagram Changes**
+  - Merge Export Exam and Export PDF.
+  - Instructor should review imported results, including imported marked results.
+  - Swap incorrect <<include>> and <<extend>> relationships.
+  - Connect Instructor to primary use cases rather than extended use cases.
+
+- **Prototype Changes**
+  - Make login/sign-up larger and centered.
+  - Apply blue colour theme.
+
+- **Admin Changes**
+  - Add written logout button.
+
+- **Dashboard Changes**
+  - Add hide/show functionality for each section.
+  - Implement Spotify Wrapped style exam statistics.
+  - Reflect ER diagram workflow within the dashboard.
+  - Make pages less busy and easier to use.
+  - Maintain consistent page margins.
+
+- **Question Bank Changes**
+  - Add tags showing which previous exams questions belong to.
+  - Allow instructors to archive question banks instead of deleting them.
+  - Keep difficulty as instructor-assigned metadata.
+  - Analytics should display student performance rather than question difficulty.
+
+- **ER Diagram Changes**
+  - Add score and percentage fields for grades to match the prototype.
+
+- **Questions for Scott**
+  - Does the UML diagram look acceptable despite being visually complex?
+  - Does the DFD use every component represented in the ER Diagram?
+  - If new features are added later, do all diagrams need to be updated?
+
+- **Scott's Feedback**
+  - UML is acceptable.
+  - Document the purpose of every table and relationship.
+  - Use a 3×3 or 4×4 presentation layout or dashboard during meetings.
+  - Documentation must always reflect the implemented system; diagrams should be updated whenever features change.
+
+**Additional Tasks:**
+- Complete all design revisions by 9:00 am on June 2, 2026.
+
+**Next Steps / Action Items:**
+- Meet with Scott at 9:50 am.
+- Hold a team meeting after the Scott meeting.
+- Build Docker so all team members share the same development environment by Friday.
+
+---
+
+### Meeting 3 - June 2, 2026
+
+| | |
+|--|--|
+| **Date** | June 2, 2026 |
+| **Agenda** | Design discussion final phase |
+| **Duration** | 10:28 am - 2:50 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:**
+
+- **Completed Design Documentation Tasks**
+  - Explained ER entities and UML classes within the documentation for easier understanding by professors and TAs (Khushi and Ishaan).
+  - Matched the Use Case Diagram and Prototype mockups to the ER Diagram (Prashaant, Thanmay, Gabriel, Khushi).
+  - Matched DFDs to the ER Diagram (Kohei).
+  - Updated document log information based on Scott's feedback (Prashaant).
+  - Created mockup images and workflow descriptions (Gabriel).
+  - Prepared the final submission document (Khushi).
+
+- **Additional Completed Tasks**
+  - Planned the design video and divided responsibilities.
+  - Completed GitHub workflow fixes.
+  - Identified and removed duplicate content (Prashaant).
+  - Cleaned up existing logs (Khushi and Prashaant).
+  - Created individual log labels, team log labels, and a consistent naming convention (Prashaant).
+  - Completed Docker infrastructure setup (Prashaant).
+
+**Next Steps / Action Items:**
+- Prepare video slides (Gabriel).
+- Record the design video before Friday.
+- Ishaan will edit and compile the final video.
+- Entire team will participate in recording.
+
+---
+
+## Date Range
+
 May 24, 2026 - May 29, 2026
 
 ---
