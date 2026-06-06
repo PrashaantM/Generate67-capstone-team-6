@@ -6,7 +6,6 @@
 ## 2nd June, 2026 (Tuesday) - 4th June, 2026 (Thursday)
 
 ### Timesheet
-Clockify Report
 ![alt text](Khushi(2ndJune-4thJune).png)
 
 ### Current Tasks
@@ -56,7 +55,6 @@ Clockify Report
 ## 30th May, 2026 (Saturday) - 1st June, 2026 (Monday)
 
 ### Timesheet
-Clockify Report
 ![alt text](Khushi(30thMay-1stJune).png)
 
 ### Current Tasks
@@ -130,7 +128,6 @@ Clockify Report
 ## 24th May, 2026 (Sunday) - 29th May, 2026 (Friday)
 
 ### Timesheet
-Clockify Report
 ![alt text](Khushi(24thMay-29thMay).png)
 
 ### Current Tasks
