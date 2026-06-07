@@ -1,4 +1,105 @@
-## Individual Project Log
+# Individual Project Log
+## Cycle Date Range: May 29, 2026 - June 4, 2026
+![Clockify report](gabriel_clockify_june4.jpg)
+
+
+### Cycle Date Range: June 4, 2026
+
+### Time Reporting
+
+* **Total Hours this Cycle:** 00:53:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Video presentation finalization.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size  | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Final video presentation recording | #ID: N/A | 00:53:00 | Completed | S | Recorded the final video presentation for the design documents. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** Continuing to refine testing and workflow.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Successfully recorded the final presentation video.
+* **What was done:** Recorded the final video presentation.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** Ready to compile logs for the weekly PR.
+
+### Next Cycle Goals (Personal plan for next session)
+* Continue establishing the system testing architecture.
+* Address any feedback from the design document submission.
+
+---
+<br><br>
+
+
+
+### Cycle Date Range: June 3, 2026
+
+### Time Reporting
+* **Total Hours this Cycle:** 01:12:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Technical environment setup.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Set up docker local env | #ID: N/A | 01:12:00 | Completed | M | Configured the local Docker environment for the project. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** Finalizing the video presentation.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Successfully set up the Docker local environment without major issues.
+* **What was done:** Configured the local Docker environment.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** The daily logging process continues to be effective.
+
+### Next Cycle Goals (Personal plan for next session)
+* Record the final video presentation.
+
+---
+<br><br>
+
+
+
+### Daily log: June 2, 2026
+
+#### Time Reporting
+
+* **Total Hours this Cycle:** 07:20:00
+
+#### Tasks & Features Overview
+* **Features Currently Working On:** Design document finalization and video presentation preparation.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+| Task Description | Associated Board Task | Time Spent | Status | Size  | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Team update meeting with professor | #ID: N/A | 00:25:00 | Completed | S | Joined the team to formally update the professor on our project progress. |
+| Finalize design documents | #ID: N/A | 04:06:00 | Completed | L | Finalized the design documents with the team, making all necessary corrections prior to final submission. |
+| Create presentation slides | #ID: N/A | 02:49:00 | Completed | M | Designed and created the team's PowerPoint slides for the upcoming design document video presentation. |
+
+#### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 3
+* **Work In Progress (WIPs):** Recording/Finalizing the video presentation.
+
+#### Cycle Goal Review (Retrospective)
+* **What went well:** We successfully pushed through the final review of our design documents and seamlessly pivoted to building out the presentation slides.
+* **What was done:** Met with the professor for a progress update, finalized and submitted our design architecture documents, and completed the PowerPoint slide deck.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** Transitioning to logging and committing immediately after daily work sessions to ensure highly accurate time tracking.
+
+#### Next Cycle Goals (Personal plan for next session)
+* Record and finalize the design document video presentation.
+* Continue establishing the system testing architecture.
+
+
 
 <br>
 
