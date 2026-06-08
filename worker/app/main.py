@@ -57,6 +57,7 @@ async def _check_db() -> None:
         logger.info("Database connectivity verified")
     except Exception as exc:
         logger.error("Database connection failed: %s", exc)
+        raise
 
 
 
