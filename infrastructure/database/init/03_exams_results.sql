@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS exam_question (
     question_number INTEGER NOT NULL,
     marks NUMERIC(6,2) NOT NULL DEFAULT 1,
     UNIQUE (exam_id, question_number),
-    UNIQUE (exam_id, question_id)
+    UNIQUE (exam_id, question_id),
 );
 
 CREATE TABLE IF NOT EXISTS exam_variant (
@@ -28,5 +28,15 @@ CREATE TABLE IF NOT EXISTS exam_variant (
     generated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     status VARCHAR(20) NOT NULL DEFAULT 'generated'
         CHECK (status IN ('generated', 'finalized', 'exported')),
-    UNIQUE (exam_id, variant_label)
+    UNIQUE (exam_id, variant_label),
+);
+
+CREATE TABLE IF NOT EXISTS variant_question (
+    variant_question_id SERIAL PRIMARY KEY,
+    variant_id INTEGER NOT NULL REFERENCES exam_variant(variant_id) ON DELETE CASCADE,
+    exam_question_id INTEGER NOT NULL REFERENCES question(question_id) ON DELETE CASCADE,
+    question_number INTEGER NOT NULL,
+    marks NUMERIC(6,2) NOT NULL DEFAULT 1,
+    UNIQUE (variant_id, question_number),
+    UNIQUE (variant_id, exam_question_id),
 );
