@@ -1,11 +1,60 @@
-# Weekly Progress
+# **Weekly Team Log**
 
 ---
+# 30th May, 2026 (Satuday) - 4th June, 2026 (Thursday)
+
+## 2nd June, 2026 (Tuesday) - 4th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(2ndJune-4thJune).png)
+
+### Current Tasks
+ * [UBCO-COSC499-S2026/capstone-team-6#46](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/46)
+    * Setting up the schemas according to the ER diagram once the Docker PRs have been cleaned up.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#46](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/46)
+        </td>
+        <td>To Do
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** 
+    * Since the previous update this week, I was supposed to work on the video explaining the system architecture which I completed and it went well. I was able to keep my video concise and easy to understand.
+    * I was in charge of the meeting notes and the team log this week which was fine, I got a lot of help from Prashaant for this week's note taking which was nice.
+    * The dashboard seemed to be nice and well done as per the TA and we got good feedback regarding what to do next week onwards. 
+    * I spent a lot of time finalizing the markdown document for our design submission which was hectic but was overall really thorough and good.
+* **What was done:** 
+    * The video recording was completed wherein I recorded my video explaining the system architecture and the introduction. 
+    * The design document markdown file, and the dashboard for this week's progress for our team's meeting with the TA. 
+* **What didn't go well:** 
+    * I think the dashboard was a little delayed from my end. Even though, I was able to complete it before the meeting with the TA, I believe my teammates did not get enough time to review it beforehand because of the last minute completion. 
+* **Process Retrospective:** 
+    * As mentioned earlier, there wasn't much to log during the latter part of the week aside from recording the video explaining our contributions and preparing the dashboard.
+    * I believe I should have completed the dashboard on time and will aim to do that for our next meeting with the professor so that my teammates can get some time to review and give me feedback on the dashboard. I also think I wasn't being consistent with taking meeting notes which is why I got Prashaant's help but I will be working on it next week and try to keep myself on track with that as well. But when it comes to everything else, I was able to complete my work on design patterns on time and contribute well during meetings with my team members.
+
+### Next Cycle Goals (Personal plan for next week)
+* Finish up the schema set up by 3:30 pm on 7th June, 2026.
+* Discuss and divide features to start coding work on for the first phase during the next meeting on the 7th June, 2026.
+
 
 ## 30th May, 2026 (Saturday) - 1st June, 2026 (Monday)
 
 ### Timesheet
-Clockify Report
 ![alt text](Khushi(30thMay-1stJune).png)
 
 ### Current Tasks
@@ -79,7 +128,6 @@ Clockify Report
 ## 24th May, 2026 (Sunday) - 29th May, 2026 (Friday)
 
 ### Timesheet
-Clockify Report
 ![alt text](Khushi(24thMay-29thMay).png)
 
 ### Current Tasks
