@@ -5,7 +5,8 @@ from backend.app.schemas.exams import ExamCreate, ExamResponse
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
-
+# TODO: Replace with get_current_user from auth_utils.py
+# once Pair 1 authentication is merged into dev.
 def get_temporary_user_id() -> int:
     """
     Temporary Phase 1 helper.
@@ -43,21 +44,22 @@ async def list_exams(request: Request):
 
     return [dict(row) for row in rows]
 
+
 @router.post("", response_model=ExamResponse, status_code=201)
-async def create_Exam(exam: ExamCreate, request: Request):
+async def create_exam(exam: ExamCreate, request: Request):
     user_id = get_temporary_user_id()
     pool = request.app.state.pool
 
     row = await pool.fetchrow(
         """
         INSERT INTO exam (
-        offering_id, 
-        created_by_user_id, 
-        exam_title, 
-        exam_date, 
-        instructions, 
-        total_marks,
-        status
+            offering_id, 
+            created_by_user_id, 
+            exam_title, 
+            exam_date, 
+            instructions, 
+            total_marks,
+            status
         )
         VALUES ($1, $2, $3, $4, $5, $6, 'draft')
         RETURNING
