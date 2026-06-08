@@ -40,3 +40,12 @@ CREATE TABLE IF NOT EXISTS variant_question (
     UNIQUE (variant_id, question_number),
     UNIQUE (variant_id, exam_question_id),
 );
+
+CREATE TABLE IF NOT EXISTS variant_answer_option (
+    variant_answer_option_id SERIAL PRIMARY KEY,
+    variant_question_id INTEGER NOT NULL REFERENCES variant_question(variant_question_id) ON DELETE CASCADE,
+    answer_option_id INTEGER NOT NULL REFERENCES answer_option(answer_option_id) ON DELETE CASCADE,
+    option_label VARCHAR(10) NOT NULL,
+    UNIQUE (variant_question_id, answer_option_id)
+    UNIQUE (variant_question_id, option_label),
+);
