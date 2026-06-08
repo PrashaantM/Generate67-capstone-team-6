@@ -57,3 +57,13 @@ CREATE TABLE IF NOT EXISTS student (
     last_name VARCHAR(100) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
 );
+
+CREATE TABLE IF NOT EXISTS results_upload (
+    upload_id SERIAL PRIMARY KEY,
+    exam_id INTEGER NOT NULL REFERENCES exam(exam_id) ON DELETE CASCADE,
+    uploaded_by_user_id INTEGER NOT NULL REFERENCES "user"(user_id) ON DELETE CASCADE,
+    upload_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    file_name VARCHAR(255) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'uploaded'
+        CHECK (status IN ('uploaded', 'validated', 'processed', 'failed')),
+);
