@@ -20,6 +20,12 @@ def get_temporary_user_id() -> int:
 
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(request: Request):
+    """
+    returns all exams created by the current user. 
+    
+    for this phase, we will be using temporary user_id 
+    until authentication is implemented by pair 1.
+    """
     user_id = get_temporary_user_id()
     pool = request.app.state.pool
 
@@ -47,6 +53,9 @@ async def list_exams(request: Request):
 
 @router.post("", response_model=ExamResponse, status_code=201)
 async def create_exam(exam: ExamCreate, request: Request):
+    """
+    creates a new exam with status : in draft.
+    """
     user_id = get_temporary_user_id()
     pool = request.app.state.pool
 
