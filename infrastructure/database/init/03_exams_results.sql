@@ -10,3 +10,13 @@ CREATE TABLE IF NOT EXISTS exam (
         CHECK (status IN ('draft','finalized', 'archived')),
     created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS exam_question (
+    exam_question_id SERIAL PRIMARY KEY,
+    exam_id INTEGER NOT NULL REFERENCES exam(exam_id) ON DELETE CASCADE,
+    question_id INTEGER NOT NULL REFERENCES question(question_id) ON DELETE CASCADE,
+    question_number INTEGER NOT NULL,
+    marks NUMERIC(6,2) NOT NULL DEFAULT 1,
+    UNIQUE (exam_id, question_number),
+    UNIQUE (exam_id, question_id)
+);
