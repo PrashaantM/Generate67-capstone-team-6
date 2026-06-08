@@ -42,3 +42,41 @@ async def list_exams(request: Request):
     )
 
     return [dict(row) for row in rows]
+
+@router.post("", response_model=ExamResponse, status_code=201)
+async def create_Exam(exam: ExamCreate, request: Request):
+    user_id = get_temporary_user_id()
+    pool = request.app.state.pool
+
+    row = await pool.fetchrow(
+        """
+        INSERT INTO exam (
+        offering_id, 
+        created_by_user_id, 
+        exam_title, 
+        exam_date, 
+        instructions, 
+        total_marks,
+        status
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, 'draft')
+        RETURNING
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        """,
+        exam.offering_id,
+        user_id,
+        exam.exam_title,
+        exam.exam_date,
+        exam.instructions,
+        exam.total_marks,
+    )
+
+    return dict(row)
