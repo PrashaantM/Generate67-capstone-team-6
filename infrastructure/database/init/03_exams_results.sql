@@ -77,3 +77,13 @@ CREATE TABLE IF NOT EXISTS student_exam_result (
     percentage NUMERIC(5,2) NOT NULL DEFAULT 0,
     UNIQUE (upload_id, student_id),
 );
+
+CREATE TABLE IF NOT EXISTS student_question_response (
+    student_question_response_id SERIAL PRIMARY KEY,
+    student_exam_result_id INTEGER NOT NULL REFERENCES student_exam_result(student_exam_result_id) ON DELETE CASCADE,
+    variant_question_id INTEGER NOT NULL REFERENCES variant_question(variant_question_id) ON DELETE CASCADE,
+    selected_variant_answer_option_id INTEGER REFERENCES variant_answer_option(variant_answer_option_id) ON DELETE SET NULL,
+    is_correct BOOLEAN NOT NULL DEFAULT FALSE,
+    marks_awarded NUMERIC(6,2) NOT NULL DEFAULT 0,
+    UNIQUE (student_exam_result_id, variant_question_id),
+);
