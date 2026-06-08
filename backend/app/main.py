@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.routers import auth, exams, questions, results
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -50,6 +52,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(auth.router,      prefix="/api/v1")
+app.include_router(exams.router,     prefix="/api/v1")
+app.include_router(questions.router, prefix="/api/v1")
+app.include_router(results.router,   prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
