@@ -1,0 +1,105 @@
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+
+from app.auth_utils import decode_token, get_current_user, require_admin
+
+from jose import jwt, JWTError, ExpiredSignatureError
+
+import pytest
+import datetime
+
+secret_key = "super-secret-key"
+valid_payload = {"sub": "1234567890", "name": "John Doe", "admin": True}
+expired_payload = {
+    "sub": "1234567890",
+    "name": "John Doe",
+    "admin": True,
+    "exp": datetime.datetime.now(datetime.timezone.utc)
+    - datetime.timedelta(hours=10),
+}
+instructor_payload = {
+    "sub": "9876543210",
+    "name": "Jane Instructor",
+    "admin": False,
+}
+
+def create_token(payload, key):
+    token = jwt.encode(payload, key, algorithm="HS256")
+    return token
+
+
+def test_decode_token_valid():
+    token = create_token(valid_payload, secret_key)
+    decoded_tocken = decode_token(token, secret_key)
+    assert decoded_tocken == valid_payload
+
+
+def test_decode_token_invalid():
+    token = "thisisnotavalidtoken"
+    with pytest.raises(JWTError):
+        decode_token(token, secret_key)
+
+
+def test_decode_token_expired():
+    token = create_token(expired_payload, secret_key)
+    with pytest.raises(ExpiredSignatureError):
+        decode_token(token, secret_key)
+
+def test_decode_token_signature_invalid():
+    key = "wrong-key"
+    token = create_token(valid_payload, key=key)
+    with pytest.raises(JWTError):
+        decode_token(token, secret_key)
+
+app = FastAPI()
+client = TestClient(app)
+
+
+@app.get("/protected")
+async def protected_route(user: dict = Depends(get_current_user)):
+    return user
+
+
+def test_get_current_user():
+    token = create_token(valid_payload, secret_key)
+    response = client.get("/protected", headers={"Authorization" : f"Bearer {token}"})
+    response = response.json()
+    assert response["sub"] == valid_payload["sub"] and response["name"] == valid_payload["name"]
+
+def test_get_current_user_expired():
+    token = create_token(expired_payload, secret_key)
+    response = client.get("/protected", headers={"Authorization" : f"Bearer {token}"})
+    assert response.status_code == 401
+
+def test_get_current_user_invalid():
+    token = "thisisnotavalidtoken"
+    response = client.get("/protected", headers={"Authorization" : f"Bearer {token}"})
+    assert response.status_code == 401
+    
+def test_get_current_user_no_header():
+    response = client.get("/protected")
+    assert response.status_code == 403
+
+@app.get("/admin")
+async def admin_route(admin: dict = Depends(require_admin)):
+    return admin
+
+def test_require_admin_valid():
+    token = create_token(valid_payload, secret_key)
+    response = client.get("/admin", headers={"Authorization" : f"Bearer {token}"})
+    response = response.json()
+    assert response["admin"] == True
+
+def test_require_admin_invalid():
+    token = create_token(instructor_payload, secret_key)
+    response = client.get("/admin", headers={"Authorization" : f"Bearer {token}"})
+    assert response.status_code == 403
+
+def test_require_admin_no_header():
+    response = client.get("/admin")
+    assert response.status_code == 403
+
+def test_require_admin_invalid_token():
+    token = "invalid-token"
+    response = client.get("/admin", headers={"Authorization" : f"Bearer {token}"})
+    assert response.status_code == 401
