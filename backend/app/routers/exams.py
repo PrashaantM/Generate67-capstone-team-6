@@ -1,24 +1,44 @@
-"""
-Exam management routes.
+from fastapi import APIRouter, Request
 
-GET    /api/v1/exams           — list exams owned by the current user
-POST   /api/v1/exams           — create a new exam (draft status)
-GET    /api/v1/exams/{id}      — get exam details + variant summary
-PATCH  /api/v1/exams/{id}      — update title, description, or status
-DELETE /api/v1/exams/{id}      — delete a draft exam
+from backend.app.schemas.exams import ExamCreate, ExamResponse
 
-POST   /api/v1/exams/{id}/publish   — transition status draft → published
-POST   /api/v1/exams/{id}/close     — transition status published → closed
-
-Implementation notes:
-- Only the exam owner (or an administrator) may mutate an exam
-- Status transitions are one-way: draft → published → closed
-- Publishing triggers the worker to generate exam_variants
-"""
-from fastapi import APIRouter
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
 
-# TODO: implement exam CRUD endpoints
-# TODO: implement publish / close actions
+def get_temporary_user_id() -> int:
+    """
+    Temporary Phase 1 helper.
+
+    Pair 1 is implementing authentication separately.
+    Until auth_utils.py is ready on dev, we use user_id = 1
+    so the exam endpoints can still be built and tested.
+    """
+    return 1
+
+
+@router.get("", response_model=list[ExamResponse])
+async def list_exams(request: Request):
+    user_id = get_temporary_user_id()
+    pool = request.app.state.pool
+
+    rows = await pool.fetch(
+        """
+        SELECT
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        FROM exam
+        WHERE created_by_user_id = $1
+        ORDER BY created_at DESC
+        """,
+        user_id,
+    )
+
+    return [dict(row) for row in rows]
