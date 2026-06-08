@@ -62,10 +62,33 @@ async def _create_pool() -> Optional[asyncpg.Pool]:
         logger.info("Database connection pool established")
         return pool
     except Exception as exc:
-        logger.error("Failed to create connection pool: %s", exc)
+        logger.error("Database connection failed: %s", exc)
         return None
 
 
+
+
+
+# Task handlers (replace with Celery tasks later)
+
+async def _process_exam_variants() -> None:
+    """Generate question-order permutations for each exam variant."""
+    logger.debug("exam_variants: placeholder — no work queued")
+
+
+async def _process_answer_keys() -> None:
+    """Produce answer keys aligned to each exam variant's question order."""
+    logger.debug("answer_keys: placeholder — no work queued")
+
+
+async def _process_csv_imports() -> None:
+    """Ingest student result CSV files and persist scores to the database."""
+    logger.debug("csv_import: placeholder — no work queued")
+
+
+async def _process_analytics() -> None:
+    """Compute aggregate exam analytics (pass rate, score distribution, etc.)."""
+    logger.debug("analytics: placeholder — no work queued")
 
 
 
