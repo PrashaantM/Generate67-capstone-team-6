@@ -67,3 +67,13 @@ CREATE TABLE IF NOT EXISTS results_upload (
     status VARCHAR(20) NOT NULL DEFAULT 'uploaded'
         CHECK (status IN ('uploaded', 'validated', 'processed', 'failed')),
 );
+
+CREATE TABLE IF NOT EXISTS student_exam_result (
+    student_exam_result_id SERIAL PRIMARY KEY,
+    upload_id INTEGER NOT NULL REFERENCES results_upload(upload_id) ON DELETE CASCADE,
+    student_id INTEGER NOT NULL REFERENCES student(student_id) ON DELETE CASCADE,
+    variant_id INTEGER NOT NULL REFERENCES exam_variant(variant_id) ON DELETE CASCADE,
+    total_score NUMERIC(6,2) NOT NULL DEFAULT 0,
+    percentage NUMERIC(5,2) NOT NULL DEFAULT 0,
+    UNIQUE (upload_id, student_id),
+);
