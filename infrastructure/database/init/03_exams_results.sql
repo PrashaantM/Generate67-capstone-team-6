@@ -20,3 +20,13 @@ CREATE TABLE IF NOT EXISTS exam_question (
     UNIQUE (exam_id, question_number),
     UNIQUE (exam_id, question_id)
 );
+
+CREATE TABLE IF NOT EXISTS exam_variant (
+    variant_id SERIAL PRIMARY KEY,
+    exam_id INTEGER NOT NULL REFERENCES exam(exam_id) ON DELETE CASCADE,
+    variant_label VARCHAR(50) NOT NULL,
+    generated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(20) NOT NULL DEFAULT 'generated'
+        CHECK (status IN ('generated', 'finalized', 'exported')),
+    UNIQUE (exam_id, variant_label)
+);
