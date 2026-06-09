@@ -50,12 +50,18 @@ it('unauthorized access redirects correctly', () => {
 // --- admin route ---
 
 it('admin users can access admin routes', () => {
-  renderAt('/admin', { token: makeJwt({ sub: '1' }), role: 'admin' })
+  // role must be in JWT payload — AdminRoute reads from signed token, not localStorage
+  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
   expect(screen.getByRole('heading', { name: 'Admin' })).toBeInTheDocument()
 })
 
 it('non-admin users are denied access to admin routes', () => {
-  renderAt('/admin', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+it('authenticated users visiting /login are redirected to dashboard', () => {
+  renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
 })
 

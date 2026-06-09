@@ -13,6 +13,7 @@ function AuthSetup() {
       logout()
       window.location.href = '/login'
     })
+    return () => setUnauthorizedHandler(null)
   }, [logout])
 
   return null
@@ -24,8 +25,14 @@ export function ProtectedRoute() {
 }
 
 export function AdminRoute() {
-  const { role } = useAuth()
-  return role === 'admin' ? <Outlet /> : <Navigate to="/dashboard" replace />
+  const { token } = useAuth()
+  if (!token) return <Navigate to="/login" replace />
+  try {
+    const { role } = JSON.parse(atob(token.split('.')[1]))
+    return role === 'admin' ? <Outlet /> : <Navigate to="/dashboard" replace />
+  } catch {
+    return <Navigate to="/login" replace />
+  }
 }
 
 function Dashboard() {

@@ -14,15 +14,18 @@ vi.mock('../api/client', () => ({
   setUnauthorizedHandler: vi.fn(),
 }))
 
+import { MemoryRouter } from 'react-router-dom'
 import LoginPage from '../pages/LoginPage'
 import { AuthProvider } from '../context/AuthContext'
 import client from '../api/client'
 
 function renderLoginPage() {
   render(
-    <AuthProvider>
-      <LoginPage />
-    </AuthProvider>
+    <MemoryRouter>
+      <AuthProvider>
+        <LoginPage />
+      </AuthProvider>
+    </MemoryRouter>
   )
 }
 
