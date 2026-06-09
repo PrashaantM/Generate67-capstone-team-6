@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
 import LoginPage from './pages/LoginPage'
+import Layout from './components/Layout'
 
 function AuthSetup() {
   const { logout } = useAuth()
@@ -17,13 +18,48 @@ function AuthSetup() {
   return null
 }
 
+export function ProtectedRoute() {
+  const { token } = useAuth()
+  return token ? <Outlet /> : <Navigate to="/login" replace />
+}
+
+export function AdminRoute() {
+  const { role } = useAuth()
+  return role === 'admin' ? <Outlet /> : <Navigate to="/dashboard" replace />
+}
+
 function Dashboard() {
-  const { logout } = useAuth()
+  return <h1>Dashboard</h1>
+}
+
+function Pair2() {
+  return <h1>Pair 2</h1>
+}
+
+function Pair3() {
+  return <h1>Pair 3</h1>
+}
+
+function Admin() {
+  return <h1>Admin</h1>
+}
+
+export function AppRoutes() {
   return (
-    <div>
-      <h1>Dashboard</h1>
-      <button onClick={logout}>Logout</button>
-    </div>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<Layout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/pair2" element={<Pair2 />} />
+          <Route path="/pair3" element={<Pair3 />} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<Admin />} />
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
   )
 }
 
@@ -32,11 +68,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AuthSetup />
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
+        <AppRoutes />
       </AuthProvider>
     </BrowserRouter>
   )
