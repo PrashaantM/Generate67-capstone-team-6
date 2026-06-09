@@ -1,6 +1,96 @@
 # **Weekly Team Log**
 
+# 5th June, 2026 (Friday) - 11th June, 2026 (Thursday)
+
+## 5th June, 2026 (Friday) - 8th June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(5thJune-8thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#54](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/54)
+    * Create the following tables:
+        * Exam
+        * ExamQuestion
+        * ExamVariant
+        * VariantQuestion
+        * VariantAnswerOption
+        * Student
+        * ResultUpload
+        * StudentExamResult
+        * StudentQuestionResponse
+
+* [UBCO-COSC499-S2026/capstone-team-6#55](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/55)
+    * Create the following schemas with validation:
+        * ExamCreate
+        * ExamResponse
+
+* [UBCO-COSC499-S2026/capstone-team-6#56](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/56)
+    * Create basic exam endpoints with tests:
+        * GET /exams
+        * POST /exams
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#54](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/54)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#55](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/55)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#56](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/56)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** 
+    * The group was able to divide tasks almost equally among all members by dividing the next set of works in phases and pairs of members responsible for each major task with subtask divisions. That made it easy and gave everyone a clear idea on how to proceed. 
+    * I was able to complete the tasks given to me by the internal deadline set up by the team.
+* **What was done:** 
+    * Created the Phase 1 backend database schema for the exams and results components based on the approved ER diagram.
+    * Implemented the exam, exam_question, exam_variant, variant_question, variant_answer_option, student, result_upload, student_exam_result, and student_question_response tables with the required relationships and constraints.
+    * Fixed an ER diagram mismatch by updating the variant_question table so that exam_question_id correctly references the exam_question table instead of the question table.
+    * Created ExamCreate and ExamResponse schemas using Pydantic and added validation rules for exam creation requests and responses.
+    * Implemented the GET /api/v1/exams endpoint to retrieve exams created by the current user and the POST /api/v1/exams endpoint to create new exams with a default draft status.
+    * Added temporary user handling so the endpoints can function until the authentication system developed by Pair 1 is merged.
+    * Created and executed automated tests for the exam endpoints using FastAPI's TestClient and a mocked database connection.
+    * Successfully ran all exam endpoint tests locally and inside Docker, with all tests passing.
+* **What didn't go well:** 
+    * Some integration testing could not be completed because the database connection pool and authentication functionality are being developed by other members. As a result, the endpoints could not be tested against the full application stack yet.
+    * I spent some additional time debugging environment and Docker issues related to module imports and running tests inside containers.
+* **Process Retrospective:** 
+    * Overall, the implementation phase went smoothly because the ER diagram, UML diagram, and backend plan had already been finalized during the design phase. This made it easier to work on the code.
+    * One of the main issues I faced was working on a part that depends on functionality being implemented by 2 other members. Due to this, I had to use a temporary user handling and mocked database objects so that development and testing could continue independently.
+
+### Next Cycle Goals (Personal plan for next week)
+* Review any error with the team and start planning and working on Phase 2 set of tasks planned by the team.
+
 ---
+
 # 30th May, 2026 (Satuday) - 4th June, 2026 (Thursday)
 
 ## 2nd June, 2026 (Tuesday) - 4th June, 2026 (Thursday)
