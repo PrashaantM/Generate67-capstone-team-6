@@ -1,24 +1,82 @@
-"""
-Exam management routes.
+from fastapi import APIRouter, Depends, Request
+from app.auth_utils import get_current_user
 
-GET    /api/v1/exams           — list exams owned by the current user
-POST   /api/v1/exams           — create a new exam (draft status)
-GET    /api/v1/exams/{id}      — get exam details + variant summary
-PATCH  /api/v1/exams/{id}      — update title, description, or status
-DELETE /api/v1/exams/{id}      — delete a draft exam
+from app.schemas.exams import ExamCreate, ExamResponse
 
-POST   /api/v1/exams/{id}/publish   — transition status draft → published
-POST   /api/v1/exams/{id}/close     — transition status published → closed
-
-Implementation notes:
-- Only the exam owner (or an administrator) may mutate an exam
-- Status transitions are one-way: draft → published → closed
-- Publishing triggers the worker to generate exam_variants
-"""
-from fastapi import APIRouter
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
 
-# TODO: implement exam CRUD endpoints
-# TODO: implement publish / close actions
+
+
+
+@router.get("", response_model=list[ExamResponse])
+async def list_exams(request: Request, current_user: dict = Depends(get_current_user)):
+    """
+    Gets all exams created by the current user.
+    """
+    user_id = int(current_user["sub"])
+    pool = request.app.state.pool
+
+    rows = await pool.fetch(
+        """
+        SELECT
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        FROM exam
+        WHERE created_by_user_id = $1
+        ORDER BY created_at DESC
+        """,
+        user_id,
+    )
+
+    return [dict(row) for row in rows]
+
+
+@router.post("", response_model=ExamResponse, status_code=201)
+async def create_exam(exam: ExamCreate, request: Request, current_user: dict = Depends(get_current_user)):
+    """
+    Create a new exam with draft status.
+    """
+    user_id = int(current_user["sub"])
+    pool = request.app.state.pool
+
+    row = await pool.fetchrow(
+        """
+        INSERT INTO exam (
+            offering_id, 
+            created_by_user_id, 
+            exam_title, 
+            exam_date, 
+            instructions, 
+            total_marks,
+            status
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, 'draft')
+        RETURNING
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        """,
+        exam.offering_id,
+        user_id,
+        exam.exam_title,
+        exam.exam_date,
+        exam.instructions,
+        exam.total_marks,
+    )
+
+    return dict(row)
