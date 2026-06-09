@@ -1,3 +1,142 @@
+# 5th June, 2026 (Friday) - 11th June, 2026 (Thursday)
+
+## 7th June, 2026 (Sunday) - 11th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](thanmay-3-clockify.png)
+- Total hours this cycle: 04:59:01
+
+### Current Tasks
+  * Review [PR #53](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/53): Phase 1 exams backend (`p3/phase1/exams-backend`)
+    * Reviewed Khushi's `03_exams_results.sql` against the approved ER diagram and confirmed exam statuses (`draft`, `finalized`, `archived`), result upload statuses, and exam question fields (`question_number`, `marks`)
+    * Reviewed `GET /api/v1/exams` and `POST /api/v1/exams` endpoints and confirmed the response shape: `exam_id`, `offering_id`, `created_by_user_id`, `exam_title`, `exam_date`, `instructions`, `total_marks`, `status`, `created_at`
+    * Noted merge-order dependencies: exams SQL references `course_offering`, `user`, `question`, and `answer_option` from Pair 1 and Pair 2 SQL files
+    * Noted runtime dependency on Pair 1 adding `request.app.state.pool` in `backend/app/main.py`
+    * Left approval feedback on GitHub
+  * Review Pair 1 auth / database / app-shell dependencies
+    * Reviewed current `dev` state: Docker compose with 4 services merged, backend stub routers for `auth`, `exams`, `questions`, and `results`, and worker polling loop present
+    * Tracked that Pair 1 still needs auth/course SQL and database pool setup before live API integration is possible
+    * Confirmed frontend on `dev` is still the backend status placeholder, not the full app shell yet
+  * Review [PR #57](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/57): Kohei auth utility work
+    * Reviewed `auth_utils.py` relevance for future route protection
+    * Confirmed my Phase 1 frontend work does not require full auth yet because mock data can be used first
+    * Noted that Kohei's app shell / router registration is still needed before `/exams` can be wired cleanly
+  * Plan and set up Phase 1 Exams List Page (`feature/<issue-number>-exams-list-page`)
+    * Confirmed my owned files: `frontend/src/pages/exams/ExamsListPage.jsx` and `frontend/src/api/exams.js`
+    * Planned page requirements: title, subtitle, exams table, status badges, exam date, offering/course placeholder, total marks, loading/error/empty states, and placeholder Create Exam action
+    * Planned mock-first approach using Khushi's confirmed API response shape while backend dependencies are pending
+    * Confirmed I should not edit Pair 1 files (`App.jsx`, `Layout.jsx`, `package.json`) or Khushi's backend files without coordination
+  * ClickUp: Build Phase 1 Exams List Page
+    * Updated task status to In Progress
+    * Added notes that API response shape was confirmed with Khushi and implementation will start with mock data
+  * Team workflow review
+    * Reviewed branching expectations: code branches off `dev`, feature branches named `feature/<issue-number>-description`, logs kept on separate logs branch
+  * Individual log update
+    * Prepared Week 3 individual log entry and Clockify evidence
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Review [PR #53](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/53): Phase 1 exams backend
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review [PR #57](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/57): Kohei auth utility work
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review Pair 1 auth/database/app-shell dependencies
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review `dev` branch state and team workflow conventions
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Plan Phase 1 Exams List Page
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Build Phase 1 Exams List Page
+        </td>
+        <td>In Progress
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>ClickUp task update
+        </td>
+        <td>Completed
+        </td>
+        <td>XS
+        </td>
+    </tr>
+    <tr>
+        <td>Individual log update
+        </td>
+        <td>Completed
+        </td>
+        <td>XS
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:**
+    * Reviewing Khushi's PR #53 went well. The exams/results schema aligns with the ER diagram and the basic list/create endpoints give me a clear API contract for the exams list page.
+    * I was able to review team workflow conventions and confirm my file ownership boundaries before starting frontend work.
+    * Coordinating with Khushi on the API response shape helped me plan the exams list page without blocking her backend work.
+* **What was done:**
+    * Reviewed the current `dev` branch state, including Docker compose, backend stub routers, and worker polling loop.
+    * Reviewed PR #53 and PR #57 and left approval feedback on GitHub.
+    * Tracked Pair 1 and Pair 2 dependencies affecting live API integration and SQL merge order.
+    * Planned the Phase 1 Exams List Page scope, mock-first approach, and owned frontend files.
+    * Updated ClickUp task status and notes for the exams list page work.
+    * Prepared this Week 3 individual log entry and Clockify evidence.
+* **What didn't go well:**
+    * My implementation branch for the exams list page is not complete yet because this cycle focused on review, dependency tracking, and planning.
+    * Live API integration is still blocked by Pair 1 database pool setup in `main.py`, upstream SQL from Pair 1 and Pair 2, and Kohei's app shell/router work for `/exams`.
+* **Process Retrospective:**
+    * This cycle shifted from design work into Phase 1 implementation planning. The process is going in the right direction, but cross-pair dependencies need to stay visible so we merge in the right order. Building with mock data first is a reasonable way to keep frontend progress moving while backend dependencies are still pending.
+
+### Next Cycle Goals (Personal plan for next week)
+  * Create the GitHub issue and branch `feature/<issue-number>-exams-list-page` from `dev`
+  * Implement `ExamsListPage.jsx` and `frontend/src/api/exams.js` with mock data first
+  * Open a draft PR into `dev` once the page is ready for review
+  * Switch from mock data to live `GET /api/v1/exams` once Pair 1 pool setup and related SQL are merged
+  * Coordinate with Kohei on `/exams` route registration when the app shell is ready
+
+---
+
 ## 5/29 - 6/6
 
 ### Timesheet
