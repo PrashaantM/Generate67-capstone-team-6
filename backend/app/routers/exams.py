@@ -1,32 +1,21 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
+from app.auth_utils import get_current_user
 
 from app.schemas.exams import ExamCreate, ExamResponse
 
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
-# TODO: Replace with get_current_user from auth_utils.py
-# once Pair 1 authentication is merged into dev.
-def get_temporary_user_id() -> int:
-    """
-    Temporary Phase 1 helper.
 
-    Pair 1 is implementing authentication separately.
-    Until auth_utils.py is ready on dev, we use user_id = 1
-    so the exam endpoints can still be built and tested.
-    """
-    return 1
+
 
 
 @router.get("", response_model=list[ExamResponse])
-async def list_exams(request: Request):
+async def list_exams(request: Request, current_user: dict = Depends(get_current_user)):
     """
-    Gets all exams created by the current user. 
-    
-    for this phase, we wrill be using temporary user_id 
-    until authentication is implemented by pair 1.
+    Gets all exams created by the current user.
     """
-    user_id = get_temporary_user_id()
+    user_id = int(current_user["sub"])
     pool = request.app.state.pool
 
     rows = await pool.fetch(
@@ -52,11 +41,11 @@ async def list_exams(request: Request):
 
 
 @router.post("", response_model=ExamResponse, status_code=201)
-async def create_exam(exam: ExamCreate, request: Request):
+async def create_exam(exam: ExamCreate, request: Request, current_user: dict = Depends(get_current_user)):
     """
     Create a new exam with draft status.
     """
-    user_id = get_temporary_user_id()
+    user_id = int(current_user["sub"])
     pool = request.app.state.pool
 
     row = await pool.fetchrow(

@@ -1,7 +1,9 @@
 from datetime import date, datetime
+import os
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from jose import jwt
 
 from app.routers.exams import router
 
@@ -51,9 +53,23 @@ app.include_router(router, prefix="/api/v1")
 
 client = TestClient(app)
 
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+
+
+def create_test_token():
+    return jwt.encode(
+        {"sub": "1", "firstName": "Khushi", "lastName": "Kishan", "role": "instructor"},
+        SECRET_KEY,
+        algorithm="HS256",
+    )
+
+
+def auth_headers():
+    return {"Authorization": f"Bearer {create_test_token()}"}
+
 
 def test_list_exams_returns_exam_list():
-    response = client.get("/api/v1/exams")
+    response = client.get("/api/v1/exams", headers=auth_headers())
 
     assert response.status_code == 200
 
@@ -74,6 +90,7 @@ def test_list_exams_returns_exam_list():
 def test_create_exam_returns_draft_exam():
     response = client.post(
         "/api/v1/exams",
+        headers=auth_headers(),
         json={
             "offering_id": 2,
             "exam_title": "Midterm 1",
@@ -101,6 +118,7 @@ def test_create_exam_returns_draft_exam():
 def test_create_exam_rejects_empty_title():
     response = client.post(
         "/api/v1/exams",
+        headers=auth_headers(),
         json={
             "offering_id": 2,
             "exam_title": "",
@@ -114,6 +132,7 @@ def test_create_exam_rejects_empty_title():
 def test_create_exam_rejects_negative_total_marks():
     response = client.post(
         "/api/v1/exams",
+        headers=auth_headers(),
         json={
             "offering_id": 2,
             "exam_title": "Midterm 1",
