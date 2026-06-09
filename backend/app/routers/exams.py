@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request
 
-from backend.app.schemas.exams import ExamCreate, ExamResponse
+from app.schemas.exams import ExamCreate, ExamResponse
 
 
 router = APIRouter(prefix="/exams", tags=["exams"])
