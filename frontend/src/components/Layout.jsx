@@ -1,9 +1,89 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import styles from './Layout.module.css'
+
+function NavIcon({ path }) {
+  return (
+    <svg
+      className={styles.navIcon}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  )
+}
+
+const INSTRUCTOR_NAV = [
+  {
+    section: 'Overview',
+    items: [
+      { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
+    ],
+  },
+  {
+    section: 'Teaching',
+    items: [
+      { label: 'Pair 2', to: '/pair2', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
+      { label: 'Pair 3', to: '/pair3', icon: 'M9 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M15 3l2 2-8 8H7v-2l8-8z' },
+    ],
+  },
+]
+
+const ADMIN_NAV = [
+  {
+    section: 'Overview',
+    items: [
+      { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
+    ],
+  },
+  {
+    section: 'Management',
+    items: [
+      { label: 'Admin', to: '/admin', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+    ],
+  },
+]
+
+const PAGE_TITLES = {
+  '/dashboard': 'Dashboard',
+  '/pair2': 'Pair 2',
+  '/pair3': 'Pair 3',
+  '/admin': 'Admin',
+}
+
+function getInitials(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]))
+    const email = payload.sub || payload.email || ''
+    return email.slice(0, 2).toUpperCase() || '??'
+  } catch {
+    return '??'
+  }
+}
+
+function getEmail(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]))
+    return payload.sub || payload.email || 'User'
+  } catch {
+    return 'User'
+  }
+}
 
 export default function Layout() {
-  const { role, logout } = useAuth()
+  const { role, token, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+
+  const navGroups = role === 'admin' ? ADMIN_NAV : INSTRUCTOR_NAV
+  const initials = token ? getInitials(token) : '??'
+  const email = token ? getEmail(token) : ''
+  const roleLabel = role === 'admin' ? 'Administrator' : 'Instructor'
+  const pageTitle = PAGE_TITLES[location.pathname] ?? 'ExamForge'
 
   function handleLogout() {
     logout()
@@ -11,29 +91,56 @@ export default function Layout() {
   }
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <nav aria-label="Sidebar" style={{ width: 200, padding: '20px 0' }}>
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          <li>
-            <NavLink to="/dashboard">Dashboard</NavLink>
-          </li>
-          <li>
-            <NavLink to="/pair2">Pair 2</NavLink>
-          </li>
-          <li>
-            <NavLink to="/pair3">Pair 3</NavLink>
-          </li>
-          {role === 'admin' && (
-            <li>
-              <NavLink to="/admin">Admin</NavLink>
-            </li>
-          )}
-        </ul>
-        <button onClick={handleLogout}>Logout</button>
-      </nav>
-      <main style={{ flex: 1, padding: 20 }}>
-        <Outlet />
-      </main>
+    <div className={styles.shell}>
+      <aside className={styles.sidebar}>
+        <div className={styles.sidebarLogo}>
+          <div className={styles.sidebarLogoIcon}>EF</div>
+          <div className={styles.sidebarLogoText}>
+            ExamForge
+            <span>{roleLabel}</span>
+          </div>
+        </div>
+
+        <nav aria-label="Sidebar" className={styles.sidebarNav}>
+          {navGroups.map(({ section, items }) => (
+            <div key={section} className={styles.navSection}>
+              <div className={styles.navSectionLabel}>{section}</div>
+              {items.map(({ label, to, icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    `${styles.navItem}${isActive ? ' ' + styles.active : ''}`
+                  }
+                >
+                  <NavIcon path={icon} />
+                  {label}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className={styles.sidebarBottom}>
+          <div className={styles.userAvatar}>{initials}</div>
+          <div className={styles.userInfo}>
+            <div className={styles.userName}>{email}</div>
+            <div className={styles.userRole}>{roleLabel}</div>
+          </div>
+          <button className={styles.logoutBtn} onClick={handleLogout}>
+            Log out
+          </button>
+        </div>
+      </aside>
+
+      <div className={styles.mainArea}>
+        <header className={styles.topbar}>
+          <div className={styles.topbarTitle}>{pageTitle}</div>
+        </header>
+        <main className={styles.contentArea}>
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }
