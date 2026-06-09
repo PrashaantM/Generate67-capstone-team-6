@@ -1,0 +1,127 @@
+name: Continuous Integration
+
+# ==============================================================================
+# GUARDRAIL 1: PATH-FILTERED TRIGGERS (TOKEN CONSERVATION)
+# This guardrail prevents GitHub Actions from running when non-application files
+# are modified. Changes to documentation (`docs/**`), logs, or project templates
+# will NOT trigger this script, safely preserving your limited monthly tokens.
+# ==============================================================================
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'                     # Only run if application source code changes
+      - 'test/**'                    # Only run if automated test code changes
+      - '.github/workflows/ci.yml'   # Run if the pipeline configuration itself changes
+  pull_request:
+    branches: [ main, dev ]          # Protect code quality gates on both core branches
+    paths:
+      - 'app/**'
+      - 'test/**'
+      - '.github/workflows/ci.yml'
+
+# ==============================================================================
+# GUARDRAIL 2: AUTO-CANCEL CONCURRENCY (STALE RUN TERMINATION)
+# If a developer pushes multiple commits back-to-back on the same branch, this
+# block instantly kills any older, obsolete test suite sequences that are still
+# actively processing. This stops redundant parallel runs and saves immense token runtime.
+# ==============================================================================
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-suite:
+    runs-on: ubuntu-latest
+
+    # ==============================================================================
+    # OPTIMIZATION FEATURE: DATA INJECTIONS & BACKWARD ENVIRONMENT CONTAINER
+    # Provisions a separate database instance ('postgres_db') in the cloud runner environment.
+    # This creates a safe sandbox, isolating integration tests so they don't corrupt
+    # or write messy test records (like fake student data) into production/dev instances.
+    # ==============================================================================
+    services:
+      postgres_db:
+        image: postgres:16-alpine    # Lightweight production-grade image mirroring container configs
+        env:
+          POSTGRES_USER: capstone_user
+          POSTGRES_PASSWORD: test_secure_password
+          POSTGRES_DB: mcq_test_db
+        ports:
+          - 5432:5432                # Bind local port to match application driver assumptions
+        # HEALTH CHECK GUARDRAIL: Prevents testing logic from initiating before the DB engine
+        # is fully ready to process queries and accept socket handshake requests.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+    # --------------------------------------------------------------------------
+    # Step 1: Clone repository code base into the virtual architecture container
+    # --------------------------------------------------------------------------
+    - name: Checkout Code Base
+      uses: actions/checkout@v4
+
+    # --------------------------------------------------------------------------
+    # Step 2: Establish the native Python runtime engine environment
+    # --------------------------------------------------------------------------
+    - name: Setup Python Environment
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: 'pip'                  # Speed up builds by caching packages between runs
+
+    # --------------------------------------------------------------------------
+    # Step 3: Install all system testing and core application dependencies
+    # --------------------------------------------------------------------------
+    - name: Install Project Dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest pytest-md pytest-cov
+        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+    # --------------------------------------------------------------------------
+    # Step 4: Execute Entire Test Matrix (Unit & Integration Tests)
+    # CRITICAL FALLBACK GAUGE: Uses 'if: always()' so that even if an assertion
+    # fails, the script doesn't instantly halt. This ensures a test report markdown
+    # is still successfully built and posted to the landing page summary dashboard.
+    # --------------------------------------------------------------------------
+    - name: Execute Complete Test Suite
+      if: always()
+      env:
+        # Dynamically map backend database credentials to look at our isolated service container
+        DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
+        ENVIRONMENT: testing
+      run: |
+        # Run pytest, calculate test summary, measure app coverage, and capture status codes
+        pytest --md report.md --cov=app || echo "TESTS_FAILED=true" >> $GITHUB_ENV
+
+    # --------------------------------------------------------------------------
+    # Step 5: Render and Publish Automated Test Summary Report
+    # VISIBILITY FEATURE: Satisfies course mandates by extracting the compiled
+    # markdown test report and printing it directly into the GitHub Actions run summary
+    # pane. Great for copy-pasting verification states into weekly cycles logs!
+    # --------------------------------------------------------------------------
+    - name: Publish Automated Test Summary Report
+      if: always()
+      run: |
+        echo "### � Automated Test Suite Run Summary" >> $GITHUB_STEP_SUMMARY
+        if [ -f report.md ]; then
+          cat report.md >> $GITHUB_STEP_SUMMARY
+        else
+          echo "⚠️ Error: Pytest markdown summary report was not generated successfully." >> $GITHUB_STEP_SUMMARY
+        fi
+
+    # --------------------------------------------------------------------------
+    # Step 6: Assert Build State (The Final Gatekeeper)
+    # Because we caught errors gracefully in Step 4 to ensure log reporting compiled,
+    # this step steps in at the very end to manually fail the pipeline if tests broke.
+    # This physically blocks the Pull Request from being merged into dev/main.
+    # --------------------------------------------------------------------------
+    - name: Assert Testing Pass Status
+      if: env.TESTS_FAILED == 'true'
+      run: |
+        echo "� Error: One or more unit or integration tests failed execution. Pull Request blocked."
+        exit 1
