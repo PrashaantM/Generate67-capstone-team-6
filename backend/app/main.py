@@ -1,0 +1,77 @@
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.routers import auth, exams, questions, results
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info(
+        "MCQ Exam Management Platform API starting — environment=%s",
+        os.getenv("ENVIRONMENT", "development"),
+    )
+    yield
+    logger.info("MCQ Exam Management Platform API shutting down")
+
+
+app = FastAPI(
+    title="MCQ Exam Management Platform",
+    description=(
+        "REST API for MCQ exam creation, variant generation, "
+        "result import, and analytics."
+    ),
+    version="1.0.0",
+    docs_url="/api/v1/docs",
+    redoc_url="/api/v1/redoc",
+    openapi_url="/api/v1/openapi.json",
+    lifespan=lifespan,
+)
+
+# CORS origins are read from the environment so local dev, staging, and
+# production each use the correct frontend URL without code changes.
+_cors_origins = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if o.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+app.include_router(auth.router,      prefix="/api/v1")
+app.include_router(exams.router,     prefix="/api/v1")
+app.include_router(questions.router, prefix="/api/v1")
+app.include_router(results.router,   prefix="/api/v1")
+
+
+@app.get("/health", tags=["System"])
+async def health_check() -> dict:
+    """Liveness probe used by Docker and load balancers."""
+    return {"status": "healthy", "service": "backend"}
+
+
+@app.get("/api/v1/status", tags=["System"])
+async def api_status() -> dict:
+    """Readiness probe and version endpoint consumed by the frontend."""
+    return {
+        "status": "operational",
+        "version": "1.0.0",
+        "environment": os.getenv("ENVIRONMENT", "development"),
+        "service": "mcq-exam-management-platform",
+    }
