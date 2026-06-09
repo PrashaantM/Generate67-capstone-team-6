@@ -1,5 +1,104 @@
 # Individual Log - Ishaan Singh Yadav
+## Implementation Planning and Schema Review Cycle: June 5 - June 8, 2026
 
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-june8.png)
+
+Total tracked time: **05:45:31**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Fri, June 5 | Design video work | Design video preparation / final design explanation | 01:00:00 |
+| Fri, June 5 | Team meeting | Implementation planning and task split discussion | 00:45:31 |
+| Sun, June 7 | Team meeting | Phase planning, pair assignments, and backend/frontend coordination | 02:30:00 |
+| Sun, June 7 | Schema review | DB schema review and ERD/schema alignment | 01:30:00 |
+| Total |  |  | **05:45:31** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Design video preparation
+  - Worked on preparing and refining the design video content.
+  - Focused on explaining the project overview and ER model clearly.
+  - Helped make sure the design explanation matched the final design artifacts.
+
+- Implementation planning
+  - Participated in team planning for the next implementation phase.
+  - Helped review the team work split across three pairs.
+  - Reviewed the phase-based plan for backend, frontend, database, worker, and analytics work.
+  - Confirmed that each pair has clear file ownership to reduce merge conflicts.
+
+- Database schema and ERD alignment
+  - Reviewed the database schema plan against the finalized ER diagram.
+  - Checked differences between the implementation plan and the ERD.
+  - Identified areas where the ERD should be treated as the main source of truth.
+  - Reviewed status enums, foreign keys, table ownership, and naming consistency.
+
+- Pair 2 future work planning
+  - Reviewed my upcoming responsibilities under Pair 2 with Gabriel.
+  - Pair 2 is responsible for Questions and Question Banks.
+  - My planned frontend work includes question bank pages, question forms, import page, question usage panels, and question analytics UI.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| Design Video Work | Complete | S | Helped prepare design video explanation and speaker content. |
+| Team Implementation Planning | Complete | M | Reviewed phase plan, team pairs, branches, and file ownership. |
+| Schema / ERD Review | Complete | M | Compared implementation schema plan against the final ER diagram. |
+| Pair 2 Planning | Complete | M | Reviewed upcoming frontend work for question banks and questions. |
+| Phase 1 Preparation | In Progress | M | Preparing to begin Pair 2 frontend work for the question bank list page. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Worked on the design video preparation.
+- Participated in team meetings for implementation planning.
+- Reviewed the three-phase implementation plan.
+- Reviewed branch assignments for all pairs.
+- Reviewed the file ownership rules for backend, frontend, SQL schema, and worker files.
+- Checked the database schema plan against the finalized ER diagram.
+- Flagged schema mismatches such as enum differences, missing fields, and naming differences.
+- Reviewed my future Pair 2 responsibilities for question bank and question frontend work.
+
+---
+
+### Work In Progress
+
+Current WIP: **2**
+
+- Preparing for Phase 1 Pair 2 frontend implementation.
+- Continuing to check schema/design consistency before coding begins.
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle moved the project from design work into implementation planning. The design video work helped summarize the system clearly, while the team meetings helped divide the implementation into smaller phases and pair responsibilities. The work split is now more structured because each pair has a clear area of ownership and each phase has specific branches and files.
+
+One thing that went well was that the team created a detailed phase plan before starting implementation. This should reduce confusion because each pair knows which files they own and which features they are responsible for. I also reviewed the schema plan against the final ER diagram, which helped catch mismatches before they become backend bugs.
+
+One challenge was that the implementation plan and ER diagram were not perfectly identical. Some names, statuses, and fields were different, so it took extra time to compare them carefully. This was useful because the schema needs to be consistent before the backend and frontend are built on top of it.
+
+---
+
+### Next Cycle Goals
+
+- Start Phase 1 frontend work for Pair 2.
+- Create the question banks list page.
+- Connect the frontend page to the question bank API once the backend endpoint is ready.
+- Coordinate with Gabriel on question bank backend schema and endpoints.
+- Continue checking that implementation follows the final ER diagram.
+- Keep Clockify updated during coding work.
+
+---
 ## Design Follow-up Cycle: June 1 - June 4, 2026
 
 ### Timesheet
