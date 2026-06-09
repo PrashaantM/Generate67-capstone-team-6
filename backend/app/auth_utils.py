@@ -2,8 +2,10 @@ from fastapi import security, Depends, HTTPException, status
 from jose import JWTError, jwt
 from dotenv import load_dotenv
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import os
 
-secret_key = "super-secret-key"
+load_dotenv()
+secret_key = os.getenv("JWT_SECRET_KEY")
 security = HTTPBearer()
 
 def decode_token(token, secret_key):

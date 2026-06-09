@@ -7,8 +7,11 @@ from jose import jwt, JWTError, ExpiredSignatureError
 
 import pytest
 import datetime
+import os
+from dotenv import load_dotenv
 
-secret_key = "super-secret-key"
+load_dotenv()
+secret_key = os.getenv("JWT_SECRET_KEY")
 valid_payload = {"sub": "1234567890", "firstName": "John", "lastName": "Doe", "role": "admin"}
 instructor_payload = {"sub": "9876543210", "firstName": "Jane", "lastName": "Instructor", "role": "instructor"}
 expired_payload = {
