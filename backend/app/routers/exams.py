@@ -23,7 +23,7 @@ async def list_exams(request: Request):
     """
     Gets all exams created by the current user. 
     
-    for this phase, we will be using temporary user_id 
+    for this phase, we wrill be using temporary user_id 
     until authentication is implemented by pair 1.
     """
     user_id = get_temporary_user_id()
