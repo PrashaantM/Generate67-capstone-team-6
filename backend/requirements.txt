@@ -22,4 +22,4 @@ python-multipart==0.0.12
 httpx==0.28.0
 
 # Testing
-pytest==8.4.2
+pytest==9.0.3
