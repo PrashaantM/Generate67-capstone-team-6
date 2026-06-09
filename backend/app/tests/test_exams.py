@@ -53,7 +53,7 @@ app.include_router(router, prefix="/api/v1")
 
 client = TestClient(app)
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
 
 def create_test_token():

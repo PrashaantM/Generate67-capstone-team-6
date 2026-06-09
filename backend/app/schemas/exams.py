@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import Optional, Literal
 
 from pydantic import BaseModel, Field
 
@@ -20,5 +20,5 @@ class ExamResponse(BaseModel):
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float
-    status: str
+    status: Literal["draft", "finalized", "archived"]
     created_at: datetime
