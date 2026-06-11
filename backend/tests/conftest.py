@@ -11,25 +11,26 @@ def is_inside_docker():
 
 @pytest.fixture(scope="session")
 def db_connection():
-    # If inside a container (CI/CD), use the service name 'db'.
-    # If on your local machine, use 'localhost'.
-    db_host = "db" if is_inside_docker() else "localhost"
+    # 1. CI/CD Priority: Use the DATABASE_URL if it exists in the environment
+    db_url = os.getenv("DATABASE_URL")
 
-    user = os.getenv("POSTGRES_USER")
-    password = os.getenv("POSTGRES_PASSWORD")
-    db_name = os.getenv("POSTGRES_DB")
-    port = "5432"
-
-    db_url = f"postgresql://{user}:{password}@{db_host}:{port}/{db_name}"
+    # 2. Local Fallback: If no DATABASE_URL, build it from local .env files
+    if not db_url:
+        db_host = "localhost"
+        user = os.getenv("POSTGRES_USER", "capstone_user")
+        password = os.getenv("POSTGRES_PASSWORD", "test_secure_password")
+        db_name = os.getenv("POSTGRES_DB", "mcq_test_db")
+        db_url = f"postgresql://{user}:{password}@{db_host}:5432/{db_name}"
 
     try:
         conn = psycopg2.connect(db_url)
     except psycopg2.OperationalError as e:
-        print(f"\nDEBUG: Connection failed to {db_host}. Error: {e}")
-        pytest.skip("Database not reachable.")
+        print(f"\nDEBUG: Connection failed. Error: {e}")
+        pytest.skip("Database not reachable. Skipping integration tests.")
 
     yield conn
     conn.close()
+
 
 @pytest.fixture(scope="function")
 def db_cursor(db_connection): # <--- Does it have this argument?
