@@ -113,25 +113,18 @@ jobs:
       if: always()
       working-directory: ./backend
       run: |
-        # ── Overall pass/fail badge ──────────────────────────────────────────
         if [ "${TESTS_FAILED:-false}" = "true" ]; then
           STATUS_ICON="❌"; STATUS_LABEL="FAILED"
         else
           STATUS_ICON="✅"; STATUS_LABEL="PASSED"
         fi
 
-        # Short 7-character commit SHA for display
         SHORT_SHA="${{ github.sha }}"
         SHORT_SHA="${SHORT_SHA:0:7}"
 
-        # Parse coverage totals from the JSON report generated in Step 4
+        # Parse coverage totals — single-line python3 -c to avoid YAML indent issues
         if [ -f coverage.json ]; then
-          read -r COV_PCT COV_STMTS COV_MISS < <(python3 -c '
-import json
-t = json.load(open("coverage.json"))["totals"]
-pct = round(t["percent_covered"], 1)
-print(pct, t["num_statements"], t["missing_lines"])
-')
+          read -r COV_PCT COV_STMTS COV_MISS < <(python3 -c 'import json; t=json.load(open("coverage.json"))["totals"]; print(round(t["percent_covered"],1), t["num_statements"], t["missing_lines"])')
         else
           COV_PCT="N/A"; COV_STMTS="—"; COV_MISS="—"
         fi
@@ -173,25 +166,7 @@ print(pct, t["num_statements"], t["missing_lines"])
         } >> "$GITHUB_STEP_SUMMARY"
 
         if [ -f coverage.json ]; then
-          python3 -c '
-import json
-data = json.load(open("coverage.json"))
-print("| File | Stmts | Miss | Cover |")
-print("|:-----|------:|-----:|------:|")
-for path, info in sorted(data["files"].items()):
-    s = info["summary"]
-    pct = s["percent_covered"]
-    icon = "🟢" if pct == 100 else ("🟡" if pct >= 80 else "🔴")
-    stmts = s["num_statements"]
-    miss = s["missing_lines"]
-    print(f"| `{path}` | {stmts} | {miss} | {icon} {round(pct)}% |")
-t = data["totals"]
-pct = t["percent_covered"]
-t_stmts = t["num_statements"]
-t_miss = t["missing_lines"]
-icon = "🟢" if pct == 100 else ("🟡" if pct >= 80 else "🔴")
-print(f"| **TOTAL** | **{t_stmts}** | **{t_miss}** | **{icon} {round(pct, 1)}%** |")
-' >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json; data=json.load(open("coverage.json")); G,Y,R="🟢","🟡","🔴"; print("| File | Stmts | Miss | Cover |"); print("|:-----|------:|-----:|------:|"); [print("| `%s` | %d | %d | %s %d%% |" % (p, s["num_statements"], s["missing_lines"], G if s["percent_covered"]==100 else Y if s["percent_covered"]>=80 else R, round(s["percent_covered"]))) for p,i in sorted(data["files"].items()) for s in [i["summary"]]]; t=data["totals"]; pct=t["percent_covered"]; print("| **TOTAL** | **%d** | **%d** | **%s %.1f%%** |" % (t["num_statements"], t["missing_lines"], G if pct==100 else Y if pct>=80 else R, pct))' >> "$GITHUB_STEP_SUMMARY"
         else
           echo "> ⚠️ Coverage JSON report not available." >> "$GITHUB_STEP_SUMMARY"
         fi
