@@ -1,21 +1,66 @@
 """
-Authentication routes: registration, login, token refresh.
-
-POST /api/v1/auth/register  — create a new instructor or admin account
-POST /api/v1/auth/login     — exchange credentials for a JWT access token
-POST /api/v1/auth/refresh   — issue a new access token from a refresh token
-
-Implementation notes:
-- Passwords must be hashed with passlib[bcrypt] before storing (never store plaintext)
-- Access tokens: short-lived JWT signed with JWT_SECRET_KEY (HS256)
-- Use python-jose for encoding/decoding tokens
-- Protect downstream routes with a reusable `get_current_user` dependency
+Authentication endpoints
 """
-from fastapi import APIRouter
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.database import get_db
+from app.schemas.auth import LoginRequest, LoginResponse
+from app.security.passwords import verify_password
+from app.security.tokens import create_access_token
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-# TODO: implement POST /register
-# TODO: implement POST /login
-# TODO: implement POST /refresh
+@router.post("/login", response_model=LoginResponse)
+async def login(
+    payload: LoginRequest,
+    db=Depends(get_db),
+):
+    user = await db.fetchrow(
+        """
+        SELECT user_id, first_name, last_name, email, password_hash, role, is_active
+        FROM users
+        WHERE email = $1
+        """,
+        payload.email,
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    if not user["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is inactive",
+        )
+
+    if not verify_password(
+        payload.password,
+        user["password_hash"],
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    access_token = create_access_token(
+        user_id=user["user_id"],
+        role=user["role"],
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "user_id": user["user_id"],
+            "email": user["email"],
+            "first_name": user["first_name"],
+            "last_name": user["last_name"],
+            "role": user["role"],
+        },
+    }
