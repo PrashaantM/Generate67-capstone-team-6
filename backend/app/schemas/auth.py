@@ -23,4 +23,5 @@ class LoginUserResponse(BaseModel):
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    role: Literal["admin", "instructor"]
     user: LoginUserResponse

@@ -21,7 +21,7 @@ async def login(
     user = await db.fetchrow(
         """
         SELECT user_id, first_name, last_name, email, password_hash, role, is_active
-        FROM users
+        FROM "user"
         WHERE email = $1
         """,
         payload.email,
@@ -56,6 +56,7 @@ async def login(
     return {
         "access_token": access_token,
         "token_type": "bearer",
+        "role": user["role"],
         "user": {
             "user_id": user["user_id"],
             "email": user["email"],
