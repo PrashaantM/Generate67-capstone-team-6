@@ -11,10 +11,10 @@ def is_inside_docker():
 
 @pytest.fixture(scope="session")
 def db_connection():
-    # 1. CI/CD Priority: Use the DATABASE_URL if it exists in the environment
+    # 1. CI/CD Priority: Use the DATABASE_URL injected by GitHub Actions
     db_url = os.getenv("DATABASE_URL")
 
-    # 2. Local Fallback: If no DATABASE_URL, build it from local .env files
+    # 2. Local Fallback: If no DATABASE_URL, build it from local variables
     if not db_url:
         db_host = "localhost"
         user = os.getenv("POSTGRES_USER", "capstone_user")
