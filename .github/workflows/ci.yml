@@ -10,13 +10,12 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'app/**'                     # Only run if application source code changes
-      - 'test/**'                    # Only run if automated test code changes
+      - 'backend/**'                     # Everything inside the core application folder
       - '.github/workflows/ci.yml'   # Run if the pipeline configuration itself changes
   pull_request:
     branches: [ main, dev ]          # Protect code quality gates on both core branches
     paths:
-      - 'app/**'
+      - 'backend/**'
       - 'test/**'
       - '.github/workflows/ci.yml'
 
@@ -77,6 +76,7 @@ jobs:
     # Step 3: Install all system testing and core application dependencies
     # --------------------------------------------------------------------------
     - name: Install Project Dependencies
+      working-directory: ./backend
       run: |
         python -m pip install --upgrade pip
         pip install pytest pytest-md pytest-cov
@@ -90,6 +90,7 @@ jobs:
     # --------------------------------------------------------------------------
     - name: Execute Complete Test Suite
       if: always()
+      working-directory: ./backend
       env:
         # Dynamically map backend database credentials to look at our isolated service container
         DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
@@ -106,8 +107,9 @@ jobs:
     # --------------------------------------------------------------------------
     - name: Publish Automated Test Summary Report
       if: always()
+      working-directory: ./backend
       run: |
-        echo "### � Automated Test Suite Run Summary" >> $GITHUB_STEP_SUMMARY
+        echo "### Automated Test Suite Run Summary" >> $GITHUB_STEP_SUMMARY
         if [ -f report.md ]; then
           cat report.md >> $GITHUB_STEP_SUMMARY
         else
