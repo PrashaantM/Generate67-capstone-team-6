@@ -99,23 +99,101 @@ jobs:
         DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
         ENVIRONMENT: testing
       run: |
-        pytest --md-report --md-report-output=report.md --cov=app || echo "TESTS_FAILED=true" >> $GITHUB_ENV
+        pytest \
+          --md-report --md-report-output=report.md \
+          --cov=app --cov-report=term-missing --cov-report=json:coverage.json \
+          || echo "TESTS_FAILED=true" >> $GITHUB_ENV
 
     # --------------------------------------------------------------------------
     # Step 5: Render and Publish Automated Test Summary Report
-    # VISIBILITY FEATURE: Satisfies course mandates by extracting the compiled
-    # markdown test report and printing it directly into the GitHub Actions run summary
-    # pane. Great for copy-pasting verification states into weekly cycles logs!
+    # Builds a rich GitHub Actions job summary with run metadata, per-file test
+    # results from pytest-md-report, and a colour-coded coverage breakdown table.
     # --------------------------------------------------------------------------
     - name: Publish Automated Test Summary Report
       if: always()
       working-directory: ./backend
       run: |
-        echo "### Automated Test Suite Run Summary" >> $GITHUB_STEP_SUMMARY
-        if [ -f report.md ]; then
-          cat report.md >> $GITHUB_STEP_SUMMARY
+        # ── Overall pass/fail badge ──────────────────────────────────────────
+        if [ "${TESTS_FAILED:-false}" = "true" ]; then
+          STATUS_ICON="❌"; STATUS_LABEL="FAILED"
         else
-          echo "⚠️ Error: Pytest markdown summary report was not generated successfully." >> $GITHUB_STEP_SUMMARY
+          STATUS_ICON="✅"; STATUS_LABEL="PASSED"
+        fi
+
+        # Short 7-character commit SHA for display
+        SHORT_SHA="${{ github.sha }}"
+        SHORT_SHA="${SHORT_SHA:0:7}"
+
+        # Parse coverage totals from the JSON report generated in Step 4
+        if [ -f coverage.json ]; then
+          read -r COV_PCT COV_STMTS COV_MISS < <(python3 -c '
+import json
+t = json.load(open("coverage.json"))["totals"]
+pct = round(t["percent_covered"], 1)
+print(pct, t["num_statements"], t["missing_lines"])
+')
+        else
+          COV_PCT="N/A"; COV_STMTS="—"; COV_MISS="—"
+        fi
+
+        # ── Metadata header ──────────────────────────────────────────────────
+        {
+          echo "## ${STATUS_ICON} CI Test Suite — ${STATUS_LABEL}"
+          echo ""
+          echo "| | |"
+          echo "|:--|:--|"
+          echo "| 🌿 **Branch** | \`${{ github.ref_name }}\` |"
+          echo "| 🔖 **Commit** | [\`${SHORT_SHA}\`](https://github.com/${{ github.repository }}/commit/${{ github.sha }}) |"
+          echo "| 👤 **Actor** | @${{ github.actor }} |"
+          echo "| ⚡ **Event** | \`${{ github.event_name }}\` |"
+          echo "| 🐍 **Python** | 3.11 |"
+          echo "| 📊 **Coverage** | **${COV_PCT}%** · ${COV_MISS} lines missed / ${COV_STMTS} statements |"
+          echo "| 🔗 **Run** | [View full logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) |"
+          echo ""
+          echo "---"
+          echo ""
+          echo "### 📋 Test Results by File"
+          echo ""
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        # ── Per-file test results table (from pytest-md-report) ──────────────
+        if [ -f report.md ]; then
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "> ⚠️ Pytest markdown report was not generated." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        # ── Coverage detail table ────────────────────────────────────────────
+        {
+          echo ""
+          echo "---"
+          echo ""
+          echo "### 📊 Coverage by File"
+          echo ""
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [ -f coverage.json ]; then
+          python3 -c '
+import json
+data = json.load(open("coverage.json"))
+print("| File | Stmts | Miss | Cover |")
+print("|:-----|------:|-----:|------:|")
+for path, info in sorted(data["files"].items()):
+    s = info["summary"]
+    pct = s["percent_covered"]
+    icon = "🟢" if pct == 100 else ("🟡" if pct >= 80 else "🔴")
+    stmts = s["num_statements"]
+    miss = s["missing_lines"]
+    print(f"| `{path}` | {stmts} | {miss} | {icon} {round(pct)}% |")
+t = data["totals"]
+pct = t["percent_covered"]
+t_stmts = t["num_statements"]
+t_miss = t["missing_lines"]
+icon = "🟢" if pct == 100 else ("🟡" if pct >= 80 else "🔴")
+print(f"| **TOTAL** | **{t_stmts}** | **{t_miss}** | **{icon} {round(pct, 1)}%** |")
+' >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "> ⚠️ Coverage JSON report not available." >> "$GITHUB_STEP_SUMMARY"
         fi
 
     # --------------------------------------------------------------------------
