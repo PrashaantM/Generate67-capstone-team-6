@@ -8,7 +8,7 @@ from app.security.tokens import SECRET_KEY, ALGORITHM
 client = TestClient(app)
 
 
-def test_login_seeded_admin_success():
+def test_admin_can_log_in():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -35,7 +35,7 @@ def test_login_seeded_admin_success():
     assert payload["role"] == "admin"
 
 
-def test_login_seeded_instructor_success():
+def test_instructor_can_log_in():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -51,7 +51,7 @@ def test_login_seeded_instructor_success():
     assert body["user"]["role"] == "instructor"
 
 
-def test_login_wrong_email_returns_401():
+def test_login_fails_for_unknown_email():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -64,7 +64,7 @@ def test_login_wrong_email_returns_401():
     assert response.json()["detail"] == "Invalid email or password"
 
 
-def test_login_correct_email_wrong_password_returns_401():
+def test_login_fails_for_incorrect_password():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -77,7 +77,7 @@ def test_login_correct_email_wrong_password_returns_401():
     assert response.json()["detail"] == "Invalid email or password"
 
 
-def test_login_invalid_email_format_returns_422():
+def test_login_rejects_invalid_email_format():
     response = client.post(
         "/api/v1/auth/login",
         json={
