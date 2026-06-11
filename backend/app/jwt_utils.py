@@ -25,7 +25,7 @@ def create_token(user_id, role):
 def decode_token(token):
     if token is None or token == "":
         raise JWTError()
-    
+    # JWT format requires 3 parts: header.payload.signature
     if len(token.split(".")) < 3:
         raise JWTError()
     

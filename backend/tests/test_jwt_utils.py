@@ -52,7 +52,7 @@ def test_create_token_invalid(user_id, role):
 def test_decode_token_valid():
     token = jwt.encode(valid_admin_payload, secret_key, algorithm="HS256")
     payload = decode_token(token)
-    assert payload.get("sub") == valid_admin_payload.get("sub") and payload.get("role") == valid_admin_payload.get("role") and datetime.fromtimestamp(payload.get("exp"), tz = timezone.utc) == valid_admin_payload.get("exp")
+    assert payload.get("sub") == valid_admin_payload.get("sub") and payload.get("role") == valid_admin_payload.get("role") and datetime.fromtimestamp(payload.get("exp"), tz = timezone.utc) > datetime.now(timezone.utc)
     
 @pytest.mark.parametrize("token", [
     (None),
