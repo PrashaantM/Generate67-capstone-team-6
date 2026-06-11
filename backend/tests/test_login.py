@@ -1,14 +1,15 @@
+import os
+
 from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.main import app
-from app.security.tokens import SECRET_KEY, ALGORITHM
 
 
 client = TestClient(app)
 
 
-def test_admin_can_log_in():
+def test_admin_login():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -27,15 +28,15 @@ def test_admin_can_log_in():
 
     payload = jwt.decode(
         body["access_token"],
-        SECRET_KEY,
-        algorithms=[ALGORITHM],
+        os.environ["JWT_SECRET_KEY"],
+        algorithms=["HS256"],
     )
 
     assert payload["sub"] == str(body["user"]["user_id"])
     assert payload["role"] == "admin"
 
 
-def test_instructor_can_log_in():
+def test_instructor_login():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -51,7 +52,7 @@ def test_instructor_can_log_in():
     assert body["user"]["role"] == "instructor"
 
 
-def test_login_fails_for_unknown_email():
+def test_unknown_email():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -64,7 +65,7 @@ def test_login_fails_for_unknown_email():
     assert response.json()["detail"] == "Invalid email or password"
 
 
-def test_login_fails_for_incorrect_password():
+def test_incorrect_password():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -77,7 +78,7 @@ def test_login_fails_for_incorrect_password():
     assert response.json()["detail"] == "Invalid email or password"
 
 
-def test_login_rejects_invalid_email_format():
+def test_invalid_email_format():
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -87,3 +88,28 @@ def test_login_rejects_invalid_email_format():
     )
 
     assert response.status_code == 422
+
+
+def test_missing_required_fields():
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "admin@example.com",
+        },
+    )
+    assert response.status_code == 422
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "password": "admin123",
+        },
+    )
+    assert response.status_code == 422
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={},
+    )
+    assert response.status_code == 422
+    

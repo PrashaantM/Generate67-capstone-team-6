@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.database import get_db
 from app.schemas.auth import LoginRequest, LoginResponse
 from app.security.passwords import verify_password
-from app.security.tokens import create_access_token
+from app.jwt_utils import create_token
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -48,9 +48,9 @@ async def login(
             detail="Invalid email or password",
         )
 
-    access_token = create_access_token(
-        user_id=user["user_id"],
-        role=user["role"],
+    access_token = create_token(
+        str(user["user_id"]),
+        user["role"],
     )
 
     return {
