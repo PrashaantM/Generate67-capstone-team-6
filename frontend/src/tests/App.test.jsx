@@ -36,7 +36,7 @@ it('unknown path redirects to /login', () => {
 it('/login renders the login form', () => {
   window.history.pushState({}, '', '/login')
   render(<App />)
-  expect(screen.getByRole('button', { name: 'Login' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 it('/dashboard renders for an authenticated user', () => {
@@ -79,7 +79,7 @@ it('logout button clears token from localStorage', () => {
   localStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
-  act(() => fireEvent.click(screen.getByRole('button', { name: 'Logout' })))
+  act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
   expect(localStorage.getItem('token')).toBeNull()
 })
 
@@ -89,6 +89,6 @@ it('logout button clears role from localStorage', () => {
   localStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
-  act(() => fireEvent.click(screen.getByRole('button', { name: 'Logout' })))
+  act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
   expect(localStorage.getItem('role')).toBeNull()
 })

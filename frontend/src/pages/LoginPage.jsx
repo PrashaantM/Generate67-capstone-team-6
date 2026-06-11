@@ -36,7 +36,9 @@ export default function LoginPage() {
       navigate('/dashboard')
     } catch (err) {
       if (err.response?.status === 401) {
-        setServerError('Invalid credentials')
+        setServerError('Invalid email or password')
+      } else if (err.response?.status === 422) {
+        setServerError('Please enter a valid email address and password.')
       } else {
         setServerError('Server error. Please try again.')
       }

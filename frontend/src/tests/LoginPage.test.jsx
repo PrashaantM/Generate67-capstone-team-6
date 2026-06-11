@@ -83,7 +83,16 @@ it('login fails with invalid credentials', async () => {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bad@test.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
   fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
-  expect(await screen.findByText('Invalid credentials')).toBeInTheDocument()
+  expect(await screen.findByText('Invalid email or password')).toBeInTheDocument()
+})
+
+it('validation error shows form validation message', async () => {
+  client.post.mockRejectedValueOnce({ response: { status: 422 } })
+  renderLoginPage()
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'notvalid' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  expect(await screen.findByText('Please enter a valid email address and password.')).toBeInTheDocument()
 })
 
 it('server errors display error message', async () => {
