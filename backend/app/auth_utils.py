@@ -1,32 +1,122 @@
-from fastapi import security, Depends, HTTPException, status
-from jose import JWTError, jwt
-from dotenv import load_dotenv
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import os
+from typing import Any
+
+from dotenv import load_dotenv
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jose import JWTError, jwt
 
 load_dotenv()
+
 secret_key = os.getenv("JWT_SECRET_KEY")
 security = HTTPBearer()
 
-def decode_token(token, secret_key):
+
+def decode_token(token: str, secret_key: str) -> dict[str, Any]:
     decoded_token = jwt.decode(token=token, key=secret_key, algorithms=["HS256"])
     return decoded_token
-    
-def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
-    try:
-        token = credentials.credentials
-        payload = decode_token(token, secret_key)
-        return payload
-    except JWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="session is expired or invalid token") from exc
 
-def require_admin(credentials: HTTPAuthorizationCredentials = Depends(security)):
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> dict[str, Any]:
     try:
         token = credentials.credentials
         payload = decode_token(token, secret_key)
-    except JWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="session is expired or invalid token") from exc
-    if payload.get("role") != "admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid role")
-    else:
+
+        # Required claims are checked here so protected routes get a safe user object.
+        if not payload.get("sub"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token: missing user id",
+            )
+
+        if not payload.get("role"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token: missing role",
+            )
+
         return payload
+
+    except JWTError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="session is expired or invalid token",
+        ) from exc
+
+
+def require_admin(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    if current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid role",
+        )
+
+    return current_user
+
+
+def require_instructor(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    if current_user.get("role") != "instructor":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid role",
+        )
+
+    return current_user
+
+
+def _get_current_user_id(current_user: dict[str, Any]) -> int:
+    # Ownership helpers depend on a valid user id claim.
+    user_id = current_user.get("sub")
+
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token: missing user id",
+        )
+
+    try:
+        return int(user_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token: invalid user id",
+        ) from exc
+
+
+def require_owner_or_admin(owner_user_id: int, current_user: dict[str, Any]) -> None:
+    """
+    Allows admins to access any resource.
+    Allows instructors/users only if they own the resource.
+    """
+    if current_user.get("role") == "admin":
+        return
+
+    current_user_id = _get_current_user_id(current_user)
+
+    # Return 404 so non-owners do not learn whether the resource exists.
+    if current_user_id != int(owner_user_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resource not found",
+        )
+
+
+def require_owner(owner_user_id: int, current_user: dict[str, Any]) -> None:
+    """
+    Allows only the user/instructor who owns the resource.
+    Admin override is not allowed here.
+    """
+    current_user_id = _get_current_user_id(current_user)
+
+    # Return 404 so non-owners do not learn whether the resource exists.
+    if current_user_id != int(owner_user_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resource not found",
+        )
