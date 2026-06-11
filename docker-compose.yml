@@ -59,6 +59,8 @@ services:
     volumes:
       # Bind-mount lets uvicorn --reload pick up source changes without rebuilding
       - ./backend:/app
+      # Read-only mount so pytest can validate SQL init files from the container
+      - ./infrastructure:/infrastructure:ro
       # Separate volume for __pycache__ prevents macOS permission conflicts
       - backend_cache:/app/__pycache__
     networks:
