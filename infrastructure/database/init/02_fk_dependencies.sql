@@ -1,0 +1,50 @@
+-- =============================================================================
+-- Init dependency tables for 03_exams_results.sql (not Feature 1 scope)
+-- =============================================================================
+--
+-- 03_exams_results.sql is already on dev and references course_offering,
+-- question, answer_option, and "user". These stubs match design.md ER fields
+-- so Docker init succeeds. Pair 1/2 own full implementations in later PRs.
+--
+-- Init order: 01_schema → 02_fk_dependencies → 02_seed → 03_exams_results
+-- =============================================================================
+
+-- ER #2 Course
+CREATE TABLE IF NOT EXISTS course (
+    course_id           SERIAL PRIMARY KEY,
+    created_by_user_id  INTEGER NOT NULL REFERENCES "user"(user_id),
+    course_name         VARCHAR(255) NOT NULL,
+    course_code         VARCHAR(50) NOT NULL,
+    course_description  TEXT
+);
+
+-- ER #3 CourseOffering
+CREATE TABLE IF NOT EXISTS course_offering (
+    offering_id         SERIAL PRIMARY KEY,
+    course_id           INTEGER NOT NULL REFERENCES course(course_id),
+    start_date          DATE,
+    end_date            DATE,
+    section             VARCHAR(20) NOT NULL,
+    term                VARCHAR(50) NOT NULL,
+    year                INTEGER NOT NULL
+);
+
+-- ER #6 Question
+CREATE TABLE IF NOT EXISTS question (
+    question_id         SERIAL PRIMARY KEY,
+    question_text       TEXT NOT NULL,
+    difficulty          VARCHAR(50),
+    topic               VARCHAR(100),
+    learning_outcome      VARCHAR(255),
+    status              VARCHAR(20) NOT NULL DEFAULT 'active'
+                            CHECK (status IN ('draft', 'active', 'archived'))
+);
+
+-- ER #7 AnswerOption
+CREATE TABLE IF NOT EXISTS answer_option (
+    answer_option_id    SERIAL PRIMARY KEY,
+    question_id         INTEGER NOT NULL REFERENCES question(question_id),
+    option_text         TEXT NOT NULL,
+    default_label       VARCHAR(10) NOT NULL,
+    is_correct          BOOLEAN NOT NULL DEFAULT FALSE
+);

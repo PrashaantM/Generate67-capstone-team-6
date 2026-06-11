@@ -3,64 +3,77 @@ Feature 1: User / Auth database schema and seed validation tests.
 
 Owner: Thanmay (Issue #87)
 
-These are static file checks — they do NOT require a running database or Docker.
-They validate that the SQL init scripts meet Feature 1 auth database requirements
-and remain compatible with 03_exams_results.sql on dev.
+Validates 01_schema.sql (user table), 02_seed.sql, and compatibility with
+03_exams_results.sql. FK dependency columns are checked in 02_fk_dependencies.sql.
 
-Run:
+Run locally:
     cd backend && python3 -m pytest tests/test_auth_database.py -v
 
-Functional requirements covered:
-    [F1-FR2]  password_hash column present
-    [F1-FR3]  admin / instructor role constraint
-    [F1-FR11] bcrypt hashes in seed, no plaintext passwords in INSERT
-    [F1-FR12] deactivated user seeded with is_active = false
+Run in Docker (requires infrastructure mount in docker-compose.yml):
+    docker compose down -v && docker compose up --build -d db
+    docker compose run --rm backend pytest tests/test_auth_database.py -v
 """
 
+import os
 from pathlib import Path
 
 import pytest
 
-# Paths relative to repo root (backend/tests/ → parents[2] = capstone-team-6-dev)
-REPO_ROOT = Path(__file__).resolve().parents[2]
-INIT_DIR = REPO_ROOT / "infrastructure" / "database" / "init"
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def _resolve_repo_root() -> Path:
+    """Find repo root from host checkout or Docker mount at /infrastructure."""
+    if Path("/infrastructure/database/init/01_schema.sql").is_file():
+        return Path("/")
+    return _BACKEND_DIR.parent
+
+
+REPO_ROOT = _resolve_repo_root()
+INIT_DIR = (
+    REPO_ROOT / "infrastructure" / "database" / "init"
+    if (REPO_ROOT / "infrastructure").is_dir()
+    else _BACKEND_DIR.parent / "infrastructure" / "database" / "init"
+)
 
 SCHEMA_SQL = INIT_DIR / "01_schema.sql"
+FK_SQL = INIT_DIR / "02_fk_dependencies.sql"
 SEED_SQL = INIT_DIR / "02_seed.sql"
 EXAMS_SQL = INIT_DIR / "03_exams_results.sql"
 
 
-# ---------------------------------------------------------------------------
-# Fixtures — load SQL file contents once per test
-# ---------------------------------------------------------------------------
-
 @pytest.fixture
 def schema_sql():
-    assert SCHEMA_SQL.is_file(), "01_schema.sql must exist"
+    assert SCHEMA_SQL.is_file(), f"01_schema.sql must exist at {SCHEMA_SQL}"
     text = SCHEMA_SQL.read_text(encoding="utf-8")
     assert text.strip(), "01_schema.sql must not be empty"
     return text
 
 
 @pytest.fixture
+def fk_sql():
+    assert FK_SQL.is_file(), f"02_fk_dependencies.sql must exist at {FK_SQL}"
+    text = FK_SQL.read_text(encoding="utf-8")
+    assert text.strip(), "02_fk_dependencies.sql must not be empty"
+    return text
+
+
+@pytest.fixture
 def seed_sql():
-    assert SEED_SQL.is_file(), "02_seed.sql must exist"
+    assert SEED_SQL.is_file(), f"02_seed.sql must exist at {SEED_SQL}"
     text = SEED_SQL.read_text(encoding="utf-8")
     assert text.strip(), "02_seed.sql must not be empty"
     return text
 
 
-# ---------------------------------------------------------------------------
-# 01_schema.sql — User table structure (design.md ER #1)
-# ---------------------------------------------------------------------------
+# --- 01_schema.sql: User table (ER #1) ---
 
-def test_schema_creates_user_table(schema_sql):
-    """User table must use quoted name \"user\" (PostgreSQL reserved word)."""
+def test_schema_creates_user_table_only(schema_sql):
     assert 'CREATE TABLE IF NOT EXISTS "user"' in schema_sql
+    assert "CREATE TABLE IF NOT EXISTS course" not in schema_sql
 
 
 def test_schema_has_required_user_columns(schema_sql):
-    """All User entity fields from design.md must be present."""
     for column in (
         "user_id",
         "first_name",
@@ -76,32 +89,75 @@ def test_schema_has_required_user_columns(schema_sql):
 
 
 def test_schema_enforces_role_check(schema_sql):
-    """Only admin and instructor roles allowed [F1-FR3]."""
     assert "CHECK (role IN ('admin', 'instructor'))" in schema_sql
 
 
-def test_schema_has_placeholder_tables_for_exams_fks(schema_sql):
-    """Minimal tables so 03_exams_results.sql FK refs succeed on Docker init."""
+# --- 02_fk_dependencies.sql: ERD fields for Docker init chain ---
+
+def test_fk_dependencies_has_required_tables(fk_sql):
     for table in ("course", "course_offering", "question", "answer_option"):
-        assert f"CREATE TABLE IF NOT EXISTS {table}" in schema_sql
+        assert f"CREATE TABLE IF NOT EXISTS {table}" in fk_sql
 
 
-# ---------------------------------------------------------------------------
-# Cross-file compatibility with 03_exams_results.sql (already on dev)
-# ---------------------------------------------------------------------------
+def test_fk_dependencies_course_matches_erd(fk_sql):
+    for column in (
+        "course_id",
+        "created_by_user_id",
+        "course_name",
+        "course_code",
+        "course_description",
+    ):
+        assert column in fk_sql
+
+
+def test_fk_dependencies_course_offering_matches_erd(fk_sql):
+    for column in (
+        "offering_id",
+        "course_id",
+        "start_date",
+        "end_date",
+        "section",
+        "term",
+        "year",
+    ):
+        assert column in fk_sql
+
+
+def test_fk_dependencies_question_matches_erd(fk_sql):
+    for column in (
+        "question_id",
+        "question_text",
+        "difficulty",
+        "topic",
+        "learning_outcome",
+        "status",
+    ):
+        assert column in fk_sql
+    assert "CHECK (status IN ('draft', 'active', 'archived'))" in fk_sql
+
+
+def test_fk_dependencies_answer_option_matches_erd(fk_sql):
+    for column in (
+        "answer_option_id",
+        "question_id",
+        "option_text",
+        "default_label",
+        "is_correct",
+    ):
+        assert column in fk_sql
+
+
+# --- Cross-file: 03_exams_results.sql on dev ---
 
 def test_exams_sql_references_user_table():
-    """Exams SQL must reference the same table name defined in 01_schema.sql."""
+    assert EXAMS_SQL.is_file(), f"03_exams_results.sql must exist at {EXAMS_SQL}"
     exams_sql = EXAMS_SQL.read_text(encoding="utf-8")
     assert '"user"(user_id)' in exams_sql
 
 
-# ---------------------------------------------------------------------------
-# 02_seed.sql — Seed users for dev / auth testing
-# ---------------------------------------------------------------------------
+# --- 02_seed.sql ---
 
 def test_seed_includes_required_users(seed_sql):
-    """Admin, instructor, and deactivated test accounts must be seeded."""
     for email in (
         "admin@example.com",
         "instructor@example.com",
@@ -111,15 +167,12 @@ def test_seed_includes_required_users(seed_sql):
 
 
 def test_seed_uses_bcrypt_hashes_not_plaintext(seed_sql):
-    """Passwords stored as bcrypt only [F1-FR11] — not in INSERT values."""
     assert "$2b$" in seed_sql
     insert_block = seed_sql.split("INSERT INTO", 1)[-1]
     assert "password123" not in insert_block
 
 
 def test_seed_marks_deactivated_user_inactive(seed_sql):
-    """Inactive account must have is_active = FALSE [F1-FR12]."""
-    block = seed_sql
-    idx = block.index("deactivated@example.com")
-    snippet = block[idx : idx + 200]
+    idx = seed_sql.index("deactivated@example.com")
+    snippet = seed_sql[idx : idx + 200]
     assert "FALSE" in snippet.upper()
