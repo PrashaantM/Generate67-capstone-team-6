@@ -28,7 +28,8 @@ export function AdminRoute() {
   const { token } = useAuth()
   if (!token) return <Navigate to="/login" replace />
   try {
-    const { role } = JSON.parse(atob(token.split('.')[1]))
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { role } = JSON.parse(atob(part))
     return role === 'admin' ? <Outlet /> : <Navigate to="/dashboard" replace />
   } catch {
     return <Navigate to="/login" replace />
@@ -55,38 +56,20 @@ function Admin() {
 
 export function AppRoutes() {
   return (
-
-/* guard removed for /dashboard*/
-/*
     <Routes>
-  <Route path="/login" element={<LoginPage />} />
-  <Route element={<Layout />}>
-    <Route path="/dashboard" element={<Dashboard />} />
-    <Route path="/pair2" element={<Pair2 />} />
-    <Route path="/pair3" element={<Pair3 />} />
-    <Route element={<AdminRoute />}>
-      <Route path="/admin" element={<Admin />} />
-    </Route>
-  </Route>
-  <Route path="*" element={<Navigate to="/login" replace />} />
-</Routes>
-*/
-
-
-<Routes>
-  <Route path="/login" element={<LoginPage />} />
-  <Route element={<ProtectedRoute />}>        // ← remove this line
-    <Route element={<Layout />}>
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/pair2" element={<Pair2 />} />
-      <Route path="/pair3" element={<Pair3 />} />
-      <Route element={<AdminRoute />}>
-        <Route path="/admin" element={<Admin />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<Layout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/pair2" element={<Pair2 />} />
+          <Route path="/pair3" element={<Pair3 />} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<Admin />} />
+          </Route>
+        </Route>
       </Route>
-    </Route>
-  </Route>                                    // ← remove this line
-  <Route path="*" element={<Navigate to="/login" replace />} />
-</Routes>
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
   )
 }
 

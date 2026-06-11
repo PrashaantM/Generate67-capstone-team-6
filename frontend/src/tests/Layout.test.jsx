@@ -5,7 +5,7 @@ import Layout from '../components/Layout'
 import { AuthProvider } from '../context/AuthContext'
 
 function makeJwt(payload) {
-  const enc = (obj) => btoa(JSON.stringify(obj))
+  const enc = (obj) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
   return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
 }
 

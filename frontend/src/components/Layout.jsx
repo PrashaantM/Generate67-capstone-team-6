@@ -55,9 +55,14 @@ const PAGE_TITLES = {
   '/admin': 'Admin',
 }
 
+function decodePayload(token) {
+  const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+  return JSON.parse(atob(part))
+}
+
 function getInitials(token) {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]))
+    const payload = decodePayload(token)
     const email = payload.sub || payload.email || ''
     return email.slice(0, 2).toUpperCase() || '??'
   } catch {
@@ -67,7 +72,7 @@ function getInitials(token) {
 
 function getEmail(token) {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]))
+    const payload = decodePayload(token)
     return payload.sub || payload.email || 'User'
   } catch {
     return 'User'

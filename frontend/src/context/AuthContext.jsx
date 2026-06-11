@@ -4,7 +4,8 @@ const AuthContext = createContext(null)
 
 function isTokenExpired(token) {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]))
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const payload = JSON.parse(atob(part))
     return payload.exp != null && payload.exp * 1000 < Date.now()
   } catch {
     return true
