@@ -68,6 +68,7 @@ it('401 handler clears auth when triggered', () => {
 
   expect(localStorage.getItem('token')).toBeNull()
   expect(localStorage.getItem('role')).toBeNull()
+  expect(window.location.pathname).toBe('/login')
 })
 
 // --- logout ---
