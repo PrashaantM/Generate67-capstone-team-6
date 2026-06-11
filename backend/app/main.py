@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import auth, exams, questions, results
+from app.database import close_db_pool, create_db_pool
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,8 +21,14 @@ async def lifespan(app: FastAPI):
         "MCQ Exam Management Platform API starting — environment=%s",
         os.getenv("ENVIRONMENT", "development"),
     )
-    yield
-    logger.info("MCQ Exam Management Platform API shutting down")
+
+    await create_db_pool()
+
+    try:
+        yield
+    finally:
+        await close_db_pool()
+        logger.info("MCQ Exam Management Platform API shutting down")
 
 
 app = FastAPI(
