@@ -1,15 +1,19 @@
 import os
 
+import pytest
 from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.main import app
 
 
-client = TestClient(app)
+@pytest.fixture
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
 
 
-def test_admin_login():
+def test_admin_login(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -37,7 +41,7 @@ def test_admin_login():
     assert payload["role"] == "admin"
 
 
-def test_instructor_login():
+def test_instructor_login(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -54,7 +58,7 @@ def test_instructor_login():
     assert body["user"]["role"] == "instructor"
 
 
-def test_unknown_email():
+def test_unknown_email(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -67,7 +71,7 @@ def test_unknown_email():
     assert response.json()["detail"] == "Invalid email or password"
 
 
-def test_incorrect_password():
+def test_incorrect_password(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -80,7 +84,7 @@ def test_incorrect_password():
     assert response.json()["detail"] == "Invalid email or password"
 
 
-def test_deactivated_user():
+def test_deactivated_user(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -93,7 +97,7 @@ def test_deactivated_user():
     assert response.json()["detail"] == "User account is inactive"
 
 
-def test_invalid_email_format():
+def test_invalid_email_format(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
@@ -105,7 +109,7 @@ def test_invalid_email_format():
     assert response.status_code == 422
 
 
-def test_missing_required_fields():
+def test_missing_required_fields(client):
     response = client.post(
         "/api/v1/auth/login",
         json={
