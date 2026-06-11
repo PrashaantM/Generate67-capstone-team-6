@@ -1,8 +1,7 @@
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from app.auth_utils import decode_token, get_current_user, require_admin
-
+from app.auth_utils import decode_token, get_current_user, require_admin, require_instructor, require_owner_or_admin, require_owner
 from jose import jwt, JWTError, ExpiredSignatureError
 
 import pytest
@@ -82,6 +81,10 @@ def test_get_current_user_no_header():
 async def admin_route(admin: dict = Depends(require_admin)):
     return admin
 
+@app.get("/instructor")
+async def instructor_route(instructor: dict = Depends(require_instructor)):
+    return instructor
+
 def test_require_admin_valid():
     token = create_token(valid_payload, secret_key)
     response = client.get("/admin", headers={"Authorization" : f"Bearer {token}"})
@@ -101,3 +104,53 @@ def test_require_admin_invalid_token():
     token = "invalid-token"
     response = client.get("/admin", headers={"Authorization" : f"Bearer {token}"})
     assert response.status_code == 401
+
+def test_require_instructor_valid():
+    token = create_token(instructor_payload, secret_key)
+    response = client.get("/instructor", headers={"Authorization": f"Bearer {token}"})
+    response_json = response.json()
+    assert response.status_code == 200
+    assert response_json["role"] == "instructor"
+
+
+def test_require_instructor_invalid_admin():
+    token = create_token(valid_payload, secret_key)
+    response = client.get("/instructor", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 403
+
+
+def test_require_owner_or_admin_allows_admin():
+    require_owner_or_admin(
+        owner_user_id=999,
+        current_user={"sub": "123", "role": "admin"}
+    )
+
+
+def test_require_owner_or_admin_allows_owner():
+    require_owner_or_admin(
+        owner_user_id=123,
+        current_user={"sub": "123", "role": "instructor"}
+    )
+
+
+def test_require_owner_or_admin_blocks_non_owner():
+    with pytest.raises(HTTPException) as exc_info:
+        require_owner_or_admin(
+            owner_user_id=999,
+            current_user={"sub": "123", "role": "instructor"}
+        )
+    assert exc_info.value.status_code == 404
+
+def test_require_owner_allows_owner():
+    require_owner(
+        owner_user_id=123,
+        current_user={"sub": "123", "role": "instructor"}
+    )
+
+def test_require_owner_blocks_non_owner():
+    with pytest.raises(HTTPException) as exc_info:
+        require_owner(
+            owner_user_id=999,
+            current_user={"sub": "123", "role": "instructor"}
+        )
+    assert exc_info.value.status_code == 404
