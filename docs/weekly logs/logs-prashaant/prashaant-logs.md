@@ -1,3 +1,77 @@
+## Date Range (6/2 - 6/4)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_june4.png)
+
+### Current Tasks (Provide sufficient detail)
+  * Update Documentation Logs and Naming Standards
+    * Updated document log information to reflect feedback and recommendations provided during the team meeting. Created and refined individual log labels, team log labels, and a consistent naming convention to improve project organization and traceability.
+  * Align Use Case Diagram, Prototype, and ER Diagram
+    * Reviewed and matched the Use Case Diagram workflows and prototype mockups against the ER Diagram to ensure consistency between system requirements, user interactions, and database design. Identified discrepancies and updated artifacts as needed.
+  * Backlog Cleanup and Duplicate Resolution
+    * Audited the project backlog to identify duplicate tasks, stories, and entries. Removed redundant items and reorganized backlog content to improve clarity and maintain an accurate project backlog.
+  * Docker Infrastructure Setup
+    * Assisted with Docker infrastructure setup, including environment configuration, containerization planning, and preparation of supporting documentation for future development and deployment workflows.
+
+### Progress Update (since 6/1/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Documentation Log Updates and Naming Standard Creation</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Use Case, Prototype, and ER Diagram Alignment</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Backlog Duplicate Identification and Cleanup</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Docker Infrastructure Setup</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on improving project organization, design consistency, and development infrastructure.
+
+Documentation logs were updated based on feedback received during team meetings, and a standardized naming convention was established for both individual and team logs to improve project traceability.
+
+Significant effort was spent ensuring consistency between the Use Case Diagram, prototype mockups, and ER Diagram. These reviews helped align system requirements, user workflows, and database design before implementation activities begin.
+
+The project backlog was audited to identify and remove duplicate tasks and stories, resulting in a cleaner and more manageable planning process.
+
+Initial Docker infrastructure setup was also completed to support future development, testing, and deployment workflows. Supporting configuration and documentation were prepared to establish a foundation for upcoming implementation work.
+
+### Next Cycle Goals
+
+  * Break large Docker pull request into smaller focused pull requests
+    * Separate Docker Compose configuration, backend API setup, database configuration, and documentation updates into manageable and reviewable changes.
+  * Complete Design Demonstration Video
+    * Finalize and record the design walkthrough video showcasing project architecture, diagrams, prototype functionality, and key design decisions.
+  * Feature Brainstorming and Planning
+    * Collaborate with team members to identify, evaluate, and prioritize upcoming features. Refine requirements and prepare implementation plans for future development cycles.
+
+
+
+<br><br>
+
+
+
 ## Date Range (5/30 - 6/1)
 
 ### Timesheet

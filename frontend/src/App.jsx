@@ -1,35 +1,85 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { AuthProvider, useAuth } from './context/AuthContext'
+import { setUnauthorizedHandler } from './api/client'
+import LoginPage from './pages/LoginPage'
+import Layout from './components/Layout'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-
-export default function App() {
-  const [status, setStatus] = useState(null)
-  const [error, setError] = useState(null)
+function AuthSetup() {
+  const { logout } = useAuth()
 
   useEffect(() => {
-    fetch(`${API_URL}/api/v1/status`)
-      .then((r) => r.json())
-      .then(setStatus)
-      .catch((e) => setError(e.message))
-  }, [])
+    setUnauthorizedHandler(() => {
+      logout()
+      window.location.href = '/login'
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [logout])
 
+  return null
+}
+
+export function ProtectedRoute() {
+  const { token } = useAuth()
+  return token ? <Outlet /> : <Navigate to="/login" replace />
+}
+
+export function AdminRoute() {
+  const { token } = useAuth()
+  if (!token) return <Navigate to="/login" replace />
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { role } = JSON.parse(atob(part))
+    return role === 'admin' ? <Outlet /> : <Navigate to="/dashboard" replace />
+  } catch {
+    return <Navigate to="/login" replace />
+  }
+}
+
+function Dashboard() {
+  return <h1>Dashboard</h1>
+}
+
+function Pair2() {
+  return <h1>Pair 2</h1>
+}
+
+function Pair3() {
+  return <h1>Pair 3</h1>
+}
+
+function Admin() {
+  return <h1>Admin</h1>
+}
+
+
+
+export function AppRoutes() {
   return (
-    <div style={{ fontFamily: 'sans-serif', maxWidth: 600, margin: '60px auto', padding: '0 20px' }}>
-      <h1>MCQ Exam Management Platform</h1>
-      <h2>Backend Status</h2>
-      {error && <p style={{ color: 'red' }}>Error: {error}</p>}
-      {status ? (
-        <pre style={{ background: '#f4f4f4', padding: 16, borderRadius: 6 }}>
-          {JSON.stringify(status, null, 2)}
-        </pre>
-      ) : (
-        !error && <p>Connecting to backend…</p>
-      )}
-      <p>
-        <a href={`${API_URL}/api/v1/docs`} target="_blank" rel="noreferrer">
-          Open API Docs (Swagger)
-        </a>
-      </p>
-    </div>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<Layout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/pair2" element={<Pair2 />} />
+          <Route path="/pair3" element={<Pair3 />} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<Admin />} />
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AuthSetup />
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }

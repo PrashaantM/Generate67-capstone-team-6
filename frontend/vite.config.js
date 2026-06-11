@@ -10,4 +10,9 @@ export default defineConfig({
       usePolling: true,
     },
   },
+  test: {
+    environment: 'happy-dom',
+    globals: true,
+    setupFiles: './src/tests/setup.js',
+  },
 })

@@ -1,0 +1,102 @@
+import { render, screen } from '@testing-library/react'
+import { it, expect, beforeEach } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { AuthProvider } from '../context/AuthContext'
+import { AppRoutes } from '../App'
+
+function makeJwt(payload) {
+  const enc = (obj) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+  return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
+}
+
+function renderAt(path, { token, role } = {}) {
+  if (token) localStorage.setItem('token', token)
+  if (role) localStorage.setItem('role', role)
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </MemoryRouter>
+  )
+}
+
+beforeEach(() => localStorage.clear())
+
+// --- login route ---
+
+it('login route renders successfully', () => {
+  renderAt('/login')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+// --- protected routes ---
+
+it('authenticated users can access protected routes', () => {
+  renderAt('/dashboard', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+it('unauthenticated users are redirected to login', () => {
+  renderAt('/dashboard')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to pair2 redirects to login', () => {
+  renderAt('/pair2')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to pair3 redirects to login', () => {
+  renderAt('/pair3')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to admin redirects to login', () => {
+  renderAt('/admin')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+// --- admin route ---
+
+it('admin users can access admin routes', () => {
+  // role must be in JWT payload — AdminRoute reads from signed token, not localStorage
+  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
+  expect(screen.getByRole('heading', { name: 'Admin' })).toBeInTheDocument()
+})
+
+it('non-admin users are denied access to admin routes', () => {
+  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+it('admin route with malformed JWT redirects to login', () => {
+  renderAt('/admin', { token: 'bad.!!!.token', role: 'admin' })
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+// --- already-authenticated login redirect ---
+
+it('authenticated users visiting /login are redirected to dashboard', () => {
+  renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+// --- placeholder routes ---
+
+it('Pair 2 placeholder route renders', () => {
+  renderAt('/pair2', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Pair 2' })).toBeInTheDocument()
+})
+
+it('Pair 3 placeholder route renders', () => {
+  renderAt('/pair3', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Pair 3' })).toBeInTheDocument()
+})
+
+// --- wildcard ---
+
+it('unknown routes redirect to login', () => {
+  renderAt('/nonexistent')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
