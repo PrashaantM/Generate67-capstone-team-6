@@ -99,8 +99,7 @@ jobs:
         DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
         ENVIRONMENT: testing
       run: |
-        # FIXED: Updated the syntax to use --md-report-file
-        pytest --md-report --md-report-file=report.md --cov=app || echo "TESTS_FAILED=true" >> $GITHUB_ENV
+        pytest --md-report --md-report-output=report.md --cov=app || echo "TESTS_FAILED=true" >> $GITHUB_ENV
 
     # --------------------------------------------------------------------------
     # Step 5: Render and Publish Automated Test Summary Report
