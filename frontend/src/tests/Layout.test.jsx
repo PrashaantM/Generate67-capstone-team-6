@@ -82,12 +82,12 @@ it('admin menu hidden for non-admin users', () => {
 
 it('logout button visible when authenticated', () => {
   renderLayout()
-  expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
 })
 
 it('logout action clears session and redirects', () => {
   renderLayout()
-  fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
   expect(localStorage.getItem('token')).toBeNull()
   expect(localStorage.getItem('role')).toBeNull()
   expect(screen.getByTestId('path')).toHaveTextContent('/login')

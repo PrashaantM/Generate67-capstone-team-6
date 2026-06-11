@@ -27,7 +27,7 @@ beforeEach(() => localStorage.clear())
 
 it('login route renders successfully', () => {
   renderAt('/login')
-  expect(screen.getByRole('heading', { name: 'Login' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 // --- protected routes ---
@@ -39,12 +39,22 @@ it('authenticated users can access protected routes', () => {
 
 it('unauthenticated users are redirected to login', () => {
   renderAt('/dashboard')
-  expect(screen.getByRole('heading', { name: 'Login' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthorized access redirects correctly', () => {
+it('unauthenticated access to pair2 redirects to login', () => {
   renderAt('/pair2')
-  expect(screen.getByRole('heading', { name: 'Login' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to pair3 redirects to login', () => {
+  renderAt('/pair3')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to admin redirects to login', () => {
+  renderAt('/admin')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 // --- admin route ---
@@ -59,6 +69,13 @@ it('non-admin users are denied access to admin routes', () => {
   renderAt('/admin', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
 })
+
+it('admin route with malformed JWT redirects to login', () => {
+  renderAt('/admin', { token: 'bad.!!!.token', role: 'admin' })
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+// --- already-authenticated login redirect ---
 
 it('authenticated users visiting /login are redirected to dashboard', () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
@@ -75,4 +92,11 @@ it('Pair 2 placeholder route renders', () => {
 it('Pair 3 placeholder route renders', () => {
   renderAt('/pair3', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: 'Pair 3' })).toBeInTheDocument()
+})
+
+// --- wildcard ---
+
+it('unknown routes redirect to login', () => {
+  renderAt('/nonexistent')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
