@@ -2,9 +2,10 @@ import { render, act, waitFor } from '@testing-library/react'
 import { it, expect, beforeEach } from 'vitest'
 import { AuthProvider, useAuth } from '../context/AuthContext'
 
-// Builds a fake but structurally valid JWT so isTokenExpired can decode it
+// Builds a structurally valid, base64url-encoded JWT (unsigned — signature is never validated by isTokenExpired)
 function makeJwt(payload) {
-  const enc = (obj) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+  const enc = (obj) =>
+    btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
 }
 
@@ -30,21 +31,24 @@ beforeEach(() => {
 // --- login ---
 
 it('login stores JWT successfully', () => {
+  const token = makeJwt({ sub: '1' })
   renderProvider()
-  act(() => capturedAuth.login('test-jwt', 'admin'))
-  expect(localStorage.getItem('token')).toBe('test-jwt')
+  act(() => capturedAuth.login(token, 'admin'))
+  expect(localStorage.getItem('token')).toBe(token)
 })
 
 it('login stores role successfully', () => {
+  const token = makeJwt({ sub: '1' })
   renderProvider()
-  act(() => capturedAuth.login('test-jwt', 'admin'))
+  act(() => capturedAuth.login(token, 'admin'))
   expect(localStorage.getItem('role')).toBe('admin')
 })
 
 it('auth state updates after login', () => {
+  const token = makeJwt({ sub: '1' })
   renderProvider()
-  act(() => capturedAuth.login('test-jwt', 'instructor'))
-  expect(capturedAuth.token).toBe('test-jwt')
+  act(() => capturedAuth.login(token, 'instructor'))
+  expect(capturedAuth.token).toBe(token)
   expect(capturedAuth.role).toBe('instructor')
 })
 

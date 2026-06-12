@@ -83,3 +83,21 @@ export default function App() {
     </BrowserRouter>
   )
 }
+
+
+
+/*
+Admin:
+admin@example.com
+password123
+
+Instructor:
+instructor@example.com
+password123
+
+Inactive account:
+deactivated@example.com
+password123
+
+http://localhost:8000/api/v1/auth/login
+*/

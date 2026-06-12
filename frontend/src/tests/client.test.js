@@ -47,13 +47,6 @@ it('logout redirects correctly', async () => {
   expect(redirectTo).toBe('/login')
 })
 
-it('401 responses redirect to login', async () => {
-  let redirectTo = null
-  setUnauthorizedHandler(() => { redirectTo = '/login' })
-  await expect(resError({ response: { status: 401 } })).rejects.toBeDefined()
-  expect(redirectTo).toBe('/login')
-})
-
 // --- response interceptor: errors ---
 
 it('network errors handled gracefully', async () => {

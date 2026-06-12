@@ -7,9 +7,9 @@ import styles from './LoginPage.module.css'
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [activeTab, setActiveTab] = useState('instructor')
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
+  const [showForgotPassword, setShowForgotPassword] = useState(false)
   const { login, token } = useAuth()
   const navigate = useNavigate()
 
@@ -36,7 +36,10 @@ export default function LoginPage() {
       navigate('/dashboard')
     } catch (err) {
       if (err.response?.status === 401) {
-        setServerError('Invalid credentials')
+        setServerError('Invalid email or password')
+        setShowForgotPassword(true)
+      } else if (err.response?.status === 422) {
+        setServerError('Please enter a valid email address and password.')
       } else {
         setServerError('Server error. Please try again.')
       }
@@ -55,29 +58,8 @@ export default function LoginPage() {
         </div>
 
         <p className={styles.loginSubtitle}>
-          Exam creation, variants, and analytics — in one place.
+          Exam creation, variants, and analytics in one place!
         </p>
-
-        <div className={styles.loginTabs} role="tablist">
-          <button
-            role="tab"
-            aria-selected={activeTab === 'instructor'}
-            className={`${styles.loginTab} ${activeTab === 'instructor' ? styles.active : ''}`}
-            onClick={() => setActiveTab('instructor')}
-            type="button"
-          >
-            Instructor
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === 'administrator'}
-            className={`${styles.loginTab} ${activeTab === 'administrator' ? styles.active : ''}`}
-            onClick={() => setActiveTab('administrator')}
-            type="button"
-          >
-            Administrator
-          </button>
-        </div>
 
         <form onSubmit={handleSubmit}>
           <div className={styles.formGroup}>
@@ -112,6 +94,11 @@ export default function LoginPage() {
 
           {serverError && (
             <p role="alert" className={styles.serverError}>{serverError}</p>
+          )}
+          {showForgotPassword && (
+            <p className={styles.forgotPassword}>
+              <a href="mailto:support@examforge.com">Forgot your password? Contact support.</a>
+            </p>
           )}
 
           <button type="submit" className={styles.submitBtn}>
