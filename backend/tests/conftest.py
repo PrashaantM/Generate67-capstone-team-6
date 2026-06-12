@@ -13,6 +13,7 @@ SCHEMA_DIR = REPO_ROOT / "infrastructure" / "database" / "init"
 SCHEMA_FILES = (
     "01_schema.sql",
     "02_fk_dependencies.sql",
+    "02_seed.sql",
     "03_exams_results.sql",
 )
 
