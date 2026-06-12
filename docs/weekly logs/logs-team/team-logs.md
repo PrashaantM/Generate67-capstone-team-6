@@ -56,7 +56,7 @@ As of now, we don't have allocated Task IDs for the tasks we will be working on,
 | Team Member | Logged Hours |
 |-------------|-------------|
 | Gabriel Sofekun | 16:57:58 |
-| Ishaan Singh Yadav |  N/A |
+| Ishaan Singh Yadav |  15:46:13 |
 | Kohei Sawabe | 18:38:08 |
 | Prashaant Mudgala | 16:42:39 |
 | Khushi Lakshmi Kishan | 13:52:47 |
