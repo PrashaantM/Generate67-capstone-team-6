@@ -58,7 +58,7 @@ export default function LoginPage() {
         </div>
 
         <p className={styles.loginSubtitle}>
-          Exam creation, variants, and analytics — in one place.
+          Exam creation, variants, and analytics in one place!
         </p>
 
         <form onSubmit={handleSubmit}>

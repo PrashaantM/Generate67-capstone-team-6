@@ -23,7 +23,7 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && _onUnauthorized) {
+    if (error.response?.status === 401 && _onUnauthorized && localStorage.getItem('token')) {
       _onUnauthorized()
     }
     return Promise.reject(error)
