@@ -2,8 +2,6 @@ import { useEffect, useReducer, useState } from 'react'
 import client from '../api/client'
 import styles from './InstructorAccounts.module.css'
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 function deriveStatus(instructor) {
   if (!instructor.is_active) return 'Inactive'
   if (!instructor.last_login) return 'Pending'
@@ -28,8 +26,7 @@ function getInitials(first, last) {
   return `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase()
 }
 
-// ── modal form reducer ───────────────────────────────────────────────────────
-
+// Shared form state used by both Add and Edit modals
 const EMPTY_FORM = {
   first_name: '',
   last_name: '',
@@ -55,8 +52,6 @@ function validate(form) {
   else if (form.password.length < 8) errors.password = 'At least 8 characters'
   return errors
 }
-
-// ── AddAccountModal ──────────────────────────────────────────────────────────
 
 function AddAccountModal({ onClose, onCreated }) {
   const [form, dispatch] = useReducer(formReducer, EMPTY_FORM)
@@ -212,8 +207,6 @@ function AddAccountModal({ onClose, onCreated }) {
   )
 }
 
-// ── EditAccountModal ─────────────────────────────────────────────────────────
-
 function editFormFromInstructor(inst) {
   return {
     first_name: inst.first_name,
@@ -350,8 +343,6 @@ function EditAccountModal({ instructor, onClose, onUpdated }) {
   )
 }
 
-// ── DeleteConfirmModal ───────────────────────────────────────────────────────
-
 function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
   const [deleting, setDeleting] = useState(false)
   const [serverError, setServerError] = useState(null)
@@ -395,8 +386,6 @@ function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
     </div>
   )
 }
-
-// ── main component ───────────────────────────────────────────────────────────
 
 export default function InstructorAccounts() {
   const [instructors, setInstructors] = useState([])

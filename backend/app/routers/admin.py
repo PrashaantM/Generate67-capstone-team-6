@@ -1,6 +1,4 @@
-"""
-Admin user management endpoints (admin role required).
-"""
+# Admin-only endpoints for managing instructor accounts
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
