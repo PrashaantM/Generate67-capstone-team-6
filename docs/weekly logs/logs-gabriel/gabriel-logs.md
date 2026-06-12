@@ -1,9 +1,137 @@
 # Individual Project Log
-## Cycle Date Range: May 29, 2026 - June 4, 2026
+<br><br>
+# Cycle Date Range: June 5, 2026 - June 11, 2026
+![Clockify report](gabriel_clockify_june11a.jpg)![Clockify report](gabriel_clockify_june11b.jpg)
+
+## June 11, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 06:59:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Completed GitHub Actions CI Workflow with automated build validation reporting.
+* **Associated Project Board Tasks:** [Task IDs: #49]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Integration tests (DB) | #ID: N/A | 04:08:00 | Completed | L | Implemented and debugged 14 ci pipeline, succesfully integrating all teammates tests into one workflow. |
+| Project proof of life phase implementation and presenation | #ID: N/A | 02:51:00 | Completed | S | Group met to review, troubleshoot and demo presentation of current state of the Exam Forge App |
+
+
+##  June 10, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 04:13:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Feature 1: Authentication testing implementation and feature documentation
+* **Associated Project Board Tasks:** [Task IDs: #85]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Boundary value analysis tests for feature 1 | #ID: N/A | 03:02:00 | Completed | L | All six critical boundaries of the authentication feature were implemented, using mock data allows for test isolation
+| Feature 1 specifications documentaion| #ID: N/A | 01:11:00 | Completed | L | The README document in the root file was updated with feature 1 specification and implementation plans and execution
+
+<br><br>
+# Cycle Date Range: June 5, 2026 - June 8, 2026
+![Clockify report](gabriel_clockify_june08.jpg)
+
+## June 8, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 04:45:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Database integration testing and schema validation.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Integration tests (DB) | #ID: N/A | 03:00:00 | Completed | L | Implemented and debugged 14 integration tests. |
+| Dependency management | #ID: N/A | 00:45:00 | Completed | S | Froze dependencies and generated requirements.txt. |
+| Pull Request Prep | #ID: N/A | 01:00:00 | Completed | M | Drafted PR documentation and initialized testing reports. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 3
+* **Work In Progress (WIPs):** Finalizing PR submission.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Successfully passed the full integration test suite, including schema, and constraint validations.
+* **What was done:** Developed comprehensive DB integration tests and pipeline automation.
+* **What didn't go well:** Debugging foreign key and type mismatches was time-intensive.
+* **Process Retrospective:** The iterative testing approach significantly improved the reliability of the database layer.
+
+### Next Cycle Goals (Personal plan for next session)
+* Submit Pull Request and coordinate with team for review.
+
+---
+
+##  June 6, 2026 daily log
+
+### Time Reporting
+* **Total Hours this Cycle:** 03:15:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Automated testing and CI integration.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Configure GitHub Actions | #ID: N/A | 02:00:00 | Completed | L | Successfully implemented automated test execution on push. |
+| Troubleshooting pipeline | #ID: N/A | 01:15:00 | Completed | M | Resolved environment configuration issues in CI runner. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 2
+* **Work In Progress (WIPs):** Preparing for full integration test implementation.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** CI pipeline is now functional and executing tests.
+* **What was done:** Full GitHub Actions configuration and environment debugging.
+* **What didn't go well:** Initial issues with database container connectivity within the CI environment.
+* **Process Retrospective:** Automated testing is yielding faster feedback cycles.
+
+### Next Cycle Goals (Personal plan for next session)
+* Begin integration testing implementation for the database layer.
+
+---
+
+
+##  June 5, 2026 daily log
+
+### Time Reporting
+* **Total Hours this Cycle:** 02:30:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Automated testing infrastructure.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Unit test development | #ID: N/A | 01:00:00 | Completed | M | Developed initial unit tests for core utility functions. |
+| CI/CD Pipeline research | #ID: N/A | 01:30:00 | In Progress | L | Researched and started initial GitHub Actions configuration. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** Setting up automated CI pipeline.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Unit tests were written and verified quickly.
+* **What was done:** Initialized unit testing and pipeline architecture.
+* **What didn't go well:** Researching pipeline YAML syntax took longer than anticipated.
+* **Process Retrospective:** Need to stay focused on documentation for YAML configuration.
+
+### Next Cycle Goals (Personal plan for next session)
+* Finish configuring GitHub Actions pipeline.
+
+<br><br>
+
+# Cycle Date Range: May 29, 2026 - June 4, 2026
 ![Clockify report](gabriel_clockify_june4.jpg)
 
 
-### Cycle Date Range: June 4, 2026
+## June 4, 2026
 
 ### Time Reporting
 
@@ -36,8 +164,7 @@
 <br><br>
 
 
-
-### Cycle Date Range: June 3, 2026
+## June 3, 2026 daily log
 
 ### Time Reporting
 * **Total Hours this Cycle:** 01:12:00
@@ -65,11 +192,8 @@
 * Record the final video presentation.
 
 ---
-<br><br>
 
-
-
-### Daily log: June 2, 2026
+##  June 2, 2026 daily log
 
 #### Time Reporting
 
@@ -99,12 +223,9 @@
 * Record and finalize the design document video presentation.
 * Continue establishing the system testing architecture.
 
+<br><br>
 
-
-<br>
-
-## Cycle Date Range: May 29, 2026 - June 1, 2026
-
+# Cycle Date Range: May 29, 2026 - June 1, 2026
 ### Time Reporting
 * **Clockify / Timesheet Link:** ![Clockify report](gabriel_clockify_june01.jpg)
 * **Total Hours this Cycle:** 04:56:00
@@ -136,13 +257,12 @@
 * Develop the dashboard and maintain the two required logs on the doc branches.
 
 
-
 <br><br>
 
-## Cycle Date Range: May 24, 2026 - May 28, 2026
+# Cycle Date Range: May 24, 2026 - May 28, 2026
 
-### Time Reporting
 * **Clockify / Timesheet Link:** ![Clockify report](gabriel_clockify_0524.jpg)
+### Time Reporting
 * **Total Hours this Cycle:**
 
 ### Tasks & Features Overview
