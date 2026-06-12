@@ -1,3 +1,166 @@
+## 6/9 - 6/11
+
+### Timesheet
+Clockify report
+![alt text](kohei-5-clockify.png)
+- Total hours this cycle: 09:19:54
+
+### Current Tasks (Provide sufficient detail)
+  * jwt utils (PR #86, Issue #80)
+    * Implemented JWT utility functions `create_token(user_id, role)` and `decode_token(token)` in `jwt_utils.py` using HS256. Raises `JWTError` on invalid/empty input and propagates `ExpiredSignatureError` for expired tokens. Added `test_jwt_utils.py` covering valid / invalid / expired cases for both functions. No new dependencies (`python-jose`, `python-dotenv`). Merged into `dev` from `feature/jwt_utils`. Closes #80.
+  * Review PR #68 (Feature 1: Admin/frontend auth)
+    * Reviewing the frontend auth PR (AuthContext, API client, LoginPage). Still open; review required.
+  * Review PR #69 (Feature 1: Admin/routing layout)
+    * Reviewed routing + route protection (`ProtectedRoute`, `AdminRoute`) and the app `Layout`. Approved; merged into `dev`. Closes #61.
+  * Review PR #88 (Feature 1: User/auth DB schema and seed users)
+    * Reviewed the user table schema, seed users, and tests. Requested changes (out-of-scope tables, Docker-based test run); approved after fixes and merged into `dev`. Closes #87.
+  * Team meeting: Finalize Login feature and presentation preparation
+    * Meeting 5, June 11. Finalized the Proof-of-Life workflow. Demo gaps: admin creating instructor accounts, forgot password. Bug fixes: role selector, exams endpoint auth.
+  * Team meeting
+    * Meeting 3, June 9. Progress review and planning; assigned feature ownership and set Feature Set #1 for July 7.
+
+### Progress Update (since 6/9/2026)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>jwt utils (PR #86)
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #68
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #69
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #88
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+For Friday's Proof-of-Life demo, I focused on implementing Login end-to-end, and most of the Login feature is now done.
+
+`jwt_utils` (PR #86) went quickly: the code was close to what I wrote last cycle, so my understanding had already carried over and the edge cases and error handling were familiar.
+
+The reviews were where the time went. Review PR #88 took longer than expected: most of it was the judgment call of whether to let the out-of-scope SQL (the placeholder FK tables) into the PR, rather than the review itself. Review PR #68 was slow because of the sheer number of files to go through, and it's still open because final adjustments are continuing on that branch; even so, I think I flagged the points that needed flagging.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Complete the two features I'll own through to MVP. The plan is to split the work into roughly 12 features with each member taking two, though the assignments aren't finalized yet.
+- Update the design document to match the functional requirements provided by the professor by reviewing the diff against them.
+
+---
+
+
+## 6/5 - 6/8
+
+### Timesheet
+Clockify report
+![alt text](kohei-4-clockify.png)
+- Total hours this cycle: 09:18:14
+
+### Current Tasks (Provide sufficient detail)
+  * Implement auth_utils (PR #57)
+    * Added JWT authentication utility functions in `app/auth_utils.py` to protect API routes: `decode_token` (decodes/verifies a HS256 JWT), `get_current_user` (FastAPI dependency extracting the current user from a Bearer token, returns 401 on invalid/expired tokens), and `require_admin` (additionally enforces `role == "admin"`, returns 403 on insufficient role). No new external dependencies (uses existing `python-jose`, `fastapi`, `python-dotenv`). Added 12 pytest/TestClient tests against minimal `/protected` and `/admin` routes, covering valid/invalid/expired tokens and missing auth headers. Closes #51, #52.
+  * Review #53 Phase 1: Add exams backend schema and endpoints
+    * Reviewed the Phase 1 exams/results schema and the `GET`/`POST /api/v1/exams` endpoints. Flagged that the test cases should run inside Docker (author then added pytest to requirements and made them Docker-runnable). After auth (PR #57) merged, requested a rebase onto `dev` and replacing the temporary `get_temporary_user_id()` helper with `get_current_user` from `app.auth_utils`. PR still open.
+  * Review PR #37: Docker / compose setup (+ individual log, team log)
+    * Reviewed the Docker infrastructure PR (Dockerfiles for all three services, `docker-compose.yml` with healthcheck-gated dependencies, `.env.example`, `.gitignore` updates). Requested changes: the worker must `raise` on DB connection failure instead of silently continuing; flagged `passlib[bcrypt]` as unmaintained (last release Oct 2020) and worth replacing eventually (non-blocker). Conversations resolved. Also wrote the individual log and team log.
+  * Review PR #45: Docker followup / backend API
+    * Reviewed the FastAPI router scaffolding across the auth, exams, questions, and results domains (routers registered under `/api/v1`, route plans documented in module docstrings, missing prefixes added). Requested changes: `python-jose` is outdated, recommended PyJWT as the alternative; reiterated the passlib concern. Approved after the fixes (merged, +2,972 lines across 28 files).
+  * Team meeting: Deciding which features should be developed (June 5)
+    * Finalized the Design video submission. Decided to keep individual/team logs on a separate `logs` branch instead of `dev`. Kohei and Gabi were assigned to review the Docker setup PR.
+  * Team meeting (June 7)
+    * Proof-of-Life planning and work division. Discussed iterative vs. incremental development and split the team into three pairs (Pair 1: Prashaant + Kohei — Auth & App Shell). Planned the Phase 1 deliverables to reach an end-to-end "proof of life" running in Docker (login works, Question Banks and Exams pages load) before the meeting with Scott.
+
+### Progress Update (since 6/5/2026)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Implement auth_utils (PR #57)
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review #53 (exams backend schema & endpoints)
+        </td>
+        <td>In Review
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #37 (Docker / compose setup)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #45 (Docker followup / backend API)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+The auth_utils work (PR #57) took more time than I expected. This was my first time doing TDD, so thinking through the edge cases and the matching error handling was hard, and I used AI to help facilitate that process. Reviewing the Docker PRs (#37, #45) also took time, but it was manageable: starting the review from `docker-compose.yml` led me to every file that needed to be checked. 
+
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+Deliver Pair 1 (Prashaant + Kohei) tasks of Phase 1
+
+- **Database** (`01_auth_courses.sql`): User (id, email, password_hash, role, is_active, created_at), Course (id, code, name, description, created_by), and CourseOffering (id, course_id, term, year, section, instructor_id) tables
+- **Backend**
+  - `app/main.py`: add the asyncpg pool to `app.state.pool` in the lifespan; include all pair routers
+  - `app/routers/auth.py`: `POST /api/v1/auth/register` (hashed password, role assignment) and `POST /api/v1/auth/login` (returns a JWT with a role claim)
+- Get the end-to-end "proof of life" working in Docker (login works, Question Banks and Exams pages load) before Friday
+- Update and merge the individual log before Friday meeting
+
+---
+
 ## 6/2 - 6/4
 
 ### Timesheet
