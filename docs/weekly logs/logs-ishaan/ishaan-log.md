@@ -1,4 +1,107 @@
 # Individual Log - Ishaan Singh Yadav
+
+## Feature 1 Review and Authentication Testing Cycle: June 9 - June 11, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-june11.png)
+
+Total tracked time: **10:30:00**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Tue, June 9 | Team meeting | Feature 1 planning and authentication/backend coordination | 03:00:00 |
+| Wed, June 10 | Feature work | Feature 1 authentication, RBAC, and backend review work | 03:00:00 |
+| Thu, June 11 | Team meeting | Coordination on overlapping login, JWT, database, and testing work | 02:30:00 |
+| Thu, June 11 | PR review | Feature 1 PR review for auth database, login API, JWT, RBAC, and Docker tests | 02:00:00 |
+| Total |  |  | **10:30:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Feature 1 authentication and RBAC review
+  - Reviewed authentication-related backend work for Feature 1.
+  - Checked how login, JWT utilities, database seed users, and RBAC helpers connect together.
+  - Verified that role values and JWT payload fields match the RBAC route protection helpers.
+  - Tested protected-route and role-based access helper behaviour through the backend test suite.
+
+- User/auth database and seed user review
+  - Reviewed the shared user/auth database schema and seed user setup.
+  - Checked that the schema includes required fields such as user id, email, password hash, role, and active status.
+  - Verified that seeded admin, instructor, and deactivated users support login and inactive-account testing.
+  - Helped identify and verify fixes for Docker path issues involving database init files.
+
+- Login API review
+  - Reviewed the login backend branch after it was updated to use the shared user table and seeded accounts.
+  - Tested successful admin and instructor login.
+  - Tested invalid credentials, deactivated user handling, invalid email format, and missing required fields.
+  - Verified that the login tests pass after updating the local Docker database URL and rebuilding the database volume.
+
+- Docker and integration testing
+  - Ran backend tests inside Docker after rebuilding the backend image and resetting the PostgreSQL volume.
+  - Checked merge behaviour between Feature 1 branches to catch integration issues early.
+  - Verified that the full backend test suite passed after the latest database and login changes.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| Feature 1 RBAC Review | Complete | M | Verified RBAC/auth utility tests still pass with merged Feature 1 work. |
+| User/Auth Database Review | Complete | M | Reviewed schema, seed users, Docker mount fix, and database tests. |
+| Login API Review | Complete | M | Re-tested updated login branch with shared DB seed users. |
+| Docker Integration Testing | Complete | M | Rebuilt backend, reset DB volume, and ran login/full backend test suites. |
+| PR Review Coordination | In Progress | S | Continued coordinating with teammates on overlapping auth work. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Reviewed Feature 1 user/auth database schema and seed user PR.
+- Verified Docker test failures related to the infrastructure folder mount and confirmed the fix.
+- Re-tested the database branch after updates and confirmed the backend suite passed.
+- Reviewed the login API branch after it was updated to use the shared database work.
+- Updated local `.env` database connection settings for Docker testing.
+- Reset the PostgreSQL Docker volume so the latest schema and seed files were loaded.
+- Ran login-specific tests and the full backend test suite in Docker.
+- Confirmed that login, auth database, JWT, RBAC, and exam tests passed together.
+- Communicated review findings and integration issues to teammates.
+
+---
+
+### Work In Progress
+
+Current WIP: **2**
+
+- Continuing Feature 1 PR review and integration testing.
+- Preparing to move from authentication review work back into assigned implementation tasks.
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle focused on reviewing and testing the overlapping Feature 1 authentication work. The main work was not only checking individual pull requests, but also making sure the login API, JWT utilities, RBAC helpers, database schema, and seed users worked together after merging with the latest development branch.
+
+One thing that went well was that testing through Docker helped catch real integration issues early. Some problems only appeared after resetting the database volume and running the backend inside the container, such as missing infrastructure mounts, mismatched seed users, and table-name differences. Verifying these issues step by step made the review comments more specific and useful.
+
+A challenge was that multiple teammates were working on connected authentication pieces at the same time. Login depended on seeded users, JWT utilities depended on shared token fields, and RBAC depended on consistent roles and user ids. Because of that, reviewing one branch often required checking how it behaved with another branch already merged into `dev`.
+
+---
+
+### Next Cycle Goals
+
+- Finish any remaining Feature 1 PR reviews.
+- Continue checking that login, JWT, database, and RBAC work stay consistent after merges.
+- Start shifting back toward implementation work assigned to my next feature area.
+- Keep testing with Docker before approving backend changes.
+- Keep Clockify updated while doing review and implementation work.
+
+---
+
 ## Implementation Planning and Schema Review Cycle: June 5 - June 8, 2026
 
 ### Timesheet
