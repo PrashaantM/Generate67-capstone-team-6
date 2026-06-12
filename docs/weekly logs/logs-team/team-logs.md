@@ -6,6 +6,305 @@
 
 ## Date Range
 
+June 5th, 2026 - June 11th, 2026
+
+---
+
+## Features in the Project Plan Cycle
+
+1. Completing Feature 1: Shared Login, Authentication, and Role-Based Access Control.
+2. Implementing backend login, JWT utilities, RBAC helpers, and authentication database support.
+3. Connecting frontend authentication to backend login endpoints.
+4. Adding authentication test coverage for login, JWTs, RBAC helpers, and database seed validation.
+5. Preparing the login feature for the proof-of-life demo.
+
+---
+
+## Associated Tasks from Project Board
+
+| Task ID | Description | Feature | Assigned To | Status |
+|---------|-------------|---------|-------------|--------|
+| #60 | Frontend authentication and API integration | Login / Auth | Prashaant Mudgala | Completed |
+| #80 | JWT utility functions and tests | Login / Auth | Kohei Sawabe | Completed |
+| #82 | Backend RBAC route protection helpers | Login / Auth | Ishaan Singh Yadav | Completed |
+| #84 | Authentication testing suite and API documentation validation | Login / Auth | Gabriel Sofekun | Completed |
+| #87 | User/authentication database schema and seed users | Login / Auth | Thanmay Gopal | Completed |
+| #90 | Real backend login API and integration tests | Login / Auth | Khushi Lakshmi Kishan | Completed |
+
+---
+
+## Tasks for Next Cycle
+
+| Task ID | Description | Assigned To |
+|---------|-------------|-------------|
+| N/A | Create roadmap, milestones, and critical path for Feature Set #1 | All members |
+
+The team has already divided Feature Set #1 Tasks into 13 major features so that each individual member can own up one entire feature. For the Proof of Life demo, everyone contributed to working towards Feature 1 which was Login (Authentication and Authorization). For next cycle, we have decided to meet up after our presentation to create a roadmap with milestones and determine critical path for our project and plan in a way where each team member takes up 2 Features with all functional requirements under that feature to do entirely which will cover Backend, Frontend, and Database for that entire feature. This way, work will be divided equally among 6 members and with a milestone plan ahead, it will be much more neater to keep track of all issues and tasks in the future. 
+
+As of now, we don't have allocated Task IDs for the tasks we will be working on, so that is kept blank until we discuss during the meeting and create all issues and take up responsibilities for the first set of tasks from Feature Set #1. 
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-3.png)
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|-------------|-------------|
+| Gabriel Sofekun | 16:57:58 |
+| Ishaan Singh Yadav |  N/A |
+| Kohei Sawabe | 18:38:08 |
+| Prashaant Mudgala | 16:42:39 |
+| Khushi Lakshmi Kishan | 13:52:47 |
+| Thanmay Gopal | 8:13:12 |
+
+
+---
+
+## Completed Tasks
+
+| Task ID | Description | Completed By |
+|---------|-------------|-------------|
+| #60 | Frontend authentication and API integration | Prashaant Mudgala |
+| #80 | JWT utility functions and tests | Kohei Sawabe |
+| #82 | Backend RBAC route protection helpers | Ishaan Singh Yadav |
+| #84 | Authentication testing suite and API documentation validation | Gabriel Sofekun |
+| #87 | User/authentication database schema and seed users | Thanmay Gopal |
+| #90 | Real backend login API and integration tests | Khushi Lakshmi Kishan |
+| N/A | Fix login UI so users do not select separate Instructor/Admin login buttons | Prashaant Mudgala |
+| N/A | Add admin ability to create instructor accounts after login | Prashaant Mudgala |
+
+---
+
+## In Progress Tasks / To Do
+
+The following are bug fixes.
+
+| Task ID | Description | Assigned To |
+|---------|-------------|-------------|
+| N/A | Create roadmap, milestones, and critical path for Feature Set #1 | All members |
+
+---
+
+## Test Report / Testing Status
+
+Authentication testing was completed across backend utilities, database schema validation, login API integration, and frontend authentication support.
+
+| Team Member | Testing Completed |
+|-------------|------------------|
+| Ishaan Singh Yadav | Tested RBAC helpers locally using Docker. `docker compose run --rm backend pytest tests/test_auth_utils.py -v` passed with 19 auth utility tests. Full backend test run also passed with 23 total tests. |
+| Gabriel Sofekun | Ran `pytest -v tests/test_auth.py`, with 6/6 tests passing. Also ran `pytest --cov=app tests/` and reported 95% application logic coverage. |
+| Kohei Sawabe | Ran JWT utility tests using `docker compose exec backend pytest tests/test_jwt_utils.py`. Tests covered valid token creation, invalid inputs, valid decoding, malformed tokens, and expired token rejection. |
+| Thanmay Gopal | Ran `python3 -m pytest tests/test_auth_database.py -v` to validate authentication database schema, seed users, bcrypt usage, inactive user flag, and SQL compatibility. |
+| Khushi Lakshmi Kishan | Ran Docker-based integration tests against the real PostgreSQL database using `docker compose exec backend pytest tests/test_login.py -v`. Tests covered admin login, instructor login, unknown email, incorrect password, deactivated user, invalid email format, and missing required fields. |
+
+---
+
+## Overview
+
+This week, the team focused on completing Feature 1, which was the shared login, authentication, and role-based access control feature for the proof-of-life demo. The feature was divided so that each member could work on a separate part without blocking the others.
+
+Thanmay completed the database foundation by creating the shared user table, adding role validation, seeding active admin and instructor users, and adding an inactive user for testing. Kohei added the JWT helper functions for creating and decoding tokens. Ishaan added backend authorization helpers for instructor-only access, owner-only access, and admin-or-owner access. Khushi implemented the real backend login route, password verification, request/response schemas, database connection helper, and integration tests. Gabriel added the authentication testing suite and validation coverage. Prashaant completed the frontend login flow, AuthContext, protected route setup, API client, localStorage session handling, and automatic logout behavior.
+
+By the end of the cycle, the main authentication pieces were completed separately and tested. The next cycle will focus on the Proof of Life demo, fixing remaining login UI/authentication issues, adding admin account creation, and planning the next Feature Set #1 roadmap.
+
+---
+
+## Meeting Notes
+
+### Meeting 1 - June 5th, 2026
+
+| | |
+|--|--|
+| **Date** | June 5th, 2026 |
+| **Agenda** | Finalize Design video submission + First coding phase work breakdown |
+| **Duration** | 10:16 am - 11:43 am |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:** 
+- Discussed to not merge individual and team logs to dev branch and create a new branch called logs branch just for all logs.
+- Divide work into respective features and set internal deadlines to start development by the next meeting.
+- Prioritize Feature setup (choose which to do first) and create issues in order.
+
+**Additional Tasks:**
+- Finish video  - Ishaan
+- Set up a logs branch as the main branch for individual and team logs. - ishaan
+- Code review Docker setup branch (Kohei and Gabi)
+- Complete PR split (backend bootstrap) - Prashaant
+- Edit database schema Saturday night (6th June, 2026) - Khushi and Ishan
+- Complete feature list below - Thanmay
+- Automation agent to create log PR’s - Ishaan
+
+**Bug fix:** 
+- frontend port is doesn’t fetch data
+
+**Next Steps:** (To be done by 3:30 pm on 7th June, 2026)
+- Clean and split up the Docker PR
+- Create logs branch and move every individual and team log from dev branch to logs branch
+- Manually add the schema structure
+
+**Feature list**
+
+1. Authentication and Role-Based Access Control: Users need to log in securely, and the system must separate instructor and administrator permissions.
+2. Administrator Dashboard: Admins need a dashboard to manage instructor accounts, permissions, and platform access.
+3. Instructor Dashboard: Instructors need a main hub to view courses, exams, results, analytics, and quick actions.
+4. Course Management: Instructors should be able to create, edit, view, and organize courses.
+5. Course Offering Management: The system should track specific course runs, such as term, year, and section.
+6. Question Bank Management: Instructors need reusable question banks organized by course, topic, difficulty, and source.
+7. Question Creation and Editing: The system should allow instructors to create MCQs, edit question text, set difficulty, topic, and learning outcomes.
+8. Answer Option Management: Each question needs answer choices, correct answer marking, and default labels like A, B, C, and D.
+9. Exam Builder: Instructors should be able to build exams by selecting questions from question banks.
+10. Exam Question Ordering and Marks: The system should let instructors reorder questions and assign marks for each question.
+11. Exam Variant Generation: The system should generate multiple shuffled versions of the same exam.
+12. Answer Key Generation: Each variant needs its own correct answer key because question and option order may change.
+13. Exam Preview: Instructors should be able to preview exams and variants before exporting them.
+14. PDF Export: The system should export printable exam PDFs and separate answer key PDFs.
+15. Result CSV Upload: Instructors should upload marked-result CSV files from an external scanner or marking process.
+16. CSV Validation and Error Handling: The system should check uploaded files for missing columns, invalid variants, duplicate students, or formatting errors.
+17. Student Record Storage: Student information should be stored from result files, but students should not log into the system.
+18. Student Exam Result Storage: The system should store each student’s total score, percentage, exam, and variant written.
+19. Student Question Response Storage: The system should store each student’s selected answer, correctness, and marks for every question.
+20. Analytics Dashboard: Instructors should see class average, median, highest score, lowest score, and score distributions.
+21. Question Performance Analysis: The system should identify weak questions by showing how students performed on each question.
+22. Grade and Report Export: Instructors should export results and analysis as CSV or report files for records.
+23. Testing Suite: The project should include backend and frontend tests for login, exams, variants, CSV uploads, scoring, analytics, and exports.
+
+---
+
+### Meeting 2 - June 7th, 2026
+
+| | |
+|--|--|
+| **Date** | June 7th, 2026 |
+| **Agenda** | Proof of Life planning and work division |
+| **Duration** | 3:30 pm - 5:54 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:** 
+- Discussed how to divide the feature set and proceed with the application - Iterative vs Incremental development.
+- Decided to create files inside the skeleton folder set as we need while developing.
+- Work on different branches at the same time.
+- Discussed and worked on a basic plan to divide work in pairs as following:
+  - Pair 1 - Prashaant + Kohei
+  - Pair 2 - Ishan + Gabi
+  - Pair 3 - Khushi + Thanmay
+- Each pair has to deliver the deliverables in 3 pre-planned phases.
+
+**Bug fix:** 
+- N/A
+
+**Next Steps:** (To be done by )
+- Start with Phase 1 as follows by Tuesday morning before meeting with Scott:
+
+**Pair 1 (Auth & App Shell)**
+- Set up authentication (login/register).
+- Create a user/course database schema.
+- Add React routing, protected routes, and login page.
+
+**Pair 2 (Question Banks)**
+- Create a question bank database schema.
+- Implement basic question bank create/list APIs.
+- Build question banks page.
+
+**Pair 3 (Exams)**
+- Create exam database schema.
+- Implement basic exam create/list APIs.
+- Build exams page.
+
+**Phase 1 Goal**
+- Users can log in.
+- Question Banks page loads.
+- Exams page loads.
+- End-to-end "proof of life" working in Docker.
+
+- Update the individual log accordingly after working on phase 1 and keep it ready and merged before the meeting with Scott.
+
+---
+
+### Meeting 3 - June 9th, 2026
+
+| | |
+|--|--|
+| **Date** | June 9th, 2026 |
+| **Agenda** | Review of Current Progress |
+| **Duration** | 10:00 am - 12:31 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:** 
+- Update the Kanban board and ClickUp based on the current progress.
+- Talk to the professor about whether we can re-design the design documents based on the feedback and rubric.
+- Auth Utils get_current_user done by Kohei needs to be modified and Exam and Result tests done by Khushi needs to reflect those changes once done.
+- Review the new Feature Set #1 posted by the professor and match it to ours based on whatever might be missing and also review the Requirements list posted by the professor to do the same.
+- Update team logs regularly not just once a week. It needs to be updated after every PR merge and every task done by members.
+- Try exploring YouTrack for tracking instead of duplicating tasks.
+- Make sure the plan connects everything within the phase and subtasks clearly.
+- Focus on thinking about the requirements and deliverables. Only user requirements are listed but there are more on the requirements list that we can refer to.
+- Make sure everyone owns a feature and not like there are half the people just doing backend and half just doing frontend.
+
+**Bug fix:** 
+- Fix requested review on PRs and re-request for review.
+- Delete the tests file that is inside the app folder and move it to the outside app.
+
+**Next Steps:** 
+- Work on the Proof of Life presentation until Friday from Tuesday onwards.
+- Re-design the design documents after Friday.
+- Test the schemas that we worked on as it is important to deploy.
+- Connect sql tables to the database as they are not connected as of now.
+- Plan to build feature set #1 by July 7th by dividing work equally among all 6 members.
+
+---
+
+### Meeting 4 - June 10th, 2026
+
+| | |
+|--|--|
+| **Date** | June 10th, 2026 |
+| **Agenda** | Prepare for Proof of Life |
+| **Duration** | 7:00 pm - 7:50 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:** 
+- Checked on everyone’s progress and set an internal deadline of 11:59 pm on June 10th, 2026 so that in the next meeting we can check up everyone’s workflow. This is for the Proof of Life presentation on Friday.
+- Review everyone’s PRs by 10 am on June 11th, 2026 and make all requested changes by 12 pm so that we can have a final walkthrough at 3:30 pm.
+
+**Bug fix:** 
+- N/A
+
+**Next Steps:**
+- Complete the current assigned tasks for Feature 1 by 11:59 pm.
+
+---
+
+### Meeting 5 - June 11th, 2026
+
+| | |
+|--|--|
+| **Date** | June 11th, 2026 |
+| **Agenda** | Finalizing workflow for Proof of Life |
+| **Duration** | 3:30 pm - 5:43|
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:** 
+- Discussed the changes made after changes were requested on backend PRs which were then made and merged accordingly.
+- Frontend was worked to integrate with the backend functionality and call the endpoints upon clicking the button.
+- Admin should be able to create instructor accounts after login. Right now, we only have functionality for logging in as an instructor/ admin but an admin should be able to create an account as well for the demo.
+- No forgot password option available for instructors right now. That should be available.
+
+**Bug fix:** 
+- Instructor and Admin have different login on the UI but the login with the right credentials work anywhere instead of just role specific login. Therefore, remove the option to click on the role in the UI.
+- Exams endpoint is not authenticated.
+
+**Next Steps:**
+- Work on admin being able to create an instructor account as well.
+
+---
+
+## Date Range
+
 May 30th, 2026 - June 4th, 2026
 
 ---
