@@ -43,7 +43,8 @@ const ADMIN_NAV = [
   {
     section: 'Management',
     items: [
-      { label: 'Admin', to: '/admin', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+      { label: 'Instructor Accounts', to: '/admin/instructors', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+      { label: 'Permissions', to: '/admin/permissions', icon: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' },
     ],
   },
 ]
@@ -52,7 +53,8 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/pair2': 'Courses: A list of courses that the instructor can manage (to be implemented in the future)',
   '/pair3': 'Question Banks: To be implemented in the future (filterable by topics, difficulty, active/archived, etc.)',
-  '/admin': 'Admin',
+  '/admin/instructors': 'Instructor Accounts',
+  '/admin/permissions': 'Permissions',
 }
 
 function decodePayload(token) {

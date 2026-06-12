@@ -1,0 +1,358 @@
+import { useEffect, useReducer, useState } from 'react'
+import client from '../api/client'
+import styles from './InstructorAccounts.module.css'
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+function deriveStatus(instructor) {
+  if (!instructor.is_active) return 'Inactive'
+  if (!instructor.last_login) return 'Pending'
+  return 'Active'
+}
+
+function formatLastLogin(ts) {
+  if (!ts) return 'Never'
+  const diff = Date.now() - new Date(ts).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins} min ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  if (days < 7) return `${days} day${days > 1 ? 's' : ''} ago`
+  const weeks = Math.floor(days / 7)
+  return `${weeks} week${weeks > 1 ? 's' : ''} ago`
+}
+
+function getInitials(first, last) {
+  return `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase()
+}
+
+// ── modal form reducer ───────────────────────────────────────────────────────
+
+const EMPTY_FORM = {
+  first_name: '',
+  last_name: '',
+  email: '',
+  password: '',
+  department: '',
+  is_active: true,
+}
+
+function formReducer(state, action) {
+  if (action.type === 'set') return { ...state, [action.field]: action.value }
+  if (action.type === 'reset') return EMPTY_FORM
+  return state
+}
+
+function validate(form) {
+  const errors = {}
+  if (!form.first_name.trim()) errors.first_name = 'Required'
+  if (!form.last_name.trim()) errors.last_name = 'Required'
+  if (!form.email.trim()) errors.email = 'Required'
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Invalid email'
+  if (!form.password) errors.password = 'Required'
+  else if (form.password.length < 8) errors.password = 'At least 8 characters'
+  return errors
+}
+
+// ── AddAccountModal ──────────────────────────────────────────────────────────
+
+function AddAccountModal({ onClose, onCreated }) {
+  const [form, dispatch] = useReducer(formReducer, EMPTY_FORM)
+  const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [serverError, setServerError] = useState(null)
+
+  function set(field) {
+    return (e) => {
+      const value = field === 'is_active' ? e.target.value === 'Active' : e.target.value
+      dispatch({ type: 'set', field, value })
+      setErrors((prev) => ({ ...prev, [field]: undefined }))
+    }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    const errs = validate(form)
+    if (Object.keys(errs).length) {
+      setErrors(errs)
+      return
+    }
+
+    setSubmitting(true)
+    setServerError(null)
+    try {
+      const payload = {
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        department: form.department.trim() || null,
+        is_active: form.is_active,
+      }
+      const res = await client.post('/admin/users', payload)
+      onCreated(res.data)
+      dispatch({ type: 'reset' })
+      onClose()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      if (err.response?.status === 409) {
+        setErrors({ email: 'An account with this email already exists' })
+      } else {
+        setServerError(detail || 'Something went wrong. Please try again.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div className={styles.modal}>
+        <div className={styles.modalHeader}>
+          <h2 id="modal-title" className={styles.modalTitle}>Add Instructor Account</h2>
+          <p className={styles.modalSubtitle}>Create a new instructor login (User table)</p>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div className={styles.fieldRow}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="first_name">FIRST NAME</label>
+              <input
+                id="first_name"
+                className={`${styles.input} ${errors.first_name ? styles.inputError : ''}`}
+                placeholder="Jane"
+                value={form.first_name}
+                onChange={set('first_name')}
+                autoComplete="off"
+              />
+              {errors.first_name && <span className={styles.fieldError}>{errors.first_name}</span>}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="last_name">LAST NAME</label>
+              <input
+                id="last_name"
+                className={`${styles.input} ${errors.last_name ? styles.inputError : ''}`}
+                placeholder="Smith"
+                value={form.last_name}
+                onChange={set('last_name')}
+                autoComplete="off"
+              />
+              {errors.last_name && <span className={styles.fieldError}>{errors.last_name}</span>}
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="email">EMAIL</label>
+            <input
+              id="email"
+              type="email"
+              className={`${styles.input} ${errors.email ? styles.inputError : ''}`}
+              placeholder="j.smith@university.edu"
+              value={form.email}
+              onChange={set('email')}
+              autoComplete="off"
+            />
+            {errors.email && <span className={styles.fieldError}>{errors.email}</span>}
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="password">PASSWORD</label>
+            <input
+              id="password"
+              type="password"
+              className={`${styles.input} ${errors.password ? styles.inputError : ''}`}
+              placeholder="Min. 8 characters"
+              value={form.password}
+              onChange={set('password')}
+              autoComplete="new-password"
+            />
+            {errors.password && <span className={styles.fieldError}>{errors.password}</span>}
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="department">DEPARTMENT</label>
+            <input
+              id="department"
+              className={styles.input}
+              placeholder="Computer Science"
+              value={form.department}
+              onChange={set('department')}
+              autoComplete="off"
+            />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="account_status">ACCOUNT STATUS</label>
+            <select
+              id="account_status"
+              className={styles.select}
+              value={form.is_active ? 'Active' : 'Inactive'}
+              onChange={set('is_active')}
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+
+          {serverError && <p className={styles.serverError}>{serverError}</p>}
+
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={submitting}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.submitBtn} disabled={submitting}>
+              {submitting ? 'Creating…' : 'Create Account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ── main component ───────────────────────────────────────────────────────────
+
+export default function InstructorAccounts() {
+  const [instructors, setInstructors] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [filter, setFilter] = useState('All')
+  const [search, setSearch] = useState('')
+  const [showModal, setShowModal] = useState(false)
+
+  useEffect(() => {
+    client
+      .get('/admin/users')
+      .then((res) => setInstructors(res.data))
+      .catch(() => setError('Failed to load instructor accounts'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  function handleCreated(newInstructor) {
+    setInstructors((prev) => [newInstructor, ...prev])
+  }
+
+  const filtered = instructors.filter((inst) => {
+    const status = deriveStatus(inst)
+    const matchesFilter = filter === 'All' || status === filter
+    const q = search.toLowerCase()
+    const matchesSearch =
+      !q ||
+      `${inst.first_name} ${inst.last_name}`.toLowerCase().includes(q) ||
+      inst.email.toLowerCase().includes(q) ||
+      (inst.department ?? '').toLowerCase().includes(q)
+    return matchesFilter && matchesSearch
+  })
+
+  const FILTERS = ['All', 'Active', 'Inactive', 'Pending']
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.pageHeader}>
+        <div>
+          <h1 className={styles.title}>Instructor Accounts</h1>
+          <p className={styles.subtitle}>Manage user access and permissions (User table)</p>
+        </div>
+        <button className={styles.addBtn} onClick={() => setShowModal(true)}>
+          + Add Account
+        </button>
+      </div>
+
+      <div className={styles.toolbar}>
+        <div className={styles.searchWrapper}>
+          <svg className={styles.searchIcon} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" />
+            <path d="M15 15l3 3" strokeLinecap="round" />
+          </svg>
+          <input
+            className={styles.searchInput}
+            placeholder="Search instructors..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search instructors"
+          />
+        </div>
+        <div className={styles.filterTabs} role="tablist" aria-label="Filter by status">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              role="tab"
+              aria-selected={filter === f}
+              className={`${styles.filterTab} ${filter === f ? styles.activeTab : ''}`}
+              onClick={() => setFilter(f)}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error && <p className={styles.error}>{error}</p>}
+
+      {loading ? (
+        <p className={styles.loading}>Loading…</p>
+      ) : (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>NAME</th>
+                <th>EMAIL</th>
+                <th>DEPARTMENT</th>
+                <th>LAST LOGIN</th>
+                <th>STATUS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className={styles.empty}>No instructors found.</td>
+                </tr>
+              ) : (
+                filtered.map((inst) => {
+                  const status = deriveStatus(inst)
+                  return (
+                    <tr key={inst.user_id}>
+                      <td>
+                        <div className={styles.nameCell}>
+                          <div className={styles.avatar}>
+                            {getInitials(inst.first_name, inst.last_name)}
+                          </div>
+                          <span>{inst.first_name} {inst.last_name}</span>
+                        </div>
+                      </td>
+                      <td>{inst.email}</td>
+                      <td>{inst.department ?? <span className={styles.na}>—</span>}</td>
+                      <td>{formatLastLogin(inst.last_login)}</td>
+                      <td>
+                        <span className={`${styles.badge} ${styles[`badge${status}`]}`}>
+                          {status}
+                        </span>
+                      </td>
+                      <td className={styles.actions}>
+                        <button className={styles.editBtn}>Edit</button>
+                        <button className={styles.deactivateBtn}>
+                          {inst.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {showModal && (
+        <AddAccountModal
+          onClose={() => setShowModal(false)}
+          onCreated={handleCreated}
+        />
+      )}
+    </div>
+  )
+}
