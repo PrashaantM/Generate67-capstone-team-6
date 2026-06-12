@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS "user" (
     role                VARCHAR(20) NOT NULL
                             CHECK (role IN ('admin', 'instructor')),
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    department          VARCHAR(200),
+    last_login          TIMESTAMP,
     created_by_user_id  INTEGER REFERENCES "user"(user_id),
     created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
