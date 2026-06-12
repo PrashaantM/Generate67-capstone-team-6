@@ -1,3 +1,84 @@
+## 6/9 - 6/11
+
+### Timesheet
+Clockify report
+![alt text](kohei-5-clockify.png)
+- Total hours this cycle: 09:19:54
+
+### Current Tasks (Provide sufficient detail)
+  * jwt utils (PR #86, Issue #80)
+    * Implemented JWT utility functions `create_token(user_id, role)` and `decode_token(token)` in `jwt_utils.py` using HS256. Raises `JWTError` on invalid/empty input and propagates `ExpiredSignatureError` for expired tokens. Added `test_jwt_utils.py` covering valid / invalid / expired cases for both functions. No new dependencies (`python-jose`, `python-dotenv`). Merged into `dev` from `feature/jwt_utils`. Closes #80.
+  * Review PR #68 (Feature 1: Admin/frontend auth)
+    * Reviewing the frontend auth PR (AuthContext, API client, LoginPage). Still open; review required.
+  * Review PR #69 (Feature 1: Admin/routing layout)
+    * Reviewed routing + route protection (`ProtectedRoute`, `AdminRoute`) and the app `Layout`. Approved; merged into `dev`. Closes #61.
+  * Review PR #88 (Feature 1: User/auth DB schema and seed users)
+    * Reviewed the user table schema, seed users, and tests. Requested changes (out-of-scope tables, Docker-based test run); approved after fixes and merged into `dev`. Closes #87.
+  * Team meeting: Finalize Login feature and presentation preparation
+    * Meeting 5, June 11. Finalized the Proof-of-Life workflow. Demo gaps: admin creating instructor accounts, forgot password. Bug fixes: role selector, exams endpoint auth.
+  * Team meeting
+    * Meeting 3, June 9. Progress review and planning; assigned feature ownership and set Feature Set #1 for July 7.
+
+### Progress Update (since 6/9/2026)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>jwt utils (PR #86)
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #68
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #69
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #88
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+For Friday's Proof-of-Life demo, I focused on implementing Login end-to-end, and most of the Login feature is now done.
+
+`jwt_utils` (PR #86) went quickly: the code was close to what I wrote last cycle, so my understanding had already carried over and the edge cases and error handling were familiar.
+
+The reviews were where the time went. Review PR #88 took longer than expected: most of it was the judgment call of whether to let the out-of-scope SQL (the placeholder FK tables) into the PR, rather than the review itself. Review PR #68 was slow because of the sheer number of files to go through, and it's still open because final adjustments are continuing on that branch; even so, I think I flagged the points that needed flagging.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Complete the two features I'll own through to MVP. The plan is to split the work into roughly 12 features with each member taking two, though the assignments aren't finalized yet.
+- Update the design document to match the functional requirements provided by the professor by reviewing the diff against them.
+
+---
+
+
 ## 6/5 - 6/8
 
 ### Timesheet
