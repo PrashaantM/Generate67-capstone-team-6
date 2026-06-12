@@ -1,9 +1,80 @@
+## Date Range (6/5 - 6/8)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June5-June8).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Frontend Authentication and API Integration (Task #60)
+    * Implemented the full frontend authentication flow including AuthContext for global auth state, protected route setup to guard instructor and admin pages, an API client for communicating with the backend login endpoint, localStorage session handling to persist login state across page refreshes, and automatic logout behavior on session expiry or unauthorized responses.
+  * Frontend Routing Setup
+    * Set up React Router with role-based routing so that admin and instructor users are directed to their respective dashboards on login and cannot access routes outside their role.
+  * Test Coverage for Frontend Authentication
+    * Wrote tests covering the login flow, AuthContext behaviour, and protected route enforcement to validate the frontend authentication implementation.
+  * Peer Code Review
+    * Reviewed pull requests from teammates during the early part of the cycle, provided feedback, and approved changes for merging.
+
+### Progress Update (since 6/5/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#60 — Frontend authentication and API integration</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Frontend routing and protected route setup</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Frontend authentication test suite</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate PR reviews</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on completing the frontend side of Feature 1 as part of the Phase 1 Proof of Life goal agreed in the June 7th team meeting.
+
+The full frontend authentication flow was implemented, including AuthContext, protected routes, an API client, localStorage session handling, and automatic logout. These pieces connect the React frontend to the real backend login endpoint built by Khushi and enforce role-based access at the routing level.
+
+React Router was configured with role-aware routing so that admin and instructor users are directed to their respective dashboards on login and blocked from accessing routes outside their role.
+
+Test coverage was added for the authentication flow and protected routes. Teammate PR reviews were completed to support parallel work across the team.
+
+### Next Cycle Goals
+
+  * Fix login UI so users do not select separate Instructor/Admin login buttons
+    * The role selector is misleading since credentials work regardless of which button is clicked. Remove it and rely on the JWT role from the backend.
+  * Implement admin instructor account management feature
+    * Admins need the ability to create instructor accounts after login for the Proof of Life demo.
+  * Complete PR reviews ahead of demo deadline
+
+
+
+<br><br>
+
+
+
 ## Date Range (6/2 - 6/4)
 
 ### Timesheet
 Clockify report
 
-![alt text](prashaant_clockify_june4.png)
+![alt text](prashaant_clockify_(June2-June4).png)
 
 ### Current Tasks (Provide sufficient detail)
   * Update Documentation Logs and Naming Standards
@@ -77,7 +148,7 @@ Initial Docker infrastructure setup was also completed to support future develop
 ### Timesheet
 Clockify report
 
-![alt text](prashaant_clockify_june1.png)
+![alt text](prashaant_clockify_(May30-June1).png)
 
 ### Current Tasks (Provide sufficient detail)
   * Finalize and Review Design Diagrams
@@ -142,11 +213,11 @@ Some work required waiting for additional team input before final approval, but 
 
 
 
-## Date Range: (5/27 - 5/29)
+## Date Range: (5/24 - 5/29)
 
 ### Timesheet
 Clockify report
-![alt text](prashaant_clockify_may29.png)
+![alt text](prashaant_clockify_(May24-May29).png)
 
 ### Current Tasks
   * Complete and finalize Use Case Diagram
