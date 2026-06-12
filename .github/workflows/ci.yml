@@ -1,0 +1,177 @@
+name: Continuous Integration
+
+# ==============================================================================
+# GUARDRAIL 1: PATH-FILTERED TRIGGERS (TOKEN CONSERVATION)
+# This guardrail prevents GitHub Actions from running when non-application files
+# are modified. Changes to documentation (`docs/**`), logs, or project templates
+# will NOT trigger this script, safely preserving your limited monthly tokens.
+# ==============================================================================
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'                     # Everything inside the core application folder
+      - '.github/workflows/ci.yml'   # Run if the pipeline configuration itself changes
+  pull_request:
+    branches: [ main, dev ]          # Protect code quality gates on both core branches
+    paths:
+      - 'backend/**'
+      - 'test/**'
+      - '.github/workflows/ci.yml'
+
+# ==============================================================================
+# GUARDRAIL 2: AUTO-CANCEL CONCURRENCY (STALE RUN TERMINATION)
+# If a developer pushes multiple commits back-to-back on the same branch, this
+# block instantly kills any older, obsolete test suite sequences that are still
+# actively processing. This stops redundant parallel runs and saves immense token runtime.
+# ==============================================================================
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-suite:
+    runs-on: ubuntu-latest
+
+    # ==============================================================================
+    # OPTIMIZATION FEATURE: DATA INJECTIONS & BACKWARD ENVIRONMENT CONTAINER
+    # Provisions a separate database instance ('postgres_db') in the cloud runner environment.
+    # This creates a safe sandbox, isolating integration tests so they don't corrupt
+    # or write messy test records (like fake student data) into production/dev instances.
+    # ==============================================================================
+    services:
+      postgres_db:
+        image: postgres:16-alpine    # Lightweight production-grade image mirroring container configs
+        env:
+          POSTGRES_USER: capstone_user
+          POSTGRES_PASSWORD: test_secure_password
+          POSTGRES_DB: mcq_test_db
+        ports:
+          - 5432:5432                # Bind local port to match application driver assumptions
+        # HEALTH CHECK GUARDRAIL: Prevents testing logic from initiating before the DB engine
+        # is fully ready to process queries and accept socket handshake requests.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+    # --------------------------------------------------------------------------
+    # Step 1: Clone repository code base into the virtual architecture container
+    # --------------------------------------------------------------------------
+    - name: Checkout Code Base
+      uses: actions/checkout@v4
+
+    # --------------------------------------------------------------------------
+    # Step 2: Establish the native Python runtime engine environment
+    # --------------------------------------------------------------------------
+    - name: Setup Python Environment
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: 'pip'                  # Speed up builds by caching packages between runs
+
+# --------------------------------------------------------------------------
+    # Step 3: Install all system testing and core application dependencies
+    # --------------------------------------------------------------------------
+    - name: Install Project Dependencies
+      working-directory: ./backend
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install pytest pytest-md-report pytest-cov
+        if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+
+    # --------------------------------------------------------------------------
+    # Step 4: Execute Entire Test Matrix (Unit & Integration Tests)
+    # --------------------------------------------------------------------------
+    - name: Execute Complete Test Suite
+      if: always()
+      working-directory: ./backend
+      env:
+        DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
+        ENVIRONMENT: testing
+      run: |
+        pytest \
+          --md-report --md-report-output=report.md \
+          --cov=app --cov-report=term-missing --cov-report=json:coverage.json \
+          || echo "TESTS_FAILED=true" >> $GITHUB_ENV
+
+    # --------------------------------------------------------------------------
+    # Step 5: Render and Publish Automated Test Summary Report
+    # Builds a rich GitHub Actions job summary with run metadata, per-file test
+    # results from pytest-md-report, and a colour-coded coverage breakdown table.
+    # --------------------------------------------------------------------------
+    - name: Publish Automated Test Summary Report
+      if: always()
+      working-directory: ./backend
+      run: |
+        if [ "${TESTS_FAILED:-false}" = "true" ]; then
+          STATUS_ICON="❌"; STATUS_LABEL="FAILED"
+        else
+          STATUS_ICON="✅"; STATUS_LABEL="PASSED"
+        fi
+
+        SHORT_SHA="${{ github.sha }}"
+        SHORT_SHA="${SHORT_SHA:0:7}"
+
+        # Parse coverage totals — single-line python3 -c to avoid YAML indent issues
+        if [ -f coverage.json ]; then
+          read -r COV_PCT COV_STMTS COV_MISS < <(python3 -c 'import json; t=json.load(open("coverage.json"))["totals"]; print(round(t["percent_covered"],1), t["num_statements"], t["missing_lines"])')
+        else
+          COV_PCT="N/A"; COV_STMTS="—"; COV_MISS="—"
+        fi
+
+        # ── Metadata header ──────────────────────────────────────────────────
+        {
+          echo "## ${STATUS_ICON} CI Test Suite — ${STATUS_LABEL}"
+          echo ""
+          echo "| | |"
+          echo "|:--|:--|"
+          echo "| 🌿 **Branch** | \`${{ github.ref_name }}\` |"
+          echo "| 🔖 **Commit** | [\`${SHORT_SHA}\`](https://github.com/${{ github.repository }}/commit/${{ github.sha }}) |"
+          echo "| 👤 **Actor** | @${{ github.actor }} |"
+          echo "| ⚡ **Event** | \`${{ github.event_name }}\` |"
+          echo "| 🐍 **Python** | 3.11 |"
+          echo "| 📊 **Coverage** | **${COV_PCT}%** · ${COV_MISS} lines missed / ${COV_STMTS} statements |"
+          echo "| 🔗 **Run** | [View full logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) |"
+          echo ""
+          echo "---"
+          echo ""
+          echo "### 📋 Test Results by File"
+          echo ""
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        # ── Per-file test results table (from pytest-md-report) ──────────────
+        if [ -f report.md ]; then
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "> ⚠️ Pytest markdown report was not generated." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        # ── Coverage detail table ────────────────────────────────────────────
+        {
+          echo ""
+          echo "---"
+          echo ""
+          echo "### 📊 Coverage by File"
+          echo ""
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [ -f coverage.json ]; then
+          python3 -c 'import json; data=json.load(open("coverage.json")); G,Y,R="🟢","🟡","🔴"; print("| File | Stmts | Miss | Cover |"); print("|:-----|------:|-----:|------:|"); [print("| `%s` | %d | %d | %s %d%% |" % (p, s["num_statements"], s["missing_lines"], G if s["percent_covered"]==100 else Y if s["percent_covered"]>=80 else R, round(s["percent_covered"]))) for p,i in sorted(data["files"].items()) for s in [i["summary"]]]; t=data["totals"]; pct=t["percent_covered"]; print("| **TOTAL** | **%d** | **%d** | **%s %.1f%%** |" % (t["num_statements"], t["missing_lines"], G if pct==100 else Y if pct>=80 else R, pct))' >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "> ⚠️ Coverage JSON report not available." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    # --------------------------------------------------------------------------
+    # Step 6: Assert Build State (The Final Gatekeeper)
+    # Because we caught errors gracefully in Step 4 to ensure log reporting compiled,
+    # this step steps in at the very end to manually fail the pipeline if tests broke.
+    # This physically blocks the Pull Request from being merged into dev/main.
+    # --------------------------------------------------------------------------
+    - name: Assert Testing Pass Status
+      if: env.TESTS_FAILED == 'true'
+      run: |
+        echo "� Error: One or more unit or integration tests failed execution. Pull Request blocked."
+        exit 1

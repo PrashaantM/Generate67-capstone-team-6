@@ -13,7 +13,12 @@ Please use the provided folder structure for your docs (project plan, design doc
 │   └── ...
 ├── build                   # Compiled files (alternatively `dist`))
 ├── app                     # Source files (alternatively `lib` or `src`)
-├── test                    # Automated tests (alternatively `spec` or `tests`)
+├── test/                     # Automated tests directory
+│   ├── conftest.py           # Shared testing database fixtures
+│   ├── unit/                 # Unit tests (Isolated computations)
+│   │   └── test_utilities.py
+│   └── integration/          # Integration tests (Speaks to postgres_db container)
+│       └── test_database.py
 ├── tools                   # Tools and utilities
 ├── LICENSE                 # The license for this project
 └── README.md
