@@ -1,40 +1,28 @@
 import os
-import pytest
+from pathlib import Path
+
 import psycopg2
+import pytest
 from dotenv import load_dotenv
 
 
 load_dotenv()
 
-_SCHEMA_SQL = """
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCHEMA_DIR = REPO_ROOT / "infrastructure" / "database" / "init"
+SCHEMA_FILES = (
+    "01_schema.sql",
+    "02_fk_dependencies.sql",
+    "03_exams_results.sql",
+)
 
-CREATE TABLE IF NOT EXISTS users (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email         VARCHAR(255) NOT NULL UNIQUE,
-    first_name    VARCHAR(100) NOT NULL,
-    last_name     VARCHAR(100) NOT NULL,
-    password_hash TEXT        NOT NULL,
-    role          VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'instructor'))
-);
 
-CREATE TABLE IF NOT EXISTS exams (
-    id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title    VARCHAR(255) NOT NULL,
-    owner_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status   VARCHAR(20) NOT NULL DEFAULT 'draft'
-                 CHECK (status IN ('draft', 'finalized', 'archived'))
-);
-
-CREATE TABLE IF NOT EXISTS exam_variants (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    exam_id        UUID  NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
-    variant_label  VARCHAR(50)  NOT NULL,
-    question_order JSONB NOT NULL DEFAULT '{}',
-    answer_key     JSONB NOT NULL DEFAULT '{}',
-    UNIQUE (exam_id, variant_label)
-);
-"""
+def _apply_schema(conn):
+    with conn.cursor() as cur:
+        for filename in SCHEMA_FILES:
+            sql_path = SCHEMA_DIR / filename
+            cur.execute(sql_path.read_text(encoding="utf-8"))
+    conn.commit()
 
 
 @pytest.fixture(scope="session")
@@ -55,9 +43,7 @@ def db_connection():
         print(f"\nDEBUG: Connection failed. Error: {e}")
         pytest.skip("Database not reachable. Skipping integration tests.")
 
-    with conn.cursor() as cur:
-        cur.execute(_SCHEMA_SQL)
-    conn.commit()
+    _apply_schema(conn)
 
     yield conn
     conn.close()
