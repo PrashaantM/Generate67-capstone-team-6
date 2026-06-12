@@ -10,6 +10,7 @@ from app.schemas.admin import (
     AdminStatsResponse,
     CreateInstructorRequest,
     InstructorResponse,
+    UpdateInstructorRequest,
 )
 from app.security.passwords import hash_password
 
@@ -77,6 +78,40 @@ async def list_instructors(
         """
     )
     return [dict(row) for row in rows]
+
+
+@router.patch("/users/{user_id}", response_model=InstructorResponse)
+async def update_instructor(
+    user_id: int,
+    payload: UpdateInstructorRequest,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    existing = await db.fetchrow(
+        'SELECT user_id FROM "user" WHERE user_id = $1 AND role = \'instructor\'',
+        user_id,
+    )
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Instructor not found")
+
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
+
+    set_parts = [f"{k} = ${i + 2}" for i, k in enumerate(updates.keys())]
+    row = await db.fetchrow(
+        f"""
+        UPDATE "user"
+        SET {', '.join(set_parts)}
+        WHERE user_id = $1
+        RETURNING
+            user_id, first_name, last_name, email, role,
+            is_active, department, last_login, created_at
+        """,
+        user_id,
+        *updates.values(),
+    )
+    return dict(row)
 
 
 @router.get("/stats", response_model=AdminStatsResponse)

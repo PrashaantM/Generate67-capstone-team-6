@@ -43,6 +43,20 @@ class InstructorResponse(BaseModel):
     created_at: datetime
 
 
+class UpdateInstructorRequest(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    department: Optional[str] = None
+    is_active: Optional[bool] = None
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def not_empty(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.strip():
+            raise ValueError("must not be blank")
+        return v.strip() if v is not None else v
+
+
 class AdminStatsResponse(BaseModel):
     instructor_count: int
     pending_count: int

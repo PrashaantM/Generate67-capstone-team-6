@@ -212,6 +212,144 @@ function AddAccountModal({ onClose, onCreated }) {
   )
 }
 
+// ── EditAccountModal ─────────────────────────────────────────────────────────
+
+function editFormFromInstructor(inst) {
+  return {
+    first_name: inst.first_name,
+    last_name: inst.last_name,
+    department: inst.department ?? '',
+    is_active: inst.is_active,
+  }
+}
+
+function validateEdit(form) {
+  const errors = {}
+  if (!form.first_name.trim()) errors.first_name = 'Required'
+  if (!form.last_name.trim()) errors.last_name = 'Required'
+  return errors
+}
+
+function EditAccountModal({ instructor, onClose, onUpdated }) {
+  const [form, dispatch] = useReducer(formReducer, editFormFromInstructor(instructor))
+  const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [serverError, setServerError] = useState(null)
+
+  function set(field) {
+    return (e) => {
+      const value = field === 'is_active' ? e.target.value === 'Active' : e.target.value
+      dispatch({ type: 'set', field, value })
+      setErrors((prev) => ({ ...prev, [field]: undefined }))
+    }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    const errs = validateEdit(form)
+    if (Object.keys(errs).length) {
+      setErrors(errs)
+      return
+    }
+
+    setSubmitting(true)
+    setServerError(null)
+    try {
+      const payload = {
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        department: form.department.trim() || null,
+        is_active: form.is_active,
+      }
+      const res = await client.patch(`/admin/users/${instructor.user_id}`, payload)
+      onUpdated(res.data)
+      onClose()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      if (err.response?.status === 403) {
+        setServerError('Session expired or insufficient permissions. Please log out and back in.')
+      } else {
+        setServerError(detail || 'Something went wrong. Please try again.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+      <div className={styles.modal}>
+        <div className={styles.modalHeader}>
+          <h2 id="edit-modal-title" className={styles.modalTitle}>Edit Instructor Account</h2>
+          <p className={styles.modalSubtitle}>{instructor.email}</p>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div className={styles.fieldRow}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="edit_first_name">FIRST NAME</label>
+              <input
+                id="edit_first_name"
+                className={`${styles.input} ${errors.first_name ? styles.inputError : ''}`}
+                value={form.first_name}
+                onChange={set('first_name')}
+                autoComplete="off"
+              />
+              {errors.first_name && <span className={styles.fieldError}>{errors.first_name}</span>}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="edit_last_name">LAST NAME</label>
+              <input
+                id="edit_last_name"
+                className={`${styles.input} ${errors.last_name ? styles.inputError : ''}`}
+                value={form.last_name}
+                onChange={set('last_name')}
+                autoComplete="off"
+              />
+              {errors.last_name && <span className={styles.fieldError}>{errors.last_name}</span>}
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="edit_department">DEPARTMENT</label>
+            <input
+              id="edit_department"
+              className={styles.input}
+              value={form.department}
+              onChange={set('department')}
+              autoComplete="off"
+            />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="edit_account_status">ACCOUNT STATUS</label>
+            <select
+              id="edit_account_status"
+              className={styles.select}
+              value={form.is_active ? 'Active' : 'Inactive'}
+              onChange={set('is_active')}
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+
+          {serverError && <p className={styles.serverError}>{serverError}</p>}
+
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={submitting}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.submitBtn} disabled={submitting}>
+              {submitting ? 'Saving…' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 // ── main component ───────────────────────────────────────────────────────────
 
 export default function InstructorAccounts() {
@@ -221,6 +359,8 @@ export default function InstructorAccounts() {
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
   const [showModal, setShowModal] = useState(false)
+  const [editingInstructor, setEditingInstructor] = useState(null)
+  const [togglingId, setTogglingId] = useState(null)
 
   useEffect(() => {
     client
@@ -232,6 +372,27 @@ export default function InstructorAccounts() {
 
   function handleCreated(newInstructor) {
     setInstructors((prev) => [newInstructor, ...prev])
+  }
+
+  function handleUpdated(updated) {
+    setInstructors((prev) => prev.map((i) => (i.user_id === updated.user_id ? updated : i)))
+  }
+
+  async function handleToggleActive(inst) {
+    setTogglingId(inst.user_id)
+    try {
+      const res = await client.patch(`/admin/users/${inst.user_id}`, { is_active: !inst.is_active })
+      handleUpdated(res.data)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      if (err.response?.status === 403) {
+        setError('Session expired or insufficient permissions. Please log out and back in.')
+      } else {
+        setError(detail || 'Failed to update account status.')
+      }
+    } finally {
+      setTogglingId(null)
+    }
   }
 
   const filtered = instructors.filter((inst) => {
@@ -333,9 +494,20 @@ export default function InstructorAccounts() {
                         </span>
                       </td>
                       <td className={styles.actions}>
-                        <button className={styles.editBtn}>Edit</button>
-                        <button className={styles.deactivateBtn}>
-                          {inst.is_active ? 'Deactivate' : 'Activate'}
+                        <button
+                          className={styles.editBtn}
+                          onClick={() => setEditingInstructor(inst)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className={styles.deactivateBtn}
+                          disabled={togglingId === inst.user_id}
+                          onClick={() => handleToggleActive(inst)}
+                        >
+                          {togglingId === inst.user_id
+                            ? '…'
+                            : inst.is_active ? 'Deactivate' : 'Activate'}
                         </button>
                       </td>
                     </tr>
@@ -351,6 +523,17 @@ export default function InstructorAccounts() {
         <AddAccountModal
           onClose={() => setShowModal(false)}
           onCreated={handleCreated}
+        />
+      )}
+
+      {editingInstructor && (
+        <EditAccountModal
+          instructor={editingInstructor}
+          onClose={() => setEditingInstructor(null)}
+          onUpdated={(updated) => {
+            handleUpdated(updated)
+            setEditingInstructor(null)
+          }}
         />
       )}
     </div>
