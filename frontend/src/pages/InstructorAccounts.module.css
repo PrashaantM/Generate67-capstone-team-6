@@ -207,6 +207,36 @@
   padding: 5px 12px;
   border: none;
   border-radius: var(--radius-sm);
+  background: var(--amber);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.deactivateBtn:hover:not(:disabled) { background: #b45309; }
+.deactivateBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.activateBtn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--green);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.activateBtn:hover:not(:disabled) { background: #15803d; }
+.activateBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.deleteBtn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: var(--radius-sm);
   background: var(--red);
   font-family: var(--font);
   font-size: 12px;
@@ -215,7 +245,24 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.deactivateBtn:hover { background: #b91c1c; }
+.deleteBtn:hover { background: #b91c1c; }
+
+.deleteModal { max-width: 420px; }
+
+.deleteConfirmBtn {
+  padding: 10px 20px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--red);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.deleteConfirmBtn:hover:not(:disabled) { background: #b91c1c; }
+.deleteConfirmBtn:disabled { opacity: 0.7; cursor: not-allowed; }
 
 /* ── misc ── */
 .empty   { text-align: center; padding: 40px 16px; color: var(--text-3); font-size: 13px; }

@@ -350,6 +350,52 @@ function EditAccountModal({ instructor, onClose, onUpdated }) {
   )
 }
 
+// ── DeleteConfirmModal ───────────────────────────────────────────────────────
+
+function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
+  const [deleting, setDeleting] = useState(false)
+  const [serverError, setServerError] = useState(null)
+
+  async function handleDelete() {
+    setDeleting(true)
+    setServerError(null)
+    try {
+      await client.delete(`/admin/users/${instructor.user_id}`)
+      onDeleted(instructor.user_id)
+      onClose()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setServerError(detail || 'Failed to delete account. Please try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+      <div className={`${styles.modal} ${styles.deleteModal}`}>
+        <div className={styles.modalHeader}>
+          <h2 id="delete-modal-title" className={styles.modalTitle}>Permanently Delete Account</h2>
+          <p className={styles.modalSubtitle}>
+            This will permanently remove <strong>{instructor.first_name} {instructor.last_name}</strong> ({instructor.email}) and cannot be undone.
+          </p>
+        </div>
+
+        {serverError && <p className={styles.serverError}>{serverError}</p>}
+
+        <div className={styles.modalActions}>
+          <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={deleting}>
+            Cancel
+          </button>
+          <button type="button" className={styles.deleteConfirmBtn} onClick={handleDelete} disabled={deleting}>
+            {deleting ? 'Deleting…' : 'Delete Permanently'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── main component ───────────────────────────────────────────────────────────
 
 export default function InstructorAccounts() {
@@ -361,6 +407,7 @@ export default function InstructorAccounts() {
   const [showModal, setShowModal] = useState(false)
   const [editingInstructor, setEditingInstructor] = useState(null)
   const [togglingId, setTogglingId] = useState(null)
+  const [deleteConfirmInstructor, setDeleteConfirmInstructor] = useState(null)
 
   useEffect(() => {
     client
@@ -378,10 +425,14 @@ export default function InstructorAccounts() {
     setInstructors((prev) => prev.map((i) => (i.user_id === updated.user_id ? updated : i)))
   }
 
-  async function handleToggleActive(inst) {
+  function handleDeleted(userId) {
+    setInstructors((prev) => prev.filter((i) => i.user_id !== userId))
+  }
+
+  async function handleSetActive(inst, active) {
     setTogglingId(inst.user_id)
     try {
-      const res = await client.patch(`/admin/users/${inst.user_id}`, { is_active: !inst.is_active })
+      const res = await client.patch(`/admin/users/${inst.user_id}`, { is_active: active })
       handleUpdated(res.data)
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -395,17 +446,19 @@ export default function InstructorAccounts() {
     }
   }
 
-  const filtered = instructors.filter((inst) => {
-    const status = deriveStatus(inst)
-    const matchesFilter = filter === 'All' || status === filter
-    const q = search.toLowerCase()
-    const matchesSearch =
-      !q ||
-      `${inst.first_name} ${inst.last_name}`.toLowerCase().includes(q) ||
-      inst.email.toLowerCase().includes(q) ||
-      (inst.department ?? '').toLowerCase().includes(q)
-    return matchesFilter && matchesSearch
-  })
+  const filtered = instructors
+    .filter((inst) => {
+      const status = deriveStatus(inst)
+      const matchesFilter = filter === 'All' || status === filter
+      const q = search.toLowerCase()
+      const matchesSearch =
+        !q ||
+        `${inst.first_name} ${inst.last_name}`.toLowerCase().includes(q) ||
+        inst.email.toLowerCase().includes(q) ||
+        (inst.department ?? '').toLowerCase().includes(q)
+      return matchesFilter && matchesSearch
+    })
+    .sort((a, b) => Number(b.is_active) - Number(a.is_active))
 
   const FILTERS = ['All', 'Active', 'Inactive', 'Pending']
 
@@ -475,6 +528,7 @@ export default function InstructorAccounts() {
               ) : (
                 filtered.map((inst) => {
                   const status = deriveStatus(inst)
+                  const isToggling = togglingId === inst.user_id
                   return (
                     <tr key={inst.user_id}>
                       <td>
@@ -500,14 +554,28 @@ export default function InstructorAccounts() {
                         >
                           Edit
                         </button>
+                        {inst.is_active ? (
+                          <button
+                            className={styles.deactivateBtn}
+                            disabled={isToggling}
+                            onClick={() => handleSetActive(inst, false)}
+                          >
+                            {isToggling ? '…' : 'Deactivate'}
+                          </button>
+                        ) : (
+                          <button
+                            className={styles.activateBtn}
+                            disabled={isToggling}
+                            onClick={() => handleSetActive(inst, true)}
+                          >
+                            {isToggling ? '…' : 'Activate'}
+                          </button>
+                        )}
                         <button
-                          className={styles.deactivateBtn}
-                          disabled={togglingId === inst.user_id}
-                          onClick={() => handleToggleActive(inst)}
+                          className={styles.deleteBtn}
+                          onClick={() => setDeleteConfirmInstructor(inst)}
                         >
-                          {togglingId === inst.user_id
-                            ? '…'
-                            : inst.is_active ? 'Deactivate' : 'Activate'}
+                          Delete
                         </button>
                       </td>
                     </tr>
@@ -534,6 +602,14 @@ export default function InstructorAccounts() {
             handleUpdated(updated)
             setEditingInstructor(null)
           }}
+        />
+      )}
+
+      {deleteConfirmInstructor && (
+        <DeleteConfirmModal
+          instructor={deleteConfirmInstructor}
+          onClose={() => setDeleteConfirmInstructor(null)}
+          onDeleted={handleDeleted}
         />
       )}
     </div>

@@ -114,6 +114,22 @@ async def update_instructor(
     return dict(row)
 
 
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_instructor(
+    user_id: int,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    existing = await db.fetchrow(
+        'SELECT user_id FROM "user" WHERE user_id = $1 AND role = \'instructor\'',
+        user_id,
+    )
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Instructor not found")
+
+    await db.execute('DELETE FROM "user" WHERE user_id = $1', user_id)
+
+
 @router.get("/stats", response_model=AdminStatsResponse)
 async def get_admin_stats(
     current_user: dict = Depends(require_admin),
