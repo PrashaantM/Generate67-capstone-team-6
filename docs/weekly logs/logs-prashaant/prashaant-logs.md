@@ -1,3 +1,70 @@
+## Date Range (6/9 - 6/11)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June9-June11).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Fix Login UI Role Selector Bug
+    * Removed the separate Instructor and Admin login buttons from the UI. The role selector was misleading because credentials worked regardless of which button was clicked. Login now uses a single form and relies entirely on the role returned in the JWT from the backend.
+  * Admin Instructor Account Management Feature
+    * Implemented the admin-side feature to create and manage instructor accounts after login. Built the instructor accounts dashboard UI, account creation form with field validation, and wired up the frontend to the backend API endpoints for listing, creating, editing, deactivating, and deleting instructor accounts.
+  * Test Coverage for Login UI Fix and Admin Feature
+    * Wrote tests covering the updated single-form login flow, admin instructor account creation, and account management operations to validate the changes ahead of the Proof of Life demo.
+  * Peer Code Review
+    * Reviewed and approved teammate pull requests ahead of the demo deadline, including changes requested on backend PRs.
+
+### Progress Update (since 6/9/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Fix login UI — remove separate Instructor/Admin role selector</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Admin instructor account management feature (frontend + backend integration)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Test suite for login fix and admin instructor management</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate PR reviews</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on resolving the final login UI issues and implementing the admin instructor account management feature ahead of the Proof of Life demo.
+
+The login role selector was removed from the frontend after identifying that credentials worked regardless of which role button was clicked. The UI now presents a single login form and the backend JWT determines the user's role on successful authentication.
+
+The admin instructor accounts feature was built end to end, giving administrators the ability to list, create, edit, deactivate, and delete instructor accounts directly from the dashboard. This feature was identified as a required capability during the June 11th team meeting.
+
+Test coverage was added for both changes to validate correct behaviour before the demo. Teammate pull requests were reviewed and approved to unblock remaining merges.
+
+### Next Cycle Goals
+
+  * Attend Proof of Life demo and present completed authentication and admin features
+  * Participate in post-demo team meeting to create roadmap, milestones, and critical path for Feature Set #1
+  * Divide Feature Set #1 tasks equally among all six team members with clearly scoped ownership
+
+
+
+<br><br>
+
 ## Date Range (6/5 - 6/8)
 
 ### Timesheet
