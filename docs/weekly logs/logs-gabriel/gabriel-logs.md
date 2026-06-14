@@ -1,4 +1,41 @@
 # Individual Project Log
+
+
+
+<br><br>
+# Cycle Date Range: June 5, 2026 - June 11, 2026
+![Clockify report](.jpg)![Clockify report](.jpg)
+
+## June 14, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 02:39:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Features breakdown and Kanban board organization
+* **Associated Project Board Tasks:** [Task IDs: #NA]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Planning of Milestones, features breakup (DB) | #ID: N/A | 3:18:00 | Completed | L | I provided IDs for all the teams tasks and sub-tasks. Created Milestones for the team. Created and populated features, taks and subtasks for features 9 and 12 with descriptions, definition of done and relevant details. |
+
+
+## June 12, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 02:47:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Meeting to plan milestones, databa and features planning
+* **Associated Project Board Tasks:** [Task IDs: #NA]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Planning of Milestones, DB choice and features breakup (DB) | #ID: N/A | 1:58:00 | Completed | L | The team decided on the milestones to workon, I helped research what database choice will suite our system, we considered no ORMs, ORM with wrapper asyncpg or SQLQalchemy with DAO pattern. |
+| Review of existing PRs| #ID: N/A | 00:51:00 | Completed | S | I reviewed existing PRs for the frontend authenticaion feature (Feature 1) that was potentially blocking implementation of other parts of the system, troubleshoot |
+
+
+
 <br><br>
 # Cycle Date Range: June 5, 2026 - June 11, 2026
 ![Clockify report](gabriel_clockify_june11a.jpg)![Clockify report](gabriel_clockify_june11b.jpg)
