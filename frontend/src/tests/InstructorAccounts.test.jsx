@@ -1,0 +1,270 @@
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { it, describe, expect, beforeEach, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import InstructorAccounts from '../pages/InstructorAccounts'
+import { AuthProvider } from '../context/AuthContext'
+import client from '../api/client'
+
+vi.mock('../api/client', () => ({
+  default: { get: vi.fn(), post: vi.fn() },
+  setUnauthorizedHandler: vi.fn(),
+}))
+
+const INSTRUCTORS = [
+  {
+    user_id: 2,
+    first_name: 'Sarah',
+    last_name: 'Chen',
+    email: 's.chen@univ.edu',
+    role: 'instructor',
+    is_active: true,
+    department: 'Computer Science',
+    last_login: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
+    created_at: '2026-01-01T00:00:00',
+  },
+  {
+    user_id: 3,
+    first_name: 'Tom',
+    last_name: 'Nguyen',
+    email: 't.nguyen@univ.edu',
+    role: 'instructor',
+    is_active: true,
+    department: 'Computer Science',
+    last_login: null,
+    created_at: '2026-05-01T00:00:00',
+  },
+  {
+    user_id: 4,
+    first_name: 'Linda',
+    last_name: 'Wu',
+    email: 'l.wu@univ.edu',
+    role: 'instructor',
+    is_active: false,
+    department: null,
+    last_login: null,
+    created_at: '2026-02-01T00:00:00',
+  },
+]
+
+function renderPage() {
+  render(
+    <MemoryRouter>
+      <AuthProvider>
+        <InstructorAccounts />
+      </AuthProvider>
+    </MemoryRouter>
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  client.get.mockResolvedValue({ data: INSTRUCTORS })
+})
+
+// ── rendering ──
+
+it('renders page title', async () => {
+  renderPage()
+  expect(await screen.findByText('Instructor Accounts')).toBeInTheDocument()
+})
+
+it('renders Add Account button', async () => {
+  renderPage()
+  expect(await screen.findByRole('button', { name: /add account/i })).toBeInTheDocument()
+})
+
+it('renders instructor names after loading', async () => {
+  renderPage()
+  expect(await screen.findByText('Sarah Chen')).toBeInTheDocument()
+  expect(await screen.findByText('Tom Nguyen')).toBeInTheDocument()
+})
+
+it('shows Active badge for logged-in instructor', async () => {
+  renderPage()
+  const row = await screen.findByText('Sarah Chen')
+  const tr = row.closest('tr')
+  expect(within(tr).getByText('Active')).toBeInTheDocument()
+})
+
+it('shows Pending badge for never-logged-in active instructor', async () => {
+  renderPage()
+  const row = await screen.findByText('Tom Nguyen')
+  const tr = row.closest('tr')
+  expect(within(tr).getByText('Pending')).toBeInTheDocument()
+})
+
+it('shows Inactive badge for deactivated instructor', async () => {
+  renderPage()
+  const row = await screen.findByText('Linda Wu')
+  const tr = row.closest('tr')
+  expect(within(tr).getByText('Inactive')).toBeInTheDocument()
+})
+
+it('shows error when API fails', async () => {
+  client.get.mockRejectedValueOnce(new Error('Network error'))
+  renderPage()
+  expect(await screen.findByText(/failed to load/i)).toBeInTheDocument()
+})
+
+// ── filter tabs ──
+
+it('All filter shows all instructors', async () => {
+  renderPage()
+  await screen.findByText('Sarah Chen')
+  fireEvent.click(screen.getByRole('tab', { name: 'All' }))
+  expect(screen.getByText('Sarah Chen')).toBeInTheDocument()
+  expect(screen.getByText('Tom Nguyen')).toBeInTheDocument()
+  expect(screen.getByText('Linda Wu')).toBeInTheDocument()
+})
+
+it('Active filter hides Inactive and Pending instructors', async () => {
+  renderPage()
+  await screen.findByText('Sarah Chen')
+  fireEvent.click(screen.getByRole('tab', { name: 'Active' }))
+  expect(screen.getByText('Sarah Chen')).toBeInTheDocument()
+  expect(screen.queryByText('Tom Nguyen')).not.toBeInTheDocument()
+  expect(screen.queryByText('Linda Wu')).not.toBeInTheDocument()
+})
+
+it('Inactive filter shows only inactive instructors', async () => {
+  renderPage()
+  await screen.findByText('Linda Wu')
+  fireEvent.click(screen.getByRole('tab', { name: 'Inactive' }))
+  expect(screen.getByText('Linda Wu')).toBeInTheDocument()
+  expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument()
+})
+
+it('Pending filter shows only pending instructors', async () => {
+  renderPage()
+  await screen.findByText('Tom Nguyen')
+  fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+  expect(screen.getByText('Tom Nguyen')).toBeInTheDocument()
+  expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument()
+})
+
+// ── search ──
+
+it('search by name filters table', async () => {
+  renderPage()
+  await screen.findByText('Sarah Chen')
+  fireEvent.change(screen.getByPlaceholderText(/search instructors/i), {
+    target: { value: 'sarah' },
+  })
+  expect(screen.getByText('Sarah Chen')).toBeInTheDocument()
+  expect(screen.queryByText('Tom Nguyen')).not.toBeInTheDocument()
+})
+
+it('search by email filters table', async () => {
+  renderPage()
+  await screen.findByText('Sarah Chen')
+  fireEvent.change(screen.getByPlaceholderText(/search instructors/i), {
+    target: { value: 'l.wu' },
+  })
+  expect(screen.getByText('Linda Wu')).toBeInTheDocument()
+  expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument()
+})
+
+// ── modal ──
+
+describe('Add Account modal', () => {
+  async function openModal() {
+    renderPage()
+    await screen.findByText('Sarah Chen')
+    fireEvent.click(screen.getByRole('button', { name: /add account/i }))
+  }
+
+  it('opens when Add Account is clicked', async () => {
+    await openModal()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText('Add Instructor Account')).toBeInTheDocument()
+  })
+
+  it('closes on Cancel', async () => {
+    await openModal()
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows validation errors on empty submit', async () => {
+    await openModal()
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findAllByText('Required')).not.toHaveLength(0)
+  })
+
+  it('shows password length error when too short', async () => {
+    await openModal()
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByText(/at least 8/i)).toBeInTheDocument()
+  })
+
+  it('shows email format error for invalid email', async () => {
+    await openModal()
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'not-an-email' } })
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByText(/invalid email/i)).toBeInTheDocument()
+  })
+
+  it('submits and adds new instructor to table', async () => {
+    const newInstructor = {
+      user_id: 99,
+      first_name: 'Jane',
+      last_name: 'Smith',
+      email: 'j.smith@univ.edu',
+      role: 'instructor',
+      is_active: true,
+      department: 'Math',
+      last_login: null,
+      created_at: '2026-06-11T00:00:00',
+    }
+    client.post.mockResolvedValueOnce({ data: newInstructor })
+
+    await openModal()
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'j.smith@univ.edu' } })
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
+    fireEvent.change(screen.getByLabelText(/department/i), { target: { value: 'Math' } })
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    await waitFor(() => expect(client.post).toHaveBeenCalledWith(
+      '/admin/users',
+      expect.objectContaining({ email: 'j.smith@univ.edu' }),
+    ))
+    expect(await screen.findByText('Jane Smith')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows conflict error when email already exists', async () => {
+    client.post.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: 'An account with this email already exists' } },
+    })
+
+    await openModal()
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 's.chen@univ.edu' } })
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByText(/already exists/i)).toBeInTheDocument()
+  })
+
+  it('shows server error on 500', async () => {
+    client.post.mockRejectedValueOnce({
+      response: { status: 500, data: { detail: 'Internal Server Error' } },
+    })
+
+    await openModal()
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'jane@univ.edu' } })
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByText('Internal Server Error')).toBeInTheDocument()
+  })
+})

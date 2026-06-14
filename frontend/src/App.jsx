@@ -4,6 +4,9 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
 import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
+import AdminDashboard from './pages/AdminDashboard'
+import InstructorAccounts from './pages/InstructorAccounts'
+import Permissions from './pages/Permissions'
 
 function AuthSetup() {
   const { logout } = useAuth()
@@ -37,6 +40,8 @@ export function AdminRoute() {
 }
 
 function Dashboard() {
+  const { role } = useAuth()
+  if (role === 'admin') return <AdminDashboard />
   return <h1>Dashboard</h1>
 }
 
@@ -48,12 +53,6 @@ function Pair3() {
   return <h1>Pair 3</h1>
 }
 
-function Admin() {
-  return <h1>Admin</h1>
-}
-
-
-
 export function AppRoutes() {
   return (
     <Routes>
@@ -64,7 +63,8 @@ export function AppRoutes() {
           <Route path="/pair2" element={<Pair2 />} />
           <Route path="/pair3" element={<Pair3 />} />
           <Route element={<AdminRoute />}>
-            <Route path="/admin" element={<Admin />} />
+            <Route path="/admin/instructors" element={<InstructorAccounts />} />
+            <Route path="/admin/permissions" element={<Permissions />} />
           </Route>
         </Route>
       </Route>

@@ -48,6 +48,11 @@ async def login(
             detail="Invalid email or password",
         )
 
+    await db.execute(
+        'UPDATE "user" SET last_login = NOW() WHERE user_id = $1',
+        user["user_id"],
+    )
+
     access_token = create_token(
         str(user["user_id"]),
         user["role"],
