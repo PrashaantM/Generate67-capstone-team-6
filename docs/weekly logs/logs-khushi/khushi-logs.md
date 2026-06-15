@@ -1,6 +1,210 @@
 # **Weekly Team Log**
 
+# # 12th June, 2026 (Friday) - 18th June, 2026 (Thursday)
+
+## 12th June, 2026 (Friday) - 15th June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(12thJune-15thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#100](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/100)
+    * Implement course management backend:
+        * Create course creation endpoint
+        * Create course listing endpoint
+        * Create course update endpoint
+        * Create course archive/removal endpoint
+        * Restrict course access to authorized instructors
+
+    * Implement course offering management:
+        * Create course offering creation endpoint
+        * Create course offering listing endpoint
+        * Create course offering update endpoint
+        * Associate offerings with courses, terms, and sections
+
+    * Implement course authorization checks:
+        * Ensure instructors only access their own courses
+        * Validate ownership before update or archive operations
+        * Protect course routes using authentication utilities
+
+    * Implement course and offering data relationships:
+        * Link course offerings to parent courses
+        * Support future linking of exams, question banks, rosters, and results
+        * Store historical course offering information for future comparisons
+
+    * Create request and response schemas:
+        * CourseCreate
+        * CourseUpdate
+        * CourseResponse
+        * CourseOfferingCreate
+        * CourseOfferingUpdate
+        * CourseOfferingResponse
+
+    * Add integration tests:
+        * Create course
+        * View courses
+        * Update course
+        * Archive course
+        * Create course offering
+        * View course offerings
+        * Unauthorized access rejection
+        * Ownership validation
+
+    * Validate complete course management workflow:
+        * Instructor authentication
+        * Course ownership checks
+        * Course CRUD operations
+        * Course offering management
+        * Historical course offering retrieval
+        * Database relationship validation
+
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#100](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/100)
+        </td>
+        <td>To Do
+        </td>
+        <td>L
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * The team was able to successfully divide Feature Set 1 into two milestones, ensuring that every team member is responsible for at least one feature in each milestone. This resulted in a balanced workload and ensured that everyone contributes to at least two features overall.
+    * The feature planning discussions helped clarify ownership, dependencies, and expected deliverables for each team member, making it easier for everyone to understand their responsibilities and upcoming work.
+
+* **What was done:** 
+    * Participated in team planning meetings to divide Feature Set 1 into milestones, features, and individual assignments.
+    * Helped review and discuss feature requirements, implementation plans, and dependencies between team members.
+    * Reviewed pull requests submitted by other team members and provided feedback on implementation details, testing, code quality, and requirement coverage.
+    * Verified that completed work aligned with the project architecture, design documents, and agreed feature requirements.
+
+* **What didn't go well:** 
+    * I was unable to begin implementation of my assigned feature during this cycle because I was preparing for the COSC 499 Knowledge Assessment scheduled for June 16.
+    * As a result, most of my contribution during this cycle was focused on planning, coordination, and code review activities rather than development work.
+
+* **Process Retrospective:** 
+    * The feature planning session was helpful because it allowed the team to identify dependencies early and distribute work fairly among all members.
+    * Reviewing teammates' pull requests helped me stay familiar with the overall project progress and implementation decisions while preparing for my upcoming development tasks.
+    * Having clear milestones, feature ownership, and deadlines should help improve coordination and reduce confusion during the implementation phase.
+
+### Next Cycle Goals (Personal plan for next week)
+* Start implementing the feature as planned. 
+* Complete adding sub-issues in Kanban board, and work on each sub-issue at a time and deliver the feature by 19th - 21st June.
+
+---
+
+
 # 5th June, 2026 (Friday) - 11th June, 2026 (Thursday)
+
+## 9th June, 2026 (Tuesday) - 11th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(9thJune-11thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#90](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/90)
+    * Implement backend JWT authentication:
+        * Create POST /auth/login endpoint
+        * Authenticate users against the shared user table
+        * Validate account status and password credentials
+        * Generate JWT access tokens using shared authentication utilities
+        * Return authenticated user information and role details
+
+    * Create authentication schemas:
+        * LoginRequest
+        * LoginUserResponse
+        * LoginResponse
+
+    * Implement password security helpers:
+        * Password hash verification using bcrypt
+        * Password hashing utility for future account creation
+
+    * Implement database access layer:
+        * Add PostgreSQL database connection helper
+        * Configure environment-based database connection settings
+        * Refactor database access to use asyncpg connection pooling
+        * Initialize and close the connection pool during application startup and shutdown
+
+    * Add authentication integration tests:
+        * Successful admin login
+        * Successful instructor login
+        * Unknown email rejection
+        * Incorrect password rejection
+        * Inactive account rejection
+        * Invalid email validation
+        * Missing required field validation
+
+    * Validate complete authentication workflow:
+        * Database connectivity
+        * Seeded user authentication
+        * Password verification
+        * JWT generation and decoding
+        * Request validation and error handling
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#90](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/90)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * Successfully implemented the complete backend login workflow from database authentication to JWT token generation.
+    * Integration tests were added and passed successfully against the Dockerized PostgreSQL environment.
+    * Authentication components were integrated with shared team utilities such as JWT helpers and route protection infrastructure.
+    * Code review feedback was addressed, including improving database connection management using asyncpg connection pooling.
+
+* **What was done:** 
+    * Created the POST /auth/login endpoint.
+    * Added authentication request and response schemas.
+    * Implemented password hashing and verification helpers using bcrypt.
+    * Added PostgreSQL database access helpers and connection pool support.
+    * Added integration tests covering successful logins, failed logins, inactive accounts, and request validation.
+    * Verified JWT generation, token contents, database connectivity, and seeded user authentication.
+
+* **What didn't go well:** 
+    * Initial testing encountered environment configuration issues related to database credentials and Docker setup.
+    * Refactoring from individual database connections to a shared connection pool introduced test failures that required additional debugging.
+    * Some implementation work depended on coordinating with authentication utilities and seeded database accounts created by other team members.
+
+* **Process Retrospective:** 
+    * Frequent testing inside Docker helped identify integration issues early.
+    * Addressing pull request review comments improved the overall quality and scalability of the implementation.
+    * Working incrementally and validating functionality after each change reduced debugging complexity.
+    * Better synchronization of environment configuration across team members would help reduce setup-related issues in future milestones.
+
+### Next Cycle Goals (Personal plan for next week)
+* Divide work into 2 features amongst 2 milestones to deliver for Feature Set #1 per member of the team.
+
+---
 
 ## 5th June, 2026 (Friday) - 8th June, 2026 (Monday)
 
@@ -11,7 +215,7 @@
 * [UBCO-COSC499-S2026/capstone-team-6#54](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/54)
     * Create the following tables:
         * Exam
-        * ExamQuestion
+        * ExamQuestion![alt text](Khushi(9thJune-11thJune).png)
         * ExamVariant
         * VariantQuestion
         * VariantAnswerOption
