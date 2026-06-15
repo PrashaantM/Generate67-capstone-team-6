@@ -1,5 +1,148 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Feature Reassignment and Feature Set #1 Planning Cycle: June 12 - June 15, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-june15.png)
+
+Total tracked time: **09:00:00**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Fri, June 12 | Team meeting | Feature Set #1 planning, task exchange, and June 30 completion planning | 04:00:00 |
+| Sat, June 13 | Meeting / feature planning | Feature reassignment discussion and dependency review | 02:00:00 |
+| Mon, June 15 | Feature work | Planning for Feature 8, Feature 10, and Feature 11 implementation | 03:00:00 |
+| Total |  |  | **09:00:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Feature Set #1 transition planning
+  - Reviewed the updated Feature Set #1 split after the team completed the main shared Feature 1 authentication work.
+  - Discussed how the team will now move from shared authentication/database work into separate feature ownership.
+  - Exchanged tasks with Gabriel so my assigned work is now focused on Feature 8, Feature 10, and Feature 11.
+  - Reviewed the order that my assigned features should be completed in so the team can finish Feature Set #1 by June 30.
+
+- Feature 8: Question Creation
+  - Reviewed the requirement for instructors to create MCQ questions inside a question bank.
+  - Planned the backend and frontend work needed for question creation.
+  - Identified required fields: question text, answer options, correct answer marking, difficulty, topic, learning outcome, and question status.
+  - Noted that this feature depends on Kohei’s question bank table and question bank endpoints being available first.
+  - Planned to begin with the form structure and backend route shell if the question bank work is not fully merged yet.
+
+- Feature 10: Answer Key Management
+  - Reviewed the answer key management requirements.
+  - Planned the bank-level answer key view, where instructors can view questions and correct answers in a question bank.
+  - Noted that Feature 10 depends on Feature 8 because answer keys require created questions and correct answer options.
+  - Identified that exam-variant answer keys may also depend on later variant generation work, so the first version should focus on bank-level answer keys.
+
+- Feature 11: Exam Construction
+  - Reviewed the exam construction requirements after the task exchange.
+  - Planned the exam builder workflow: create draft exam, link it to a course offering, add questions, set marks, reorder questions, remove questions, and finalize the exam.
+  - Noted that this feature depends on Khushi’s course offering work, Kohei’s question bank work, and my Feature 8 question creation work.
+  - Planned to start with the exam draft shell first, including title, date, instructions, and total marks, then connect real question selection once the dependency branches are merged.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| Feature 1 Authentication Work | Complete | M | The shared login, JWT, RBAC, database, and testing work was completed/reviewed enough for the team to move forward. |
+| Feature Reassignment | Complete | S | Exchanged tasks with Gabriel and confirmed my new assigned features. |
+| Feature 8: Question Creation Planning | In Progress | M | First priority because Feature 10 and Feature 11 both depend on question data. |
+| Feature 10: Answer Key Management Planning | In Progress | M | Planned as a follow-up after question creation is stable. |
+| Feature 11: Exam Construction Planning | In Progress | L | Planned as a larger workflow that depends on offerings, question banks, and created questions. |
+| June 30 Completion Planning | In Progress | M | Reviewed dependency order and set personal target dates to stay within the team deadline. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Completed the previous Feature 1 review/testing cycle with the team.
+- Confirmed the transition from shared authentication work into separate feature ownership.
+- Reviewed the updated Feature Set #1 split.
+- Exchanged tasks with Gabriel.
+- Confirmed that my assigned features are now:
+  - Feature 8: Question Creation
+  - Feature 10: Answer Key Management
+  - Feature 11: Exam Construction
+- Reviewed the dependencies for each assigned feature.
+- Identified that Feature 8 should be started first because answer key management and exam construction both need question data.
+- Identified that Feature 10 should be built after question creation is working.
+- Identified that Feature 11 can begin with an exam draft shell, but full question selection depends on course offerings, question banks, and question creation.
+- Reviewed the June 30 target and created a rough personal implementation order.
+
+---
+
+### Work In Progress
+
+Current WIP: **3**
+
+- Feature 8: Question Creation
+- Feature 10: Answer Key Management
+- Feature 11: Exam Construction
+
+---
+
+### Dependency Notes
+
+| My Feature | Dependency | Reason | Plan |
+|---|---|---|---|
+| Feature 8: Question Creation | Kohei’s question bank table and bank endpoints | Questions must belong to a question bank. | Start the UI/form and route shell first; connect fully once the bank endpoints are stable. |
+| Feature 10: Answer Key Management | Feature 8 question creation | Answer keys need questions and correct answer options. | Build after question creation is working. Start with bank-level answer keys before variant-level answer keys. |
+| Feature 11: Exam Construction | Khushi’s course offerings | Exams must be linked to a course offering. | Build exam draft UI first, then connect offering selection after course/offering endpoints are ready. |
+| Feature 11: Exam Construction | Kohei’s question banks and my Feature 8 questions | Exam builder needs questions to add to the exam. | Build metadata and exam shell first; connect question picker after question endpoints are merged. |
+| Feature 11: Exam Construction | Gabriel’s exam management coordination | Exam construction and exam management need consistent status and endpoint behaviour. | Coordinate on exam status names, draft/finalized rules, and shared exam routes. |
+
+---
+
+### Personal Deadline Plan
+
+To support the team goal of completing Feature Set #1 by **June 30**, I should follow this order:
+
+| Date Target | Goal |
+|---|---|
+| June 16 | Start Feature 8 branch and create the question creation backend/frontend shell. |
+| June 18 | Have the basic question creation form and backend route structure working with the agreed question bank route contract. |
+| June 20 | Finish the main Feature 8 create/edit/delete question workflow and open PR. |
+| June 21 | Review and fix Feature 8 based on feedback so it can be merged before dependent work continues. |
+| June 22 | Start Feature 10 answer key management using the completed question creation work. |
+| June 24 | Start Feature 11 exam construction shell with exam title, date, instructions, total marks, and draft creation. |
+| June 26 | Connect exam construction to course offerings and real question selection if dependency branches are merged. |
+| June 28 | Finish the core exam construction workflow: add questions, set marks, reorder/remove questions, and finalize exam. |
+| June 29 | Run Docker/backend tests and frontend build checks for my feature branches. |
+| June 30 | Final bug fixes, PR cleanup, screenshots, and documentation updates. |
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle was mostly a transition from the shared Feature 1 authentication work into the next set of individual features. Not much new implementation was completed during this period, but the team finished the earlier authentication-related work and clarified how the remaining Feature Set #1 work will be divided.
+
+The main change for me was the task exchange with Gabriel. My new assigned work is more connected to the core instructor workflow: creating questions, managing answer keys, and constructing exams. These features are connected in a chain, so the order matters. Question creation comes first because answer key management depends on correct answer data, and exam construction depends on being able to choose questions from question banks.
+
+One thing that went well was that the team clarified the dependencies before starting the next feature branches. This should reduce overlap because each student now has clearer ownership. One challenge is that my features are not fully independent, so I need to avoid blocking myself. I can start with route shells, frontend forms, and exam metadata first, then connect the final data flow once the question bank and course offering work is merged.
+
+---
+
+### Next Cycle Goals
+
+- Start the Feature 8 Question Creation implementation.
+- Create the backend route and frontend form for adding questions to a question bank.
+- Coordinate with Kohei so the question bank table and route contract are clear.
+- Keep Feature 10 Answer Key Management planned but avoid final backend logic until question creation is stable.
+- Start the Feature 11 Exam Construction shell if blocked on question dependencies.
+- Coordinate with Gabriel on exam status names and exam management behaviour.
+- Keep the June 30 completion target in mind and avoid adding optional scope before the required workflow works.
+- Continue tracking time in Clockify and linking work to the assigned features.
+
+---
+
 ## Feature 1 Review and Authentication Testing Cycle: June 9 - June 11, 2026
 
 ### Timesheet
