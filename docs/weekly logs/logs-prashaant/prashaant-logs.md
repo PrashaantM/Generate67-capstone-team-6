@@ -1,3 +1,75 @@
+## Date Range (6/12 - 6/15)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June12-June15).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Database Architecture and Design Pattern Documentation
+    * Collaborated on finalizing the database architecture using PostgreSQL with parameterized SQL (SQLAlchemy) and a repository/DAO pattern for managing database access. This approach ensures protection against SQL injection while keeping the database layer organized and maintainable.
+  * Feature Decomposition and Issue Creation
+    * Created sub-issues derived from main feature assignments based on allocated work and user requirements. Each sub-issue was configured with Milestone, Assignee, Kanban board status, and detailed Description. Sub-issues follow the naming convention "Feature [number]: [description]" and correspond to individual PRs with a 500-line code limit per PR.
+  * Admin Feature Code Review and Bug Fixes
+    * Self-reviewed the admin feature for instructor management and made bug fixes. Reviewed code changes from teammates and provided feedback on open pull requests.
+  * Repository Maintenance
+    * Fixed a bug where a .env file was accidentally pushed to the dev branch. Safely removed the file in a separate branch to prevent credentials from being exposed.
+
+### Progress Update (since 6/12/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Database architecture decisions — PostgreSQL, SQLAlchemy, repository/DAO pattern</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Feature decomposition and sub-issue creation with milestones and assignments</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Admin instructor management feature self-review and bug fixes</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate code reviews and feedback</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Remove .env from dev branch and prevent future commits</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on establishing the technical foundation and organizing Feature Set #1 work into manageable, trackable units with clear ownership and milestone deadlines.
+
+Database architecture decisions were finalized with PostgreSQL, SQLAlchemy ORM, and a repository/DAO pattern to ensure secure, maintainable data access. This approach protects against SQL injection while providing a clean separation of concerns.
+
+Feature work was decomposed into sub-issues with clear ownership, milestones aligned to M1 (June 19), M2 (June 23), and M3 (June 30) deadlines. Each sub-issue corresponds to a single pull request limited to 500 lines of code for maintainability and reviewability.
+
+The admin instructor management feature was reviewed and refined ahead of the Proof of Life demo. A critical bug where .env was accidentally committed to dev was safely remediated to prevent credential exposure.
+
+### Next Cycle Goals
+
+  * Begin implementation of assigned Feature Set #1 work following the established sub-issue and PR structure
+  * Ensure all PR submissions include a review of another open pull request from a teammate
+  * Meet feature milestone deadlines to keep development on critical path
+  * Participate in knowledge check activities and ongoing team synchronization
+
+
+<br><br>
+
 ## Date Range (6/9 - 6/11)
 
 ### Timesheet
