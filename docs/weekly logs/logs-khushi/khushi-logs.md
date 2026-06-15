@@ -215,7 +215,7 @@
 * [UBCO-COSC499-S2026/capstone-team-6#54](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/54)
     * Create the following tables:
         * Exam
-        * ExamQuestion![alt text](Khushi(9thJune-11thJune).png)
+        * ExamQuestion
         * ExamVariant
         * VariantQuestion
         * VariantAnswerOption
