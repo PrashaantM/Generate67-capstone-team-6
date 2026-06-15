@@ -18,7 +18,6 @@ from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.questions import QuestionCreate, QuestionResponse, QuestionUpdate
 
-
 router = APIRouter(prefix="/banks", tags=["questions"])
 
 
