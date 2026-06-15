@@ -15,6 +15,7 @@ SCHEMA_FILES = (
     "02_fk_dependencies.sql",
     "02_seed.sql",
     "03_exams_results.sql",
+    "04_question_bank.sql"
 )
 
 
