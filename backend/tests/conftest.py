@@ -1,14 +1,22 @@
 import os
 from pathlib import Path
 
-import psycopg2
-import pytest
 from dotenv import load_dotenv
 
-
-load_dotenv()
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(REPO_ROOT / ".env")
+
+# Unit tests import app.database at collection time; set safe defaults when .env is absent.
+os.environ.setdefault(
+    "DATABASE_URL",
+    "postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db",
+)
+os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-for-unit-tests")
+
+import psycopg2
+import pytest
+
+
 SCHEMA_DIR = REPO_ROOT / "infrastructure" / "database" / "init"
 SCHEMA_FILES = (
     "01_schema.sql",

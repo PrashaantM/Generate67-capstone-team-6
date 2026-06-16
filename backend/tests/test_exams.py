@@ -1,17 +1,7 @@
 from contextlib import contextmanager
 from datetime import date, datetime
 import os
-from pathlib import Path
 from unittest.mock import AsyncMock
-
-from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
-os.environ.setdefault(
-    "DATABASE_URL",
-    "postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db",
-)
-os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-for-unit-tests")
 
 import pytest
 from fastapi import FastAPI
