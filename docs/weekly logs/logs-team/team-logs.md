@@ -74,7 +74,7 @@ Feature Set #1 has been divided into 14 features across the 6 team members, with
 | Kohei Sawabe | 7:40:24 |
 | Prashaant Mudgala | 6:53:00 |
 | Khushi Lakshmi Kishan | 5:15:52 |
-| Thanmay Gopal | None |
+| Thanmay Gopal | 05:05:45 |
 
 
 ---
@@ -252,7 +252,7 @@ As of now, we don't have allocated Task IDs for the tasks we will be working on,
 | Kohei Sawabe | 18:38:08 |
 | Prashaant Mudgala | 16:42:39 |
 | Khushi Lakshmi Kishan | 13:52:47 |
-| Thanmay Gopal | 8:13:12 |
+| Thanmay Gopal | 10:13:12 |
 
 
 ---
