@@ -3,8 +3,22 @@
 
 
 <br><br>
-# Cycle Date Range: June 5, 2026 - June 11, 2026
-![Clockify report](.jpg)![Clockify report](.jpg)
+# Cycle Date Range: June 12, 2026 - June 18, 2026
+
+## June 15, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 03:31:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Refactor of get_db dependency instead of app.state.pool
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| The refactoring was neccesary to decouple the exams.py class| #ID: N/A | 2:57:00 | Completed | L | I replaced request(request.app.state.pool) with db=Depends(get_db), decoupling the exam.py class and allowing it to call the db directly. Test_exams.py mock class also updated  |
+| FR12.1: system must allow instructorrs to view, edit, acrchiev, and managae exams | #ID: [UBCO-COSC499-S2026/capstone-team-6#134](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/134) | 00:15:00 | WIP | L | I after the refactor, I set up branch and classes to implement this feature  |
+
 
 ## June 14, 2026 daily log
 ### Time Reporting
