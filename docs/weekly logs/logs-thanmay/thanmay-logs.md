@@ -3,7 +3,7 @@
 ### Timesheet
 Clockify report
 
-*No Clockify screenshot attached for this date range. I forgot to start Clockify at the beginning of the week (June 9) and did not export a report before submitting this log. Time spent on team meetings, design document review, M1 milestone planning, Feature Set #1 work splitting, and individual log preparation is documented below.*
+*Clockify report for June 9–11 is included in the section below. I forgot to start Clockify at the beginning of this cycle (June 9). Additional meeting and planning time for June 12–15 is documented below but may not be fully captured in Clockify.*
 
 ### Current Tasks (Provide sufficient detail)
   * Design document review with team
@@ -53,7 +53,7 @@ Clockify report
 
 This cycle shifted from finishing Feature 1 into planning Feature Set #1. Working with the group on the design document and M1 planning helped clarify feature ownership and how to split work across milestones.
 
-Reviewing teammate log formats made this submission consistent with team conventions. I forgot to start Clockify at the beginning of the week, so no screenshot is attached; meeting and planning time is documented in Current Tasks above.
+Reviewing teammate log formats made this submission consistent with team conventions. I forgot to start Clockify at the beginning of the week, so the screenshot may not fully reflect all meeting and planning time from June 12–15.
 
 ### Next Cycle Goals
 
@@ -69,7 +69,9 @@ Reviewing teammate log formats made this submission consistent with team convent
 ### Timesheet
 Clockify report
 
-*No Clockify screenshot attached for this date range. I forgot to start Clockify at the beginning of this cycle (June 9). Work documented below includes Feature 1 development, proof-of-life preparation, and PR review activities from June 9–11.*
+![alt text](thanmay-4-clockify.png)
+
+*Note: I forgot to start Clockify at the beginning of this cycle (June 9). The screenshot above reflects the hours I tracked after starting the timer.*
 
 ### Current Tasks (Provide sufficient detail)
   * #87: User/authentication database schema and seed users
@@ -142,7 +144,7 @@ This part of the week focused on closing out the database foundation for Feature
 
 Proof-of-life preparation went well — meetings on June 9, 10, and 11 kept PR review deadlines clear, and local Docker testing helped catch environment issues before the presentation. Splitting Feature 1 into smaller PRs worked much better than the large Docker PR from the earlier cycle.
 
-What did not go well: I forgot to start Clockify at the beginning of the cycle, so no screenshot reflects this date range. Cross-pair dependencies remain the main blocker when frontend and backend land on different branches at different times.
+What did not go well: I forgot to start Clockify at the beginning of the cycle, so the screenshot may not fully reflect all work from June 9 onward. Cross-pair dependencies remain the main blocker when frontend and backend land on different branches at different times.
 
 ### Next Cycle Goals
 
