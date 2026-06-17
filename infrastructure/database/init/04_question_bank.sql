@@ -12,10 +12,11 @@ CREATE TABLE IF NOT EXISTS question_bank (
 
 CREATE TABLE IF NOT EXISTS question_bank_question (
     question_bank_question_id SERIAL PRIMARY KEY,
-    bank_id          INTEGER NOT NULL REFERENCES "question_bank"(bank_id),
-    question_id      INTEGER NOT NULL REFERENCES "question"(question_id),
+    bank_id          INTEGER NOT NULL REFERENCES "question_bank"(bank_id) ON DELETE CASCADE,
+    question_id      INTEGER NOT NULL REFERENCES "question"(question_id) ON DELETE CASCADE,
     source_label     VARCHAR(10),
     source_exam_name VARCHAR(100),
     source_year      INTEGER,
-    notes            TEXT
+    notes            TEXT,
+    CONSTRAINT uq_combination UNIQUE (bank_id, question_id)
 );
