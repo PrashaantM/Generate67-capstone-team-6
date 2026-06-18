@@ -91,6 +91,7 @@ jobs:
       env:
         DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
         ENVIRONMENT: testing
+        JWT_SECRET_KEY: test_jwt_secret_key_for_ci
       run: |
         pytest \
           --md-report --md-report-output=report.md \
