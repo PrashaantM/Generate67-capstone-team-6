@@ -1,3 +1,135 @@
+## 6/16 - 6/18
+
+### Timesheet
+Clockify report
+![alt text](kohei-7-clockify.png)
+- Total hours this cycle: 09:12:02
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 6: Question bank schema (PR#139, Issue#113)
+    * Addressed review feedback by adding a `UNIQUE (bank_id, question_id)` constraint on `question_bank_question` (prevents the same question being added to a bank twice). PR approved and merged into `dev`. Closes Issue#113. Linked to FR6.1, UR6.1. M1 milestone.
+  * Feature 6: Question bank crud and filter (Issue#114)
+    * In progress. Began the CRUD work for question banks (create, read, update, delete). The filter portion was split into a separate issue (#181). Backend, Medium priority, M1 milestone. Parent: #99.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank schema (PR #139)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank crud and filter (Issue #114)
+        </td>
+        <td>In Progress
+        </td>
+        <td>XL
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle the question bank schema PR (#139) was reviewed and merged. I addressed the reviewer's question about duplicate membership by adding a `UNIQUE (bank_id, question_id)` constraint, after which the PR was approved and merged into `dev`, closing #113. I then moved on to the CRUD work for the question bank (#114).
+
+Both #113 and #114 were assigned based on the original feature distribution in FeatureSet#1. Once I looked more closely at my own area, however, I found that parts of it could not be implemented as-is against the original ERD. Identifying those gaps and re-aligning on the direction took time. On top of that, the combination of the TDD workflow and FastAPI (both adding overhead) made the work take considerably longer than I expected, which is starting to affect the other issues within my own feature set.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Complete the question bank CRUD work (Issue#114).
+
+Remaining sub-issues not yet started (under #99 Question-Banks-Management):
+- Question bank list, details and filters UI (Issue#116)
+- Question bank stats, move (Issue#118)
+- Question bank archive, delete (Issue#120)
+- Question bank controls UI (Issue#121)
+- Question coverage stats (Issue#123)
+- Question Bank Filter (Issue#181)
+
+---
+
+
+## 6/12 - 6/15
+
+### Timesheet
+Clockify report
+![alt text](kohei-6-clockify.png)
+- Total hours this cycle: 07:40:24
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 6: Question bank schema (PR#139, Issue#113)
+    * Added the question bank schema with two new tables: `question_bank` and `question_bank_question`. Updated `conftest.py` to apply `04_question_bank.sql`, and added SQL text and integration tests. Linked to FR6.1, UR6.1. M1 milestone. Open, awaiting review. Closes #113.
+  * Review PR #91 (Feature: Admin instructor accounts)
+    * Reviewed the admin instructor account management feature: schema changes, backend endpoints, and admin dashboard UI. Approved; merged into `dev`.
+  * Team meeting: DB Design & Feature Distribution
+    * Meeting 1, June 12. Decided on the database stack and how features would be distributed across the team.
+  * Team meeting: Issue Tracking, PR Rules & Milestones
+    * Meeting 2, June 13. Decided on issue breakdown, PR rules, and milestone deadlines.
+  * Team meeting: Preparation for quiz
+    * Meeting 3, June 15. Discussed quiz preparation and individual log submission.
+
+### Progress Update (since 6/12/2026)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank schema (PR #139)
+        </td>
+        <td>In Review
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #91
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+After Saturday's meeting settled how features would be distributed across the team, I went through the URs, FRs, and design document to work out which technical features needed to be implemented and the dependencies between tasks.
+
+I prioritized accordingly and worked on the question bank schema first, since other tasks depend on it, and opened a PR for that work.
+
+We also prepared for the quiz and got on the same page in our understanding of the project.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Get the question bank schema PR reviewed and merged (PR#139, Issue#113).
+- Finish the remaining question bank sub-issues for Feature 6 and Feature 7:
+  - Question bank crud and filter (Issue#114)
+  - Question bank list, details and filters UI (Issue#116)
+  - Question bank stats and move (Issue#118)
+  - Question bank archive and delete (Issue#120)
+  - Question bank controls UI (Issue#121)
+  - Question coverage stats (Issue#123)
+
+---
+
+
+
 ## 6/9 - 6/11
 
 ### Timesheet
