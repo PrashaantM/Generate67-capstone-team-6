@@ -1,9 +1,122 @@
-## Date Range (6/12 - 6/15)
+## 6/16 - 6/18
 
 ### Timesheet
 Clockify report
+![alt text](thanmay-5-clockify.png)
+- Total hours this cycle: 08:57:55
 
-*Clockify report for June 9–11 is included in the section below. I forgot to start Clockify at the beginning of this cycle (June 9). Additional meeting and planning time for June 12–15 is documented below but may not be fully captured in Clockify.*
+### Current Tasks (Provide sufficient detail)
+  * Feature 5: Student Roster Management — issue breakdown (Issue#155, Issues#156–#162)
+    * Created parent issue #155 and sub-issues for UR2.8 and FR5.1–FR5.5 (schema, API, CSV import, UI).
+    * Split M1 work into small PRs (≤500 lines), following Kohei’s question bank schema pattern (PR#139).
+    * Kept roster work separate from Khushi’s Feature 4 (`course`, `course_offering`) to avoid merge conflicts.
+  * Feature 5: Roster schema (PR#179, Issue#158)
+    * Added `05_offering_roster.sql` junction table linking `course_offering` ↔ `student`.
+    * Added `backend/tests/test_roster_database.py` and updated `conftest.py` with `05_offering_roster.sql`.
+    * Opened PR#179 targeting `dev`. Closes Issue#158. Linked to UR2.8, FR5.1. M1 milestone.
+  * Feature 5: Roster API (PR#180, Issues#156, #159, #161)
+    * Implemented `GET/POST/DELETE /api/v1/offerings/{id}/roster` in `backend/app/routers/roster.py`.
+    * Added Pydantic schemas and 12 unit tests in `backend/tests/test_roster.py`.
+    * Instructor ownership via `course.created_by_user_id`; reuses existing `student` row by `student_number`.
+    * Opened PR#180 targeting `dev`. Closes Issue#156. In review; depends on PR#179 merge first.
+  * Feature 13: Exam variant generation (local WIP only — M2)
+    * Explored variant scaffolding locally; time tracked in Clockify but not included in open PRs (M1 focus is Feature 5).
+  * Testing
+    * Ran roster tests in Docker: 4 schema tests + 12 API tests passed.
+    * Ran full backend suite: 100 tests passed with no regressions.
+  * Design document and charter alignment
+    * Cross-checked Feature 5 against `design.md`, charter UR2.8 / FR5.1–FR5.4, and team Feature Set #1 split.
+    * Confirmed `05_` init file order after Kohei’s `04_question_bank.sql` on `dev`.
+  * Review PR#182 (Feature 8: backend create question endpoint)
+    * Reviewed Ishaan’s PR against latest `dev`, design.md, and charter Feature 8 mapping.
+    * Verified clean merge with `dev` and no file overlap with roster PRs.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Issue breakdown (Issue #155, #156–#162)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster schema (PR #179, Issue #158)
+        </td>
+        <td>In Review
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster API (PR #180, Issue #156)
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #182 (Feature 8)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: CSV import (Issues #157, #160)
+        </td>
+        <td>To Do
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster UI (Issue #162, closes #155)
+        </td>
+        <td>To Do
+        </td>
+        <td>L
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle I moved from planning into Feature 5 implementation for M1. Splitting roster into schema first (PR#179) then API (PR#180) worked well and matched how Kohei landed the question bank schema before CRUD. Docker pytest gave confidence — 100 backend tests passed after the roster API work.
+
+What went well: design alignment before coding avoided touching Khushi’s course tables; small PRs are easier to review than one large Feature 5 branch. Reviewing PR#182 also helped confirm question/answer_option patterns the team will reuse later for variants.
+
+What was harder: PR#180 is stacked on PR#179, so merge order matters. Local Docker needed rebuild and correct env vars for integration tests. Some Clockify time went to Feature 13 exploration, which is M2 and was kept out of open PRs on purpose.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Get PR#179 reviewed and merged, then rebase/merge PR#180.
+- Open PR for CSV roster import (Issues#157, #160) and roster UI (Issue#162, closes #155).
+- Hit M1 deadline (June 19) for Feature 5.
+- Continue teammate PR reviews (2 approvals required for `dev`).
+- Track all sessions in Clockify from the start of each work block.
+
+---
+
+## 6/12 - 6/15
+
+### Timesheet
+Clockify report
+![alt text](thanmay-6-clockify.png)
+- Total hours this cycle: 02:25:17
+
+*Clockify report above covers Jun 7–13 (report total 09:13:23). Hours shown are Jun 12–13 only, which fall in this cycle. June 9–11 screenshot remains in the section below (`thanmay-4-clockify.png`).*
 
 ### Current Tasks (Provide sufficient detail)
   * Design document review with team
