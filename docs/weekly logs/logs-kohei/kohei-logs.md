@@ -1,3 +1,65 @@
+## 6/16 - 6/18
+
+### Timesheet
+Clockify report
+![alt text](kohei-7-clockify.png)
+- Total hours this cycle: 09:12:02
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 6: Question bank schema (PR#139, Issue#113)
+    * Addressed review feedback by adding a `UNIQUE (bank_id, question_id)` constraint on `question_bank_question` (prevents the same question being added to a bank twice). PR approved and merged into `dev`. Closes Issue#113. Linked to FR6.1, UR6.1. M1 milestone.
+  * Feature 6: Question bank crud and filter (Issue#114)
+    * In progress. Began the CRUD work for question banks (create, read, update, delete). The filter portion was split into a separate issue (#181). Backend, Medium priority, M1 milestone. Parent: #99.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank schema (PR #139)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank crud and filter (Issue #114)
+        </td>
+        <td>In Progress
+        </td>
+        <td>XL
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle the question bank schema PR (#139) was reviewed and merged. I addressed the reviewer's question about duplicate membership by adding a `UNIQUE (bank_id, question_id)` constraint, after which the PR was approved and merged into `dev`, closing #113. I then moved on to the CRUD work for the question bank (#114).
+
+Both #113 and #114 were assigned based on the original feature distribution in FeatureSet#1. Once I looked more closely at my own area, however, I found that parts of it could not be implemented as-is against the original ERD. Identifying those gaps and re-aligning on the direction took time. On top of that, the combination of the TDD workflow and FastAPI (both adding overhead) made the work take considerably longer than I expected, which is starting to affect the other issues within my own feature set.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Complete the question bank CRUD work (Issue#114).
+
+Remaining sub-issues not yet started (under #99 Question-Banks-Management):
+- Question bank list, details and filters UI (Issue#116)
+- Question bank stats, move (Issue#118)
+- Question bank archive, delete (Issue#120)
+- Question bank controls UI (Issue#121)
+- Question coverage stats (Issue#123)
+- Question Bank Filter (Issue#181)
+
+---
+
+
 ## 6/12 - 6/15
 
 ### Timesheet
