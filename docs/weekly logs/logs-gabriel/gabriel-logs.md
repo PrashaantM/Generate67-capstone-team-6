@@ -1,4 +1,92 @@
 # Individual Project Log
+#
+
+<br><br>
+# Cycle Date Range: June 12, 2026 - June 18, 2026
+## Time Reporting
+
+![Clockify report](gabriel_clockify_june18.jpg)
+
+* **Total Hours this Cycle:** 13:06:00
+
+* **Work In Progress (WIPs):** PR review and merge for `feature/fr12.1-exam-management
+* **N.B: June 18 work awaits fixing CI/CD pipeline**
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** Clear split between refactor PR and feature PR; tests mirror test_admin.py patterns; 13 unit tests and 6 integration tests added for exam management.
+* **What was done:** Implemented FR12.1 exam view/edit/archive API, refactored exams router to get_db, added unit and integration test coverage.
+* **What didn't go well:** Local integration/login tests require Postgres credentials aligned with .env; tests skip without Docker running locally.
+* **Process retrospective:** CI provisions its own Postgres service — local Docker issues do not block merge if unit tests and CI pass.
+
+### Next Cycle Goals (Personal plan for next session)
+
+* Open and merge PR feature/fr12.1-exam-management.
+* Continue UR12.1 variant management or FR12.4 duplicate exam after team sync.
+
+
+## June 18, 2026 daily log
+### Time Reporting
+* **Total Hours :** 03:57:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Refactor of get_db dependency instead of app.state.pool
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+|(WIP)  Implement FR12.1 backend: view, edit, archive, manage exams | [#134] |2:13 | Completed | L | Added api endpoints for exams, ExamUpdate schema, optional list filter. Archive via (no hard delete). Owner-only access via (404 for non-owners). Status rules: finalized → archive only; archived → no further edits. Branch: feature/fr12.1-exam-management. |
+|(WIP)  Unit tests for FR12.1 exam endpoints | [#134]| 00:57 | Completed | M | 13 units tests in test_exams.py covering list, get, create, update, archive, ownership, validation, and status conflict rules. All passing. |
+|(WIP)  Integration tests against real Postgres | [#134] | 00:47 | Completed | M | Added 6 integration tests) and conftest.py with api_client, seed instructor, offering setup, and auth helpers. Tests skip locally when DB is unreachable; run on GitHub Actions CI with matching credentials. |
+
+
+## June 15, 2026 daily log
+### Time Reporting
+* **Total Hours:** 03:31:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Refactor of get_db dependency instead of app.state.pool
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| The refactoring was neccesary to decouple the exams.py class| #ID: N/A | 2:57:00 | Completed | L | I replaced request(request.app.state.pool) with db=Depends(get_db), decoupling the exam.py class and allowing it to call the db directly. Test_exams.py mock class also updated  |
+| FR12.1: system must allow instructorrs to view, edit, acrchiev, and managae exams | #ID: [UBCO-COSC499-S2026/capstone-team-6#134](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/134) | 00:15:00 | WIP | L | I after the refactor, I set up branch and classes to implement this feature  |
+
+
+## June 14, 2026 daily log
+### Time Reporting
+* **Total Hours:** 02:39:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Features breakdown and Kanban board organization
+* **Associated Project Board Tasks:** [Task IDs: #NA]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Planning of Milestones, features breakup (DB) | #ID: N/A | 3:18:00 | Completed | L | I provided IDs for all the teams tasks and sub-tasks. Created Milestones for the team. Created and populated features, taks and subtasks for features 9 and 12 with descriptions, definition of done and relevant details. |
+
+
+## June 12, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 02:47:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Meeting to plan milestones, databa and features planning
+* **Associated Project Board Tasks:** [Task IDs: #NA]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Planning of Milestones, DB choice and features breakup (DB) | #ID: N/A | 1:58:00 | Completed | L | The team decided on the milestones to workon, I helped research what database choice will suite our system, we considered no ORMs, ORM with wrapper asyncpg or SQLQalchemy with DAO pattern. |
+| Review of existing PRs| #ID: N/A | 00:51:00 | Completed | S | I reviewed existing PRs for the frontend authenticaion feature (Feature 1) that was potentially blocking implementation of other parts of the system, troubleshoot |
+
+
+
 <br><br>
 # Cycle Date Range: June 5, 2026 - June 11, 2026
 ![Clockify report](gabriel_clockify_june11a.jpg)![Clockify report](gabriel_clockify_june11b.jpg)
@@ -263,10 +351,7 @@
 
 * **Clockify / Timesheet Link:** ![Clockify report](gabriel_clockify_0524.jpg)
 ### Time Reporting
-* **Total Hours this Cycle:**
-
-### Tasks & Features Overview
-* **Features Currently Working On:** Establishing repository architecture, finalizing project planning, and defining UI/system constraints.
+g project planning, and defining UI/system constraints.
 * **Associated Project Board Tasks:** [Task IDs: N/A]
 
 
