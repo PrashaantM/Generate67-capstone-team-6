@@ -1,0 +1,296 @@
+# Individual Project Log
+<br><br>
+# Cycle Date Range: June 5, 2026 - June 11, 2026
+![Clockify report](gabriel_clockify_june11a.jpg)![Clockify report](gabriel_clockify_june11b.jpg)
+
+## June 11, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 06:59:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Completed GitHub Actions CI Workflow with automated build validation reporting.
+* **Associated Project Board Tasks:** [Task IDs: #49]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Integration tests (DB) | #ID: N/A | 04:08:00 | Completed | L | Implemented and debugged 14 ci pipeline, succesfully integrating all teammates tests into one workflow. |
+| Project proof of life phase implementation and presenation | #ID: N/A | 02:51:00 | Completed | S | Group met to review, troubleshoot and demo presentation of current state of the Exam Forge App |
+
+
+##  June 10, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 04:13:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Feature 1: Authentication testing implementation and feature documentation
+* **Associated Project Board Tasks:** [Task IDs: #85]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Boundary value analysis tests for feature 1 | #ID: N/A | 03:02:00 | Completed | L | All six critical boundaries of the authentication feature were implemented, using mock data allows for test isolation
+| Feature 1 specifications documentaion| #ID: N/A | 01:11:00 | Completed | L | The README document in the root file was updated with feature 1 specification and implementation plans and execution
+
+<br><br>
+# Cycle Date Range: June 5, 2026 - June 8, 2026
+![Clockify report](gabriel_clockify_june08.jpg)
+
+## June 8, 2026 daily log
+### Time Reporting
+* **Total Hours this Cycle:** 04:45:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Database integration testing and schema validation.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Integration tests (DB) | #ID: N/A | 03:00:00 | Completed | L | Implemented and debugged 14 integration tests. |
+| Dependency management | #ID: N/A | 00:45:00 | Completed | S | Froze dependencies and generated requirements.txt. |
+| Pull Request Prep | #ID: N/A | 01:00:00 | Completed | M | Drafted PR documentation and initialized testing reports. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 3
+* **Work In Progress (WIPs):** Finalizing PR submission.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Successfully passed the full integration test suite, including schema, and constraint validations.
+* **What was done:** Developed comprehensive DB integration tests and pipeline automation.
+* **What didn't go well:** Debugging foreign key and type mismatches was time-intensive.
+* **Process Retrospective:** The iterative testing approach significantly improved the reliability of the database layer.
+
+### Next Cycle Goals (Personal plan for next session)
+* Submit Pull Request and coordinate with team for review.
+
+---
+
+##  June 6, 2026 daily log
+
+### Time Reporting
+* **Total Hours this Cycle:** 03:15:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Automated testing and CI integration.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Configure GitHub Actions | #ID: N/A | 02:00:00 | Completed | L | Successfully implemented automated test execution on push. |
+| Troubleshooting pipeline | #ID: N/A | 01:15:00 | Completed | M | Resolved environment configuration issues in CI runner. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 2
+* **Work In Progress (WIPs):** Preparing for full integration test implementation.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** CI pipeline is now functional and executing tests.
+* **What was done:** Full GitHub Actions configuration and environment debugging.
+* **What didn't go well:** Initial issues with database container connectivity within the CI environment.
+* **Process Retrospective:** Automated testing is yielding faster feedback cycles.
+
+### Next Cycle Goals (Personal plan for next session)
+* Begin integration testing implementation for the database layer.
+
+---
+
+
+##  June 5, 2026 daily log
+
+### Time Reporting
+* **Total Hours this Cycle:** 02:30:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Automated testing infrastructure.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Unit test development | #ID: N/A | 01:00:00 | Completed | M | Developed initial unit tests for core utility functions. |
+| CI/CD Pipeline research | #ID: N/A | 01:30:00 | In Progress | L | Researched and started initial GitHub Actions configuration. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** Setting up automated CI pipeline.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Unit tests were written and verified quickly.
+* **What was done:** Initialized unit testing and pipeline architecture.
+* **What didn't go well:** Researching pipeline YAML syntax took longer than anticipated.
+* **Process Retrospective:** Need to stay focused on documentation for YAML configuration.
+
+### Next Cycle Goals (Personal plan for next session)
+* Finish configuring GitHub Actions pipeline.
+
+<br><br>
+
+# Cycle Date Range: May 29, 2026 - June 4, 2026
+![Clockify report](gabriel_clockify_june4.jpg)
+
+
+## June 4, 2026
+
+### Time Reporting
+
+* **Total Hours this Cycle:** 00:53:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Video presentation finalization.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size  | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Final video presentation recording | #ID: N/A | 00:53:00 | Completed | S | Recorded the final video presentation for the design documents. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** Continuing to refine testing and workflow.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Successfully recorded the final presentation video.
+* **What was done:** Recorded the final video presentation.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** Ready to compile logs for the weekly PR.
+
+### Next Cycle Goals (Personal plan for next session)
+* Continue establishing the system testing architecture.
+* Address any feedback from the design document submission.
+
+---
+<br><br>
+
+
+## June 3, 2026 daily log
+
+### Time Reporting
+* **Total Hours this Cycle:** 01:12:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Technical environment setup.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Set up docker local env | #ID: N/A | 01:12:00 | Completed | M | Configured the local Docker environment for the project. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** Finalizing the video presentation.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** Successfully set up the Docker local environment without major issues.
+* **What was done:** Configured the local Docker environment.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** The daily logging process continues to be effective.
+
+### Next Cycle Goals (Personal plan for next session)
+* Record the final video presentation.
+
+---
+
+##  June 2, 2026 daily log
+
+#### Time Reporting
+
+* **Total Hours this Cycle:** 07:20:00
+
+#### Tasks & Features Overview
+* **Features Currently Working On:** Design document finalization and video presentation preparation.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+| Task Description | Associated Board Task | Time Spent | Status | Size  | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Team update meeting with professor | #ID: N/A | 00:25:00 | Completed | S | Joined the team to formally update the professor on our project progress. |
+| Finalize design documents | #ID: N/A | 04:06:00 | Completed | L | Finalized the design documents with the team, making all necessary corrections prior to final submission. |
+| Create presentation slides | #ID: N/A | 02:49:00 | Completed | M | Designed and created the team's PowerPoint slides for the upcoming design document video presentation. |
+
+#### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 3
+* **Work In Progress (WIPs):** Recording/Finalizing the video presentation.
+
+#### Cycle Goal Review (Retrospective)
+* **What went well:** We successfully pushed through the final review of our design documents and seamlessly pivoted to building out the presentation slides.
+* **What was done:** Met with the professor for a progress update, finalized and submitted our design architecture documents, and completed the PowerPoint slide deck.
+* **What didn't go well:** N/A for this session.
+* **Process Retrospective:** Transitioning to logging and committing immediately after daily work sessions to ensure highly accurate time tracking.
+
+#### Next Cycle Goals (Personal plan for next session)
+* Record and finalize the design document video presentation.
+* Continue establishing the system testing architecture.
+
+<br><br>
+
+# Cycle Date Range: May 29, 2026 - June 1, 2026
+### Time Reporting
+* **Clockify / Timesheet Link:** ![Clockify report](gabriel_clockify_june01.jpg)
+* **Total Hours this Cycle:** 04:56:00
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Design documentation, use case diagrams, prototyping, and diagrams review documents.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Week 3 planning meeting | #ID: N/A | 01:25:00 | Completed | S | Planned next week's tasks and discussed the draft of the design document. Decided between using Lucidchart or pen/paper for the UML diagram. |
+| Modification of Use case diagram and prototype | #ID: N/A | 00:54:00 | Completed | S | Worked with a teammate using Figma, Mermaid, and Claude to create and refine the Use Case diagram. Awaited inputs from other members before final submission. |
+| Meeting to finalize design diagrams | #ID: N/A | 01:51:00 | Completed | M | Met with the team to thoroughly review and finalize the UML, use case, prototype, design architecture, ER, and DFD 0 & 1 diagrams. |
+| Review of Teams design documents | #ID: N/A | 00:46:00 | Completed | S | Reviewed documents and began implementing the feedback received on the design architectures. |
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 4
+* **Work In Progress (WIPs):** Implementing feedback on architectures.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** The team successfully met to review and finalize multiple critical design diagrams, including UML, ER, and DFDs. Deliberations regarding the fitness of the Use Case diagram were highly productive.
+* **What was done:** Created the draft copy of Use case diagram for team approval, drafted prototype documents, and successfully utilized tools like Figma, Mermaid, and Claude for collaborative diagramming.
+* **What didn't go well:** Had to pause the final submission of the use case diagram temporarily while waiting to receive necessary inputs from other team members.
+* **Process Retrospective:** Collaborating with teammates using external visual tools has proven highly effective for finalizing the design architecture and prototype efficiently.
+
+### Next Cycle Goals (Personal plan for next week)
+* Complete the implementation of the remaining feedback on the design architectures.
+* Create system testing using GitHub actions.
+* Develop the dashboard and maintain the two required logs on the doc branches.
+
+
+<br><br>
+
+# Cycle Date Range: May 24, 2026 - May 28, 2026
+
+* **Clockify / Timesheet Link:** ![Clockify report](gabriel_clockify_0524.jpg)
+### Time Reporting
+* **Total Hours this Cycle:**
+
+### Tasks & Features Overview
+* **Features Currently Working On:** Establishing repository architecture, finalizing project planning, and defining UI/system constraints.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+
+####
+| Task Description  | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Created rules for merging into main (5 approvals) and dev (2 approvals). | #ID: N/A | 2:32 hrs | Completed | S | This essential for the workflow to start and continue without errors. Requiring 5 approvals to merge with main brain was agreed by the entire group, while 2 approvals was set for merging into dev branch of the GitHub repository |
+| Created a dev branch and PR template for the team. | #ID: N/A | 1:03 hrs | Completed | M | The dev branch was created to ensure there are no direct merge into main, until the work has been unit tested, and correctly integrated into existing code base |
+| Finalized the planning document. | #ID: N/A | 2.5 hrs | Completed | L | Restructured meeting format to ensure efficiency base on the feedback from the first two weeks of work. Worked with the group to discuss and write the planning document |
+| Group met to define strengths, skills, and comfortable work areas. | #ID: N/A | 3:28 hrs | Completed | M | Every member of group defined their strenght and skills, the team decided to pair at least one person experienced with a tool with others to ensure efficiency and an opportunity for learnig. I am working with Prashaant on use case and prototype |
+| Set up git branch for personal logging. | #ID: N/A | 27 mins | Completed | S | Set up the personal loggings and git branch, clockify report to ensure smooth futute loggings and time input documentation |
+
+
+### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 5
+* **Work In Progress (WIPs):** Creating Use case diagram and prototype for the project.
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** The group successfully met to define our strengths and skills, which helped identify the areas each member is comfortable working in. We also successfully finalized the planning document.
+* **What was done:** We established our repository workflow by creating a dev branch, setting up a PR template, and defining strict merge approval rules. We also outlined UI preferences and discussed constraints for exam generation, such as tracking and randomized keys.
+* **What didn't go well:** Access to the peer evaluation was denied, and dashboard pdf example.
+* **Process Retrospective:** The technical foundation is being established through discussions about Docker image reuse, performance constraints, and fuzz testing.
+
+### Next Cycle Goals (Personal plan for next week)
+* Create system testing using GitHub actions.
+* Work on the project video, GitHub repository documentation, and diagrams.
+* Develop the dashboard and maintain the two required logs on the doc branches.

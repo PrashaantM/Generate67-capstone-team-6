@@ -1,0 +1,503 @@
+# **Weekly Team Log**
+
+# # 12th June, 2026 (Friday) - 18th June, 2026 (Thursday)
+
+## 12th June, 2026 (Friday) - 15th June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(12thJune-15thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#100](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/100)
+    * Implement course management backend:
+        * Create course creation endpoint
+        * Create course listing endpoint
+        * Create course update endpoint
+        * Create course archive/removal endpoint
+        * Restrict course access to authorized instructors
+
+    * Implement course offering management:
+        * Create course offering creation endpoint
+        * Create course offering listing endpoint
+        * Create course offering update endpoint
+        * Associate offerings with courses, terms, and sections
+
+    * Implement course authorization checks:
+        * Ensure instructors only access their own courses
+        * Validate ownership before update or archive operations
+        * Protect course routes using authentication utilities
+
+    * Implement course and offering data relationships:
+        * Link course offerings to parent courses
+        * Support future linking of exams, question banks, rosters, and results
+        * Store historical course offering information for future comparisons
+
+    * Create request and response schemas:
+        * CourseCreate
+        * CourseUpdate
+        * CourseResponse
+        * CourseOfferingCreate
+        * CourseOfferingUpdate
+        * CourseOfferingResponse
+
+    * Add integration tests:
+        * Create course
+        * View courses
+        * Update course
+        * Archive course
+        * Create course offering
+        * View course offerings
+        * Unauthorized access rejection
+        * Ownership validation
+
+    * Validate complete course management workflow:
+        * Instructor authentication
+        * Course ownership checks
+        * Course CRUD operations
+        * Course offering management
+        * Historical course offering retrieval
+        * Database relationship validation
+
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#100](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/100)
+        </td>
+        <td>To Do
+        </td>
+        <td>L
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * The team was able to successfully divide Feature Set 1 into two milestones, ensuring that every team member is responsible for at least one feature in each milestone. This resulted in a balanced workload and ensured that everyone contributes to at least two features overall.
+    * The feature planning discussions helped clarify ownership, dependencies, and expected deliverables for each team member, making it easier for everyone to understand their responsibilities and upcoming work.
+
+* **What was done:** 
+    * Participated in team planning meetings to divide Feature Set 1 into milestones, features, and individual assignments.
+    * Helped review and discuss feature requirements, implementation plans, and dependencies between team members.
+    * Reviewed pull requests submitted by other team members and provided feedback on implementation details, testing, code quality, and requirement coverage.
+    * Verified that completed work aligned with the project architecture, design documents, and agreed feature requirements.
+
+* **What didn't go well:** 
+    * I was unable to begin implementation of my assigned feature during this cycle because I was preparing for the COSC 499 Knowledge Assessment scheduled for June 16.
+    * As a result, most of my contribution during this cycle was focused on planning, coordination, and code review activities rather than development work.
+
+* **Process Retrospective:** 
+    * The feature planning session was helpful because it allowed the team to identify dependencies early and distribute work fairly among all members.
+    * Reviewing teammates' pull requests helped me stay familiar with the overall project progress and implementation decisions while preparing for my upcoming development tasks.
+    * Having clear milestones, feature ownership, and deadlines should help improve coordination and reduce confusion during the implementation phase.
+
+### Next Cycle Goals (Personal plan for next week)
+* Start implementing the feature as planned. 
+* Complete adding sub-issues in Kanban board, and work on each sub-issue at a time and deliver the feature by 19th - 21st June.
+
+---
+
+
+# 5th June, 2026 (Friday) - 11th June, 2026 (Thursday)
+
+## 9th June, 2026 (Tuesday) - 11th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(9thJune-11thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#90](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/90)
+    * Implement backend JWT authentication:
+        * Create POST /auth/login endpoint
+        * Authenticate users against the shared user table
+        * Validate account status and password credentials
+        * Generate JWT access tokens using shared authentication utilities
+        * Return authenticated user information and role details
+
+    * Create authentication schemas:
+        * LoginRequest
+        * LoginUserResponse
+        * LoginResponse
+
+    * Implement password security helpers:
+        * Password hash verification using bcrypt
+        * Password hashing utility for future account creation
+
+    * Implement database access layer:
+        * Add PostgreSQL database connection helper
+        * Configure environment-based database connection settings
+        * Refactor database access to use asyncpg connection pooling
+        * Initialize and close the connection pool during application startup and shutdown
+
+    * Add authentication integration tests:
+        * Successful admin login
+        * Successful instructor login
+        * Unknown email rejection
+        * Incorrect password rejection
+        * Inactive account rejection
+        * Invalid email validation
+        * Missing required field validation
+
+    * Validate complete authentication workflow:
+        * Database connectivity
+        * Seeded user authentication
+        * Password verification
+        * JWT generation and decoding
+        * Request validation and error handling
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#90](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/90)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * Successfully implemented the complete backend login workflow from database authentication to JWT token generation.
+    * Integration tests were added and passed successfully against the Dockerized PostgreSQL environment.
+    * Authentication components were integrated with shared team utilities such as JWT helpers and route protection infrastructure.
+    * Code review feedback was addressed, including improving database connection management using asyncpg connection pooling.
+
+* **What was done:** 
+    * Created the POST /auth/login endpoint.
+    * Added authentication request and response schemas.
+    * Implemented password hashing and verification helpers using bcrypt.
+    * Added PostgreSQL database access helpers and connection pool support.
+    * Added integration tests covering successful logins, failed logins, inactive accounts, and request validation.
+    * Verified JWT generation, token contents, database connectivity, and seeded user authentication.
+
+* **What didn't go well:** 
+    * Initial testing encountered environment configuration issues related to database credentials and Docker setup.
+    * Refactoring from individual database connections to a shared connection pool introduced test failures that required additional debugging.
+    * Some implementation work depended on coordinating with authentication utilities and seeded database accounts created by other team members.
+
+* **Process Retrospective:** 
+    * Frequent testing inside Docker helped identify integration issues early.
+    * Addressing pull request review comments improved the overall quality and scalability of the implementation.
+    * Working incrementally and validating functionality after each change reduced debugging complexity.
+    * Better synchronization of environment configuration across team members would help reduce setup-related issues in future milestones.
+
+### Next Cycle Goals (Personal plan for next week)
+* Divide work into 2 features amongst 2 milestones to deliver for Feature Set #1 per member of the team.
+
+---
+
+## 5th June, 2026 (Friday) - 8th June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(5thJune-8thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#54](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/54)
+    * Create the following tables:
+        * Exam
+        * ExamQuestion
+        * ExamVariant
+        * VariantQuestion
+        * VariantAnswerOption
+        * Student
+        * ResultUpload
+        * StudentExamResult
+        * StudentQuestionResponse
+
+* [UBCO-COSC499-S2026/capstone-team-6#55](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/55)
+    * Create the following schemas with validation:
+        * ExamCreate
+        * ExamResponse
+
+* [UBCO-COSC499-S2026/capstone-team-6#56](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/56)
+    * Create basic exam endpoints with tests:
+        * GET /exams
+        * POST /exams
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#54](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/54)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#55](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/55)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#56](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/56)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** 
+    * The group was able to divide tasks almost equally among all members by dividing the next set of works in phases and pairs of members responsible for each major task with subtask divisions. That made it easy and gave everyone a clear idea on how to proceed. 
+    * I was able to complete the tasks given to me by the internal deadline set up by the team.
+* **What was done:** 
+    * Created the Phase 1 backend database schema for the exams and results components based on the approved ER diagram.
+    * Implemented the exam, exam_question, exam_variant, variant_question, variant_answer_option, student, result_upload, student_exam_result, and student_question_response tables with the required relationships and constraints.
+    * Fixed an ER diagram mismatch by updating the variant_question table so that exam_question_id correctly references the exam_question table instead of the question table.
+    * Created ExamCreate and ExamResponse schemas using Pydantic and added validation rules for exam creation requests and responses.
+    * Implemented the GET /api/v1/exams endpoint to retrieve exams created by the current user and the POST /api/v1/exams endpoint to create new exams with a default draft status.
+    * Added temporary user handling so the endpoints can function until the authentication system developed by Pair 1 is merged.
+    * Created and executed automated tests for the exam endpoints using FastAPI's TestClient and a mocked database connection.
+    * Successfully ran all exam endpoint tests locally and inside Docker, with all tests passing.
+* **What didn't go well:** 
+    * Some integration testing could not be completed because the database connection pool and authentication functionality are being developed by other members. As a result, the endpoints could not be tested against the full application stack yet.
+    * I spent some additional time debugging environment and Docker issues related to module imports and running tests inside containers.
+* **Process Retrospective:** 
+    * Overall, the implementation phase went smoothly because the ER diagram, UML diagram, and backend plan had already been finalized during the design phase. This made it easier to work on the code.
+    * One of the main issues I faced was working on a part that depends on functionality being implemented by 2 other members. Due to this, I had to use a temporary user handling and mocked database objects so that development and testing could continue independently.
+
+### Next Cycle Goals (Personal plan for next week)
+* Review any error with the team and start planning and working on Phase 2 set of tasks planned by the team.
+
+---
+
+# 30th May, 2026 (Satuday) - 4th June, 2026 (Thursday)
+
+## 2nd June, 2026 (Tuesday) - 4th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(2ndJune-4thJune).png)
+
+### Current Tasks
+ * [UBCO-COSC499-S2026/capstone-team-6#46](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/46)
+    * Setting up the schemas according to the ER diagram once the Docker PRs have been cleaned up.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#46](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/46)
+        </td>
+        <td>To Do
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** 
+    * Since the previous update this week, I was supposed to work on the video explaining the system architecture which I completed and it went well. I was able to keep my video concise and easy to understand.
+    * I was in charge of the meeting notes and the team log this week which was fine, I got a lot of help from Prashaant for this week's note taking which was nice.
+    * The dashboard seemed to be nice and well done as per the TA and we got good feedback regarding what to do next week onwards. 
+    * I spent a lot of time finalizing the markdown document for our design submission which was hectic but was overall really thorough and good.
+* **What was done:** 
+    * The video recording was completed wherein I recorded my video explaining the system architecture and the introduction. 
+    * The design document markdown file, and the dashboard for this week's progress for our team's meeting with the TA. 
+* **What didn't go well:** 
+    * I think the dashboard was a little delayed from my end. Even though, I was able to complete it before the meeting with the TA, I believe my teammates did not get enough time to review it beforehand because of the last minute completion. 
+* **Process Retrospective:** 
+    * As mentioned earlier, there wasn't much to log during the latter part of the week aside from recording the video explaining our contributions and preparing the dashboard.
+    * I believe I should have completed the dashboard on time and will aim to do that for our next meeting with the professor so that my teammates can get some time to review and give me feedback on the dashboard. I also think I wasn't being consistent with taking meeting notes which is why I got Prashaant's help but I will be working on it next week and try to keep myself on track with that as well. But when it comes to everything else, I was able to complete my work on design patterns on time and contribute well during meetings with my team members.
+
+### Next Cycle Goals (Personal plan for next week)
+* Finish up the schema set up by 3:30 pm on 7th June, 2026.
+* Discuss and divide features to start coding work on for the first phase during the next meeting on the 7th June, 2026.
+
+
+## 30th May, 2026 (Saturday) - 1st June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(30thMay-1stJune).png)
+
+### Current Tasks
+  * [UBCO-COSC499-S2026/capstone-team-6#11](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/11)
+    * Create ER Diagram for Exam Generation and Analysis System.
+  * [UBCO-COSC499-S2026/capstone-team-6#12](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/12)
+    * Create UML Diagrams for Exam Generation and Analysis System.
+  * [UBCO-COSC499-S2026/capstone-team-6#13](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/13)
+    * Plan and create System Architecture for Exam Generation and Analysis System.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#11](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/11)
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#12](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/12)
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#13](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/13)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** 
+    * The work was divided well among the team and none of the team members seemed to have taken more load than others. It felt like it was fairly distributed.
+    * The drafting phase went smoothly as well as the design decision making phase.
+    * The feedback phase seemed to have gone well too as there were some good suggestions made by my peers on the things that I worked on.
+    * Collaborated with Ishan for ER and UML planning phase, participated in design discussions during the meeting to contribute to the final design decisions.
+    * Although the Clockify setup presented challenges last week, the team adapted quickly and is now comfortable using it for time tracking.
+    * Everyone followed the internal deadlines that we had agreed on for the first draft and there was very specific communication from team members if they needed any more time to complete their work or feedback.
+* **What was done:** 
+    * The ER diagram planning, UML diagram planning, System Architecture planning along with the ER diagram, UML diagram and the System Architecture diagram was completed which closes issues #11, #12 and #13.
+    * Feedback was given after reviewing others' first drafts. Furthermore, changes were made by the respective members based on the feedback given by their peers and therefore final drafts were mostly ready for review by professor during the Tuesday's meeting.
+* **What didn't go well:** 
+    * I don't think there was anything in particular since last week that didn't go well, but I believe there wasn't much feedback from my end on first drafts of everyone's works except for a few comments here and there. Maybe henceforth, I will try to focus and work on my reviewing and feedback skills.
+* **Process Retrospective:** 
+    * This week's process mainly revolved around design decision making. Ishan and I collaborated on the work where we debated, questioned and discussed several aspects in detail which gave us a better idea and clarity of our system.
+    * After the feedback and respective changes were made, the group met again and everyone presented their work and explained most of their work in depth. It led to some detailed conversations or rather discussions which was very insightful for the other members who didn't work on that particular design pattern. The final draft review meeting helped team members better understand how the various design artifacts connected together, while also providing insight into the rationale behind key design decisions and revisions.
+
+
+### Next Cycle Goals (Personal plan for next week)
+* Finalize the final draft after meeting with the professor and the TA on 2nd June, 2026. 
+* Start planning, working and creating the design video that is due on 5th June, 2026.
+
+---
+
+## 24th May, 2026 (Sunday) - 29th May, 2026 (Friday)
+
+### Timesheet
+![alt text](Khushi(24thMay-29thMay).png)
+
+### Current Tasks
+  * [UBCO-COSC499-S2026/capstone-team-6#11](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/11)
+    * Create ER Diagram for Exam Generation and Analysis System.
+  * [UBCO-COSC499-S2026/capstone-team-6#12](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/12)
+    * Create UML Diagrams for Exam Generation and Analysis System.
+  * [UBCO-COSC499-S2026/capstone-team-6#13](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/13)
+    * Plan and create System Architecture for Exam Generation and Analysis System.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#11](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/11)
+        </td>
+        <td>In Progress
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#12](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/12)
+        </td>
+        <td>In Progress
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#13](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/13)
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+* **What went well:** 
+    * Team meetings went well where we all established each others' strenghts which allowed us to divide work well.
+    * Team meeting for project planning was productive and had everyone's contribution.
+    * The team was able to complete the project planning video and submit it successfully.
+
+* **What was done:** 
+    * Project Planning document was completed with everyone's contribution which touched on the following aspects of the project:
+        * Project purpose and UVP
+        * High Level Risks
+        * Requirements (technical requirements, user requirements, functional requirements, non-functional requirements)
+        * Assumptions and Constraints 
+        * Scope
+        * User Groups, Proto-Personas and Envisioned Workflow
+        * Tech Stack
+        * Summary Milestone Schedule
+        * Anticipated hurdles, work distribution, team strengths and learning goals
+    * I was able to work on the slides for project planning video and record my part of the submission which focused on User Groups and Envisioned workflow for the primary user.
+    * Create individual branches.
+    * I also took care of documentation and formatting for the Project Planning document along with the markdown file for its submission.
+
+* **What didn't go well:** 
+    * Clockify sent me an email saying they deleted my account with no reasoning which led to loss of my logs. This is probably due to clockify's limit of having only 5 people at max in a team for a free account. Hence, we all had to test out multiple other softwares before we decided to use Clockify but track it individually instead of tracking it as a team and grouping up our individual logs later at the end of the week for the team log. 
+* **Process Retrospective:** 
+    * Regular meetings and detailed logs of those meetings made it easy for everyone to reflect on this week's progress. 
+    * Meetings with the professor and the TA helped us clarify a lot of doubts that was setting us back which was helpful.
+
+
+### Next Cycle Goals (Personal plan for next week)
+* Complete the draft and final version of the ER Diagrams with my teammate Ishan. 
+* Complete the draft and final version of the UML Diagrams with my teammate Ishan. 
+* Complete the draft and final version of the System Architecture with my teammate Ishan. 
+* Review my other teammates' draft on their works (DFD L0, DFD L1, Mockup UIs, Use Case Diagrams) and give further feedback for the final version.
