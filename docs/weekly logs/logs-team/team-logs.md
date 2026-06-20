@@ -81,6 +81,7 @@ Prashaant and Khushi did not submit an individual log this cycle, so specific ta
 | Thanmay Gopal | 11:23:12 |
 
 
+
 ---
 
 ## Completed Tasks
@@ -309,7 +310,7 @@ As of now, we don't have allocated Task IDs for the tasks we will be working on,
 | Kohei Sawabe | 18:38:08 |
 | Prashaant Mudgala | 16:42:39 |
 | Khushi Lakshmi Kishan | 13:52:47 |
-| Thanmay Gopal | 8:13:12 |
+| Thanmay Gopal | 10:13:12 |
 
 
 ---
