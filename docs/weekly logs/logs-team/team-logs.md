@@ -11,51 +11,55 @@ June 12th, 2026 - June 18th, 2026
 
 ## Features in the Project Plan Cycle
 
-1. Feature 2: Basic Dashboards.
-2. Feature 4: Course & Term Management.
-3. Feature 5: Student Roster Management.
-4. Feature 6: Question Banks & Tagging.
-5. Feature 7: Question Bank Management.
-6. Feature 8: Question Creation.
-7. Feature 12: Exam Management.
+| Team feature | Owner | Official Feature Set #1 category | Official requirement mapping |
+|---|---|---|---|
+| 1. Authentication & Roles | Prashaant Mudgala | Authentication & Roles | UR1.1, UR2.1, FR1.1, FR1.2, FR1.3, FR1.4 |
+| 2. Basic Dashboards | Prashaant Mudgala | Basic Dashboards | UR2.3, UR2.5, FR10.1 |
+| 3. Export Functionality | Prashaant Mudgala | Export Functionality | UR2.11, UR2.23, FR4.2, FR4.3 |
+| 4. Course & Term Management | Khushi Lakshmi Kishan | Course & Term Management | UR2.5, UR2.18, FR2.1, FR12.1 |
+| 5. Student Roster Management | Thanmay Gopal | Course & Term Management includes student roster management. Official mapping: UR2.8. | UR2.8, UR2.13, UR2.16, FR2.1, FR6.2 |
+| 6. Question Banks & Tagging | Kohei Sawabe | Instructor Input | UR2.2, UR2.4, UR2.27, FR3.1, FR3.3, FR3.9 |
+| 7. Question Bank Management | Kohei Sawabe | Question Bank Management | UR2.2, UR2.27, FR3.1, FR3.5 |
+| 8. Question Creation | Ishaan Singh Yadav | Question Creation | UR2.3, UR2.4, FR3.3, FR3.4, FR5.1 |
+| 9. Question Import | Gabriel Sofekun | Question Import | UR2.4, UR2.25, FR3.2, FR3.3, FR3.4, FR3.5 |
+| 10. Answer Key Management | Ishaan Singh Yadav | Answer Key Management | UR2.14, FR4.2, FR5.1, FR6.2 |
+| 11. Exam Construction | Ishaan Singh Yadav | Exam Construction | UR2.6, UR2.9, FR4.1, FR4.2, FR5.1 |
+| 12. Exam Management | Gabriel Sofekun | Exam Management | UR2.7, UR2.13, UR2.16, FR4.1, FR6.2 |
+| 13. Exam Variant Generation | Thanmay Gopal | Exam Variant Generation | UR2.10(a), UR2.10(b), UR2.13, UR2.16, FR4.1, FR4.2, FR6.2 |
+| 14. Analysis Tools | Khushi Lakshmi Kishan | Analysis Tools | UR2.12, UR2.24, FR7.1, FR7.2, FR7.3 |
 
 ---
 
-## Associated Tasks from Project Board
-
-| Issue ID | Description | Feature | Assigned To | Status |
-|---------|-------------|---------|-------------|--------|
-| #105 | Instructor dashboard API | Feature 2: Basic Dashboards | Prashaant Mudgala | Todo |
-| #106 | Instructor dashboard page | Feature 2: Basic Dashboards | Prashaant Mudgala | Todo |
-| #107 | Dashboard summary cards | Feature 2: Basic Dashboards | Prashaant Mudgala | Todo |
-| #110 | Sidebar navigation updates | Feature 2: Basic Dashboards | Prashaant Mudgala | Todo |
-| #112 | Dashboard API integration | Feature 2: Basic Dashboards | Prashaant Mudgala | Todo |
-| #113 | Question bank schema | Feature 6: Question Banks & Tagging | Kohei Sawabe | In review |
-| #114 | Question bank crud and filter | Feature 6: Question Banks & Tagging | Kohei Sawabe | Todo |
-| #116 | Question bank list, details and filters UI | Feature 6: Question Banks & Tagging | Kohei Sawabe | Todo |
-| #118 | Question bank stats, move | Feature 7: Question Bank Management | Kohei Sawabe | Todo |
-| #120 | Question bank archive, delete | Feature 7: Question Bank Management | Kohei Sawabe | Todo |
-| #121 | Question bank controls UI | Feature 7: Question Bank Management | Kohei Sawabe | Todo |
-| #123 | Question coverage stats | Feature 7: Question Bank Management | Kohei Sawabe | Todo |
-
----
-
-## Tasks for Next Cycle
 
 ## Tasks for Next Cycle
 
 | Issue ID | Description | Assigned To |
 |---------|-------------|-------------|
-| N/A | Feature 3: Export Functionality | Prashaant Mudgala |
-| #125 | Feature 9: Question Import | Gabriel Sofekun |
-| N/A | Feature 10: Answer Key Management | Ishaan Singh Yadav |
-| #101 | Feature 11: Exam Construction | Ishaan Singh Yadav |
-| N/A | Feature 13: Exam Variant Generation | Thanmay Gopal |
-| N/A | Feature 14: Analysis Tools | Thanmay Gopal |
+| #114 | Complete the question bank CRUD work | Kohei Sawabe |
+| #116 | Question bank list, details, and filters UI | Kohei Sawabe |
+| #118 | Question bank stats and move | Kohei Sawabe |
+| #120 | Question bank archive and delete | Kohei Sawabe |
+| #121 | Question bank controls UI | Kohei Sawabe |
+| #123 | Question coverage stats | Kohei Sawabe |
+| #181 | Question bank filter | Kohei Sawabe |
+| PR#179, PR#180 | Get PR#179 reviewed and merged, then rebase and merge PR#180 | Thanmay Gopal |
+| #157, #160, #162 | Open PR for CSV roster import and roster UI (#162 closes #155) | Thanmay Gopal |
+|  | Hit M1 deadline (June 19) for Feature 5 | Thanmay Gopal |
+|  | Continue teammate PR reviews (2 approvals required for dev) | Thanmay Gopal |
+|  | Track all sessions in Clockify from the start of each work block | Thanmay Gopal |
+|  | Respond to review feedback on the Feature 8 PR | Ishaan Singh Yadav |
+|  | Merge the Feature 8 backend create endpoint after approval | Ishaan Singh Yadav |
+|  | Start the next Feature 8 sub-issue for editing and archiving questions | Ishaan Singh Yadav |
+|  | Begin planning Feature 10 Answer Key Management | Ishaan Singh Yadav |
+|  | Continue reviewing teammate PRs before approving | Ishaan Singh Yadav |
+|  | Open and merge PR feature/fr12.1-exam-management | Gabriel Sofekun |
+|  | Continue UR12.1 variant management or FR12.4 duplicate exam after team sync | Gabriel Sofekun |
+|  | Feature 3: Export Functionality | Prashaant Mudgala |
+|  | Feature 14: Analysis Tools | Khushi Lakshmi Kishan |
 
-For the next cycle, the team will work on the Milestone 2 and Milestone 3 features: Export Functionality, Question Import, Answer Key Management, Exam Construction, Exam Variant Generation, and Analysis Tools. These features build on top of the Milestone 1 features currently in progress, such as Question Banks, Question Creation, Course and Term Management, and Exam Management, so work on them begins once the dependent PRs are reviewed and merged into dev.
+For the next cycle, the team will work toward Milestone 2 (due June 23rd) and Milestone 3 (due June 30th). By the Milestone 3 deadline, the team plans to finish implementing all of the Feature Set #1 features required for the MVP. Issue IDs below are taken from each member's individual log; where a sub-issue has not been created yet, the ID is left blank.
 
-Feature Set #1 has been divided into 14 features across the 6 team members, with each member owning full vertical slices that cover backend, frontend, and database. At this stage, most sub-issues for the Milestone 2 and Milestone 3 features have not been created yet, so their Task IDs are left blank and will be filled in once each member breaks their main issue into sub-issues. The final deadline for Milestones 1, 2, and 3 is June 30th, which leaves roughly one week of buffer before the MVP presentation on July 7th.
+Prashaant and Khushi did not submit an individual log this cycle, so specific tasks and goals could not be captured for them. For this section, they are expected to complete the features assigned to them in the feature distribution table above: Export Functionality (Prashaant) and Analysis Tools (Khushi).
 
 ---
 
@@ -69,12 +73,12 @@ Feature Set #1 has been divided into 14 features across the 6 team members, with
 
 | Team Member | Logged Hours |
 |-------------|-------------|
-| Gabriel Sofekun | 3:31:00 |
-| Ishaan Singh Yadav |  9:00:00 |
-| Kohei Sawabe | 7:40:24 |
+| Gabriel Sofekun | 13:06:00 |
+| Ishaan Singh Yadav | 14:23:08 |
+| Kohei Sawabe | 16:52:26 |
 | Prashaant Mudgala | 6:53:00 |
 | Khushi Lakshmi Kishan | 5:15:52 |
-| Thanmay Gopal | None |
+| Thanmay Gopal | 11:23:12 |
 
 
 ---
@@ -91,20 +95,28 @@ Feature Set #1 has been divided into 14 features across the 6 team members, with
 | N/A | Reviewed open teammate PRs for Feature 1 authentication and admin instructor accounts | Kohei Sawabe, Khushi Lakshmi Kishan, Gabriel Sofekun, Prashaant Mudgala |
 | N/A | Refactored database access to a get_db dependency, decoupling exams.py and updating the exam tests | Gabriel Sofekun |
 | N/A | Removed an accidentally committed .env file from the dev branch | Prashaant Mudgala |
+| N/A | Merged the Feature 6 question bank schema PR (#139) with a UNIQUE (bank_id, question_id) constraint; closed #113 | Kohei Sawabe |
+| N/A | Implemented the Feature 8 backend create-question endpoint (POST /api/v1/banks/{bank_id}/questions) with creation/answer-option schemas, multi-correct-answer support, instructor and bank-ownership checks, and tests; opened the PR | Ishaan Singh Yadav |
+| N/A | Reviewed and tested Thanmay's Feature 5 roster API PR | Ishaan Singh Yadav |
+| N/A | Implemented the FR12.1 exam view/edit/archive API with unit and integration test coverage (13 unit, 6 integration) | Gabriel Sofekun |
+| N/A | Reviewed Ishaan's Feature 8 backend create-question PR (#182) | Thanmay Gopal |
+| N/A | Created the Feature 5 parent issue (#155) and sub-issues (#156-#162) on the project board | Thanmay Gopal |
 
 ---
 
-## In Progress Tasks / To Do
 
 ## In Progress Tasks / To Do
 
 | Issue ID | Description | Assigned To |
 |---------|-------------|-------------|
-| #113 | Feature 6: Question bank schema, in review | Kohei Sawabe |
-| #114, #116, #118, #120, #121, #123 | Feature 6 and 7: Remaining question bank sub-issues | Kohei Sawabe |
-| #100 | Feature 4: Course and offering management backend | Khushi Lakshmi Kishan |
-| N/A | Feature 8: Question Creation, backend route shell and frontend form | Ishaan Singh Yadav |
-| #134 | Feature 12: Exam management implementation | Gabriel Sofekun |
+| #114 | Feature 6: Question bank CRUD and filter, in progress | Kohei Sawabe |
+| #116, #118, #120, #121, #123, #181 | Feature 6 and 7: Remaining question bank sub-issues, to do | Kohei Sawabe |
+| PR#179, PR#180 | Feature 5: Roster schema and API PRs, in review | Thanmay Gopal |
+| #157, #160, #162 | Feature 5: CSV roster import and roster UI, to do | Thanmay Gopal |
+| N/A | Feature 13: Exam variant generation, local WIP (M2) | Thanmay Gopal |
+| #182 | Feature 8: Backend create-question PR, addressing review feedback | Ishaan Singh Yadav |
+| N/A | Feature 10: Answer Key Management and Feature 11: Exam Construction, planning | Ishaan Singh Yadav |
+| N/A | Feature 12: Exam management (fr12.1) PR review and merge, awaiting CI fix | Gabriel Sofekun |
 
 ---
 
@@ -116,15 +128,17 @@ Testing this cycle was limited, since most of the cycle was spent on Feature Set
 |-------------|------------------|
 | Kohei Sawabe | Ran the question bank schema tests with `docker compose exec backend pytest tests/`. SQL text tests verify the required columns and FK references in 04_question_bank.sql, and integration tests confirm both question_bank and question_bank_question tables are created with the expected columns. |
 | Gabriel Sofekun | Updated the test_exams.py mock class to match the get_db dependency refactor so the exam tests run against the decoupled database access. |
+| Ishaan Singh Yadav | Ran the Feature 8 backend tests (8 passed) and a wider backend check (42 passed, 2 skipped, 2 warnings). Also ran the Feature 5 roster schema/API review tests (16 passed) and a wider review check (46 passed, 3 warnings) before approving Thanmay's roster PR. |
+| Thanmay Gopal | Ran the roster tests in Docker (4 schema tests and 12 API tests passed) and the full backend suite (100 tests passed with no regressions). |
 ---
 
 ## Overview
 
-This week marked the transition from the shared Feature 1 authentication work into individual ownership of Feature Set #1. After completing and demoing the login feature, the team finalized the database stack, choosing PostgreSQL with parameterized SQL via SQLAlchemy and a repository/DAO pattern, split Feature Set #1 into 14 features across the 6 members, and set milestone deadlines for M1 (June 19), M2 (June 23), and M3 (June 30).
+This week the team transitioned from the shared Feature 1 authentication work into individual ownership of Feature Set #1. After completing and demoing the login feature, the team finalized its database stack, choosing PostgreSQL with parameterized SQL via SQLAlchemy and a repository/DAO pattern, split Feature Set #1 into 14 features across the 6 members, and set milestone deadlines for M1 (June 19), M2 (June 23), and M3 (June 30).
 
-The team broke their assigned features into main issues and sub-issues on the project board, with Prashaant, Kohei, and Gabriel creating the issues, milestones, and assignments for their areas. Ishaan and Gabriel exchanged feature ownership, so Ishaan now owns question creation, answer key management, and exam construction, and Gabriel owns question import and exam management. Ishaan also worked out the dependency order and a personal implementation schedule for his features. On the implementation side, Kohei opened the question bank schema PR (#139), which adds the question_bank and question_bank_question tables and is currently in review. Gabriel refactored database access to a get_db dependency to decouple exams.py and updated the exam tests. Prashaant removed an accidentally committed .env file from the dev branch and reviewed open PRs. Thanmay reviewed the design document against the ER diagram, DFD, and charter and supported the Proof of Life demo. Khushi planned her course management feature and reviewed teammate PRs while preparing for the June 16 knowledge assessment.
+Most of the cycle went into planning and issue breakdown. The team broke their assigned features into main issues and sub-issues on the project board, with Prashaant, Kohei, and Gabriel setting up the issues, milestones, and assignments for their areas, and Thanmay creating the Feature 5 parent issue (#155) and its sub-issues (#156 to #162). Ishaan and Gabriel exchanged feature ownership, so Ishaan now owns question creation, answer key management, and exam construction, while Gabriel owns question import and exam management; Ishaan also worked out the dependency order and a personal implementation schedule for his features. Thanmay reviewed the design document against the ER diagram, DFD, and charter and supported the Proof of Life demo, Prashaant removed an accidentally committed .env file from the dev branch and reviewed open PRs, and Khushi planned her course management feature while preparing for the June 16 knowledge assessment.
 
-By the end of the cycle, most members had finished planning and issue breakdown for their assigned features, with implementation just beginning. The next cycle will focus on building out the M1 features so the dependent M2 and M3 work can follow, keeping the team on track for the June 30 completion deadline ahead of the MVP presentation on July 7.
+Implementation began toward the end of the cycle. Kohei merged the question bank schema PR (#139), which adds the question_bank and question_bank_question tables along with a UNIQUE (bank_id, question_id) constraint, and moved on to the CRUD work. Ishaan implemented the Feature 8 backend create-question endpoint and opened its PR (#182), Gabriel implemented the FR12.1 exam view/edit/archive API and refactored database access to a get_db dependency, and Thanmay opened the roster schema (#179) and roster API (#180) PRs, both now in review. Several members ran and reviewed tests against these changes, including a full backend suite of 100 passing tests. The next cycle will focus on finishing the remaining M1 work so the dependent M2 and M3 features can follow, keeping the team on track for the June 30 completion deadline ahead of the MVP presentation on July 7.
 
 ---
 
@@ -193,6 +207,49 @@ By the end of the cycle, most members had finished planning and issue breakdown 
 **Bug fix:** 
 
 **Next Steps:** (To be done by )
+
+### Meeting 4 - June 16th, 2026
+
+| | |
+|--|--|
+| **Date** | June 16th, 2026 |
+| **Agenda** | Naming convention discussion |
+| **Duration** | 10:55 am - 11:45 am |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:** 
+- Naming convention for subissues. Concluded following:
+  - Main issue: Feature [feature number] : functionality
+  - Sub-issue: Feature [feature number] : functionality
+    - Description: Include corresponding FR, UR from the requirements in Draft Plan tab + acceptance criteria
+- Remind creating main issues and sub-issues.
+
+**Bug fix:** 
+
+**Next Steps:** (To be done by )
+
+### Meeting 5 - June 19th, 2026
+
+| | |
+|--|--|
+| **Date** | June 19th, 2026 |
+| **Agenda** | Naming convention discussion |
+| **Duration** | 3:00 pm - 4:00 pm |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Khushi Lakshmi Kishan |
+
+**Notes:** 
+- Implementation updates from team members:
+  - Ishaan Singh Yadav: currently working on Feature 13, has one sub-task left to implement.
+  - Kohei Sawabe: left with two sub-issues to complete Feature 6, and has added two additional sub-issues.
+  - Gabriel Sofekun: worked on two subtasks of Feature 12.
+  - Khushi Lakshmi Kishan: currently working on Feature 8 subtasks.
+- Everyone should check the official feature set and make sure they focus on the subtasks in the feature set before implementing the rest of the subtasks the team came up with. The team agreed to focus on the official feature set first, then work on the document.
+
+**Bug fix:** 
+- N/A
+
+**Next Steps:** (To be done by )
+- Check in on Tuesday, June 23rd, 2026.
 
 ---
 
