@@ -53,7 +53,7 @@ class QuestionCreate(BaseModel):
             raise ValueError("question_text must not be blank")
         return value
 
-    @field_validator("difficulty", "topic", "learning_outcome")
+    @field_validator("topic", "learning_outcome")
     @classmethod
     def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
         if value is None:

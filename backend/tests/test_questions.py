@@ -249,3 +249,52 @@ def test_create_question_requires_instructor_authentication():
     )
 
     assert response.status_code == 403
+
+
+def test_create_question_rejects_blank_question_text():
+    client = build_test_client(FakeQuestionDB())
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json={**VALID_PAYLOAD, "question_text": "   "},
+    )
+    assert response.status_code == 422
+
+
+def test_create_question_rejects_blank_option_text():
+    client = build_test_client(FakeQuestionDB())
+    payload = {
+        **VALID_PAYLOAD,
+        "answer_options": [
+            {"option_text": "   "},
+            {"option_text": "4"},
+        ],
+    }
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json=payload,
+    )
+    assert response.status_code == 422
+
+
+def test_create_question_rejects_duplicate_correct_indices():
+    client = build_test_client(FakeQuestionDB())
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json={**VALID_PAYLOAD, "correct_option_indices": [0, 0]},
+    )
+    assert response.status_code == 422
+
+
+def test_create_question_rejects_invalid_difficulty():
+    client = build_test_client(FakeQuestionDB())
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json={**VALID_PAYLOAD, "difficulty": "extreme"},
+    )
+
+    assert response.status_code == 422
