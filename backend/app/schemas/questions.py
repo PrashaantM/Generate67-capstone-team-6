@@ -32,7 +32,7 @@ class AnswerOptionCreate(BaseModel):
 
 class QuestionCreate(BaseModel):
     question_text: str = Field(..., min_length=1, max_length=5000)
-    difficulty: Optional[str] = Field(default=None, max_length=50)
+    difficulty: Literal["easy", "medium", "hard"] | None = None
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
