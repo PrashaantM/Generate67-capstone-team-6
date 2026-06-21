@@ -25,3 +25,10 @@
 .footer { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
 .cancel { background: #e5e7eb; border: none; padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
 .save   { background: #2563eb; color: #fff; border: none; padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
+.optionRow { display:flex; align-items:center; gap:.5rem; margin-bottom:.4rem; }
+
+.optLabel  { width:1.2rem; font-weight:600; text-align:right; }
+
+.trash     { background:none; border:none; cursor:pointer; }
+
+.save[disabled] { opacity:.5; cursor:not-allowed; }
