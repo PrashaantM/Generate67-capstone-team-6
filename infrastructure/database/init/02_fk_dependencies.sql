@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS course (
     created_by_user_id  INTEGER NOT NULL REFERENCES "user"(user_id),
     course_name         VARCHAR(255) NOT NULL,
     course_code         VARCHAR(50) NOT NULL,
-    course_description  TEXT
+    course_description  TEXT,
+    status              VARCHAR(20) NOT NULL DEFAULT 'active'
+                            CHECK (status IN ('active', 'archived'))
 );
 
 -- ER #3 CourseOffering
