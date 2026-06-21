@@ -54,6 +54,8 @@ async def _create_pool() -> Optional[asyncpg.Pool]:
     entering the task loop, and warn gracefully when DATABASE_URL is absent.
     """
     url = os.getenv("DATABASE_URL")
+    if url:
+        url = url.replace("postgresql+asyncpg://", "postgresql://", 1)
     if not url:
         logger.warning("DATABASE_URL not set — running without database")
         return None
