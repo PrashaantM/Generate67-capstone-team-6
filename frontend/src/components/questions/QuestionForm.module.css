@@ -1,70 +1,41 @@
-.form  { padding: 2rem; width: 600px; background: #fff; border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.06); }
-.title { margin: 0 0 1.5rem; font-size: 1.5rem; font-weight: 600; }
-
-.section { margin-bottom: 1.25rem; }
-.label   { display: block; font-weight: 600; font-size: .8rem; letter-spacing: .03em; color: #374151; margin-bottom: .25rem; }
-
-.textarea,
-.input {
-  width: 100%;
-  padding: .5rem .6rem;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  font-size: .95rem;
-}
-
-.addBtn {
-  margin-top: .5rem;
-  font-size: .85rem;
-  background: none;
-  border: none;
-  color: #2563eb;
-  cursor: pointer;
-}
-
-.footer { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
-.cancel { background: #e5e7eb; border: none; padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
-.save   { background: #2563eb; color: #fff; border: none; padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
-.optionRow { display:flex; align-items:center; gap:.5rem; margin-bottom:.4rem; }
-
-.optLabel  { width:1.2rem; font-weight:600; text-align:right; }
-
-.trash     { background:none; border:none; cursor:pointer; }
-
-.save[disabled] { opacity:.5; cursor:not-allowed; }
-/* existing styles from earlier --------------------------------- */
-
-.form  { padding: 2rem; width: 600px; background:#fff; border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,.06);}
+/* ——— container & headings ——— */
+.form  { padding:2rem; width:660px; background:#fff; border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,.06); max-height:90vh; overflow:auto;}
 .title { margin:0 0 1.5rem; font-size:1.5rem; font-weight:600; }
 
-.section{ margin-bottom:1.25rem; }
-.label  { display:block; font-weight:600; font-size:.8rem; letter-spacing:.03em; color:#374151; margin-bottom:.25rem; }
+.section { margin-bottom:1.25rem; }
+.label   { display:block; font-weight:600; font-size:.8rem; letter-spacing:.03em; color:#374151; margin-bottom:.25rem; }
 
-.textarea,.input{
+.textarea, .input {
   width:100%; padding:.5rem .6rem; border:1px solid #d1d5db; border-radius:4px; font-size:.95rem;
 }
+
+.counter { font-size:.75rem; color:#6b7280; text-align:right; margin-top:.1rem; }
 
 .optionRow{ display:flex; align-items:center; gap:.5rem; margin-bottom:.4rem; }
 .optLabel { width:1.2rem; font-weight:600; text-align:right; }
 .trash    { background:none; border:none; cursor:pointer; }
 .addBtn   { margin-top:.5rem; font-size:.85rem; background:none; border:none; color:#2563eb; cursor:pointer; }
 
-.chipRow  { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.25rem; }
-.chip     { padding:.3rem .6rem; border:1px solid #d1d5db; border-radius:99px; font-size:.8rem; cursor:pointer; background:#f3f4f6;}
+/* difficulty & topic chips */
+.chipRow{ display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.25rem;}
+.chip   { padding:.3rem .75rem; border:1px solid #d1d5db; border-radius:99px; font-size:.8rem; cursor:pointer; background:#f3f4f6;}
 .chipActive{ background:#2563eb; color:#fff; border-color:#2563eb;}
 
-.topicChip{ background:#e5e7eb; padding:.25rem .55rem; border-radius:99px; font-size:.8rem; display:inline-flex; gap:.25rem; }
+.topicChip{ background:#e5e7eb; padding:.2rem .55rem; border-radius:99px; font-size:.8rem; display:inline-flex; align-items:center; gap:.3rem;}
+.topicRemove{ background:none; border:none; font-size:.9rem; cursor:pointer;}
 
 .preview { margin-top:1.5rem; padding:1rem; border:1px solid #d1d5db; border-radius:6px; background:#f9fafb;}
 .previewTitle{ margin:0 0 .75rem; font-weight:600;}
 .previewList{ margin:0 0 .75rem 1rem;}
-.correct::marker{ content:"✓ "; color:#047857;}
+
+.correct{ background:#ecfdf5; }
 
 .metaRow { display:flex; gap:.5rem; flex-wrap:wrap;}
-.diffTag { background:#dbeafe; color:#1e40af; padding:.2rem .45rem; border-radius:4px; font-size:.75rem;}
-.topicTag{ background:#fef3c7; color:#92400e; padding:.2rem .45rem; border-radius:4px; font-size:.75rem;}
+.diffTag { background:#dbeafe; color:#1e40af; padding:.2rem .45rem; border-radius:4px; font-size:.75rem; }
+.topicTag{ background:#fef3c7; color:#92400e; padding:.2rem .45rem; border-radius:4px; font-size:.75rem; }
 
-.footer { display:flex; justify-content:flex-end; gap:.75rem; margin-top:1.5rem;}
-.cancel { background:#e5e7eb; border:none; padding:.5rem 1rem; border-radius:4px; cursor:pointer;}
-.save   { background:#2563eb; color:#fff; border:none; padding:.5rem 1rem; border-radius:4px; cursor:pointer;}
-.save[disabled]{ opacity:.5; cursor:not-allowed;}
+/* footer buttons */
+.footer { display:flex; justify-content:flex-end; gap:.75rem; margin-top:1.5rem; }
+.cancel, .back { background:#e5e7eb; border:none; padding:.5rem 1rem; border-radius:4px; cursor:pointer; }
+.primary{ background:#2563eb; color:#fff; border:none; padding:.5rem 1rem; border-radius:4px; cursor:pointer; }
+.primary[disabled]{ opacity:.5; cursor:not-allowed;}

@@ -2,26 +2,31 @@ import { useState, useRef } from 'react'
 import styles from './QuestionForm.module.css'
 
 export default function QuestionForm ({ initial = null, onSave, onCancel }) {
-  /* ─────────────────────────────────── state ────────────────────────────────── */
-  const [prompt,   setPrompt]   = useState(initial?.prompt  ?? '')
-  const [options,  setOptions]  = useState(initial?.options ?? ['', ''])
-  const [correct,  setCorrect]  = useState(initial?.correct ?? [])
-  const [difficulty, setDifficulty] = useState(initial?.difficulty ?? 'medium')
-  const [topics,   setTopics]   = useState(initial?.topics   ?? [])
-  const [outcome,  setOutcome]  = useState(initial?.outcome ?? '')
+  /* ────────── state ────────── */
+  const [step, setStep]           = useState(1)                        // 1 ▸ 2 ▸ 3
+  const [prompt, setPrompt]       = useState(initial?.prompt ?? '')
+  const [options, setOptions]     = useState(initial?.options ?? ['', '', '', ''])
+  const [correct, setCorrect]     = useState(initial?.correct ?? [])
+  const [difficulty, setDifficulty] = useState(initial?.difficulty ?? '')
+  const [topics, setTopics]       = useState(initial?.topics ?? [])
+  const [outcome, setOutcome]     = useState(initial?.outcome ?? '')
 
   const topicInputRef = useRef(null)
 
-  /* ──────────────────────── derived / validation ───────────────────────────── */
+  /* ────────── validation flags ────────── */
   const trimmedOptions = options.map(o => o.trim())
-  const canSave =
-    prompt.trim() &&
-    trimmedOptions.filter(Boolean).length >= 2 &&
-    correct.length > 0
+  const promptOK       = prompt.trim().length > 0
+  const optionsOK      = trimmedOptions.filter(Boolean).length >= 2
+  const correctOK      = correct.length > 0
+  const metaOK         = difficulty !== ''
 
-  /* ───────────────────────────── handlers ──────────────────────────────────── */
+  const canStep2 = promptOK
+  const canStep3 = optionsOK && correctOK
+  const canSave  = promptOK && optionsOK && correctOK && metaOK
+
+  /* ────────── helpers ────────── */
   function addOption () {
-    if (options.length >= 10) return
+    if (options.length >= 26) return
     setOptions([...options, ''])
   }
 
@@ -30,8 +35,8 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
     setOptions(nextOpts)
     setCorrect(
       correct
-        .filter(c => c !== idx)         // drop if that index was correct
-        .map(c => (c > idx ? c - 1 : c))// re-index after deletion
+        .filter(c => c !== idx)
+        .map(c => (c > idx ? c - 1 : c))
     )
   }
 
@@ -54,159 +59,197 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
     }
   }
 
-  /* ─────────────────────────── render ──────────────────────────────────────── */
+  /* ────────── render ────────── */
   return (
-    <div className={styles.form}>
-      <h2 className={styles.title}>{initial ? 'Edit Question' : 'New Question'}</h2>
+    <div className={styles.form} role="dialog" aria-modal="true">
+      <h2 className={styles.title}>
+        {initial ? 'Edit Question' : 'New Question'}
+      </h2>
 
-      {/* ── Step 1 — Prompt ─────────────────────────────────────────────── */}
-      <div className={styles.section}>
-        <label className={styles.label} htmlFor="prompt">QUESTION TEXT</label>
-        <textarea
-          id="prompt"
-          className={styles.textarea}
-          rows={4}
-          value={prompt}
-          onChange={e => setPrompt(e.target.value)}
-        />
-      </div>
-
-      {/* ── Step 2 — Options table ──────────────────────────────────────── */}
-      <div className={styles.section}>
-        <label className={styles.label}>ANSWER OPTIONS</label>
-
-        {options.map((opt, i) => (
-          <div key={i} className={styles.optionRow}>
-            <span className={styles.optLabel}>{String.fromCharCode(65 + i)}.</span>
-
-            <input
-              className={styles.input}
-              placeholder="Option text"
-              value={opt}
-              onChange={e => {
-                const next = [...options]
-                next[i] = e.target.value
-                setOptions(next)
-              }}
+      {/* ————————— STEP 1 — Question text ————————— */}
+      {step === 1 && (
+        <>
+          <div className={styles.section}>
+            <label htmlFor="prompt" className={styles.label}>QUESTION TEXT</label>
+            <textarea
+              id="prompt"
+              className={styles.textarea}
+              rows={4}
+              value={prompt}
+              onChange={e => setPrompt(e.target.value)}
             />
+            <div className={styles.counter}>{prompt.length}/10000</div>
+          </div>
 
-            <input
-              type="checkbox"
-              aria-label="Correct"
-              checked={correct.includes(i)}
-              onChange={() => toggleCorrect(i)}
-            />
+          <div className={styles.footer}>
+            <button className={styles.cancel} onClick={onCancel}>Cancel</button>
+            <button
+              className={styles.primary}
+              disabled={!canStep2}
+              onClick={() => setStep(2)}
+            >
+              Done
+            </button>
+          </div>
+        </>
+      )}
 
-            {options.length > 2 && (
-              <button
-                type="button"
-                className={styles.trash}
-                onClick={() => removeOption(i)}
-                aria-label="Delete option"
-              >
-                🗑️
+      {/* ————————— STEP 2 — Options table ————————— */}
+      {step === 2 && (
+        <>
+          <div className={styles.section}>
+            <label className={styles.label}>ANSWER OPTIONS</label>
+
+            {options.map((opt, i) => (
+              <div key={i} className={styles.optionRow}>
+                <span className={styles.optLabel}>{String.fromCharCode(65 + i)}.</span>
+
+                <input
+                  className={styles.input}
+                  placeholder="Option text"
+                  value={opt}
+                  onChange={e => {
+                    const next = [...options]
+                    next[i] = e.target.value
+                    setOptions(next)
+                  }}
+                />
+
+                <input
+                  type="checkbox"
+                  aria-label="Correct answer"
+                  checked={correct.includes(i)}
+                  onChange={() => toggleCorrect(i)}
+                />
+
+                {options.length > 2 && (
+                  <button
+                    type="button"
+                    className={styles.trash}
+                    onClick={() => removeOption(i)}
+                    aria-label="Delete option"
+                  >
+                    🗑️
+                  </button>
+                )}
+              </div>
+            ))}
+
+            {options.length < 26 && (
+              <button type="button" className={styles.addBtn} onClick={addOption}>
+                + Add option
               </button>
             )}
           </div>
-        ))}
 
-        {options.length < 10 && (
-          <button type="button" className={styles.addBtn} onClick={addOption}>
-            + Add option
-          </button>
-        )}
-      </div>
+          <div className={styles.footer}>
+            <button className={styles.back} onClick={() => setStep(1)}>Back</button>
+            <button
+              className={styles.primary}
+              disabled={!canStep3}
+              onClick={() => setStep(3)}
+            >
+              Next
+            </button>
+          </div>
+        </>
+      )}
 
-      {/* ── Step 3 — Metadata ───────────────────────────────────────────── */}
-      <div className={styles.section}>
-        <label className={styles.label}>DIFFICULTY</label>
-        <div className={styles.chipRow}>
-          {['very_low','low','medium','high'].map((id, idx) => {
-            const ui = ['Very Low','Low','Medium','High'][idx]
-            const map = id === 'high' ? 'hard'
-                     : id === 'medium' ? 'medium'
-                     : 'easy'
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`${styles.chip}${difficulty === map ? ' '+styles.chipActive : ''}`}
-                onClick={() => setDifficulty(map)}
-              >
-                {ui}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      {/* ————————— STEP 3 — Metadata & preview ————————— */}
+      {step === 3 && (
+        <>
+          {/* difficulty */}
+          <div className={styles.section}>
+            <label className={styles.label}>DIFFICULTY</label>
+            <div className={styles.chipRow}>
+              {['very_easy','easy','medium','hard','very_hard'].map(id => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`${styles.chip}${difficulty === id ? ' '+styles.chipActive : ''}`}
+                  onClick={() => setDifficulty(id)}
+                  disabled={id === 'very_easy' || id === 'very_hard'}
+                >
+                  {id.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      <div className={styles.section}>
-        <label className={styles.label}>TOPICS</label>
-        <input
-          ref={topicInputRef}
-          className={styles.input}
-          placeholder="Type topic and press Enter"
-          onKeyDown={handleTopicKey}
-        />
-        <div className={styles.chipRow}>
-          {topics.map(t => (
-            <span key={t} className={styles.topicChip}>
-              {t}
-              <button onClick={() => setTopics(topics.filter(x => x !== t))}>×</button>
-            </span>
-          ))}
-        </div>
-      </div>
+          {/* topics */}
+          <div className={styles.section}>
+            <label className={styles.label}>TOPICS</label>
+            <input
+              ref={topicInputRef}
+              className={styles.input}
+              placeholder="Type topic and press Enter"
+              onKeyDown={handleTopicKey}
+            />
+            <div className={styles.chipRow}>
+              {topics.map(t => (
+                <span key={t} className={styles.topicChip}>
+                  {t}
+                  <button
+                    className={styles.topicRemove}
+                    onClick={() => setTopics(topics.filter(x => x !== t))}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
 
-      <div className={styles.section}>
-        <label className={styles.label}>LEARNING OUTCOME (optional)</label>
-        <textarea
-          rows={2}
-          className={styles.textarea}
-          value={outcome}
-          onChange={e => setOutcome(e.target.value)}
-        />
-      </div>
+          {/* learning outcome */}
+          <div className={styles.section}>
+            <label className={styles.label}>LEARNING OUTCOME (optional)</label>
+            <textarea
+              rows={2}
+              className={styles.textarea}
+              value={outcome}
+              onChange={e => setOutcome(e.target.value)}
+            />
+          </div>
 
-      {/* ── Preview ─────────────────────────────────────────────────────── */}
-      <div className={styles.preview}>
-        <h3 className={styles.previewTitle}>{prompt || 'Question preview…'}</h3>
-        <ol className={styles.previewList}>
-          {trimmedOptions.filter(Boolean).map((opt, i) => (
-            <li key={i} className={correct.includes(i) ? styles.correct : ''}>
-              {opt}
-            </li>
-          ))}
-        </ol>
-        <div className={styles.metaRow}>
-          <span className={styles.diffTag}>{difficulty}</span>
-          {topics.map(t => (
-            <span key={t} className={styles.topicTag}>{t}</span>
-          ))}
-        </div>
-      </div>
+          {/* preview */}
+          <div className={styles.preview}>
+            <h3 className={styles.previewTitle}>{prompt || 'Question preview…'}</h3>
+            <ol className={styles.previewList}>
+              {trimmedOptions.filter(Boolean).map((opt, i) => (
+                <li key={i} className={correct.includes(i) ? styles.correct : ''}>
+                  {opt}
+                </li>
+              ))}
+            </ol>
+            <div className={styles.metaRow}>
+              {difficulty && <span className={styles.diffTag}>{difficulty}</span>}
+              {topics.map(t => (
+                <span key={t} className={styles.topicTag}>{t}</span>
+              ))}
+            </div>
+          </div>
 
-      {/* ── Footer ─────────────────────────────────────────────────────── */}
-      <div className={styles.footer}>
-        <button type="button" className={styles.cancel} onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className={styles.save}
-          disabled={!canSave}
-          onClick={() => onSave({
-            prompt,
-            options: trimmedOptions,
-            correct,
-            difficulty,
-            topics,
-            outcome,
-          })}
-        >
-          Save
-        </button>
-      </div>
+          <div className={styles.footer}>
+            <button className={styles.back} onClick={() => setStep(2)}>Back</button>
+            <button
+              className={styles.primary}
+              disabled={!canSave}
+              onClick={() =>
+                onSave({
+                  prompt,
+                  options: trimmedOptions,
+                  correct,
+                  difficulty,
+                  topics,
+                  outcome,
+                })
+              }
+            >
+              Save to Bank
+            </button>
+          </div>
+        </>
+      )}
     </div>
   )
 }
