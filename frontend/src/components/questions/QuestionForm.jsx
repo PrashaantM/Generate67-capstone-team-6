@@ -1,23 +1,25 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import styles from './QuestionForm.module.css'
 
 export default function QuestionForm ({ initial = null, onSave, onCancel }) {
-  /* ------------------------------------------------ state */
+  /* ─────────────────────────────────── state ────────────────────────────────── */
   const [prompt,   setPrompt]   = useState(initial?.prompt  ?? '')
   const [options,  setOptions]  = useState(initial?.options ?? ['', ''])
   const [correct,  setCorrect]  = useState(initial?.correct ?? [])
   const [difficulty, setDifficulty] = useState(initial?.difficulty ?? 'medium')
-  const [topic,    setTopic]    = useState(initial?.topic   ?? '')
+  const [topics,   setTopics]   = useState(initial?.topics   ?? [])
   const [outcome,  setOutcome]  = useState(initial?.outcome ?? '')
 
-  /* ------------------------------------------------ derived */
+  const topicInputRef = useRef(null)
+
+  /* ──────────────────────── derived / validation ───────────────────────────── */
   const trimmedOptions = options.map(o => o.trim())
   const canSave =
     prompt.trim() &&
     trimmedOptions.filter(Boolean).length >= 2 &&
     correct.length > 0
 
-  /* ------------------------------------------------ helpers */
+  /* ───────────────────────────── handlers ──────────────────────────────────── */
   function addOption () {
     if (options.length >= 10) return
     setOptions([...options, ''])
@@ -28,8 +30,8 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
     setOptions(nextOpts)
     setCorrect(
       correct
-        .filter(c => c !== idx)            // drop if that one was correct
-        .map(c => (c > idx ? c - 1 : c))   // shift indices after the gap
+        .filter(c => c !== idx)         // drop if that index was correct
+        .map(c => (c > idx ? c - 1 : c))// re-index after deletion
     )
   }
 
@@ -41,12 +43,23 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
     )
   }
 
-  /* ------------------------------------------------ render */
+  function handleTopicKey (e) {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault()
+      const token = e.target.value.trim()
+      if (token && !topics.includes(token)) {
+        setTopics([...topics, token])
+      }
+      e.target.value = ''
+    }
+  }
+
+  /* ─────────────────────────── render ──────────────────────────────────────── */
   return (
     <div className={styles.form}>
       <h2 className={styles.title}>{initial ? 'Edit Question' : 'New Question'}</h2>
 
-      {/* ── Step 1 — prompt ───────────────────────────────────── */}
+      {/* ── Step 1 — Prompt ─────────────────────────────────────────────── */}
       <div className={styles.section}>
         <label className={styles.label} htmlFor="prompt">QUESTION TEXT</label>
         <textarea
@@ -58,7 +71,7 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
         />
       </div>
 
-      {/* ── Step 2 — options table ────────────────────────────── */}
+      {/* ── Step 2 — Options table ──────────────────────────────────────── */}
       <div className={styles.section}>
         <label className={styles.label}>ANSWER OPTIONS</label>
 
@@ -104,7 +117,76 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
         )}
       </div>
 
-      {/* ── footer ────────────────────────────────────────────── */}
+      {/* ── Step 3 — Metadata ───────────────────────────────────────────── */}
+      <div className={styles.section}>
+        <label className={styles.label}>DIFFICULTY</label>
+        <div className={styles.chipRow}>
+          {['very_low','low','medium','high'].map((id, idx) => {
+            const ui = ['Very Low','Low','Medium','High'][idx]
+            const map = id === 'high' ? 'hard'
+                     : id === 'medium' ? 'medium'
+                     : 'easy'
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`${styles.chip}${difficulty === map ? ' '+styles.chipActive : ''}`}
+                onClick={() => setDifficulty(map)}
+              >
+                {ui}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className={styles.section}>
+        <label className={styles.label}>TOPICS</label>
+        <input
+          ref={topicInputRef}
+          className={styles.input}
+          placeholder="Type topic and press Enter"
+          onKeyDown={handleTopicKey}
+        />
+        <div className={styles.chipRow}>
+          {topics.map(t => (
+            <span key={t} className={styles.topicChip}>
+              {t}
+              <button onClick={() => setTopics(topics.filter(x => x !== t))}>×</button>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.section}>
+        <label className={styles.label}>LEARNING OUTCOME (optional)</label>
+        <textarea
+          rows={2}
+          className={styles.textarea}
+          value={outcome}
+          onChange={e => setOutcome(e.target.value)}
+        />
+      </div>
+
+      {/* ── Preview ─────────────────────────────────────────────────────── */}
+      <div className={styles.preview}>
+        <h3 className={styles.previewTitle}>{prompt || 'Question preview…'}</h3>
+        <ol className={styles.previewList}>
+          {trimmedOptions.filter(Boolean).map((opt, i) => (
+            <li key={i} className={correct.includes(i) ? styles.correct : ''}>
+              {opt}
+            </li>
+          ))}
+        </ol>
+        <div className={styles.metaRow}>
+          <span className={styles.diffTag}>{difficulty}</span>
+          {topics.map(t => (
+            <span key={t} className={styles.topicTag}>{t}</span>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Footer ─────────────────────────────────────────────────────── */}
       <div className={styles.footer}>
         <button type="button" className={styles.cancel} onClick={onCancel}>
           Cancel
@@ -113,9 +195,14 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
           type="button"
           className={styles.save}
           disabled={!canSave}
-          onClick={() =>
-            onSave({ prompt, options: trimmedOptions, correct, difficulty, topic, outcome })
-          }
+          onClick={() => onSave({
+            prompt,
+            options: trimmedOptions,
+            correct,
+            difficulty,
+            topics,
+            outcome,
+          })}
         >
           Save
         </button>
