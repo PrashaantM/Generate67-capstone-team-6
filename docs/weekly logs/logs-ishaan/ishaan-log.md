@@ -1,5 +1,115 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Feature 8 Backend Work and PR Review Cycle: June 15 - June 18, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-june18.png)
+
+New tracked time since last log: **05:23:08**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Wed, June 17 | Feature planning | Feature 8 planning and dependency review | 01:45:08 |
+| Thu, June 18 | Feature work | Feature 8 backend question creation endpoint and testing | 03:38:00 |
+| Total |  |  | **05:23:08** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Feature 8: Question Creation
+  - Worked on the backend create question endpoint.
+  - Added schemas for question creation and answer options.
+  - Added support for question text, answer options, correct answer marking, difficulty, topic, learning outcome, and status.
+  - Added instructor authentication and question bank ownership checking.
+  - Added backend tests for the create question endpoint.
+
+- PR Review
+  - Reviewed Thanmay’s Feature 5 roster schema PR.
+  - Reviewed Thanmay’s Feature 5 roster API PR on a local review branch.
+  - Ran Docker tests before approving the roster API PR.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| Feature 8 Backend Create Question Endpoint | Complete / PR Opened | M | Implemented backend endpoint for adding questions to a question bank. |
+| Feature 8 Tests | Complete | M | Added and ran tests for question creation, validation, auth, and ownership checks. |
+| Feature 5 PR Review | Complete | S | Reviewed roster schema and API PRs. |
+| Feature 10 Planning | Not Started | M | Planned after Feature 8 create endpoint is reviewed. |
+| Feature 11 Planning | Not Started | L | Planned after question and offering dependencies are stable. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Implemented `POST /api/v1/banks/{bank_id}/questions`.
+- Added question creation request/response schemas.
+- Added answer option request/response schemas.
+- Added support for one or more correct answers.
+- Added instructor-only access and bank ownership checks.
+- Added tests for the Feature 8 backend create question endpoint.
+- Opened the Feature 8 backend question creation PR.
+- Reviewed and tested Thanmay’s roster API PR.
+
+---
+
+### Testing / Verification
+
+Feature 8 focused backend test:
+
+```text
+8 passed
+```
+
+Feature 8 wider backend check:
+
+```text
+42 passed, 2 skipped, 2 warnings
+```
+
+Feature 5 roster API/schema review test:
+
+```text
+16 passed, 1 warning
+```
+
+Feature 5 wider backend review check:
+
+```text
+46 passed, 3 warnings
+```
+
+---
+
+### Work In Progress
+
+Current WIP: **2**
+
+- Feature 8 PR review / feedback
+- Planning for Feature 10 Answer Key Management
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle focused on moving Feature 8 from planning into backend implementation. I kept the scope limited to the create question endpoint so the PR would be easier to test and review. I also reviewed teammate roster work locally and ran Docker tests before approving.
+
+---
+
+### Next Cycle Goals
+
+- Respond to review feedback on the Feature 8 PR.
+- Merge the Feature 8 backend create endpoint after approval.
+- Start the next Feature 8 sub-issue for editing and archiving questions.
+- Begin planning Feature 10 Answer Key Management.
+- Continue reviewing teammate PRs before approving.
+
 ## Feature Reassignment and Feature Set #1 Planning Cycle: June 12 - June 15, 2026
 
 ### Timesheet
