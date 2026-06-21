@@ -1,8 +1,11 @@
+from typing import Literal, Optional
+
 from fastapi import APIRouter, Depends
 
 from app.auth_utils import get_current_user
 from app.database import get_db
-from app.schemas.exams import ExamCreate, ExamResponse
+from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
+from fastapi import HTTPException
 
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -10,32 +13,54 @@ router = APIRouter(prefix="/exams", tags=["exams"])
 
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(
+    status: Optional[Literal["draft", "finalized", "archived"]] = None,
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
     """
-    Gets all exams created by the current user.
+    Gets all exams created by the current user, optionally filtered by status.
     """
     user_id = int(current_user["sub"])
 
-    rows = await db.fetch(
-        """
-        SELECT
-            exam_id,
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
+    if status is None:
+        rows = await db.fetch(
+            """
+            SELECT
+                exam_id,
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status,
+                created_at
+            FROM exam
+            WHERE created_by_user_id = $1
+            ORDER BY created_at DESC
+            """,
+            user_id,
+        )
+    else:
+        rows = await db.fetch(
+            """
+            SELECT
+                exam_id,
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status,
+                created_at
+            FROM exam
+            WHERE created_by_user_id = $1 AND status = $2
+            ORDER BY created_at DESC
+            """,
+            user_id,
             status,
-            created_at
-        FROM exam
-        WHERE created_by_user_id = $1
-        ORDER BY created_at DESC
-        """,
-        user_id,
-    )
+        )
 
     return [dict(row) for row in rows]
 
@@ -81,5 +106,87 @@ async def create_exam(
         exam.instructions,
         exam.total_marks,
     )
+
+    return dict(row)
+
+
+#add get to get a specific exam by its ID, ensuring it belongs to the current user.
+# This will be useful for the frontend when viewing or editing an exam.
+@router.get("/{exam_id}", response_model=ExamResponse)
+async def get_exam(
+    exam_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Get a specific exam by its ID.
+    """
+    user_id = int(current_user["sub"])
+
+    row = await db.fetchrow(
+        """
+        SELECT
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        FROM exam
+        WHERE exam_id = $1 AND created_by_user_id = $2
+        """,
+        exam_id,
+        user_id,
+    )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Exam not found")
+
+    return dict(row)
+
+
+# This endpoint allows updating an existing exam.
+# It checks that the exam belongs to the current user and then updates the provided fields.
+
+@router.patch("/{exam_id}", response_model=ExamResponse)
+async def update_exam(
+    exam_id: int,
+    exam_update: ExamUpdate,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Update an existing exam.
+    """
+    user_id = int(current_user["sub"])
+
+    # Example logic: you'll need to adapt this to dynamically update fields
+    # based on what is provided in the exam_update schema, or write a specific SQL query
+    # for the fields being updated (like status, exam_title, etc.)
+
+    row = await db.fetchrow(
+        """
+        UPDATE exam
+        SET
+            exam_title = COALESCE($1, exam_title),
+            total_marks = COALESCE($2, total_marks),
+            instructions = COALESCE($3, instructions),
+            status = COALESCE($4, status)
+        WHERE exam_id = $5 AND created_by_user_id = $6
+        RETURNING *
+        """,
+        exam_update.exam_title,
+        exam_update.total_marks,
+        exam_update.instructions,
+        exam_update.status,
+        exam_id,
+        user_id
+    )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
 
     return dict(row)
