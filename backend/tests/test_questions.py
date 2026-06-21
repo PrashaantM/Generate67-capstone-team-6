@@ -537,3 +537,101 @@ def test_question_routes_reject_invalid_question_id():
 
     assert update_response.status_code == 422
     assert archive_response.status_code == 422
+
+
+def test_update_question_requires_authentication():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        json={"topic": "Algebra"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_archive_question_requires_authentication():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.delete("/api/v1/banks/1/questions/10")
+
+    assert response.status_code == 403
+
+
+def test_used_question_allows_metadata_update():
+    client = build_test_client(FakeQuestionEditDB(question_used=True))
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"topic": "Algebra"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["topic"] == "Algebra"
+
+
+def test_update_question_rejects_null_question_text():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"question_text": None},
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_question_rejects_null_option_replacement():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": None,
+            "correct_option_indices": None,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_question_rejects_invalid_and_duplicate_indices():
+    client = build_test_client(FakeQuestionEditDB())
+    options = [{"option_text": "5"}, {"option_text": "6"}]
+
+    invalid_response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": options,
+            "correct_option_indices": [5],
+        },
+    )
+    duplicate_response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": options,
+            "correct_option_indices": [0, 0],
+        },
+    )
+
+    assert invalid_response.status_code == 422
+    assert duplicate_response.status_code == 422
+
+
+def test_archive_question_is_idempotent():
+    mock_db = FakeQuestionEditDB()
+    mock_db.question["status"] = "archived"
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 204
+    assert mock_db.question["status"] == "archived"
