@@ -2,6 +2,10 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
 
+/* ------------------------------------------------------------------ */
+/*                             helpers                                */
+/* ------------------------------------------------------------------ */
+
 function NavIcon({ path }) {
   return (
     <svg
@@ -28,7 +32,7 @@ const INSTRUCTOR_NAV = [
     section: 'Teaching',
     items: [
       { label: 'Courses', to: '/pair2', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
-      { label: 'Question Banks', to: '/pair3', icon: 'M9 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M15 3l2 2-8 8H7v-2l8-8z' },
+      { label: 'Question Banks', to: '/banks', icon: 'M9 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M15 3l2 2-8 8H7v-2l8-8z' },
     ],
   },
 ]
@@ -52,7 +56,7 @@ const ADMIN_NAV = [
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/pair2': 'Courses: A list of courses that the instructor can manage (to be implemented in the future)',
-  '/pair3': 'Question Banks: To be implemented in the future (filterable by topics, difficulty, active/archived, etc.)',
+  '/banks': 'Question Banks',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/permissions': 'Permissions',
 }
@@ -81,6 +85,10 @@ function getEmail(token) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/*                              layout                                */
+/* ------------------------------------------------------------------ */
+
 export default function Layout() {
   const { role, token, logout } = useAuth()
   const navigate = useNavigate()
@@ -99,6 +107,7 @@ export default function Layout() {
 
   return (
     <div className={styles.shell}>
+      {/* -------------------------- sidebar -------------------------- */}
       <aside className={styles.sidebar}>
         <div className={styles.sidebarLogo}>
           <div className={styles.sidebarLogoIcon}>EF</div>
@@ -140,6 +149,7 @@ export default function Layout() {
         </div>
       </aside>
 
+      {/* --------------------------- main --------------------------- */}
       <div className={styles.mainArea}>
         <header className={styles.topbar}>
           <div className={styles.topbarTitle}>{pageTitle}</div>
