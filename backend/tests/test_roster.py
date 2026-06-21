@@ -1,0 +1,298 @@
+"""
+Tests for roster management endpoints (Feature 5 — Issues #156, #159, #161).
+
+Endpoints under test:
+    GET    /api/v1/offerings/{id}/roster
+    POST   /api/v1/offerings/{id}/roster
+    DELETE /api/v1/offerings/{id}/roster/{student_id}
+"""
+
+import os
+from contextlib import contextmanager
+from unittest.mock import AsyncMock
+
+import pytest
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from jose import jwt
+
+from app.database import get_db
+from app.routers.roster import router as roster_router
+
+load_dotenv()
+
+SECRET_KEY = os.environ["JWT_SECRET_KEY"]
+
+test_app = FastAPI()
+test_app.include_router(roster_router, prefix="/api/v1")
+
+ROSTER_ROW = {
+    "offering_roster_id": 1,
+    "offering_id": 10,
+    "student_id": 5,
+    "student_number": "12345678",
+    "first_name": "Ada",
+    "last_name": "Lovelace",
+    "email": "ada@university.edu",
+    "enrolled_at": "2026-06-18T12:00:00",
+}
+
+NEW_STUDENT = {
+    "student_number": "87654321",
+    "first_name": "Grace",
+    "last_name": "Hopper",
+    "email": "grace@university.edu",
+}
+
+
+def make_instructor_token(user_id: int = 2) -> str:
+    return jwt.encode({"sub": str(user_id), "role": "instructor"}, SECRET_KEY, algorithm="HS256")
+
+
+def make_admin_token(user_id: int = 1) -> str:
+    return jwt.encode({"sub": str(user_id), "role": "admin"}, SECRET_KEY, algorithm="HS256")
+
+
+INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(2)}"}
+OTHER_INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(99)}"}
+ADMIN_HEADERS = {"Authorization": f"Bearer {make_admin_token()}"}
+
+
+def _make_mock_db(**kwargs):
+    db = AsyncMock()
+    for method, value in kwargs.items():
+        setattr(db, method, value)
+    return db
+
+
+@contextmanager
+def db_override(mock_db):
+    async def _override():
+        yield mock_db
+
+    prev = test_app.dependency_overrides.get(get_db)
+    test_app.dependency_overrides[get_db] = _override
+    try:
+        yield mock_db
+    finally:
+        if prev is not None:
+            test_app.dependency_overrides[get_db] = prev
+        else:
+            test_app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def client():
+    with TestClient(test_app, raise_server_exceptions=False) as c:
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def _default_db():
+    with db_override(_make_mock_db()):
+        yield
+
+
+def _owner_side_effect(owner_id=2):
+    async def side(query, *args):
+        if "created_by_user_id" in query:
+            return {"created_by_user_id": owner_id}
+        return None
+
+    return side
+
+
+class TestListRoster:
+    def test_instructor_lists_own_roster(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        mock_db.fetch.return_value = [ROSTER_ROW]
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/offerings/10/roster", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["student_number"] == "12345678"
+
+    def test_other_instructor_gets_403(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/offerings/10/roster", headers=OTHER_INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 403
+
+    def test_admin_cannot_access_roster(self, client):
+        response = client.get("/api/v1/offerings/10/roster", headers=ADMIN_HEADERS)
+        assert response.status_code == 403
+
+    def test_unauthenticated_returns_403(self, client):
+        response = client.get("/api/v1/offerings/10/roster")
+        assert response.status_code == 403
+
+
+class TestAddRosterEntry:
+    def test_add_new_student_returns_201(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "FROM student WHERE student_number" in query:
+                return None
+            if "INSERT INTO student" in query:
+                return {"student_id": 7}
+            if "offering_roster_id FROM offering_roster" in query:
+                return None
+            if "FROM offering_roster r" in query:
+                return {
+                    **ROSTER_ROW,
+                    "student_id": 7,
+                    "student_number": NEW_STUDENT["student_number"],
+                    "first_name": NEW_STUDENT["first_name"],
+                    "last_name": NEW_STUDENT["last_name"],
+                    "email": NEW_STUDENT["email"],
+                }
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 201
+        assert response.json()["email"] == NEW_STUDENT["email"]
+
+    def test_reuses_existing_student_by_number(self, client):
+        mock_db = AsyncMock()
+        calls = []
+
+        async def fetchrow_side(query, *args):
+            calls.append(query)
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5}
+            if "offering_roster_id FROM offering_roster" in query:
+                return None
+            if "FROM offering_roster r" in query:
+                return ROSTER_ROW
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 201
+        assert not any("INSERT INTO student" in q for q in calls)
+
+    def test_missing_required_field_returns_422(self, client):
+        response = client.post(
+            "/api/v1/offerings/10/roster",
+            json={"student_number": "111"},
+            headers=INSTRUCTOR_HEADERS,
+        )
+        assert response.status_code == 422
+
+    def test_duplicate_roster_entry_returns_409(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5}
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+
+    def test_other_instructor_add_returns_403(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 403
+
+
+class TestRemoveRosterEntry:
+    def test_remove_student_returns_204(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "DELETE FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/offerings/10/roster/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 204
+
+    def test_remove_missing_student_returns_404(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "DELETE FROM offering_roster" in query:
+                return None
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/offerings/10/roster/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+    def test_other_instructor_remove_returns_403(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/offerings/10/roster/5",
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 403
