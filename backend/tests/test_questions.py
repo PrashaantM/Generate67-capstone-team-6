@@ -87,7 +87,91 @@ class FakeQuestionDB:
         return "INSERT 0 1"
 
 
-def build_test_client(mock_db: FakeQuestionDB) -> TestClient:
+class FakeQuestionEditDB:
+    """Stateful database fake for question update and archive endpoints."""
+
+    def __init__(self, question_exists: bool = True, question_used: bool = False):
+        self.question_exists = question_exists
+        self.question_used = question_used
+        self.archived = False
+        self.options_deleted = False
+        self.question = {
+            "question_id": 10,
+            "question_text": "What is 2 + 2?",
+            "difficulty": "easy",
+            "topic": "Arithmetic",
+            "learning_outcome": "Basic addition",
+            "status": "active",
+        }
+        self.options = [
+            {
+                "answer_option_id": 1,
+                "option_text": "3",
+                "default_label": "A",
+                "is_correct": False,
+            },
+            {
+                "answer_option_id": 2,
+                "option_text": "4",
+                "default_label": "B",
+                "is_correct": True,
+            },
+        ]
+
+    def transaction(self):
+        return FakeTransaction()
+
+    async def fetchrow(self, query, *args):
+        if "FROM question q" in query:
+            return self.question.copy() if self.question_exists else None
+
+        if "UPDATE question" in query:
+            fields = query.split("SET ", 1)[1].split("WHERE", 1)[0].split(",")
+
+            for field, value in zip(fields, args[1:]):
+                field_name = field.strip().split(" = ", 1)[0]
+                self.question[field_name] = value
+
+            return self.question.copy()
+
+        return None
+
+    async def fetchval(self, query, *args):
+        if "FROM exam_question" in query:
+            return self.question_used
+        return None
+
+    async def fetch(self, query, *args):
+        if "FROM answer_option" in query:
+            return [option.copy() for option in self.options]
+        return []
+
+    async def execute(self, query, *args):
+        if "DELETE FROM answer_option" in query:
+            self.options_deleted = True
+            self.options = []
+            return "DELETE 2"
+
+        if "INSERT INTO answer_option" in query:
+            self.options.append(
+                {
+                    "answer_option_id": len(self.options) + 1,
+                    "option_text": args[1],
+                    "default_label": args[2],
+                    "is_correct": args[3],
+                }
+            )
+            return "INSERT 0 1"
+
+        if "SET status = 'archived'" in query:
+            self.question["status"] = "archived"
+            self.archived = True
+            return "UPDATE 1"
+
+        return "UPDATE 1"
+
+
+def build_test_client(mock_db) -> TestClient:
     test_app = FastAPI()
     test_app.include_router(questions_router, prefix="/api/v1")
 
@@ -298,3 +382,158 @@ def test_create_question_rejects_invalid_difficulty():
     )
 
     assert response.status_code == 422
+
+
+def test_update_question_updates_text_and_metadata():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "question_text": "What is 3 + 3?",
+            "difficulty": "medium",
+            "topic": "Addition",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["question_text"] == "What is 3 + 3?"
+    assert body["difficulty"] == "medium"
+    assert body["topic"] == "Addition"
+    assert len(body["answer_options"]) == 2
+
+
+def test_update_question_replaces_options_when_unused():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": [
+                {"option_text": "5"},
+                {"option_text": "6"},
+                {"option_text": "7"},
+            ],
+            "correct_option_indices": [1],
+        },
+    )
+
+    assert response.status_code == 200
+    assert mock_db.options_deleted is True
+
+    options = response.json()["answer_options"]
+    assert len(options) == 3
+    assert options[0]["default_label"] == "A"
+    assert options[1]["default_label"] == "B"
+    assert options[1]["is_correct"] is True
+
+
+def test_update_question_rejects_option_changes_when_used():
+    mock_db = FakeQuestionEditDB(question_used=True)
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": [
+                {"option_text": "5"},
+                {"option_text": "6"},
+            ],
+            "correct_option_indices": [1],
+        },
+    )
+
+    assert response.status_code == 409
+    assert mock_db.options_deleted is False
+
+
+def test_update_question_returns_404_when_missing_or_not_owned():
+    client = build_test_client(FakeQuestionEditDB(question_exists=False))
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/999",
+        headers=auth_headers(),
+        json={"topic": "Algebra"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Question not found"
+
+
+def test_update_question_rejects_empty_payload():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "No fields to update"
+
+
+def test_update_question_requires_options_and_answers_together():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": [
+                {"option_text": "5"},
+                {"option_text": "6"},
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_archive_question_updates_status_without_deleting():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 204
+    assert mock_db.archived is True
+    assert mock_db.question["status"] == "archived"
+
+
+def test_archive_question_returns_404_when_missing_or_not_owned():
+    mock_db = FakeQuestionEditDB(question_exists=False)
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/999",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert mock_db.archived is False
+
+
+def test_question_routes_reject_invalid_question_id():
+    client = build_test_client(FakeQuestionEditDB())
+
+    update_response = client.patch(
+        "/api/v1/banks/1/questions/not-a-number",
+        headers=auth_headers(),
+        json={"topic": "Algebra"},
+    )
+    archive_response = client.delete(
+        "/api/v1/banks/1/questions/not-a-number",
+        headers=auth_headers(),
+    )
+
+    assert update_response.status_code == 422
+    assert archive_response.status_code == 422
