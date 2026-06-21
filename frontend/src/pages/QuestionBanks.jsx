@@ -1,22 +1,34 @@
 import { useState } from 'react'
+import QuestionForm from '../components/questions/QuestionForm'
 import styles from './QuestionBanks.module.css'
 
 export default function QuestionBanks () {
-  const [open, setOpen] = useState(false)   // modal placeholder
+  const [open, setOpen] = useState(false)
+
+  function handleSave (data) {
+    console.log('saved', data)
+    setOpen(false)
+  }
 
   return (
     <div className={styles.page}>
       <div className={styles.header}>
         <h1>Question Banks</h1>
-        <button className={styles.btn} onClick={() => setOpen(true)}>
+
+        <button
+          type="button"
+          className={styles.btn}
+          onClick={() => setOpen(true)}
+        >
           + Add Question
         </button>
       </div>
 
       {open && (
-        <p style={{ marginTop: '2rem' }}>
-          (Question form modal will appear here in Step 3)
-        </p>
+        <QuestionForm
+          onSave={handleSave}
+          onCancel={() => setOpen(false)}
+        />
       )}
     </div>
   )

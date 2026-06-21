@@ -1,0 +1,27 @@
+.form  { padding: 2rem; width: 600px; background: #fff; border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.06); }
+.title { margin: 0 0 1.5rem; font-size: 1.5rem; font-weight: 600; }
+
+.section { margin-bottom: 1.25rem; }
+.label   { display: block; font-weight: 600; font-size: .8rem; letter-spacing: .03em; color: #374151; margin-bottom: .25rem; }
+
+.textarea,
+.input {
+  width: 100%;
+  padding: .5rem .6rem;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: .95rem;
+}
+
+.addBtn {
+  margin-top: .5rem;
+  font-size: .85rem;
+  background: none;
+  border: none;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+.footer { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+.cancel { background: #e5e7eb; border: none; padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
+.save   { background: #2563eb; color: #fff; border: none; padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
