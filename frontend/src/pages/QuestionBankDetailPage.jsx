@@ -42,6 +42,7 @@ function toApiPayload (formData) {
 
 function toFormValues (question) {
   return {
+    questionId: question.question_id,
     prompt: question.question_text,
     options: question.answer_options.map(option => option.option_text),
     correct: question.answer_options.reduce(
@@ -174,14 +175,16 @@ export default function QuestionBankDetailPage () {
           <h1>Question Bank {bankId}</h1>
         </div>
 
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={openCreateForm}
-          disabled={!validBankId || saving}
-        >
-          New Question
-        </button>
+        {!formOpen && (
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={openCreateForm}
+            disabled={!validBankId || saving}
+          >
+            Create Question
+          </button>
+        )}
       </div>
 
       {success && (
@@ -205,6 +208,11 @@ export default function QuestionBankDetailPage () {
           )}
 
           <QuestionForm
+            key={
+              editingQuestion
+                ? `edit-${editingQuestion.question_id}`
+                : 'create'
+            }
             initial={
               editingQuestion
                 ? toFormValues(editingQuestion)
