@@ -70,9 +70,6 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
 def ensure_course_is_active(course) -> None:
     """
     Blocks management actions on archived courses.
-
-    Archived courses stay viewable for history, but instructors should not keep
-    editing records that are meant to preserve past course data.
     """
     if course["status"] == "archived":
         raise HTTPException(
@@ -98,9 +95,6 @@ async def create_course(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Creates a new active course for the logged-in instructor.
-    """
     user_id = get_current_user_id(current_user)
 
     row = await db.fetchrow(
@@ -135,12 +129,6 @@ async def list_courses(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Lists all courses owned by the logged-in instructor.
-
-    Archived courses are included because historical course data should stay
-    visible for future comparison and record keeping.
-    """
     user_id = get_current_user_id(current_user)
 
     rows = await db.fetch(
@@ -168,9 +156,6 @@ async def get_course(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Returns one course if it belongs to the logged-in instructor.
-    """
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
 
@@ -184,12 +169,6 @@ async def update_course(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Updates course details for the logged-in instructor.
-
-    The route rejects empty update requests so accidental no-op requests do not
-    look like successful changes.
-    """
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
     ensure_course_is_active(course)
@@ -232,12 +211,6 @@ async def archive_course(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Archives a course instead of deleting it.
-
-    This preserves historical links for offerings, exams, rosters, question banks,
-    results, and future analytics.
-    """
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
     ensure_course_is_active(course)
@@ -269,9 +242,6 @@ async def unarchive_course(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Restores an archived course so it can be managed again.
-    """
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
     ensure_course_is_archived(course)
@@ -298,9 +268,6 @@ async def unarchive_course(
 
 
 async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
-    """
-    Finds a course offering only if its parent course belongs to the current instructor.
-    """
     offering = await db.fetchrow(
         """
         SELECT
@@ -331,9 +298,6 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
 
 
 def ensure_offering_is_active(offering) -> None:
-    """
-    Blocks management actions on archived offerings.
-    """
     if offering["status"] == "archived":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -342,9 +306,6 @@ def ensure_offering_is_active(offering) -> None:
 
 
 def ensure_offering_is_archived(offering) -> None:
-    """
-    Allows unarchive only when a course offering is currently archived.
-    """
     if offering["status"] == "active":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -353,9 +314,6 @@ def ensure_offering_is_archived(offering) -> None:
 
 
 def validate_offering_update_dates(existing_offering, updates: dict) -> None:
-    """
-    Validates date order for partial updates.
-    """
     start_date = updates.get("start_date", existing_offering["start_date"])
     end_date = updates.get("end_date", existing_offering["end_date"])
 
@@ -533,12 +491,6 @@ async def archive_course_offering(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Archives a course offering instead of deleting it.
-
-    This keeps past term/section records available for future analytics and
-    cross-offering comparison.
-    """
     user_id = get_current_user_id(current_user)
     offering = await get_owned_offering_or_404(offering_id, user_id, db)
 
@@ -581,9 +533,6 @@ async def unarchive_course_offering(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Restores an archived course offering so it can be managed again.
-    """
     user_id = get_current_user_id(current_user)
     offering = await get_owned_offering_or_404(offering_id, user_id, db)
 
