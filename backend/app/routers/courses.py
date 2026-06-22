@@ -1,7 +1,5 @@
 """
 Course management endpoints.
-
-
 This router handles:
 - creating a course
 - listing courses owned by the current instructor
@@ -9,11 +7,7 @@ This router handles:
 - updating a course
 - archiving a course instead of deleting it
 """
-
-
 from fastapi import APIRouter, Depends, HTTPException, status
-
-
 from app.auth_utils import get_current_user
 from app.database import get_db
 from app.schemas.courses import (
@@ -24,11 +18,7 @@ from app.schemas.courses import (
    CourseResponse,
    CourseUpdate,
 )
-
-
 router = APIRouter(prefix="/courses", tags=["courses"])
-
-
 
 
 def get_current_user_id(current_user: dict) -> int:
@@ -39,13 +29,9 @@ def get_current_user_id(current_user: dict) -> int:
    return int(current_user["sub"])
 
 
-
-
 async def get_owned_course_or_404(course_id: int, user_id: int, db):
    """
    Finds a course only if it belongs to the current instructor.
-
-
    Returning 404 instead of 403 avoids revealing whether another instructor's
    course exists.
    """
@@ -65,25 +51,17 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
        course_id,
        user_id,
    )
-
-
    if course is None:
        raise HTTPException(
            status_code=status.HTTP_404_NOT_FOUND,
            detail="Course not found",
        )
-
-
    return course
-
-
 
 
 def ensure_course_is_active(course) -> None:
    """
    Blocks management actions on archived courses.
-
-
    Archived courses stay viewable for history, but instructors should not keep
    editing records that are meant to preserve past course data.
    """
@@ -93,7 +71,6 @@ def ensure_course_is_active(course) -> None:
            detail="Archived courses cannot be modified",
        )
   
-
 
 def ensure_course_is_archived(course) -> None:
    """
@@ -106,13 +83,9 @@ def ensure_course_is_archived(course) -> None:
        )
 
 
-
-
 async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
    """
    Finds a course offering only if its parent course belongs to the current instructor.
-
-
    This protects offerings using the same ownership rule as courses.
    """
    offering = await db.fetchrow(
@@ -134,25 +107,17 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
        offering_id,
        user_id,
    )
-
-
    if offering is None:
        raise HTTPException(
            status_code=status.HTTP_404_NOT_FOUND,
            detail="Course offering not found",
        )
-
-
    return offering
-
-
 
 
 def ensure_offering_is_active(offering) -> None:
    """
    Blocks management actions on archived offerings.
-
-
    Archived offerings stay viewable for history, but should not be edited once
    they represent a past or closed course run.
    """
@@ -161,8 +126,6 @@ def ensure_offering_is_active(offering) -> None:
            status_code=status.HTTP_409_CONFLICT,
            detail="Archived course offerings cannot be modified",
        )
-
-
 
 
 def ensure_offering_is_archived(offering) -> None:
@@ -176,28 +139,20 @@ def ensure_offering_is_archived(offering) -> None:
        )
 
 
-
-
 def validate_offering_update_dates(existing_offering, updates: dict) -> None:
    """
    Validates date order for partial updates.
-
-
    The schema validates dates when both are sent together. This helper also
    handles cases where only one date is updated and the other date already
    exists in the database.
    """
    start_date = updates.get("start_date", existing_offering["start_date"])
    end_date = updates.get("end_date", existing_offering["end_date"])
-
-
    if start_date is not None and end_date is not None and end_date < start_date:
        raise HTTPException(
            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
            detail="end_date must not be before start_date",
        )
-
-
 
 
 @router.post("", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
@@ -210,8 +165,6 @@ async def create_course(
    Creates a new active course for the logged-in instructor.
    """
    user_id = get_current_user_id(current_user)
-
-
    row = await db.fetchrow(
        """
        INSERT INTO course (
@@ -235,11 +188,7 @@ async def create_course(
        payload.course_code,
        payload.course_description,
    )
-
-
    return dict(row)
-
-
 
 
 @router.get("", response_model=list[CourseResponse])
@@ -249,14 +198,10 @@ async def list_courses(
 ):
    """
    Lists all courses owned by the logged-in instructor.
-
-
    Archived courses are included because historical course data should stay
    visible for future comparison and record keeping.
    """
    user_id = get_current_user_id(current_user)
-
-
    rows = await db.fetch(
        """
        SELECT
@@ -272,11 +217,7 @@ async def list_courses(
        """,
        user_id,
    )
-
-
    return [dict(row) for row in rows]
-
-
 
 
 @router.get("/{course_id}", response_model=CourseResponse)
@@ -290,11 +231,7 @@ async def get_course(
    """
    user_id = get_current_user_id(current_user)
    course = await get_owned_course_or_404(course_id, user_id, db)
-
-
    return dict(course)
-
-
 
 
 @router.patch("/{course_id}", response_model=CourseResponse)
@@ -306,29 +243,19 @@ async def update_course(
 ):
    """
    Updates course details for the logged-in instructor.
-
-
    The route rejects empty update requests so accidental no-op requests do not
    look like successful changes.
    """
    user_id = get_current_user_id(current_user)
    course = await get_owned_course_or_404(course_id, user_id, db)
    ensure_course_is_active(course)
-
-
    updates = payload.model_dump(exclude_unset=True)
-
-
    if not updates:
        raise HTTPException(
            status_code=status.HTTP_400_BAD_REQUEST,
            detail="No fields to update",
        )
-
-
    set_parts = [f"{field} = ${index + 3}" for index, field in enumerate(updates.keys())]
-
-
    row = await db.fetchrow(
        f"""
        UPDATE course
@@ -347,11 +274,7 @@ async def update_course(
        user_id,
        *updates.values(),
    )
-
-
    return dict(row)
-
-
 
 
 @router.patch("/{course_id}/archive", response_model=CourseResponse)
@@ -362,16 +285,12 @@ async def archive_course(
 ):
    """
    Archives a course instead of deleting it.
-
-
    This preserves historical links for offerings, exams, rosters, question banks,
    results, and future analytics.
    """
    user_id = get_current_user_id(current_user)
    course = await get_owned_course_or_404(course_id, user_id, db)
    ensure_course_is_active(course)
-
-
    row = await db.fetchrow(
        """
        UPDATE course
@@ -389,11 +308,7 @@ async def archive_course(
        course_id,
        user_id,
    )
-
-
    return dict(row)
-
-
 
 
 @router.patch("/{course_id}/unarchive", response_model=CourseResponse)
@@ -408,8 +323,6 @@ async def unarchive_course(
    user_id = get_current_user_id(current_user)
    course = await get_owned_course_or_404(course_id, user_id, db)
    ensure_course_is_archived(course)
-
-
    row = await db.fetchrow(
        """
        UPDATE course
@@ -427,11 +340,7 @@ async def unarchive_course(
        course_id,
        user_id,
    )
-
-
    return dict(row)
-
-
 
 
 @router.post(
@@ -449,19 +358,13 @@ async def create_course_offering(
    Creates a course offering for a course owned by the logged-in instructor.
    """
    user_id = get_current_user_id(current_user)
-
-
    if payload.course_id != course_id:
        raise HTTPException(
            status_code=status.HTTP_400_BAD_REQUEST,
            detail="course_id in path and body must match",
        )
-
-
    course = await get_owned_course_or_404(course_id, user_id, db)
    ensure_course_is_active(course)
-
-
    row = await db.fetchrow(
        """
        INSERT INTO course_offering (
@@ -491,11 +394,7 @@ async def create_course_offering(
        payload.term,
        payload.year,
    )
-
-
    return dict(row)
-
-
 
 
 @router.get("/{course_id}/offerings", response_model=list[CourseOfferingResponse])
@@ -506,14 +405,10 @@ async def list_course_offerings(
 ):
    """
    Lists all offerings for a course owned by the logged-in instructor.
-
-
    This includes previous offerings so historical course runs remain available.
    """
    user_id = get_current_user_id(current_user)
    await get_owned_course_or_404(course_id, user_id, db)
-
-
    rows = await db.fetch(
        """
        SELECT
@@ -531,11 +426,7 @@ async def list_course_offerings(
        """,
        course_id,
    )
-
-
    return [dict(row) for row in rows]
-
-
 
 
 @router.get("/{course_id}/offerings/{offering_id}", response_model=CourseOfferingResponse)
@@ -550,18 +441,12 @@ async def get_course_offering(
    """
    user_id = get_current_user_id(current_user)
    offering = await get_owned_offering_or_404(offering_id, user_id, db)
-
-
    if offering["course_id"] != course_id:
        raise HTTPException(
            status_code=status.HTTP_404_NOT_FOUND,
            detail="Course offering not found",
        )
-
-
    return dict(offering)
-
-
 
 
 @router.patch("/{course_id}/offerings/{offering_id}", response_model=CourseOfferingResponse)
@@ -577,34 +462,20 @@ async def update_course_offering(
    """
    user_id = get_current_user_id(current_user)
    offering = await get_owned_offering_or_404(offering_id, user_id, db)
-
-
    if offering["course_id"] != course_id:
        raise HTTPException(
            status_code=status.HTTP_404_NOT_FOUND,
            detail="Course offering not found",
        )
-
-
    ensure_offering_is_active(offering)
-
-
    updates = payload.model_dump(exclude_unset=True)
-
-
    if not updates:
        raise HTTPException(
            status_code=status.HTTP_400_BAD_REQUEST,
            detail="No fields to update",
        )
-
-
    validate_offering_update_dates(offering, updates)
-
-
    set_parts = [f"{field} = ${index + 2}" for index, field in enumerate(updates.keys())]
-
-
    row = await db.fetchrow(
        f"""
        UPDATE course_offering
@@ -623,11 +494,7 @@ async def update_course_offering(
        offering_id,
        *updates.values(),
    )
-
-
    return dict(row)
-
-
 
 
 @router.patch(
@@ -643,24 +510,17 @@ async def archive_course_offering(
    """
    Archives a course offering instead of deleting it.
 
-
    This keeps past term/section records available for future analytics and
    cross-offering comparison.
    """
    user_id = get_current_user_id(current_user)
    offering = await get_owned_offering_or_404(offering_id, user_id, db)
-
-
    if offering["course_id"] != course_id:
        raise HTTPException(
            status_code=status.HTTP_404_NOT_FOUND,
            detail="Course offering not found",
        )
-
-
    ensure_offering_is_active(offering)
-
-
    row = await db.fetchrow(
        """
        UPDATE course_offering
@@ -678,11 +538,7 @@ async def archive_course_offering(
        """,
        offering_id,
    )
-
-
    return dict(row)
-
-
 
 
 @router.patch(
@@ -700,18 +556,12 @@ async def unarchive_course_offering(
    """
    user_id = get_current_user_id(current_user)
    offering = await get_owned_offering_or_404(offering_id, user_id, db)
-
-
    if offering["course_id"] != course_id:
        raise HTTPException(
            status_code=status.HTTP_404_NOT_FOUND,
            detail="Course offering not found",
        )
-
-
    ensure_offering_is_archived(offering)
-
-
    row = await db.fetchrow(
        """
        UPDATE course_offering
@@ -729,7 +579,4 @@ async def unarchive_course_offering(
        """,
        offering_id,
    )
-
-
    return dict(row)
-
