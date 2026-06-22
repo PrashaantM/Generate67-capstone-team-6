@@ -1,0 +1,228 @@
+"""
+Course management endpoints.
+
+This router handles:
+- creating a course
+- listing courses owned by the current instructor
+- viewing one course
+- updating a course
+- archiving a course instead of deleting it
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.auth_utils import require_instructor
+from app.database import get_db
+from app.schemas.courses import CourseCreate, CourseResponse, CourseUpdate
+
+router = APIRouter(prefix="/courses", tags=["courses"])
+
+
+def get_current_user_id(current_user: dict) -> int:
+    """
+    Converts the JWT subject claim into an integer user id.
+    Keeping this helper here avoids repeating int(current_user["sub"]) in every route.
+    """
+    return int(current_user["sub"])
+
+
+async def get_owned_course_or_404(course_id: int, user_id: int, db):
+    """
+    Finds a course only if it belongs to the current instructor.
+
+    Returning 404 instead of 403 avoids revealing whether another instructor's
+    course exists.
+    """
+    course = await db.fetchrow(
+        """
+        SELECT
+            course_id,
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        FROM course
+        WHERE course_id = $1
+          AND created_by_user_id = $2
+        """,
+        course_id,
+        user_id,
+    )
+
+    if course is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course not found",
+        )
+
+    return course
+
+
+@router.post("", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
+async def create_course(
+    payload: CourseCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Creates a new active course for the logged-in instructor.
+    """
+    user_id = get_current_user_id(current_user)
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO course (
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        )
+        VALUES ($1, $2, $3, $4, 'active')
+        RETURNING
+            course_id,
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        """,
+        user_id,
+        payload.course_name,
+        payload.course_code,
+        payload.course_description,
+    )
+
+    return dict(row)
+
+
+@router.get("", response_model=list[CourseResponse])
+async def list_courses(
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Lists all courses owned by the logged-in instructor.
+
+    Archived courses are included because historical course data should stay
+    visible for future comparison and record keeping.
+    """
+    user_id = get_current_user_id(current_user)
+
+    rows = await db.fetch(
+        """
+        SELECT
+            course_id,
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        FROM course
+        WHERE created_by_user_id = $1
+        ORDER BY course_code ASC, course_name ASC
+        """,
+        user_id,
+    )
+
+    return [dict(row) for row in rows]
+
+
+@router.get("/{course_id}", response_model=CourseResponse)
+async def get_course(
+    course_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Returns one course if it belongs to the logged-in instructor.
+    """
+    user_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+
+    return dict(course)
+
+
+@router.patch("/{course_id}", response_model=CourseResponse)
+async def update_course(
+    course_id: int,
+    payload: CourseUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Updates course details for the logged-in instructor.
+
+    The route rejects empty update requests so accidental no-op requests do not
+    look like successful changes.
+    """
+    user_id = get_current_user_id(current_user)
+    await get_owned_course_or_404(course_id, user_id, db)
+
+    updates = payload.model_dump(exclude_unset=True)
+
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No fields to update",
+        )
+
+    set_parts = [f"{field} = ${index + 3}" for index, field in enumerate(updates.keys())]
+
+    row = await db.fetchrow(
+        f"""
+        UPDATE course
+        SET {", ".join(set_parts)}
+        WHERE course_id = $1
+          AND created_by_user_id = $2
+        RETURNING
+            course_id,
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        """,
+        course_id,
+        user_id,
+        *updates.values(),
+    )
+
+    return dict(row)
+
+
+@router.patch("/{course_id}/archive", response_model=CourseResponse)
+async def archive_course(
+    course_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Archives a course instead of deleting it.
+
+    This preserves historical links for offerings, exams, rosters, question banks,
+    results, and future analytics.
+    """
+    user_id = get_current_user_id(current_user)
+    await get_owned_course_or_404(course_id, user_id, db)
+
+    row = await db.fetchrow(
+        """
+        UPDATE course
+        SET status = 'archived'
+        WHERE course_id = $1
+          AND created_by_user_id = $2
+        RETURNING
+            course_id,
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        """,
+        course_id,
+        user_id,
+    )
+
+    return dict(row)
