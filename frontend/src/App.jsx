@@ -2,12 +2,17 @@ import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
+
 import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import Permissions from './pages/Permissions'
+import QuestionBanks from './pages/QuestionBanks'   // NEW
 
+/* ------------------------------------------------------------------ */
+/*                        auth-related helpers                        */
+/* ------------------------------------------------------------------ */
 function AuthSetup() {
   const { logout } = useAuth()
 
@@ -39,12 +44,16 @@ export function AdminRoute() {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/*                            dashboards                              */
+/* ------------------------------------------------------------------ */
 function Dashboard() {
   const { role } = useAuth()
   if (role === 'admin') return <AdminDashboard />
   return <h1>Dashboard</h1>
 }
 
+/* placeholder pages (not yet implemented) */
 function Pair2() {
   return <h1>Pair 2</h1>
 }
@@ -53,26 +62,41 @@ function Pair3() {
   return <h1>Pair 3</h1>
 }
 
+/* ------------------------------------------------------------------ */
+/*                             routes                                 */
+/* ------------------------------------------------------------------ */
 export function AppRoutes() {
   return (
     <Routes>
+      {/* public */}
       <Route path="/login" element={<LoginPage />} />
+
+      {/* protected */}
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
-          <Route path="/pair3" element={<Pair3 />} />
+
+          {/* NEW question-bank route */}
+          <Route path="/banks" element={<QuestionBanks />} />
+
+          {/* admin-only routes */}
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
             <Route path="/admin/permissions" element={<Permissions />} />
           </Route>
         </Route>
       </Route>
+
+      {/* catch-all */}
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )
 }
 
+/* ------------------------------------------------------------------ */
+/*                              app                                   */
+/* ------------------------------------------------------------------ */
 export default function App() {
   return (
     <BrowserRouter>
@@ -88,16 +112,13 @@ export default function App() {
 
 /*
 Admin:
-admin@example.com
-password123
+admin@example.com | password123
 
 Instructor:
-instructor@example.com
-password123
+instructor@example.com | password123
 
-Inactive account:
-deactivated@example.com
-password123
+Inactive:
+deactivated@example.com | password123
 
-http://localhost:8000/api/v1/auth/login
+API login: http://localhost:8000/api/v1/auth/login
 */
