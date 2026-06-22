@@ -3,8 +3,9 @@ Schemas for Course Management endpoints.
 """
 
 from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 from datetime import date
-from pydantic import BaseModel, Field, field_validator
 
 
 class CourseCreate(BaseModel):
@@ -37,6 +38,19 @@ class CourseUpdate(BaseModel):
     course_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
     course_code: Optional[str] = Field(default=None, min_length=1, max_length=50)
     course_description: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_required_fields(cls, data):
+        """
+        Rejects explicit null for fields that map to NOT NULL database columns.
+        Omitted fields are still allowed for partial updates.
+        """
+        if isinstance(data, dict):
+            for field in ("course_name", "course_code"):
+                if field in data and data[field] is None:
+                    raise ValueError(f"{field} cannot be null")
+        return data
 
     @field_validator("course_name", "course_code")
     @classmethod
