@@ -349,6 +349,14 @@ def test_active_course_cannot_be_unarchived():
    assert response.json()["detail"] == "Active courses cannot be unarchived"
 
 
+def test_archive_course():
+    response = client.patch("/api/v1/courses/1/archive", headers=auth_headers())
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "archived"
+
+
 def test_create_course_rejects_blank_name():
    response = client.post(
        "/api/v1/courses",
@@ -401,6 +409,13 @@ def test_instructor_cannot_archive_course_they_do_not_own():
    )
    assert response.status_code == 404
    assert response.json()["detail"] == "Course not found"
+
+
+def test_instructor_cannot_archive_course_they_do_not_own():
+    response = client.patch("/api/v1/courses/404/archive", headers=auth_headers())
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
 
 
 def test_archived_course_remains_retrievable():
