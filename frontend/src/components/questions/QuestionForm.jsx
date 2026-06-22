@@ -1,92 +1,253 @@
-import { useState, useRef } from 'react'
+import { useRef, useState } from 'react'
 import styles from './QuestionForm.module.css'
 
-export default function QuestionForm ({ initial = null, onSave, onCancel }) {
-  /* ────────── state ────────── */
-  const [step, setStep]           = useState(1)                        // 1 ▸ 2 ▸ 3
-  const [prompt, setPrompt]       = useState(initial?.prompt ?? '')
-  const [options, setOptions]     = useState(initial?.options ?? ['', '', '', ''])
-  const [correct, setCorrect]     = useState(initial?.correct ?? [])
-  const [difficulty, setDifficulty] = useState(initial?.difficulty ?? '')
-  const [topics, setTopics]       = useState(initial?.topics ?? [])
-  const [outcome, setOutcome]     = useState(initial?.outcome ?? '')
+function TrashIcon () {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+      <path d="M10 11v5M14 11v5" />
+    </svg>
+  )
+}
+
+export default function QuestionForm ({
+  initial = null,
+  onSave,
+  onCancel,
+}) {
+  /* Wizard state */
+  const [step, setStep] = useState(1)
+  const [stepOneAttempted, setStepOneAttempted] = useState(false)
+  const [stepTwoAttempted, setStepTwoAttempted] = useState(false)
+
+  /* Form state */
+  const [prompt, setPrompt] = useState(initial?.prompt ?? '')
+  const [options, setOptions] = useState(
+    initial?.options ?? ['', '', '', '']
+  )
+  const [correct, setCorrect] = useState(initial?.correct ?? [])
+  const [difficulty, setDifficulty] = useState(
+    initial?.difficulty ?? ''
+  )
+  const [topics, setTopics] = useState(initial?.topics ?? [])
+  const [outcome, setOutcome] = useState(initial?.outcome ?? '')
 
   const topicInputRef = useRef(null)
 
-  /* ────────── validation flags ────────── */
-  const trimmedOptions = options.map(o => o.trim())
-  const promptOK       = prompt.trim().length > 0
-  const optionsOK      = trimmedOptions.filter(Boolean).length >= 2
-  const correctOK      = correct.length > 0
-  const metaOK         = difficulty !== ''
+  /* Validation */
+  const normalizedPrompt = prompt.trim()
+  const trimmedOptions = options.map(option => option.trim())
+  const normalizedOptions = trimmedOptions.map(option =>
+    option.toLowerCase()
+  )
 
-  const canStep2 = promptOK
-  const canStep3 = optionsOK && correctOK
-  const canSave  = promptOK && optionsOK && correctOK && metaOK
+  const promptMissing = normalizedPrompt.length === 0
+  const promptTooLong = prompt.length > 10000
+  const promptOK = !promptMissing && !promptTooLong
 
-  /* ────────── helpers ────────── */
-  function addOption () {
-    if (options.length >= 26) return
-    setOptions([...options, ''])
-  }
+  const optionCountOK = options.length >= 2 && options.length <= 20
+  const allOptionsFilled = trimmedOptions.every(Boolean)
+  const optionsUnique =
+    new Set(normalizedOptions).size === normalizedOptions.length
 
-  function removeOption (idx) {
-    const nextOpts = options.filter((_, i) => i !== idx)
-    setOptions(nextOpts)
-    setCorrect(
-      correct
-        .filter(c => c !== idx)
-        .map(c => (c > idx ? c - 1 : c))
+  const optionsOK =
+    optionCountOK &&
+    allOptionsFilled &&
+    optionsUnique
+
+  const correctOK =
+    correct.length > 0 &&
+    correct.every(index =>
+      index >= 0 &&
+      index < trimmedOptions.length &&
+      Boolean(trimmedOptions[index])
     )
-  }
 
-  function toggleCorrect (idx) {
-    setCorrect(
-      correct.includes(idx)
-        ? correct.filter(c => c !== idx)
-        : [...correct, idx]
-    )
-  }
+  const canSave = promptOK && optionsOK && correctOK
 
-  function handleTopicKey (e) {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault()
-      const token = e.target.value.trim()
-      if (token && !topics.includes(token)) {
-        setTopics([...topics, token])
-      }
-      e.target.value = ''
+  /* Navigation */
+  function continueToOptions () {
+    setStepOneAttempted(true)
+
+    if (promptOK) {
+      setStep(2)
     }
   }
 
-  /* ────────── render ────────── */
+  function continueToMetadata () {
+    setStepTwoAttempted(true)
+
+    if (optionsOK && correctOK) {
+      setStep(3)
+    }
+  }
+
+  /* Option helpers */
+  function addOption () {
+    if (options.length >= 20) return
+    setOptions(current => [...current, ''])
+  }
+
+  function updateOption (index, value) {
+    setOptions(current =>
+      current.map((option, optionIndex) =>
+        optionIndex === index ? value : option
+      )
+    )
+
+    if (!value.trim()) {
+      setCorrect(current =>
+        current.filter(correctIndex => correctIndex !== index)
+      )
+    }
+  }
+
+  function removeOption (index) {
+    if (options.length <= 2) return
+
+    setOptions(current =>
+      current.filter((_, optionIndex) => optionIndex !== index)
+    )
+
+    setCorrect(current =>
+      current
+        .filter(correctIndex => correctIndex !== index)
+        .map(correctIndex =>
+          correctIndex > index ? correctIndex - 1 : correctIndex
+        )
+    )
+  }
+
+  function toggleCorrect (index) {
+    if (!trimmedOptions[index]) return
+
+    setCorrect(current =>
+      current.includes(index)
+        ? current.filter(correctIndex => correctIndex !== index)
+        : [...current, index].sort((a, b) => a - b)
+    )
+  }
+
+  /* Topic helpers */
+  function addTopic (value) {
+    const topic = value.trim().replace(/,$/, '')
+
+    if (
+      topic &&
+      !topics.some(
+        existing => existing.toLowerCase() === topic.toLowerCase()
+      )
+    ) {
+      setTopics(current => [...current, topic])
+    }
+  }
+
+  function handleTopicKeyDown (event) {
+    if (event.key !== 'Enter' && event.key !== ',') return
+
+    event.preventDefault()
+    addTopic(event.currentTarget.value)
+    event.currentTarget.value = ''
+  }
+
+  function handleTopicBlur (event) {
+    addTopic(event.currentTarget.value)
+    event.currentTarget.value = ''
+  }
+
+  /* Save */
+  function handleSave () {
+    if (!canSave) {
+      setStepOneAttempted(true)
+      setStepTwoAttempted(true)
+      return
+    }
+
+    onSave({
+      prompt: normalizedPrompt,
+      options: trimmedOptions,
+      correct,
+      difficulty,
+      topics,
+      outcome: outcome.trim(),
+    })
+  }
+
+  const previewOptions = trimmedOptions.map((text, index) => ({
+    text,
+    index,
+  }))
+
   return (
-    <div className={styles.form} role="dialog" aria-modal="true">
-      <h2 className={styles.title}>
+    <div
+      className={styles.form}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="question-form-title"
+    >
+      <h2 id="question-form-title" className={styles.title}>
         {initial ? 'Edit Question' : 'New Question'}
       </h2>
 
-      {/* ————————— STEP 1 — Question text ————————— */}
+      {/* Step 1: question text */}
       {step === 1 && (
         <>
           <div className={styles.section}>
-            <label htmlFor="prompt" className={styles.label}>QUESTION TEXT</label>
+            <label className={styles.label} htmlFor="prompt">
+              QUESTION TEXT
+            </label>
+
             <textarea
               id="prompt"
+              rows={5}
               className={styles.textarea}
-              rows={4}
+              maxLength={10000}
               value={prompt}
-              onChange={e => setPrompt(e.target.value)}
+              onChange={event => setPrompt(event.target.value)}
+              aria-invalid={stepOneAttempted && !promptOK}
+              autoFocus
             />
-            <div className={styles.counter}>{prompt.length}/10000</div>
+
+            {stepOneAttempted && promptMissing && (
+              <p className={styles.error} role="alert">
+                Question text is required.
+              </p>
+            )}
+
+            {stepOneAttempted && promptTooLong && (
+              <p className={styles.error} role="alert">
+                Question text cannot exceed 10,000 characters.
+              </p>
+            )}
+
+            <div className={styles.counter}>
+              {prompt.length} / 10000 characters
+            </div>
           </div>
 
           <div className={styles.footer}>
-            <button className={styles.cancel} onClick={onCancel}>Cancel</button>
             <button
+              type="button"
+              className={styles.secondary}
+              onClick={onCancel}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="button"
               className={styles.primary}
-              disabled={!canStep2}
-              onClick={() => setStep(2)}
+              onClick={continueToOptions}
             >
               Done
             </button>
@@ -94,60 +255,138 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
         </>
       )}
 
-      {/* ————————— STEP 2 — Options table ————————— */}
+      {/* Step 2: answer options */}
       {step === 2 && (
         <>
+          <div className={styles.collapsedQuestion}>
+            <div>
+              <span className={styles.collapsedTitle}>
+                New Question
+              </span>
+              <span className={styles.collapsedText}>
+                {normalizedPrompt.replace(/\s+/g, ' ')}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className={styles.editButton}
+              onClick={() => setStep(1)}
+              aria-label="Edit question text"
+            >
+              Edit
+            </button>
+          </div>
+
           <div className={styles.section}>
-            <label className={styles.label}>ANSWER OPTIONS</label>
+            <label className={styles.label}>
+              ANSWER OPTIONS
+            </label>
 
-            {options.map((opt, i) => (
-              <div key={i} className={styles.optionRow}>
-                <span className={styles.optLabel}>{String.fromCharCode(65 + i)}.</span>
+            {options.map((option, index) => {
+              const label = String.fromCharCode(65 + index)
+              const cannotDelete = options.length <= 2
 
-                <input
-                  className={styles.input}
-                  placeholder="Option text"
-                  value={opt}
-                  onChange={e => {
-                    const next = [...options]
-                    next[i] = e.target.value
-                    setOptions(next)
-                  }}
-                />
+              return (
+                <div
+                  key={index}
+                  className={`${styles.optionRow}${
+                    correct.includes(index)
+                      ? ` ${styles.selectedOption}`
+                      : ''
+                  }`}
+                >
+                  <span className={styles.optionLabel}>
+                    {label}
+                  </span>
 
-                <input
-                  type="checkbox"
-                  aria-label="Correct answer"
-                  checked={correct.includes(i)}
-                  onChange={() => toggleCorrect(i)}
-                />
+                  <input
+                    className={styles.input}
+                    placeholder="Option text"
+                    value={option}
+                    aria-label={`Option ${label}`}
+                    aria-invalid={
+                      stepTwoAttempted && !trimmedOptions[index]
+                    }
+                    onChange={event =>
+                      updateOption(index, event.target.value)
+                    }
+                  />
 
-                {options.length > 2 && (
+                  <input
+                    type="checkbox"
+                    checked={correct.includes(index)}
+                    disabled={!trimmedOptions[index]}
+                    onChange={() => toggleCorrect(index)}
+                    aria-label={`Mark option ${label} as correct`}
+                  />
+
                   <button
                     type="button"
-                    className={styles.trash}
-                    onClick={() => removeOption(i)}
-                    aria-label="Delete option"
+                    className={styles.trashButton}
+                    disabled={cannotDelete}
+                    title={
+                      cannotDelete
+                        ? 'A question must have at least two options'
+                        : `Delete option ${label}`
+                    }
+                    onClick={() => removeOption(index)}
+                    aria-label={`Delete option ${label}`}
                   >
-                    🗑️
+                    <TrashIcon />
                   </button>
-                )}
-              </div>
-            ))}
+                </div>
+              )
+            })}
 
-            {options.length < 26 && (
-              <button type="button" className={styles.addBtn} onClick={addOption}>
+            {options.length < 20 && (
+              <button
+                type="button"
+                className={styles.addButton}
+                onClick={addOption}
+              >
                 + Add option
               </button>
+            )}
+
+            {options.length === 20 && (
+              <p className={styles.helpText}>
+                Maximum of 20 answer options reached.
+              </p>
+            )}
+
+            {stepTwoAttempted && !allOptionsFilled && (
+              <p className={styles.error} role="alert">
+                Every answer option must contain text.
+              </p>
+            )}
+
+            {stepTwoAttempted && !optionsUnique && (
+              <p className={styles.error} role="alert">
+                Answer options must be unique.
+              </p>
+            )}
+
+            {stepTwoAttempted && !correctOK && (
+              <p className={styles.error} role="alert">
+                Select at least one non-empty correct answer.
+              </p>
             )}
           </div>
 
           <div className={styles.footer}>
-            <button className={styles.back} onClick={() => setStep(1)}>Back</button>
             <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setStep(1)}
+            >
+              Back
+            </button>
+
+            <button
+              type="button"
               className={styles.primary}
-              disabled={!canStep3}
-              onClick={() => setStep(3)}
+              onClick={continueToMetadata}
             >
               Next
             </button>
@@ -155,95 +394,185 @@ export default function QuestionForm ({ initial = null, onSave, onCancel }) {
         </>
       )}
 
-      {/* ————————— STEP 3 — Metadata & preview ————————— */}
+      {/* Step 3: metadata and preview */}
       {step === 3 && (
         <>
-          {/* difficulty */}
-          <div className={styles.section}>
-            <label className={styles.label}>DIFFICULTY</label>
-            <div className={styles.chipRow}>
-              {['very_easy','easy','medium','hard','very_hard'].map(id => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`${styles.chip}${difficulty === id ? ' '+styles.chipActive : ''}`}
-                  onClick={() => setDifficulty(id)}
-                  disabled={id === 'very_easy' || id === 'very_hard'}
-                >
-                  {id.replace('_', ' ')}
-                </button>
-              ))}
+          <div className={styles.preview}>
+            <div className={styles.previewHeader}>
+              <span className={styles.previewHeading}>
+                PREVIEW
+              </span>
+
+              <div className={styles.difficultyControls}>
+                <span className={styles.difficultyLabel}>
+                  DIFFICULTY
+                </span>
+
+                {['easy', 'medium', 'hard'].map(value => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`${styles.difficultyButton}${
+                      difficulty === value
+                        ? ` ${styles.difficultyActive}`
+                        : ''
+                    }`}
+                    onClick={() =>
+                      setDifficulty(current =>
+                        current === value ? '' : value
+                      )
+                    }
+                  >
+                    {value.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.previewBody}>
+              <p className={styles.previewQuestion}>
+                {normalizedPrompt}
+              </p>
+
+              <div className={styles.previewOptions}>
+                {previewOptions.map(({ text, index }) => (
+                  <div
+                    key={index}
+                    className={`${styles.previewOption}${
+                      correct.includes(index)
+                        ? ` ${styles.correctOption}`
+                        : ''
+                    }`}
+                  >
+                    <span className={styles.previewLetter}>
+                      {String.fromCharCode(65 + index)}.
+                    </span>
+
+                    <span>{text}</span>
+
+                    {correct.includes(index) && (
+                      <span className={styles.correctMark}>
+                        ✓
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.previewMetadata}>
+              <div className={styles.metadataItem}>
+                <span className={styles.metadataLabel}>
+                  DIFFICULTY
+                </span>
+                <span className={styles.metadataValue}>
+                  {difficulty
+                    ? difficulty.toUpperCase()
+                    : 'NONE'}
+                </span>
+              </div>
+
+              <div className={styles.metadataItem}>
+                <span className={styles.metadataLabel}>
+                  TOPICS
+                </span>
+
+                <div className={styles.previewTopics}>
+                  {topics.length > 0
+                    ? topics.map(topic => (
+                        <span
+                          key={topic}
+                          className={styles.previewTopic}
+                        >
+                          {topic}
+                        </span>
+                      ))
+                    : (
+                      <span className={styles.metadataValue}>
+                        NONE
+                      </span>
+                      )}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* topics */}
           <div className={styles.section}>
-            <label className={styles.label}>TOPICS</label>
+            <label
+              className={styles.label}
+              htmlFor="topic-input"
+            >
+              TOPICS
+            </label>
+
             <input
+              id="topic-input"
               ref={topicInputRef}
               className={styles.input}
-              placeholder="Type topic and press Enter"
-              onKeyDown={handleTopicKey}
+              placeholder="Type a topic and press Enter"
+              onKeyDown={handleTopicKeyDown}
+              onBlur={handleTopicBlur}
             />
-            <div className={styles.chipRow}>
-              {topics.map(t => (
-                <span key={t} className={styles.topicChip}>
-                  {t}
-                  <button
-                    className={styles.topicRemove}
-                    onClick={() => setTopics(topics.filter(x => x !== t))}
+
+            {topics.length > 0 && (
+              <div className={styles.topicList}>
+                {topics.map(topic => (
+                  <span
+                    key={topic}
+                    className={styles.topicChip}
                   >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
+                    {topic}
+
+                    <button
+                      type="button"
+                      className={styles.topicRemove}
+                      onClick={() =>
+                        setTopics(current =>
+                          current.filter(
+                            value => value !== topic
+                          )
+                        )
+                      }
+                      aria-label={`Remove topic ${topic}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* learning outcome */}
           <div className={styles.section}>
-            <label className={styles.label}>LEARNING OUTCOME (optional)</label>
+            <label className={styles.label} htmlFor="outcome">
+              LEARNING OUTCOME (OPTIONAL)
+            </label>
+
             <textarea
-              rows={2}
+              id="outcome"
+              rows={3}
               className={styles.textarea}
               value={outcome}
-              onChange={e => setOutcome(e.target.value)}
+              onChange={event =>
+                setOutcome(event.target.value)
+              }
             />
-          </div>
-
-          {/* preview */}
-          <div className={styles.preview}>
-            <h3 className={styles.previewTitle}>{prompt || 'Question preview…'}</h3>
-            <ol className={styles.previewList}>
-              {trimmedOptions.filter(Boolean).map((opt, i) => (
-                <li key={i} className={correct.includes(i) ? styles.correct : ''}>
-                  {opt}
-                </li>
-              ))}
-            </ol>
-            <div className={styles.metaRow}>
-              {difficulty && <span className={styles.diffTag}>{difficulty}</span>}
-              {topics.map(t => (
-                <span key={t} className={styles.topicTag}>{t}</span>
-              ))}
-            </div>
           </div>
 
           <div className={styles.footer}>
-            <button className={styles.back} onClick={() => setStep(2)}>Back</button>
             <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setStep(2)}
+            >
+              Back
+            </button>
+
+            <button
+              type="button"
               className={styles.primary}
               disabled={!canSave}
-              onClick={() =>
-                onSave({
-                  prompt,
-                  options: trimmedOptions,
-                  correct,
-                  difficulty,
-                  topics,
-                  outcome,
-                })
-              }
+              onClick={handleSave}
             >
               Save to Bank
             </button>
