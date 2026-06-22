@@ -270,7 +270,10 @@ export default function QuestionBankDetailPage () {
               </div>
 
               <h2 className={styles.questionText}>
-                {question.question_text}
+                <span className={styles.questionNumber}>
+                  Q{question.question_id}
+                </span>
+                <span>{question.question_text}</span>
               </h2>
 
               <ol className={styles.options} type="A">
