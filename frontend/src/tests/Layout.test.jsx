@@ -11,6 +11,16 @@ function CurrentPath () {
   return <h1>Dashboard</h1>
 }
 
+function makeJwt (payload) {
+  const enc = (obj) =>
+    btoa(JSON.stringify(obj))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+
+  return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
+}
+
 function renderLayout (path = '/', { token, role } = {}) {
   if (token) localStorage.setItem('token', token)
   if (role)  localStorage.setItem('role', role)
@@ -64,12 +74,26 @@ it('active navigation state updates correctly', () => {
 // --- admin menu visibility ---
 
 it('admin menu visible for admin users', () => {
-  renderLayout('/dashboard', { role: 'admin', token: 't' })
-  expect(screen.getAllByRole('link', { name: 'Instructor Accounts' })[0]).toBeInTheDocument()
+  const token = makeJwt({ sub: '1', role: 'admin' })
+
+  renderLayout('/dashboard', {
+    role: 'admin',
+    token,
+  })
+
+  expect(
+    screen.getByRole('link', { name: 'Instructor Accounts' })
+  ).toBeInTheDocument()
 })
 
 it('admin menu hidden for non-admin users', () => {
-  renderLayout('/dashboard', { role: 'instructor', token: 't' })
+  const token = makeJwt({ sub: '1', role: 'instructor' })
+
+  renderLayout('/dashboard', {
+    role: 'instructor',
+    token,
+  })
+
   expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
 })
 

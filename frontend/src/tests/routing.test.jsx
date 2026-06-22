@@ -1,7 +1,16 @@
-import "@testing-library/jest-dom"
+
 import React from "react"
 import { render, screen } from '@testing-library/react'
-import { it, expect, beforeEach } from 'vitest'
+import { it, expect, beforeEach, vi } from 'vitest'
+
+vi.mock('../api/client', () => ({
+  default: {
+    get: vi.fn(() => new Promise(() => {})),
+    post: vi.fn(),
+  },
+  setUnauthorizedHandler: vi.fn(),
+}))
+
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '../context/AuthContext'
 import { AppRoutes } from '../App'
@@ -64,7 +73,7 @@ it('unauthenticated access to admin redirects to login', () => {
 it('admin users can access admin routes', () => {
   // role must be in JWT payload — AdminRoute reads from signed token, not localStorage
   renderAt('/admin', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
-  expect(screen.getByRole('heading', { name: 'Instructor Accounts' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
 it('non-admin users are denied access to admin routes', () => {

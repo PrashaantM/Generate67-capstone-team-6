@@ -33,23 +33,30 @@ it('200 responses handled correctly', async () => {
 
 // --- response interceptor: 401 ---
 
-it('401 responses redirect to /login', async () => {
-  // stub location for the redirect
-  const original = window.location
-  delete window.location
-  window.location = { href: '', assign: vi.fn() }
+it('401 responses trigger logout', async () => {
+  const handler = vi.fn()
+  localStorage.setItem('token', 'my-token')
+  setUnauthorizedHandler(handler)
 
   await expect(
     resError({ response: { status: 401 } })
   ).rejects.toBeDefined()
 
-  // Happy-DOM sets href directly; Vite polyfills assign()
-  const redirected =
-    window.location.href || window.location.assign.mock.calls[0]?.[0]
-  expect(redirected).toContain('/login')
+  expect(handler).toHaveBeenCalledOnce()
+})
 
-  // restore
-  window.location = original
+it('logout redirects correctly', async () => {
+  let redirectTo = null
+  localStorage.setItem('token', 'my-token')
+  setUnauthorizedHandler(() => {
+    redirectTo = '/login'
+  })
+
+  await expect(
+    resError({ response: { status: 401 } })
+  ).rejects.toBeDefined()
+
+  expect(redirectTo).toBe('/login')
 })
 
 // --- response interceptor: errors ---

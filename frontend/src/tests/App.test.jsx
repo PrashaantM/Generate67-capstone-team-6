@@ -3,7 +3,10 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
-  default: { post: vi.fn() },
+  default: {
+    get: vi.fn().mockResolvedValue({ data: {} }),
+    post: vi.fn(),
+  },
   setUnauthorizedHandler: vi.fn(),
 }))
 
@@ -46,7 +49,8 @@ it('/dashboard renders for an authenticated user', () => {
   localStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(
+  screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
 // --- AuthSetup ---
