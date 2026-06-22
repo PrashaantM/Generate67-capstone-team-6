@@ -176,6 +176,23 @@ describe('QuestionForm', () => {
     expect(screen.queryByLabelText('Option E')).not.toBeInTheDocument()
   })
 
+  it('limits questions to 26 answer options', () => {
+    renderForm()
+    enterQuestion()
+
+    for (let index = 4; index < 26; index += 1) {
+      fireEvent.click(screen.getByRole('button', { name: '+ Add option' }))
+    }
+
+    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(26)
+    expect(
+      screen.getByText('Maximum of 26 answer options reached.')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: '+ Add option' })
+    ).not.toBeInTheDocument()
+  })
+
   it('does not allow deleting answer options below two rows', () => {
     renderForm()
     enterQuestion()
@@ -264,6 +281,18 @@ describe('QuestionForm', () => {
       outcome: 'Add whole numbers.',
       status: 'draft',
     })
+  })
+
+  it('limits learning outcomes to 255 characters', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions()
+    continueToMetadata()
+
+    expect(screen.getByLabelText(/learning outcome/i)).toHaveAttribute(
+      'maxlength',
+      '255'
+    )
   })
 
   it('uses initial values for the edit-question flow', () => {
