@@ -171,7 +171,7 @@ export default function QuestionForm ({
       aria-labelledby="question-form-title"
     >
       <h2 id="question-form-title" className={styles.title}>
-        {initial ? 'Edit Question' : 'New Question'}
+        {initial ? 'Edit Question' : 'Create Question'}
       </h2>
 
       {/* Step 1: question text */}
@@ -236,7 +236,7 @@ export default function QuestionForm ({
           <div className={styles.collapsedQuestion}>
             <div>
               <span className={styles.collapsedTitle}>
-                New Question
+                Question Text
               </span>
               <span className={styles.collapsedText}>
                 {normalizedPrompt.replace(/\s+/g, ' ')}
