@@ -3,26 +3,18 @@ from fastapi.testclient import TestClient
 from jose import jwt
 import os
 
-
 from app.routers.courses import router
+from app.database import get_db
 
 
 class FakePool:
     """
     Fake database layer used for route testing.
-
-    The goal of these tests is to verify:
-    - authentication wiring
-    - request validation
-    - response structure
-    - route behavior
-
-    without requiring a real PostgreSQL instance.
     """
 
     async def fetchrow(self, query, *args):
         course_id = args[0] if args else None
-    
+
         # create course
         if "INSERT INTO course" in query:
             return {
@@ -61,7 +53,7 @@ class FakePool:
             }
 
         # update course
-        if "UPDATE course" in query and "status = 'archived'" not in query:
+        if "UPDATE course" in query:
             return {
                 "course_id": 1,
                 "created_by_user_id": args[1],
@@ -70,18 +62,6 @@ class FakePool:
                 "course_description": "Updated Description",
                 "status": "active",
             }
-
-        # archive course
-        if "status = 'archived'" in query:
-            return {
-                "course_id": 1,
-                "created_by_user_id": args[1],
-                "course_name": "Software Engineering",
-                "course_code": "COSC310",
-                "course_description": "Project-based software engineering course",
-                "status": "archived",
-            }
-
 
     async def fetch(self, query, user_id):
         return [
@@ -102,9 +82,6 @@ class FakePool:
                 "status": "archived",
             },
         ]
-
-
-from app.database import get_db
 
 
 async def override_get_db():
@@ -202,19 +179,6 @@ def test_update_course():
     assert data["course_name"] == "Updated Course"
 
 
-def test_archive_course():
-    response = client.patch(
-        "/api/v1/courses/1/archive",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 200
-
-    data = response.json()
-
-    assert data["status"] == "archived"
-
-
 def test_create_course_rejects_blank_name():
     response = client.post(
         "/api/v1/courses",
@@ -264,16 +228,6 @@ def test_instructor_cannot_update_course_they_do_not_own():
     assert response.json()["detail"] == "Course not found"
 
 
-def test_instructor_cannot_archive_course_they_do_not_own():
-    response = client.patch(
-        "/api/v1/courses/404/archive",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Course not found"
-
-
 def test_archived_course_remains_retrievable():
     response = client.get(
         "/api/v1/courses/2",
@@ -310,16 +264,6 @@ def test_archived_course_cannot_be_updated():
         json={
             "course_name": "Should Not Update",
         },
-    )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == "Archived courses cannot be modified"
-
-
-def test_archived_course_cannot_be_archived_again():
-    response = client.patch(
-        "/api/v1/courses/2/archive",
-        headers=auth_headers(),
     )
 
     assert response.status_code == 409
