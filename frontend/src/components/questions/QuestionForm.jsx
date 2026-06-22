@@ -54,7 +54,7 @@ export default function QuestionForm ({
   const promptTooLong = prompt.length > 5000
   const promptOK = !promptMissing && !promptTooLong
 
-  const optionCountOK = options.length >= 2 && options.length <= 20
+  const optionCountOK = options.length >= 2 && options.length <= 26
   const allOptionsFilled = trimmedOptions.every(Boolean)
   const optionsUnique =
     new Set(normalizedOptions).size === normalizedOptions.length
@@ -93,7 +93,7 @@ export default function QuestionForm ({
 
   /* Option helpers */
   function addOption () {
-    if (options.length >= 20) return
+    if (options.length >= 26) return
     setOptions(current => [...current, ''])
   }
 
@@ -314,7 +314,7 @@ export default function QuestionForm ({
               )
             })}
 
-            {options.length < 20 && (
+            {options.length < 26 && (
               <button
                 type="button"
                 className={styles.addButton}
@@ -324,9 +324,9 @@ export default function QuestionForm ({
               </button>
             )}
 
-            {options.length === 20 && (
+            {options.length === 26 && (
               <p className={styles.helpText}>
-                Maximum of 20 answer options reached.
+                Maximum of 26 answer options reached.
               </p>
             )}
 
@@ -489,6 +489,7 @@ export default function QuestionForm ({
             <textarea
               id="outcome"
               rows={3}
+              maxLength={255}
               className={styles.textarea}
               value={outcome}
               onChange={event =>
