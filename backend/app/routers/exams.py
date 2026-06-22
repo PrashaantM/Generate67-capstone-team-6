@@ -1,24 +1,24 @@
-from fastapi import APIRouter, Depends, Request
-from app.auth_utils import get_current_user
+from fastapi import APIRouter, Depends
 
+from app.auth_utils import get_current_user
+from app.database import get_db
 from app.schemas.exams import ExamCreate, ExamResponse
 
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
 
-
-
-
 @router.get("", response_model=list[ExamResponse])
-async def list_exams(request: Request, current_user: dict = Depends(get_current_user)):
+async def list_exams(
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
     """
     Gets all exams created by the current user.
     """
     user_id = int(current_user["sub"])
-    pool = request.app.state.pool
 
-    rows = await pool.fetch(
+    rows = await db.fetch(
         """
         SELECT
             exam_id,
@@ -41,21 +41,24 @@ async def list_exams(request: Request, current_user: dict = Depends(get_current_
 
 
 @router.post("", response_model=ExamResponse, status_code=201)
-async def create_exam(exam: ExamCreate, request: Request, current_user: dict = Depends(get_current_user)):
+async def create_exam(
+    exam: ExamCreate,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
     """
     Create a new exam with draft status.
     """
     user_id = int(current_user["sub"])
-    pool = request.app.state.pool
 
-    row = await pool.fetchrow(
+    row = await db.fetchrow(
         """
         INSERT INTO exam (
-            offering_id, 
-            created_by_user_id, 
-            exam_title, 
-            exam_date, 
-            instructions, 
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
             total_marks,
             status
         )
