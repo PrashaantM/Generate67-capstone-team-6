@@ -330,48 +330,6 @@ async def update_course(
 
 
 
-@router.patch("/{course_id}/archive", response_model=CourseResponse)
-async def archive_course(
-   course_id: int,
-   current_user: dict = Depends(get_current_user),
-   db=Depends(get_db),
-):
-   """
-   Archives a course instead of deleting it.
-
-
-   This preserves historical links for offerings, exams, rosters, question banks,
-   results, and future analytics.
-   """
-   user_id = get_current_user_id(current_user)
-   course = await get_owned_course_or_404(course_id, user_id, db)
-   ensure_course_is_active(course)
-
-
-   row = await db.fetchrow(
-       """
-       UPDATE course
-       SET status = 'archived'
-       WHERE course_id = $1
-         AND created_by_user_id = $2
-       RETURNING
-           course_id,
-           created_by_user_id,
-           course_name,
-           course_code,
-           course_description,
-           status
-       """,
-       course_id,
-       user_id,
-   )
-
-
-   return dict(row)
-
-
-
-
 @router.post(
    "/{course_id}/offerings",
    response_model=CourseOfferingResponse,
