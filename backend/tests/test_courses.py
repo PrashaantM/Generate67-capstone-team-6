@@ -3,8 +3,8 @@ from fastapi.testclient import TestClient
 from jose import jwt
 import os
 
-
 from app.routers.courses import router
+from app.database import get_db
 
 class FakePool:
    """

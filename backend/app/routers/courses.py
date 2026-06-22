@@ -295,6 +295,9 @@ async def unarchive_course(
 
 
 async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
+    """
+    Finds a course offering only if its parent course belongs to the current instructor.
+    """
     offering = await db.fetchrow(
         """
         SELECT
@@ -325,6 +328,9 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
 
 
 def ensure_offering_is_active(offering) -> None:
+    """
+    Blocks management actions on archived offerings.
+    """
     if offering["status"] == "archived":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
