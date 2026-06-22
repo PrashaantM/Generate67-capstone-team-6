@@ -71,23 +71,23 @@ describe('QuestionForm', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('enforces the 10,000-character question limit', () => {
+  it('enforces the 5,000-character question limit', () => {
     renderForm()
     const prompt = screen.getByLabelText(/question text/i)
 
-    expect(prompt).toHaveAttribute('maxlength', '10000')
+    expect(prompt).toHaveAttribute('maxlength', '5000')
 
     fireEvent.change(prompt, {
-      target: { value: 'a'.repeat(10001) },
+      target: { value: 'a'.repeat(5001) },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
 
     expect(
       screen.getByRole('alert')
     ).toHaveTextContent(
-      'Question text cannot exceed 10,000 characters.'
+      'Question text cannot exceed 5,000 characters.'
     )
-    expect(screen.getByText('10001 / 10000 characters')).toBeInTheDocument()
+    expect(screen.getByText('5001 / 5000 characters')).toBeInTheDocument()
   })
 
   it('requires every remaining answer option to contain text', () => {
@@ -231,7 +231,7 @@ describe('QuestionForm', () => {
     )
   })
 
-  it('captures difficulty, topics, and learning outcome', () => {
+  it('captures difficulty, topic, learning outcome, and status', () => {
     const { onSave } = renderForm()
     enterQuestion('  What is the sum?  ')
     completeOptions({
@@ -242,20 +242,17 @@ describe('QuestionForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'MEDIUM' }))
 
-    const topicInput = screen.getByPlaceholderText(
-      'Type a topic and press Enter'
-    )
-    fireEvent.change(topicInput, { target: { value: 'Arithmetic' } })
-    fireEvent.keyDown(topicInput, {
-      key: 'Enter',
-      code: 'Enter',
+    fireEvent.change(screen.getByLabelText(/^topic$/i), {
+      target: { value: '  Arithmetic  ' },
     })
-    fireEvent.change(topicInput, { target: { value: 'Addition' } })
-    fireEvent.blur(topicInput)
-
     fireEvent.change(screen.getByLabelText(/learning outcome/i), {
       target: { value: '  Add whole numbers.  ' },
     })
+
+    const status = screen.getByLabelText(/^status$/i)
+    expect(status).toHaveValue('active')
+    fireEvent.change(status, { target: { value: 'draft' } })
+
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
     expect(onSave).toHaveBeenCalledWith({
@@ -263,8 +260,9 @@ describe('QuestionForm', () => {
       options: ['Three', 'Four', 'Five', 'Six'],
       correct: [1],
       difficulty: 'medium',
-      topics: ['Arithmetic', 'Addition'],
+      topic: 'Arithmetic',
       outcome: 'Add whole numbers.',
+      status: 'draft',
     })
   })
 
@@ -274,8 +272,9 @@ describe('QuestionForm', () => {
       options: ['Alpha', 'Beta', 'Gamma'],
       correct: [0, 2],
       difficulty: 'hard',
-      topics: ['Existing topic'],
+      topic: 'Existing topic',
       outcome: 'Existing learning outcome',
+      status: 'draft',
     }
 
     renderForm({ initial })
@@ -304,10 +303,13 @@ describe('QuestionForm', () => {
     expect(screen.getByRole('button', { name: 'HARD' })).toHaveClass(
       /difficultyActive/
     )
-    expect(screen.getAllByText('Existing topic')).toHaveLength(2)
+    expect(screen.getByLabelText(/^topic$/i)).toHaveValue(
+      'Existing topic'
+    )
     expect(screen.getByLabelText(/learning outcome/i)).toHaveValue(
       'Existing learning outcome'
     )
+    expect(screen.getByLabelText(/^status$/i)).toHaveValue('draft')
   })
 
   it('clears a correct selection when its option text is emptied', () => {
