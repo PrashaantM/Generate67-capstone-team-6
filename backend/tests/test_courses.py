@@ -23,6 +23,30 @@ class FakePool:
     async def fetchrow(self, query, *args):
         course_id = args[0] if args else None
 
+        # create course offering
+        if "INSERT INTO course_offering" in query:
+            return {
+                "offering_id": 1,
+                "course_id": args[0],
+                "start_date": args[1],
+                "end_date": args[2],
+                "section": args[3],
+                "term": args[4],
+                "year": args[5],
+            }
+
+        # update course offering
+        if "UPDATE course_offering" in query:
+            return {
+                "offering_id": args[0],
+                "course_id": 1,
+                "start_date": None,
+                "end_date": None,
+                "section": args[1] if len(args) > 1 else "002",
+                "term": "Winter Term 2",
+                "year": 2027,
+            }
+    
         # create course
         if "INSERT INTO course" in query:
             return {
@@ -47,6 +71,34 @@ class FakePool:
                 "course_code": "COSC499",
                 "course_description": "Archived course kept for history",
                 "status": "archived",
+            }
+
+        # unauthorized course offering lookup
+        if "FROM course_offering" in query and course_id == 404:
+            return None
+
+        # mismatched course/offering lookup
+        if "FROM course_offering" in query and course_id == 3:
+            return {
+                "offering_id": 3,
+                "course_id": 99,
+                "start_date": None,
+                "end_date": None,
+                "section": "001",
+                "term": "Winter Term 1",
+                "year": 2026,
+            }
+
+        # get course offering
+        if "FROM course_offering" in query:
+            return {
+                "offering_id": 1,
+                "course_id": 1,
+                "start_date": None,
+                "end_date": None,
+                "section": "001",
+                "term": "Winter Term 1",
+                "year": 2026,
             }
 
         # get course
@@ -82,7 +134,30 @@ class FakePool:
                 "status": "archived",
             }
 
+
     async def fetch(self, query, user_id):
+        if "FROM course_offering" in query:
+            return [
+                {
+                    "offering_id": 1,
+                    "course_id": user_id,
+                    "start_date": None,
+                    "end_date": None,
+                    "section": "001",
+                    "term": "Winter Term 1",
+                    "year": 2026,
+                },
+                {
+                    "offering_id": 2,
+                    "course_id": user_id,
+                    "start_date": None,
+                    "end_date": None,
+                    "section": "002",
+                    "term": "Winter Term 2",
+                    "year": 2025,
+                },
+            ]
+
         return [
             {
                 "course_id": 1,
@@ -323,3 +398,161 @@ def test_archived_course_cannot_be_archived_again():
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_create_course_offering():
+    response = client.post(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 1,
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2026,
+        },
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    assert data["offering_id"] == 1
+    assert data["course_id"] == 1
+    assert data["section"] == "001"
+    assert data["term"] == "Winter Term 1"
+    assert data["year"] == 2026
+
+
+def test_create_course_offering_rejects_course_id_mismatch():
+    response = client.post(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 2,
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2026,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "course_id in path and body must match"
+
+
+def test_cannot_create_offering_under_course_not_owned_by_instructor():
+    response = client.post(
+        "/api/v1/courses/404/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 404,
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2026,
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_list_course_offerings():
+    response = client.get(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 2
+    assert data[0]["offering_id"] == 1
+    assert data[1]["offering_id"] == 2
+
+
+def test_get_course_offering():
+    response = client.get(
+        "/api/v1/courses/1/offerings/1",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["offering_id"] == 1
+    assert data["course_id"] == 1
+
+
+def test_get_course_offering_rejects_wrong_parent_course():
+    response = client.get(
+        "/api/v1/courses/1/offerings/3",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course offering not found"
+
+
+def test_update_course_offering():
+    response = client.patch(
+        "/api/v1/courses/1/offerings/1",
+        headers=auth_headers(),
+        json={
+            "section": "002",
+            "term": "Winter Term 2",
+            "year": 2027,
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["offering_id"] == 1
+    assert data["section"] == "002"
+    assert data["term"] == "Winter Term 2"
+    assert data["year"] == 2027
+
+
+def test_update_course_offering_rejects_empty_update():
+    response = client.patch(
+        "/api/v1/courses/1/offerings/1",
+        headers=auth_headers(),
+        json={},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "No fields to update"
+
+
+def test_create_course_offering_rejects_invalid_year():
+    response = client.post(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 1,
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 1800,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_course_offering_rejects_invalid_date_order():
+    response = client.post(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 1,
+            "start_date": "2026-12-31",
+            "end_date": "2026-01-01",
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2026,
+        },
+    )
+
+    assert response.status_code == 422
