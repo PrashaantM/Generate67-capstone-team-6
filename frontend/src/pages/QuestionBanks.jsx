@@ -1,3 +1,4 @@
+import React from "react"
 import { useState } from 'react'
 import QuestionForm from '../components/questions/QuestionForm'
 import styles from './QuestionBanks.module.css'
