@@ -171,13 +171,9 @@ export default function QuestionForm ({
       aria-labelledby="question-form-title"
     >
       <h2 id="question-form-title" className={styles.title}>
-<<<<<<< HEAD
-        {initial ? 'Edit Question' : 'Create Question'}
-=======
         {initial?.questionId
-          ? `Edit Question Q${initial.questionId}`
+          ? `Edit Question ${initial.questionId}`
           : 'Create Question'}
->>>>>>> 06c2dba (fix: reset question form between create and edit modes)
       </h2>
 
       {/* Step 1: question text */}
@@ -242,13 +238,7 @@ export default function QuestionForm ({
           <div className={styles.collapsedQuestion}>
             <div>
               <span className={styles.collapsedTitle}>
-<<<<<<< HEAD
                 Question Text
-=======
-                {initial?.questionId
-                  ? `Question Q${initial.questionId}`
-                  : 'Create Question'}
->>>>>>> 06c2dba (fix: reset question form between create and edit modes)
               </span>
               <span className={styles.collapsedText}>
                 {normalizedPrompt.replace(/\s+/g, ' ')}
