@@ -71,6 +71,85 @@ async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id:
     return question
 
 
+@router.get(
+    "/{bank_id}/questions",
+    response_model=list[QuestionResponse],
+)
+async def list_questions(
+    bank_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """List non-archived questions in an instructor-owned question bank."""
+
+    instructor_id = int(current_user["sub"])
+
+    bank = await db.fetchrow(
+        """
+        SELECT bank_id
+        FROM question_bank
+        WHERE bank_id = $1
+          AND created_by_user_id = $2
+        """,
+        bank_id,
+        instructor_id,
+    )
+
+    if not bank:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question bank not found",
+        )
+
+    question_rows = await db.fetch(
+        """
+        SELECT
+            q.question_id,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status
+        FROM question q
+        JOIN question_bank_question qbq
+          ON qbq.question_id = q.question_id
+        WHERE qbq.bank_id = $1
+          AND q.status != 'archived'
+        ORDER BY q.question_id
+        """,
+        bank_id,
+    )
+
+    questions = []
+
+    for question_row in question_rows:
+        answer_option_rows = await db.fetch(
+            """
+            SELECT
+                answer_option_id,
+                option_text,
+                default_label,
+                is_correct
+            FROM answer_option
+            WHERE question_id = $1
+            ORDER BY answer_option_id
+            """,
+            question_row["question_id"],
+        )
+
+        questions.append(
+            {
+                **dict(question_row),
+                "bank_id": bank_id,
+                "answer_options": [
+                    dict(row) for row in answer_option_rows
+                ],
+            }
+        )
+
+    return questions
+
+
 @router.post(
     "/{bank_id}/questions",
     response_model=QuestionResponse,
