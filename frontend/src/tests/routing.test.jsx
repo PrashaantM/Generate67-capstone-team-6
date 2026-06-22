@@ -31,7 +31,7 @@ function renderAt(path, { token, role } = {}) {
     </MemoryRouter>
   )
 }
- 
+
 beforeEach(() => localStorage.clear())
 
 // --- login route ---
