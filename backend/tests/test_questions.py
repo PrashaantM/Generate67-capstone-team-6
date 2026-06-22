@@ -768,3 +768,28 @@ def test_list_questions_requires_authentication():
     response = client.get("/api/v1/banks/1/questions")
 
     assert response.status_code == 403
+
+
+def test_update_question_updates_status():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"status": "draft"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "draft"
+
+
+def test_update_question_rejects_invalid_status():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"status": "deleted"},
+    )
+
+    assert response.status_code == 422
