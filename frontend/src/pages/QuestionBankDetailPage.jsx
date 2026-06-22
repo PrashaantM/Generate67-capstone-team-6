@@ -1,0 +1,301 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import {
+  archiveQuestion,
+  createQuestion,
+  fetchQuestions,
+  updateQuestion,
+} from '../api/client'
+import QuestionForm from '../components/questions/QuestionForm'
+import styles from './QuestionBankDetailPage.module.css'
+
+function getErrorMessage (error) {
+  const detail = error.response?.data?.detail
+
+  if (typeof detail === 'string') {
+    return detail
+  }
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map(item => item.msg || item.message)
+      .filter(Boolean)
+      .join(' ')
+  }
+
+  return 'Unable to complete the request. Please try again.'
+}
+
+function toApiPayload (formData) {
+  return {
+    question_text: formData.prompt,
+    difficulty: formData.difficulty || null,
+    topic: formData.topic || null,
+    learning_outcome: formData.outcome || null,
+    status: formData.status,
+    answer_options: formData.options.map(option => ({
+      option_text: option,
+    })),
+    correct_option_indices: formData.correct,
+  }
+}
+
+function toFormValues (question) {
+  return {
+    prompt: question.question_text,
+    options: question.answer_options.map(option => option.option_text),
+    correct: question.answer_options.reduce(
+      (indices, option, index) =>
+        option.is_correct ? [...indices, index] : indices,
+      []
+    ),
+    difficulty: question.difficulty || '',
+    topic: question.topic || '',
+    outcome: question.learning_outcome || '',
+    status: question.status,
+  }
+}
+
+export default function QuestionBankDetailPage () {
+  const { bankId } = useParams()
+  const [questions, setQuestions] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingQuestion, setEditingQuestion] = useState(null)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  const validBankId = /^\d+$/.test(bankId || '')
+
+  const loadQuestions = useCallback(async () => {
+    if (!validBankId) {
+      setError('Invalid question bank ID.')
+      setLoading(false)
+      return
+    }
+
+    setLoading(true)
+    setError('')
+
+    try {
+      const response = await fetchQuestions(bankId)
+      setQuestions(response.data)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setLoading(false)
+    }
+  }, [bankId, validBankId])
+
+  useEffect(() => {
+    loadQuestions()
+  }, [loadQuestions])
+
+  function openCreateForm () {
+    setEditingQuestion(null)
+    setError('')
+    setSuccess('')
+    setFormOpen(true)
+  }
+
+  function openEditForm (question) {
+    setEditingQuestion(question)
+    setError('')
+    setSuccess('')
+    setFormOpen(true)
+  }
+
+  function closeForm () {
+    if (saving) return
+    setFormOpen(false)
+    setEditingQuestion(null)
+    setError('')
+  }
+
+  async function handleSave (formData) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const payload = toApiPayload(formData)
+
+      if (editingQuestion) {
+        await updateQuestion(
+          bankId,
+          editingQuestion.question_id,
+          payload
+        )
+        setSuccess('Question updated successfully.')
+      } else {
+        await createQuestion(bankId, payload)
+        setSuccess('Question created successfully.')
+      }
+
+      setFormOpen(false)
+      setEditingQuestion(null)
+      await loadQuestions()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleArchive (question) {
+    const confirmed = window.confirm(
+      'Archive this question? It will be removed from the active list.'
+    )
+
+    if (!confirmed) return
+
+    setError('')
+    setSuccess('')
+
+    try {
+      await archiveQuestion(bankId, question.question_id)
+      setSuccess('Question archived successfully.')
+      await loadQuestions()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div>
+          <Link className={styles.backLink} to="/banks">
+            Back to Question Banks
+          </Link>
+          <h1>Question Bank {bankId}</h1>
+        </div>
+
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={openCreateForm}
+          disabled={!validBankId || saving}
+        >
+          New Question
+        </button>
+      </div>
+
+      {success && (
+        <p className={styles.success} role="status">
+          {success}
+        </p>
+      )}
+
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      {formOpen && (
+        <div className={styles.formSection}>
+          {saving && (
+            <p className={styles.saving} role="status">
+              Saving question...
+            </p>
+          )}
+
+          <QuestionForm
+            initial={
+              editingQuestion
+                ? toFormValues(editingQuestion)
+                : null
+            }
+            onSave={handleSave}
+            onCancel={closeForm}
+          />
+        </div>
+      )}
+
+      {!formOpen && loading && (
+        <p className={styles.message}>Loading questions...</p>
+      )}
+
+      {!formOpen && !loading && !error && questions.length === 0 && (
+        <div className={styles.empty}>
+          <h2>No questions yet</h2>
+          <p>Create the first question in this bank.</p>
+        </div>
+      )}
+
+      {!formOpen && !loading && questions.length > 0 && (
+        <div className={styles.questionList}>
+          {questions.map(question => (
+            <article
+              key={question.question_id}
+              className={styles.question}
+            >
+              <div className={styles.questionHeader}>
+                <div>
+                  <span className={styles.status}>
+                    {question.status}
+                  </span>
+                  {question.difficulty && (
+                    <span className={styles.metadata}>
+                      {question.difficulty}
+                    </span>
+                  )}
+                  {question.topic && (
+                    <span className={styles.metadata}>
+                      {question.topic}
+                    </span>
+                  )}
+                </div>
+
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={() => openEditForm(question)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.danger}
+                    onClick={() => handleArchive(question)}
+                  >
+                    Archive
+                  </button>
+                </div>
+              </div>
+
+              <h2 className={styles.questionText}>
+                {question.question_text}
+              </h2>
+
+              <ol className={styles.options} type="A">
+                {question.answer_options.map(option => (
+                  <li
+                    key={option.answer_option_id}
+                    className={
+                      option.is_correct ? styles.correct : undefined
+                    }
+                  >
+                    {option.option_text}
+                    {option.is_correct && ' (correct)'}
+                  </li>
+                ))}
+              </ol>
+
+              {question.learning_outcome && (
+                <p className={styles.outcome}>
+                  Learning outcome: {question.learning_outcome}
+                </p>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

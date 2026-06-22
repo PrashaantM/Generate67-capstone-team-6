@@ -30,4 +30,23 @@ client.interceptors.response.use(
   }
 )
 
+export function fetchQuestions (bankId) {
+  return client.get(`/banks/${bankId}/questions`)
+}
+
+export function createQuestion (bankId, payload) {
+  return client.post(`/banks/${bankId}/questions`, payload)
+}
+
+export function updateQuestion (bankId, questionId, payload) {
+  return client.patch(
+    `/banks/${bankId}/questions/${questionId}`,
+    payload
+  )
+}
+
+export function archiveQuestion (bankId, questionId) {
+  return client.delete(`/banks/${bankId}/questions/${questionId}`)
+}
+
 export default client

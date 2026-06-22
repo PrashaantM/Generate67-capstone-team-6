@@ -1,0 +1,180 @@
+.page {
+  padding: 2rem;
+}
+
+.header,
+.questionHeader,
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.header,
+.questionHeader {
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.header h1 {
+  margin: 0.35rem 0 0;
+}
+
+.backLink {
+  color: #2563eb;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.primary,
+.secondary,
+.danger {
+  border-radius: 4px;
+  padding: 0.55rem 0.9rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.secondary {
+  border: 1px solid #9ca3af;
+  background: #fff;
+  color: #111827;
+}
+
+.danger {
+  border: 1px solid #b91c1c;
+  background: #fff;
+  color: #b91c1c;
+}
+
+.actions {
+  gap: 0.5rem;
+}
+
+.success,
+.error,
+.saving,
+.message {
+  margin: 0 0 1rem;
+}
+
+.success,
+.error {
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+}
+
+.success {
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.error {
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.saving {
+  color: #4b5563;
+}
+
+.formSection {
+  max-width: 58rem;
+}
+
+.questionList {
+  display: grid;
+  gap: 1rem;
+}
+
+.question {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  padding: 1.25rem;
+}
+
+.status,
+.metadata {
+  display: inline-block;
+  margin-right: 0.5rem;
+  border-radius: 4px;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.status {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.metadata {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.questionText {
+  margin: 1rem 0;
+  font-size: 1.1rem;
+}
+
+.options {
+  margin: 0;
+  padding-left: 1.6rem;
+}
+
+.options li {
+  margin: 0.35rem 0;
+}
+
+.correct {
+  color: #166534;
+  font-weight: 600;
+}
+
+.outcome {
+  margin: 1rem 0 0;
+  color: #4b5563;
+}
+
+.empty {
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  padding: 2rem;
+  text-align: center;
+}
+
+.empty h2,
+.empty p {
+  margin: 0.25rem 0;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+
+  .header,
+  .questionHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
