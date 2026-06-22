@@ -59,6 +59,20 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
     return course
 
 
+def ensure_course_is_active(course) -> None:
+    """
+    Blocks management actions on archived courses.
+
+    Archived courses stay viewable for history, but instructors should not keep
+    editing records that are meant to preserve past course data.
+    """
+    if course["status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be modified",
+        )
+
+
 @router.post("", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
 async def create_course(
     payload: CourseCreate,
@@ -158,7 +172,8 @@ async def update_course(
     look like successful changes.
     """
     user_id = get_current_user_id(current_user)
-    await get_owned_course_or_404(course_id, user_id, db)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_is_active(course)
 
     updates = payload.model_dump(exclude_unset=True)
 
@@ -205,7 +220,8 @@ async def archive_course(
     results, and future analytics.
     """
     user_id = get_current_user_id(current_user)
-    await get_owned_course_or_404(course_id, user_id, db)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_is_active(course)
 
     row = await db.fetchrow(
         """
