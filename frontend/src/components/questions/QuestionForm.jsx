@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import React, { useState } from 'react'
 import styles from './QuestionForm.module.css'
 
 function TrashIcon () {
@@ -39,10 +39,9 @@ export default function QuestionForm ({
   const [difficulty, setDifficulty] = useState(
     initial?.difficulty ?? ''
   )
-  const [topics, setTopics] = useState(initial?.topics ?? [])
+  const [topic, setTopic] = useState(initial?.topic ?? '')
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
-
-  const topicInputRef = useRef(null)
+  const [status, setStatus] = useState(initial?.status ?? 'active')
 
   /* Validation */
   const normalizedPrompt = prompt.trim()
@@ -52,7 +51,7 @@ export default function QuestionForm ({
   )
 
   const promptMissing = normalizedPrompt.length === 0
-  const promptTooLong = prompt.length > 10000
+  const promptTooLong = prompt.length > 5000
   const promptOK = !promptMissing && !promptTooLong
 
   const optionCountOK = options.length >= 2 && options.length <= 20
@@ -138,32 +137,7 @@ export default function QuestionForm ({
     )
   }
 
-  /* Topic helpers */
-  function addTopic (value) {
-    const topic = value.trim().replace(/,$/, '')
 
-    if (
-      topic &&
-      !topics.some(
-        existing => existing.toLowerCase() === topic.toLowerCase()
-      )
-    ) {
-      setTopics(current => [...current, topic])
-    }
-  }
-
-  function handleTopicKeyDown (event) {
-    if (event.key !== 'Enter' && event.key !== ',') return
-
-    event.preventDefault()
-    addTopic(event.currentTarget.value)
-    event.currentTarget.value = ''
-  }
-
-  function handleTopicBlur (event) {
-    addTopic(event.currentTarget.value)
-    event.currentTarget.value = ''
-  }
 
   /* Save */
   function handleSave () {
@@ -178,8 +152,9 @@ export default function QuestionForm ({
       options: trimmedOptions,
       correct,
       difficulty,
-      topics,
+      topic: topic.trim(),
       outcome: outcome.trim(),
+      status,
     })
   }
 
@@ -211,7 +186,7 @@ export default function QuestionForm ({
               id="prompt"
               rows={5}
               className={styles.textarea}
-              maxLength={10000}
+              maxLength={5000}
               value={prompt}
               onChange={event => setPrompt(event.target.value)}
               aria-invalid={stepOneAttempted && !promptOK}
@@ -226,12 +201,12 @@ export default function QuestionForm ({
 
             {stepOneAttempted && promptTooLong && (
               <p className={styles.error} role="alert">
-                Question text cannot exceed 10,000 characters.
+                Question text cannot exceed 5,000 characters.
               </p>
             )}
 
             <div className={styles.counter}>
-              {prompt.length} / 10000 characters
+              {prompt.length} / 5000 characters
             </div>
           </div>
 
@@ -474,73 +449,36 @@ export default function QuestionForm ({
 
               <div className={styles.metadataItem}>
                 <span className={styles.metadataLabel}>
-                  TOPICS
+                  TOPIC
                 </span>
+                <span className={styles.metadataValue}>
+                  {topic.trim() || 'NONE'}
+                </span>
+              </div>
 
-                <div className={styles.previewTopics}>
-                  {topics.length > 0
-                    ? topics.map(topic => (
-                        <span
-                          key={topic}
-                          className={styles.previewTopic}
-                        >
-                          {topic}
-                        </span>
-                      ))
-                    : (
-                      <span className={styles.metadataValue}>
-                        NONE
-                      </span>
-                      )}
-                </div>
+              <div className={styles.metadataItem}>
+                <span className={styles.metadataLabel}>
+                  STATUS
+                </span>
+                <span className={styles.metadataValue}>
+                  {status.toUpperCase()}
+                </span>
               </div>
             </div>
           </div>
 
           <div className={styles.section}>
-            <label
-              className={styles.label}
-              htmlFor="topic-input"
-            >
-              TOPICS
+            <label className={styles.label} htmlFor="topic">
+              TOPIC
             </label>
 
             <input
-              id="topic-input"
-              ref={topicInputRef}
+              id="topic"
               className={styles.input}
-              placeholder="Type a topic and press Enter"
-              onKeyDown={handleTopicKeyDown}
-              onBlur={handleTopicBlur}
+              value={topic}
+              maxLength={100}
+              onChange={event => setTopic(event.target.value)}
             />
-
-            {topics.length > 0 && (
-              <div className={styles.topicList}>
-                {topics.map(topic => (
-                  <span
-                    key={topic}
-                    className={styles.topicChip}
-                  >
-                    {topic}
-
-                    <button
-                      type="button"
-                      className={styles.topicRemove}
-                      onClick={() =>
-                        setTopics(current =>
-                          current.filter(
-                            value => value !== topic
-                          )
-                        )
-                      }
-                      aria-label={`Remove topic ${topic}`}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className={styles.section}>
@@ -557,6 +495,22 @@ export default function QuestionForm ({
                 setOutcome(event.target.value)
               }
             />
+          </div>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="status">
+              STATUS
+            </label>
+
+            <select
+              id="status"
+              className={styles.select}
+              value={status}
+              onChange={event => setStatus(event.target.value)}
+            >
+              <option value="active">Active</option>
+              <option value="draft">Draft</option>
+            </select>
           </div>
 
           <div className={styles.footer}>
