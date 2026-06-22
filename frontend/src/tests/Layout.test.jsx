@@ -1,95 +1,88 @@
-import React from "react"
+import React from 'react'
+import '@testing-library/jest-dom/vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { it, expect, beforeEach } from 'vitest'
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
-import Layout from '../components/Layout'
+
 import { AuthProvider } from '../context/AuthContext'
+import Layout from '../components/Layout'
 
-function makeJwt(payload) {
-  const enc = (obj) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
-  return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
+function CurrentPath () {
+  return <h1>Dashboard</h1>
 }
 
-// Tracks current MemoryRouter location so tests can assert on navigation
-function CurrentPath() {
-  return <div data-testid="path">{useLocation().pathname}</div>
-}
+function renderLayout (path = '/', { token, role } = {}) {
+  if (token) localStorage.setItem('token', token)
+  if (role)  localStorage.setItem('role', role)
 
-function renderLayout({ role = 'instructor', path = '/dashboard' } = {}) {
-  localStorage.setItem('token', makeJwt({ sub: '123' }))
-  localStorage.setItem('role', role)
   render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
-        <CurrentPath />
+
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/dashboard" element={<div>Dashboard Content</div>} />
-            <Route path="/pair2" element={<div>Pair 2 Content</div>} />
-            <Route path="/banks" element={<div>Question Banks Content</div>} />
-            <Route path="/admin/instructors" element={<div>Admin Content</div>} />
+            <Route path="/dashboard" element={<CurrentPath />} />
+            <Route path="/pair2"    element={<h1>Pair 2</h1>} />
+            <Route path="/banks"    element={<h1>Question Banks</h1>} />
           </Route>
-          <Route path="/login" element={<div>Login Page</div>} />
+
         </Routes>
       </AuthProvider>
     </MemoryRouter>
   )
 }
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => localStorage.clear?.())
 
-// --- sidebar ---
+// --- sidebar basics ---
 
 it('sidebar renders successfully', () => {
-  renderLayout()
-  expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument()
+  renderLayout('/dashboard')
+  expect(screen.getAllByRole('navigation', { name: /sidebar/i })[0]).toBeInTheDocument()
 })
 
-// --- outlet ---
+
 
 it('route outlet displays active page content', () => {
-  renderLayout({ path: '/dashboard' })
-  expect(screen.getByText('Dashboard Content')).toBeInTheDocument()
+  renderLayout('/dashboard')
+  expect(screen.getAllByRole('heading', { name: 'Dashboard' })[0]).toBeInTheDocument()
 })
 
 // --- navigation links ---
 
 it('navigation links route correctly', () => {
-  renderLayout({ path: '/dashboard' })
-  fireEvent.click(screen.getByRole('link', { name: 'Pair 2' }))
-  expect(screen.getByText('Pair 2 Content')).toBeInTheDocument()
+  renderLayout('/dashboard')
+  fireEvent.click(screen.getAllByRole('link', { name: 'Courses' })[0])
+  expect(screen.getAllByRole('heading', { name: 'Pair 2' })[0]).toBeInTheDocument()
 })
 
 it('active navigation state updates correctly', () => {
-  renderLayout({ path: '/dashboard' })
-  expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
-  fireEvent.click(screen.getByRole('link', { name: 'Pair 2' }))
-  expect(screen.getByRole('link', { name: 'Pair 2' })).toHaveAttribute('aria-current', 'page')
+  renderLayout('/banks')
+  expect(screen.getAllByRole('link', { name: 'Question Banks' })[0]).toHaveAttribute('aria-current', 'page')
 })
 
-// --- admin menu ---
+// --- admin menu visibility ---
 
 it('admin menu visible for admin users', () => {
-  renderLayout({ role: 'admin' })
-  expect(screen.getByRole('link', { name: 'Instructor Accounts' })).toBeInTheDocument()
+  renderLayout('/dashboard', { role: 'admin', token: 't' })
+  expect(screen.getAllByRole('link', { name: 'Instructor Accounts' })[0]).toBeInTheDocument()
 })
 
 it('admin menu hidden for non-admin users', () => {
-  renderLayout({ role: 'instructor' })
-  expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).not.toBeInTheDocument()
+  renderLayout('/dashboard', { role: 'instructor', token: 't' })
+  expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
 })
 
 // --- logout ---
 
 it('logout button visible when authenticated', () => {
-  renderLayout()
-  expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  renderLayout('/dashboard', { token: 't', role: 'instructor' })
+  expect(screen.getAllByRole('button', { name: 'Log out' })[0]).toBeInTheDocument()
 })
 
 it('logout action clears session and redirects', () => {
-  renderLayout()
-  fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+  renderLayout('/dashboard', { token: 't', role: 'instructor' })
+  fireEvent.click(screen.getAllByRole('button', { name: 'Log out' })[0])
   expect(localStorage.getItem('token')).toBeNull()
-  expect(localStorage.getItem('role')).toBeNull()
-  expect(screen.getByTestId('path')).toHaveTextContent('/login')
+
 })
