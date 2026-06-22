@@ -106,10 +106,23 @@ def create_test_token():
         algorithm="HS256",
     )
 
+def create_admin_token():
+    return jwt.encode(
+        {
+            "sub": "2",
+            "firstName": "Admin",
+            "lastName": "User",
+            "role": "admin",
+        },
+        SECRET_KEY,
+        algorithm="HS256",
+    )
+
+def admin_auth_headers():
+    return {"Authorization": f"Bearer {create_admin_token()}"}
 
 def auth_headers():
     return {"Authorization": f"Bearer {create_test_token()}"}
-
 
 def test_create_course():
     response = client.post(
@@ -209,6 +222,43 @@ def test_create_course_rejects_blank_code():
         json={
             "course_name": "Software Engineering",
             "course_code": "",
+        },
+    )
+
+    assert response.status_code == 422
+
+def test_admin_cannot_create_course():
+    response = client.post(
+        "/api/v1/courses",
+        headers=admin_auth_headers(),
+        json={
+            "course_name": "Software Engineering",
+            "course_code": "COSC310",
+            "course_description": "Project-based software engineering course",
+        },
+    )
+
+    assert response.status_code == 403
+
+
+def test_update_course_rejects_null_name():
+    response = client.patch(
+        "/api/v1/courses/1",
+        headers=auth_headers(),
+        json={
+            "course_name": None,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_course_rejects_null_code():
+    response = client.patch(
+        "/api/v1/courses/1",
+        headers=auth_headers(),
+        json={
+            "course_code": None,
         },
     )
 

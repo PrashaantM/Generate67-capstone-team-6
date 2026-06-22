@@ -11,7 +11,7 @@ This router handles:
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth_utils import get_current_user
+from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.courses import CourseCreate, CourseResponse, CourseUpdate
 
@@ -62,7 +62,7 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
 @router.post("", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
 async def create_course(
     payload: CourseCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -99,7 +99,7 @@ async def create_course(
 
 @router.get("", response_model=list[CourseResponse])
 async def list_courses(
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -132,7 +132,7 @@ async def list_courses(
 @router.get("/{course_id}", response_model=CourseResponse)
 async def get_course(
     course_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -148,7 +148,7 @@ async def get_course(
 async def update_course(
     course_id: int,
     payload: CourseUpdate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -195,7 +195,7 @@ async def update_course(
 @router.patch("/{course_id}/archive", response_model=CourseResponse)
 async def archive_course(
     course_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
