@@ -81,6 +81,77 @@ class QuestionCreate(BaseModel):
         return self
 
 
+class QuestionUpdate(BaseModel):
+    """Fields accepted when partially updating an existing question."""
+
+    question_text: Optional[str] = Field(default=None, min_length=1, max_length=5000)
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    topic: Optional[str] = Field(default=None, max_length=100)
+    learning_outcome: Optional[str] = Field(default=None, max_length=255)
+    status: QuestionStatus | None = None
+    answer_options: Optional[list[AnswerOptionCreate]] = Field(
+        default=None,
+        min_length=2,
+        max_length=26,
+    )
+    correct_option_indices: Optional[list[int]] = Field(default=None, min_length=1)
+
+    @field_validator("question_text")
+    @classmethod
+    def question_text_not_blank(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+
+        value = value.strip()
+        if not value:
+            raise ValueError("question_text must not be blank")
+        return value
+
+    @field_validator("topic", "learning_outcome")
+    @classmethod
+    def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+
+        value = value.strip()
+        return value or None
+
+    @model_validator(mode="after")
+    def validate_answer_option_update(self):
+        if "question_text" in self.model_fields_set and self.question_text is None:
+            raise ValueError("question_text must not be null")
+
+        # Options and their correct answers form one atomic replacement.
+        options_supplied = "answer_options" in self.model_fields_set
+        indices_supplied = "correct_option_indices" in self.model_fields_set
+
+        if options_supplied != indices_supplied:
+            raise ValueError(
+                "answer_options and correct_option_indices must be updated together"
+            )
+
+        if options_supplied:
+            if self.answer_options is None or self.correct_option_indices is None:
+                raise ValueError(
+                    "answer_options and correct_option_indices must not be null"
+                )
+
+            option_count = len(self.answer_options)
+            indices = self.correct_option_indices
+
+            if any(index < 0 or index >= option_count for index in indices):
+                raise ValueError(
+                    "correct_option_indices contains invalid option index"
+                )
+
+            if len(set(indices)) != len(indices):
+                raise ValueError(
+                    "correct_option_indices must not contain duplicates"
+                )
+
+        return self
+
+
 class AnswerOptionResponse(BaseModel):
     answer_option_id: int
     option_text: str

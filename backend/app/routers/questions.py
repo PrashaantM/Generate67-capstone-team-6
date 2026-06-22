@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.questions import QuestionCreate, QuestionResponse
+from app.schemas.questions import QuestionCreate, QuestionResponse, QuestionUpdate
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -34,6 +34,120 @@ def _default_label(index: int) -> str:
     The schema caps options at 26, so A-Z is enough for Feature 8.
     """
     return chr(ord("A") + index)
+
+
+async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id: int):
+    """Return a question only when it belongs to the instructor's bank."""
+
+    question = await db.fetchrow(
+        """
+        SELECT
+            q.question_id,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status
+        FROM question q
+        JOIN question_bank_question qbq
+          ON qbq.question_id = q.question_id
+        JOIN question_bank qb
+          ON qb.bank_id = qbq.bank_id
+        WHERE qb.bank_id = $1
+          AND q.question_id = $2
+          AND qb.created_by_user_id = $3
+        """,
+        bank_id,
+        question_id,
+        instructor_id,
+    )
+
+    if not question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question not found",
+        )
+
+    return question
+
+
+@router.get(
+    "/{bank_id}/questions",
+    response_model=list[QuestionResponse],
+)
+async def list_questions(
+    bank_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """List non-archived questions in an instructor-owned question bank."""
+
+    instructor_id = int(current_user["sub"])
+
+    bank = await db.fetchrow(
+        """
+        SELECT bank_id
+        FROM question_bank
+        WHERE bank_id = $1
+          AND created_by_user_id = $2
+        """,
+        bank_id,
+        instructor_id,
+    )
+
+    if not bank:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question bank not found",
+        )
+
+    question_rows = await db.fetch(
+        """
+        SELECT
+            q.question_id,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status
+        FROM question q
+        JOIN question_bank_question qbq
+          ON qbq.question_id = q.question_id
+        WHERE qbq.bank_id = $1
+          AND q.status != 'archived'
+        ORDER BY q.question_id
+        """,
+        bank_id,
+    )
+
+    questions = []
+
+    for question_row in question_rows:
+        answer_option_rows = await db.fetch(
+            """
+            SELECT
+                answer_option_id,
+                option_text,
+                default_label,
+                is_correct
+            FROM answer_option
+            WHERE question_id = $1
+            ORDER BY answer_option_id
+            """,
+            question_row["question_id"],
+        )
+
+        questions.append(
+            {
+                **dict(question_row),
+                "bank_id": bank_id,
+                "answer_options": [
+                    dict(row) for row in answer_option_rows
+                ],
+            }
+        )
+
+    return questions
 
 
 @router.post(
@@ -159,3 +273,165 @@ async def create_question(
         "bank_id": bank_id,
         "answer_options": answer_option_rows,
     }
+
+
+@router.patch(
+    "/{bank_id}/questions/{question_id}",
+    response_model=QuestionResponse,
+)
+async def update_question(
+    bank_id: int,
+    question_id: int,
+    payload: QuestionUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Update an instructor-owned question and safely replace its options."""
+
+    instructor_id = int(current_user["sub"])
+    updates = payload.model_dump(
+        exclude_unset=True,
+        exclude={"answer_options", "correct_option_indices"},
+    )
+    replace_options = "answer_options" in payload.model_fields_set
+
+    if not updates and not replace_options:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No fields to update",
+        )
+
+    async with db.transaction():
+        question_row = await _get_owned_question(
+            db,
+            bank_id,
+            question_id,
+            instructor_id,
+        )
+
+        if question_row["status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived questions cannot be modified",
+            )
+
+        changes_exam_content = replace_options or "question_text" in updates
+
+        if changes_exam_content:
+            is_used = await db.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM exam_question
+                    WHERE question_id = $1
+                )
+                """,
+                question_id,
+            )
+
+            if is_used:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Question text and answer options cannot be changed "
+                        "after a question is used in an exam"
+                    ),
+                )
+
+        if replace_options:
+            await db.execute(
+                "DELETE FROM answer_option WHERE question_id = $1",
+                question_id,
+            )
+
+            correct_indices = set(payload.correct_option_indices or [])
+
+            for index, answer_option in enumerate(payload.answer_options or []):
+                await db.execute(
+                    """
+                    INSERT INTO answer_option (
+                        question_id,
+                        option_text,
+                        default_label,
+                        is_correct
+                    )
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    question_id,
+                    answer_option.option_text,
+                    _default_label(index),
+                    index in correct_indices,
+                )
+
+        if updates:
+            set_parts = [
+                f"{field} = ${index + 2}"
+                for index, field in enumerate(updates)
+            ]
+            question_row = await db.fetchrow(
+                f"""
+                UPDATE question
+                SET {", ".join(set_parts)}
+                WHERE question_id = $1
+                RETURNING
+                    question_id,
+                    question_text,
+                    difficulty,
+                    topic,
+                    learning_outcome,
+                    status
+                """,
+                question_id,
+                *updates.values(),
+            )
+
+        answer_option_rows = await db.fetch(
+            """
+            SELECT
+                answer_option_id,
+                option_text,
+                default_label,
+                is_correct
+            FROM answer_option
+            WHERE question_id = $1
+            ORDER BY answer_option_id
+            """,
+            question_id,
+        )
+
+    return {
+        **dict(question_row),
+        "bank_id": bank_id,
+        "answer_options": [dict(row) for row in answer_option_rows],
+    }
+
+
+@router.delete(
+    "/{bank_id}/questions/{question_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def archive_question(
+    bank_id: int,
+    question_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Archive an instructor-owned question without deleting its history."""
+
+    instructor_id = int(current_user["sub"])
+
+    await _get_owned_question(
+        db,
+        bank_id,
+        question_id,
+        instructor_id,
+    )
+
+    await db.execute(
+        """
+        UPDATE question
+        SET status = 'archived'
+        WHERE question_id = $1
+        """,
+        question_id,
+    )
