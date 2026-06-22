@@ -66,7 +66,7 @@ class CourseResponse(BaseModel):
     course_code: str
     course_description: Optional[str] = None
     status: Literal["active", "archived"]
-    
+
 
 class CourseOfferingCreate(BaseModel):
     course_id: int = Field(..., gt=0)
@@ -139,3 +139,4 @@ class CourseOfferingResponse(BaseModel):
     section: str
     term: str
     year: int
+    status: Literal["active", "archived"]

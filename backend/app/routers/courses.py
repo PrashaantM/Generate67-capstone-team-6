@@ -95,7 +95,8 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
             co.end_date,
             co.section,
             co.term,
-            co.year
+            co.year,
+            co.status
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
@@ -112,6 +113,20 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
         )
 
     return offering
+
+
+def ensure_offering_is_active(offering) -> None:
+    """
+    Blocks management actions on archived offerings.
+
+    Archived offerings stay viewable for history, but should not be edited once
+    they represent a past or closed course run.
+    """
+    if offering["status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived course offerings cannot be modified",
+        )
 
 
 def validate_offering_update_dates(existing_offering, updates: dict) -> None:
@@ -336,9 +351,10 @@ async def create_course_offering(
             end_date,
             section,
             term,
-            year
+            year,
+            status
         )
-        VALUES ($1, $2, $3, $4, $5, $6)
+        VALUES ($1, $2, $3, $4, $5, $6, 'active')
         RETURNING
             offering_id,
             course_id,
@@ -346,7 +362,8 @@ async def create_course_offering(
             end_date,
             section,
             term,
-            year
+            year,
+            status
         """,
         course_id,
         payload.start_date,
@@ -382,7 +399,8 @@ async def list_course_offerings(
             end_date,
             section,
             term,
-            year
+            year,
+            status
         FROM course_offering
         WHERE course_id = $1
         ORDER BY year DESC, start_date DESC NULLS LAST, term ASC, section ASC
@@ -435,6 +453,8 @@ async def update_course_offering(
             detail="Course offering not found",
         )
 
+    ensure_offering_is_active(offering)
+
     updates = payload.model_dump(exclude_unset=True)
 
     if not updates:
@@ -459,10 +479,59 @@ async def update_course_offering(
             end_date,
             section,
             term,
-            year
+            year,
+            status
         """,
         offering_id,
         *updates.values(),
+    )
+
+    return dict(row)
+
+
+@router.patch(
+    "/{course_id}/offerings/{offering_id}/archive",
+    response_model=CourseOfferingResponse,
+)
+async def archive_course_offering(
+    course_id: int,
+    offering_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Archives a course offering instead of deleting it.
+
+    This keeps past term/section records available for future analytics and
+    cross-offering comparison.
+    """
+    user_id = get_current_user_id(current_user)
+    offering = await get_owned_offering_or_404(offering_id, user_id, db)
+
+    if offering["course_id"] != course_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+    ensure_offering_is_active(offering)
+
+    row = await db.fetchrow(
+        """
+        UPDATE course_offering
+        SET status = 'archived'
+        WHERE offering_id = $1
+        RETURNING
+            offering_id,
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        """,
+        offering_id,
     )
 
     return dict(row)
