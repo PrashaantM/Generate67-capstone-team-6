@@ -266,7 +266,7 @@ async def archive_course(
 @router.patch("/{course_id}/unarchive", response_model=CourseResponse)
 async def unarchive_course(
     course_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
@@ -524,7 +524,7 @@ async def update_course_offering(
 async def archive_course_offering(
     course_id: int,
     offering_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
@@ -566,7 +566,7 @@ async def archive_course_offering(
 async def unarchive_course_offering(
     course_id: int,
     offering_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
