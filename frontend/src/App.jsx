@@ -11,6 +11,7 @@ import InstructorAccounts from './pages/InstructorAccounts'
 import Permissions from './pages/Permissions'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
+import OfferingRoster from './pages/OfferingRoster'
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -79,14 +80,13 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
 
-          {/* NEW question-bank route */}
           <Route path="/banks" element={<QuestionBanks />} />
           <Route
             path="/banks/:bankId"
             element={<QuestionBankDetailPage />}
           />
+          <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
 
-          {/* admin-only routes */}
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
             <Route path="/admin/permissions" element={<Permissions />} />
