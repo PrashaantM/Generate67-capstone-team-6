@@ -25,8 +25,8 @@ function renderLayout({ role = 'instructor', path = '/dashboard' } = {}) {
           <Route element={<Layout />}>
             <Route path="/dashboard" element={<div>Dashboard Content</div>} />
             <Route path="/pair2" element={<div>Pair 2 Content</div>} />
-            <Route path="/pair3" element={<div>Pair 3 Content</div>} />
-            <Route path="/admin" element={<div>Admin Content</div>} />
+            <Route path="/banks" element={<div>Question Banks Content</div>} />
+            <Route path="/admin/instructors" element={<div>Admin Content</div>} />
           </Route>
           <Route path="/login" element={<div>Login Page</div>} />
         </Routes>
@@ -70,12 +70,12 @@ it('active navigation state updates correctly', () => {
 
 it('admin menu visible for admin users', () => {
   renderLayout({ role: 'admin' })
-  expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Instructor Accounts' })).toBeInTheDocument()
 })
 
 it('admin menu hidden for non-admin users', () => {
   renderLayout({ role: 'instructor' })
-  expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).not.toBeInTheDocument()
 })
 
 // --- logout ---
