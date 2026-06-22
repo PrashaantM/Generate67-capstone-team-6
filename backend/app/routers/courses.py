@@ -80,6 +80,17 @@ def ensure_course_is_active(course) -> None:
         )
     
 
+def ensure_course_is_archived(course) -> None:
+    """
+    Allows unarchive only when a course is currently archived.
+    """
+    if course["status"] == "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Active courses cannot be unarchived",
+        )
+
+
 async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
     """
     Finds a course offering only if its parent course belongs to the current instructor.
@@ -126,6 +137,17 @@ def ensure_offering_is_active(offering) -> None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Archived course offerings cannot be modified",
+        )
+
+
+def ensure_offering_is_archived(offering) -> None:
+    """
+    Allows unarchive only when a course offering is currently archived.
+    """
+    if offering["status"] == "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Active course offerings cannot be unarchived",
         )
 
 
@@ -301,6 +323,40 @@ async def archive_course(
         """
         UPDATE course
         SET status = 'archived'
+        WHERE course_id = $1
+          AND created_by_user_id = $2
+        RETURNING
+            course_id,
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        """,
+        course_id,
+        user_id,
+    )
+
+    return dict(row)
+
+
+@router.patch("/{course_id}/unarchive", response_model=CourseResponse)
+async def unarchive_course(
+    course_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Restores an archived course so it can be managed again.
+    """
+    user_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_is_archived(course)
+
+    row = await db.fetchrow(
+        """
+        UPDATE course
+        SET status = 'active'
         WHERE course_id = $1
           AND created_by_user_id = $2
         RETURNING
@@ -520,6 +576,51 @@ async def archive_course_offering(
         """
         UPDATE course_offering
         SET status = 'archived'
+        WHERE offering_id = $1
+        RETURNING
+            offering_id,
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        """,
+        offering_id,
+    )
+
+    return dict(row)
+
+
+@router.patch(
+    "/{course_id}/offerings/{offering_id}/unarchive",
+    response_model=CourseOfferingResponse,
+)
+async def unarchive_course_offering(
+    course_id: int,
+    offering_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Restores an archived course offering so it can be managed again.
+    """
+    user_id = get_current_user_id(current_user)
+    offering = await get_owned_offering_or_404(offering_id, user_id, db)
+
+    if offering["course_id"] != course_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+    ensure_offering_is_archived(offering)
+
+    row = await db.fetchrow(
+        """
+        UPDATE course_offering
+        SET status = 'active'
         WHERE offering_id = $1
         RETURNING
             offering_id,

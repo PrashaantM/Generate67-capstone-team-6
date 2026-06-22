@@ -36,6 +36,19 @@ class FakePool:
                 "status": "active",
             }
 
+        # unarchive course offering
+        if "UPDATE course_offering" in query and "status = 'active'" in query:
+            return {
+                "offering_id": args[0],
+                "course_id": 1,
+                "start_date": None,
+                "end_date": None,
+                "section": "002",
+                "term": "Winter Term 2",
+                "year": 2025,
+                "status": "active",
+            }
+
         # update course offering
         if "UPDATE course_offering" in query and "status = 'archived'" not in query:
             return {
@@ -117,6 +130,17 @@ class FakePool:
                 "section": "001",
                 "term": "Winter Term 1",
                 "year": 2026,
+                "status": "active",
+            }
+
+        # unarchive course
+        if "UPDATE course" in query and "status = 'active'" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "course_name": "Archived Course",
+                "course_code": "COSC499",
+                "course_description": "Archived course kept for history",
                 "status": "active",
             }
 
@@ -319,6 +343,30 @@ def test_archive_course():
     data = response.json()
 
     assert data["status"] == "archived"
+
+
+def test_unarchive_course():
+    response = client.patch(
+        "/api/v1/courses/2/unarchive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["course_id"] == 2
+    assert data["status"] == "active"
+
+
+def test_active_course_cannot_be_unarchived():
+    response = client.patch(
+        "/api/v1/courses/1/unarchive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Active courses cannot be unarchived"
 
 
 def test_create_course_rejects_blank_name():
@@ -604,6 +652,30 @@ def test_archive_course_offering():
 
     assert data["offering_id"] == 1
     assert data["status"] == "archived"
+
+
+def test_unarchive_course_offering():
+    response = client.patch(
+        "/api/v1/courses/1/offerings/2/unarchive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["offering_id"] == 2
+    assert data["status"] == "active"
+
+
+def test_active_course_offering_cannot_be_unarchived():
+    response = client.patch(
+        "/api/v1/courses/1/offerings/1/unarchive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Active course offerings cannot be unarchived"
 
 
 def test_archived_course_offering_remains_retrievable():
