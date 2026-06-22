@@ -517,6 +517,37 @@ def test_update_question_rejects_option_changes_when_used():
     assert mock_db.options_deleted is False
 
 
+def test_update_question_rejects_text_changes_when_used():
+    mock_db = FakeQuestionEditDB(question_used=True)
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"question_text": "Changed historical question"},
+    )
+
+    assert response.status_code == 409
+    assert mock_db.question["question_text"] == "What is 2 + 2?"
+
+
+def test_update_question_rejects_changes_when_archived():
+    mock_db = FakeQuestionEditDB()
+    mock_db.question["status"] = "archived"
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"status": "active", "topic": "Reactivated"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived questions cannot be modified"
+    assert mock_db.question["status"] == "archived"
+    assert mock_db.question["topic"] == "Arithmetic"
+
+
 def test_update_question_returns_404_when_missing_or_not_owned():
     client = build_test_client(FakeQuestionEditDB(question_exists=False))
 

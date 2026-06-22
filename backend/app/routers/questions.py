@@ -309,7 +309,15 @@ async def update_question(
             instructor_id,
         )
 
-        if replace_options:
+        if question_row["status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived questions cannot be modified",
+            )
+
+        changes_exam_content = replace_options or "question_text" in updates
+
+        if changes_exam_content:
             is_used = await db.fetchval(
                 """
                 SELECT EXISTS (
@@ -325,11 +333,12 @@ async def update_question(
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
-                        "Answer options cannot be changed after a question "
-                        "is used in an exam"
+                        "Question text and answer options cannot be changed "
+                        "after a question is used in an exam"
                     ),
                 )
 
+        if replace_options:
             await db.execute(
                 "DELETE FROM answer_option WHERE question_id = $1",
                 question_id,
