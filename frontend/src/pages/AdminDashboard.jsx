@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import client from '../api/client'
 import styles from './AdminDashboard.module.css'
+import React from 'react'
 
 function StatCard({ label, value, sub, accent }) {
   return (

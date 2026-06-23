@@ -1,3 +1,4 @@
+import React from "react"
 import { render, act, waitFor } from '@testing-library/react'
 import { it, expect, beforeEach } from 'vitest'
 import { AuthProvider, useAuth } from '../context/AuthContext'

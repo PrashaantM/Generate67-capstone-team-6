@@ -35,15 +35,27 @@ it('200 responses handled correctly', async () => {
 
 it('401 responses trigger logout', async () => {
   const handler = vi.fn()
+  localStorage.setItem('token', 'my-token')
   setUnauthorizedHandler(handler)
-  await expect(resError({ response: { status: 401 } })).rejects.toBeDefined()
+
+  await expect(
+    resError({ response: { status: 401 } })
+  ).rejects.toBeDefined()
+
   expect(handler).toHaveBeenCalledOnce()
 })
 
 it('logout redirects correctly', async () => {
   let redirectTo = null
-  setUnauthorizedHandler(() => { redirectTo = '/login' })
-  await expect(resError({ response: { status: 401 } })).rejects.toBeDefined()
+  localStorage.setItem('token', 'my-token')
+  setUnauthorizedHandler(() => {
+    redirectTo = '/login'
+  })
+
+  await expect(
+    resError({ response: { status: 401 } })
+  ).rejects.toBeDefined()
+
   expect(redirectTo).toBe('/login')
 })
 

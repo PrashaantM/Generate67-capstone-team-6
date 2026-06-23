@@ -1,5 +1,16 @@
+
+import React from "react"
 import { render, screen } from '@testing-library/react'
-import { it, expect, beforeEach } from 'vitest'
+import { it, expect, beforeEach, vi } from 'vitest'
+
+vi.mock('../api/client', () => ({
+  default: {
+    get: vi.fn(() => new Promise(() => {})),
+    post: vi.fn(),
+  },
+  setUnauthorizedHandler: vi.fn(),
+}))
+
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '../context/AuthContext'
 import { AppRoutes } from '../App'
@@ -48,7 +59,7 @@ it('unauthenticated access to pair2 redirects to login', () => {
 })
 
 it('unauthenticated access to pair3 redirects to login', () => {
-  renderAt('/pair3')
+  renderAt('/banks')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
@@ -62,7 +73,7 @@ it('unauthenticated access to admin redirects to login', () => {
 it('admin users can access admin routes', () => {
   // role must be in JWT payload — AdminRoute reads from signed token, not localStorage
   renderAt('/admin', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
-  expect(screen.getByRole('heading', { name: 'Admin' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
 it('non-admin users are denied access to admin routes', () => {
@@ -89,9 +100,9 @@ it('Pair 2 placeholder route renders', () => {
   expect(screen.getByRole('heading', { name: 'Pair 2' })).toBeInTheDocument()
 })
 
-it('Pair 3 placeholder route renders', () => {
-  renderAt('/pair3', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Pair 3' })).toBeInTheDocument()
+it('Question Banks placeholder route renders', () => {
+  renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Question Banks' })).toBeInTheDocument()
 })
 
 // --- wildcard ---
