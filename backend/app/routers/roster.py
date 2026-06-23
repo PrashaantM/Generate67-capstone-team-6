@@ -72,8 +72,14 @@ def _row_to_response(row) -> dict:
     return dict(row)
 
 
-def _parse_csv_rows(content: bytes) -> tuple[list[dict[str, str]], list[RosterImportRowError]]:
-    text = content.decode("utf-8-sig").strip()
+def _parse_csv_rows(
+    content: bytes,
+) -> tuple[list[tuple[int, dict[str, str]]], list[RosterImportRowError]]:
+    try:
+        text = content.decode("utf-8-sig").strip()
+    except UnicodeDecodeError:
+        return [], [RosterImportRowError(row=1, message="CSV file is not valid UTF-8")]
+
     if not text:
         return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
@@ -93,7 +99,7 @@ def _parse_csv_rows(content: bytes) -> tuple[list[dict[str, str]], list[RosterIm
             )
         ]
 
-    parsed_rows: list[dict[str, str]] = []
+    parsed_rows: list[tuple[int, dict[str, str]]] = []
     errors: list[RosterImportRowError] = []
     seen_numbers: set[str] = set()
 
@@ -133,7 +139,7 @@ def _parse_csv_rows(content: bytes) -> tuple[list[dict[str, str]], list[RosterIm
                 )
             )
         seen_numbers.add(row["student_number"])
-        parsed_rows.append(row)
+        parsed_rows.append((row_number, row))
 
     if not parsed_rows and not errors:
         errors.append(RosterImportRowError(row=1, message="CSV file has no student rows"))
@@ -144,11 +150,11 @@ def _parse_csv_rows(content: bytes) -> tuple[list[dict[str, str]], list[RosterIm
 async def _validate_enrollment(
     db,
     offering_id: int,
-    rows: list[dict[str, str]],
+    rows: list[tuple[int, dict[str, str]]],
 ) -> list[RosterImportRowError]:
     errors: list[RosterImportRowError] = []
 
-    for row_number, row in enumerate(rows, start=2):
+    for csv_row_number, row in rows:
         existing = await db.fetchrow(
             'SELECT student_id FROM student WHERE student_number = $1',
             row["student_number"],
@@ -167,7 +173,7 @@ async def _validate_enrollment(
         if already_enrolled:
             errors.append(
                 RosterImportRowError(
-                    row=row_number,
+                    row=csv_row_number,
                     message="Student is already on this roster",
                 )
             )
@@ -175,11 +181,11 @@ async def _validate_enrollment(
     return errors
 
 
-async def _import_rows(db, offering_id: int, rows: list[dict[str, str]]) -> int:
+async def _import_rows(db, offering_id: int, rows: list[tuple[int, dict[str, str]]]) -> int:
     added = 0
 
     async with db.transaction():
-        for row in rows:
+        for _, row in rows:
             existing = await db.fetchrow(
                 'SELECT student_id FROM student WHERE student_number = $1',
                 row["student_number"],

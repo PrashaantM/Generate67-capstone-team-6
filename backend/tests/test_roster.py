@@ -376,6 +376,27 @@ class TestImportRosterCsv:
 
         assert response.status_code == 400
 
+    def test_import_rejects_invalid_utf8(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        bad_bytes = (
+            b"student_number,first_name,last_name,email\n"
+            b"\xff\xfe00,Ada,Lovelace,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", bad_bytes, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        body = response.json()["detail"]
+        assert body["added"] == 0
+        assert body["errors"][0]["row"] == 1
+        assert "UTF-8" in body["errors"][0]["message"]
+
     def test_import_rejects_invalid_email_row(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
@@ -456,6 +477,37 @@ class TestImportRosterCsv:
             )
 
         assert response.status_code == 400
+
+    def test_import_enrollment_error_preserves_csv_row_number(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5}
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+        csv_with_blank_line = _csv_bytes(
+            "student_number,first_name,last_name,email\n"
+            ",,,\n"
+            "12345678,Ada,Lovelace,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", csv_with_blank_line, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        errors = response.json()["detail"]["errors"]
+        assert errors[0]["row"] == 3
+        assert "already on this roster" in errors[0]["message"]
 
     def test_import_reuses_existing_student_by_number(self, client):
         mock_db = AsyncMock()
