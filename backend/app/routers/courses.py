@@ -7,13 +7,21 @@ This router handles:
 - viewing one course
 - updating a course
 - archiving a course instead of deleting it
+- managing course offerings
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.courses import CourseCreate, CourseResponse, CourseUpdate
+from app.schemas.courses import (
+    CourseCreate,
+    CourseOfferingCreate,
+    CourseOfferingResponse,
+    CourseOfferingUpdate,
+    CourseResponse,
+    CourseUpdate,
+)
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -239,6 +247,221 @@ async def archive_course(
         """,
         course_id,
         user_id,
+    )
+
+    return dict(row)
+
+
+async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
+    """
+    Finds a course offering only if its parent course belongs to the current instructor.
+    """
+    offering = await db.fetchrow(
+        """
+        SELECT
+            co.offering_id,
+            co.course_id,
+            co.start_date,
+            co.end_date,
+            co.section,
+            co.term,
+            co.year,
+            co.status
+        FROM course_offering co
+        JOIN course c ON c.course_id = co.course_id
+        WHERE co.offering_id = $1
+          AND c.created_by_user_id = $2
+        """,
+        offering_id,
+        user_id,
+    )
+
+    if offering is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+    return offering
+
+
+def ensure_offering_is_active(offering) -> None:
+    """
+    Blocks management actions on archived offerings.
+    """
+    if offering["status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived course offerings cannot be modified",
+        )
+
+
+def validate_offering_update_dates(existing_offering, updates: dict) -> None:
+    """
+    Validates date order for partial updates.
+    """
+    start_date = updates.get("start_date", existing_offering["start_date"])
+    end_date = updates.get("end_date", existing_offering["end_date"])
+
+    if start_date is not None and end_date is not None and end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="end_date must not be before start_date",
+        )
+
+
+@router.post(
+    "/{course_id}/offerings",
+    response_model=CourseOfferingResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_course_offering(
+    course_id: int,
+    payload: CourseOfferingCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = get_current_user_id(current_user)
+
+    if payload.course_id != course_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="course_id in path and body must match",
+        )
+
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_is_active(course)
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO course_offering (
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, 'active')
+        RETURNING
+            offering_id,
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        """,
+        course_id,
+        payload.start_date,
+        payload.end_date,
+        payload.section,
+        payload.term,
+        payload.year,
+    )
+
+    return dict(row)
+
+
+@router.get("/{course_id}/offerings", response_model=list[CourseOfferingResponse])
+async def list_course_offerings(
+    course_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = get_current_user_id(current_user)
+    await get_owned_course_or_404(course_id, user_id, db)
+
+    rows = await db.fetch(
+        """
+        SELECT
+            offering_id,
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        FROM course_offering
+        WHERE course_id = $1
+        ORDER BY year DESC, start_date DESC NULLS LAST, term ASC, section ASC
+        """,
+        course_id,
+    )
+
+    return [dict(row) for row in rows]
+
+
+@router.get("/{course_id}/offerings/{offering_id}", response_model=CourseOfferingResponse)
+async def get_course_offering(
+    course_id: int,
+    offering_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = get_current_user_id(current_user)
+    offering = await get_owned_offering_or_404(offering_id, user_id, db)
+
+    if offering["course_id"] != course_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+    return dict(offering)
+
+
+@router.patch("/{course_id}/offerings/{offering_id}", response_model=CourseOfferingResponse)
+async def update_course_offering(
+    course_id: int,
+    offering_id: int,
+    payload: CourseOfferingUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = get_current_user_id(current_user)
+    offering = await get_owned_offering_or_404(offering_id, user_id, db)
+
+    if offering["course_id"] != course_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+    ensure_offering_is_active(offering)
+
+    updates = payload.model_dump(exclude_unset=True)
+
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No fields to update",
+        )
+
+    validate_offering_update_dates(offering, updates)
+
+    set_parts = [f"{field} = ${index + 2}" for index, field in enumerate(updates.keys())]
+
+    row = await db.fetchrow(
+        f"""
+        UPDATE course_offering
+        SET {", ".join(set_parts)}
+        WHERE offering_id = $1
+        RETURNING
+            offering_id,
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        """,
+        offering_id,
+        *updates.values(),
     )
 
     return dict(row)

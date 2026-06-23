@@ -5,6 +5,7 @@ Schemas for Course Management endpoints.
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from datetime import date
 
 
 class CourseCreate(BaseModel):
@@ -78,4 +79,78 @@ class CourseResponse(BaseModel):
     course_name: str
     course_code: str
     course_description: Optional[str] = None
+    status: Literal["active", "archived"]
+
+
+class CourseOfferingCreate(BaseModel):
+    course_id: int = Field(..., gt=0)
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    section: str = Field(..., min_length=1, max_length=20)
+    term: str = Field(..., min_length=1, max_length=50)
+    year: int = Field(..., ge=2000, le=2100)
+
+    @field_validator("section", "term")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        """
+        Prevents instructors from creating offerings with blank section or term values.
+        """
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+    @field_validator("end_date")
+    @classmethod
+    def end_date_must_not_be_before_start_date(cls, value: Optional[date], info):
+        """
+        Keeps offering dates valid when both start and end dates are provided.
+        """
+        start_date = info.data.get("start_date")
+
+        if value is not None and start_date is not None and value < start_date:
+            raise ValueError("end_date must not be before start_date")
+
+        return value
+
+
+class CourseOfferingUpdate(BaseModel):
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    section: Optional[str] = Field(default=None, min_length=1, max_length=20)
+    term: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    year: Optional[int] = Field(default=None, ge=2000, le=2100)
+
+    @field_validator("section", "term")
+    @classmethod
+    def not_blank(cls, value: Optional[str]) -> Optional[str]:
+        """
+        Allows partial updates, but rejects blank section or term values if provided.
+        """
+        if value is not None and not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip() if value is not None else value
+
+    @field_validator("end_date")
+    @classmethod
+    def end_date_must_not_be_before_start_date(cls, value: Optional[date], info):
+        """
+        Validates date order when both dates are included in the same update request.
+        """
+        start_date = info.data.get("start_date")
+
+        if value is not None and start_date is not None and value < start_date:
+            raise ValueError("end_date must not be before start_date")
+
+        return value
+
+
+class CourseOfferingResponse(BaseModel):
+    offering_id: int
+    course_id: int
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    section: str
+    term: str
+    year: int
     status: Literal["active", "archived"]

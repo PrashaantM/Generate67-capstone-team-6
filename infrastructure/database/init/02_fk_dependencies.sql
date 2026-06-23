@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS course_offering (
     end_date            DATE,
     section             VARCHAR(20) NOT NULL,
     term                VARCHAR(50) NOT NULL,
-    year                INTEGER NOT NULL
+    year                INTEGER NOT NULL,
+    status              VARCHAR(20) NOT NULL DEFAULT 'active'
+                            CHECK (status IN ('active', 'archived'))
 );
 
 -- ER #6 Question
