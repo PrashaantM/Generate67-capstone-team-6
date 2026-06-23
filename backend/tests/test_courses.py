@@ -546,3 +546,37 @@ def test_update_course_rejects_null_code():
     )
 
     assert response.status_code == 422
+    assert response.status_code == 422
+
+
+def test_instructor_cannot_view_course_they_do_not_own():
+    response = client.get(
+        "/api/v1/courses/404",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_instructor_cannot_update_course_they_do_not_own():
+    response = client.patch(
+        "/api/v1/courses/404",
+        headers=auth_headers(),
+        json={
+            "course_name": "Unauthorized Update",
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_instructor_cannot_archive_course_they_do_not_own():
+    response = client.patch(
+        "/api/v1/courses/404/archive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
