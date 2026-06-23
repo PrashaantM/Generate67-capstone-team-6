@@ -1,0 +1,276 @@
+import React from 'react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  archiveQuestion,
+  createQuestion,
+  fetchQuestions,
+  updateQuestion,
+} from '../api/client'
+import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
+
+vi.mock('../api/client', () => ({
+  archiveQuestion: vi.fn(),
+  createQuestion: vi.fn(),
+  fetchQuestions: vi.fn(),
+  updateQuestion: vi.fn(),
+}))
+
+vi.mock('../components/questions/QuestionForm', async () => {
+  const React = await import('react')
+
+  return {
+    default: function MockQuestionForm ({
+      initial,
+      onSave,
+      onCancel,
+    }) {
+      const values = {
+        prompt: 'Created question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+        difficulty: 'medium',
+        topic: 'Testing',
+        outcome: 'Test integrations',
+        status: 'active',
+      }
+
+      return React.createElement(
+        'div',
+        { 'data-testid': 'question-form' },
+        React.createElement(
+          'span',
+          { 'data-testid': 'initial-prompt' },
+          initial?.prompt || ''
+        ),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => onSave(initial || values),
+          },
+          'Submit mock form'
+        ),
+        React.createElement(
+          'button',
+          { type: 'button', onClick: onCancel },
+          'Cancel mock form'
+        )
+      )
+    },
+  }
+})
+
+const QUESTION = {
+  question_id: 10,
+  bank_id: 7,
+  question_text: 'Existing question',
+  difficulty: 'easy',
+  topic: 'Arithmetic',
+  learning_outcome: 'Add numbers',
+  status: 'active',
+  answer_options: [
+    {
+      answer_option_id: 1,
+      option_text: 'Three',
+      default_label: 'A',
+      is_correct: false,
+    },
+    {
+      answer_option_id: 2,
+      option_text: 'Four',
+      default_label: 'B',
+      is_correct: true,
+    },
+  ],
+}
+
+function renderPage (path = '/banks/7') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route
+          path="/banks/:bankId"
+          element={<QuestionBankDetailPage />}
+        />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchQuestions.mockResolvedValue({ data: [QUESTION] })
+  createQuestion.mockResolvedValue({ data: QUESTION })
+  updateQuestion.mockResolvedValue({ data: QUESTION })
+  archiveQuestion.mockResolvedValue({ data: null })
+  vi.stubGlobal('confirm', vi.fn(() => true))
+})
+
+describe('QuestionBankDetailPage', () => {
+  it('loads and displays questions for the selected bank', async () => {
+    renderPage()
+
+    expect(
+      screen.getByText('Loading questions...')
+    ).toBeInTheDocument()
+
+    expect(
+      await screen.findByText('Existing question')
+    ).toBeInTheDocument()
+
+    expect(fetchQuestions).toHaveBeenCalledWith('7')
+    expect(screen.getByText('Q10')).toBeInTheDocument()
+    expect(screen.getByText('Four (correct)')).toBeInTheDocument()
+  })
+
+  it('creates a question with the backend payload and refreshes', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create Question' })
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit mock form' })
+    )
+
+    await waitFor(() => {
+      expect(createQuestion).toHaveBeenCalledWith('7', {
+        question_text: 'Created question',
+        difficulty: 'medium',
+        topic: 'Testing',
+        learning_outcome: 'Test integrations',
+        status: 'active',
+        answer_options: [
+          { option_text: 'Wrong' },
+          { option_text: 'Correct' },
+        ],
+        correct_option_indices: [1],
+      })
+    })
+
+    expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByText('Question created successfully.')
+    ).toBeInTheDocument()
+  })
+
+  it('loads initial values and updates an existing question', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+
+    expect(
+      screen.queryByRole('button', { name: 'Create Question' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId('initial-prompt')).toHaveTextContent(
+      'Existing question'
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit mock form' })
+    )
+
+    await waitFor(() => {
+      expect(updateQuestion).toHaveBeenCalledWith(
+        '7',
+        10,
+        expect.objectContaining({
+          question_text: 'Existing question',
+          difficulty: 'easy',
+          topic: 'Arithmetic',
+          learning_outcome: 'Add numbers',
+          status: 'active',
+          correct_option_indices: [1],
+        })
+      )
+    })
+
+    expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByText('Question updated successfully.')
+    ).toBeInTheDocument()
+  })
+
+  it('archives a question and refreshes the list', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Archive' })
+    )
+
+    await waitFor(() => {
+      expect(archiveQuestion).toHaveBeenCalledWith('7', 10)
+    })
+
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByText('Question archived successfully.')
+    ).toBeInTheDocument()
+  })
+
+  it('does not archive when confirmation is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Archive' })
+    )
+
+    expect(archiveQuestion).not.toHaveBeenCalled()
+    expect(fetchQuestions).toHaveBeenCalledTimes(1)
+  })
+
+  it('displays backend validation errors from save requests', async () => {
+    createQuestion.mockRejectedValueOnce({
+      response: {
+        data: {
+          detail: [
+            { msg: 'Question text is invalid.' },
+            { msg: 'Select a correct answer.' },
+          ],
+        },
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create Question' })
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit mock form' })
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Question text is invalid. Select a correct answer.'
+    )
+    expect(fetchQuestions).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an invalid bank route without calling the API', async () => {
+    renderPage('/banks/not-a-number')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Invalid question bank ID.'
+    )
+    expect(fetchQuestions).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('button', { name: 'Create Question' })
+    ).toBeDisabled()
+  })
+})
