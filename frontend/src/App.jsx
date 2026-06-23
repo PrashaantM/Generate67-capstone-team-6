@@ -9,7 +9,8 @@ import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import Permissions from './pages/Permissions'
-import QuestionBanks from './pages/QuestionBanks'   // NEW
+import QuestionBanks from './pages/QuestionBanks'
+import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -80,6 +81,10 @@ export function AppRoutes() {
 
           {/* NEW question-bank route */}
           <Route path="/banks" element={<QuestionBanks />} />
+          <Route
+            path="/banks/:bankId"
+            element={<QuestionBankDetailPage />}
+          />
 
           {/* admin-only routes */}
           <Route element={<AdminRoute />}>

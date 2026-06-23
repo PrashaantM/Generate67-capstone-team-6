@@ -171,7 +171,9 @@ export default function QuestionForm ({
       aria-labelledby="question-form-title"
     >
       <h2 id="question-form-title" className={styles.title}>
-        {initial ? 'Edit Question' : 'Create Question'}
+        {initial
+          ? `Edit Question${initial.questionId ? ` ${initial.questionId}` : ''}`
+          : 'Create Question'}
       </h2>
 
       {/* Step 1: question text */}
