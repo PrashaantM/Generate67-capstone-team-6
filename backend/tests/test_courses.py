@@ -21,6 +21,8 @@ class FakePool:
     """
 
     async def fetchrow(self, query, *args):
+        course_id = args[0] if args else None
+
         # create course
         if "INSERT INTO course" in query:
             return {
@@ -30,6 +32,21 @@ class FakePool:
                 "course_code": args[2],
                 "course_description": args[3],
                 "status": "active",
+            }
+
+        # unauthorized course lookup
+        if course_id == 404:
+            return None
+
+        # archived course lookup
+        if "SELECT" in query and "FROM course" in query and course_id == 2:
+            return {
+                "course_id": 2,
+                "created_by_user_id": args[1],
+                "course_name": "Archived Course",
+                "course_code": "COSC499",
+                "course_description": "Archived course kept for history",
+                "status": "archived",
             }
 
         # get course
@@ -74,7 +91,15 @@ class FakePool:
                 "course_code": "COSC310",
                 "course_description": "Project-based software engineering course",
                 "status": "active",
-            }
+            },
+            {
+                "course_id": 2,
+                "created_by_user_id": user_id,
+                "course_name": "Archived Course",
+                "course_code": "COSC499",
+                "course_description": "Archived course kept for history",
+                "status": "archived",
+            },
         ]
 
 
@@ -154,7 +179,7 @@ def test_list_courses():
 
     data = response.json()
 
-    assert len(data) == 1
+    assert len(data) == 2
     assert data[0]["course_code"] == "COSC310"
 
 
@@ -227,6 +252,90 @@ def test_create_course_rejects_blank_code():
 
     assert response.status_code == 422
 
+
+def test_instructor_cannot_view_course_they_do_not_own():
+    response = client.get(
+        "/api/v1/courses/404",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_instructor_cannot_update_course_they_do_not_own():
+    response = client.patch(
+        "/api/v1/courses/404",
+        headers=auth_headers(),
+        json={
+            "course_name": "Unauthorized Update",
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_instructor_cannot_archive_course_they_do_not_own():
+    response = client.patch(
+        "/api/v1/courses/404/archive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_archived_course_remains_retrievable():
+    response = client.get(
+        "/api/v1/courses/2",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["course_id"] == 2
+    assert data["status"] == "archived"
+
+
+def test_archived_course_remains_visible_in_course_list():
+    response = client.get(
+        "/api/v1/courses",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 2
+    assert data[1]["course_id"] == 2
+    assert data[1]["status"] == "archived"
+
+
+def test_archived_course_cannot_be_updated():
+    response = client.patch(
+        "/api/v1/courses/2",
+        headers=auth_headers(),
+        json={
+            "course_name": "Should Not Update",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_archived_course_cannot_be_archived_again():
+    response = client.patch(
+        "/api/v1/courses/2/archive",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
 def test_admin_cannot_create_course():
     response = client.post(
         "/api/v1/courses",
