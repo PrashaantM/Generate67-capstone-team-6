@@ -1,37 +1,37 @@
 from pydantic import BaseModel, Field
 
 
-class VariantAnswerCount(BaseModel):
+class VariantQuestionStat(BaseModel):
     """
-    Answer counts for one variant on one exam question.
+    Statistics for one variant on one original exam question.
 
-    Example:
-    Variant A, Question 1:
-    A selected 10 times
-    B selected 4 times
-    blank selected 1 time
+    This uses correctness statistics instead of answer labels because
+    answer labels may be shuffled between variants.
     """
 
     variant_id: int
     variant_label: str
-    answer_counts: dict[str, int]
+    response_count: int
+    correct_count: int
+    correct_rate: float = Field(..., ge=0, le=1)
 
 
-class QuestionSimilarity(BaseModel):
+class QuestionSimilarityStat(BaseModel):
     """
-    Similarity result for one question across all variants.
+    Similarity statistics for one original exam question across variants.
     """
 
+    exam_question_id: int
     question_number: int
     similarity_score: float = Field(..., ge=0, le=1)
-    variant_answer_counts: list[VariantAnswerCount]
+    variant_stats: list[VariantQuestionStat]
 
 
-class ExamAnswerSimilarityResponse(BaseModel):
+class ExamSimilarityResponse(BaseModel):
     """
-    Overall answer similarity analysis for an exam.
+    Overall similarity analysis for an exam.
 
-    This supports UR2.12:
+    Supports UR2.12:
     Instructor can analyze generated exam statistics for similarity
     in answers per question.
     """
@@ -40,4 +40,4 @@ class ExamAnswerSimilarityResponse(BaseModel):
     variant_count: int
     question_count: int
     overall_similarity_score: float = Field(..., ge=0, le=1)
-    questions: list[QuestionSimilarity]
+    questions: list[QuestionSimilarityStat]
