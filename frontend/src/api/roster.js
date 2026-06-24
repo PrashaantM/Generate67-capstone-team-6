@@ -15,9 +15,5 @@ export function removeRosterStudent(offeringId, studentId) {
 export function importRosterCsv(offeringId, file) {
   const form = new FormData()
   form.append('file', file)
-  return client
-    .post(`/offerings/${offeringId}/roster/import`, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    })
-    .then((res) => res.data)
+  return client.post(`/offerings/${offeringId}/roster/import`, form).then((res) => res.data)
 }

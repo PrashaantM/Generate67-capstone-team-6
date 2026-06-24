@@ -65,9 +65,9 @@ describe('roster api client', () => {
 
     expect(mockPost).toHaveBeenCalledWith(
       '/offerings/9/roster/import',
-      expect.any(FormData),
-      { headers: { 'Content-Type': 'multipart/form-data' } }
+      expect.any(FormData)
     )
+    expect(mockPost.mock.calls[0]).toHaveLength(2)
 
     const formData = mockPost.mock.calls[0][1]
     expect(formData.get('file')).toBe(file)
