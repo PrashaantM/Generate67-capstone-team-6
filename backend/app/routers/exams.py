@@ -163,7 +163,7 @@ async def update_exam(
     """
     user_id = int(current_user["sub"])
 
-    # Example logic: you'll need to adapt this to dynamically update fields
+    # Example logic: will be adapted to dynamically update fields
     # based on what is provided in the exam_update schema, or write a specific SQL query
     # for the fields being updated (like status, exam_title, etc.)
 
