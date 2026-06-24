@@ -1,3 +1,85 @@
+## 6/19 - 6/22
+
+### Timesheet
+Clockify report
+![alt text](kohei-8-clockify.png)
+- Total hours this cycle: 03:32:09
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 6: Question bank crud and filter (Issue#114)
+      * In review (PR#187). Implemented the question bank CRUD endpoints (POST/GET/PATCH/DELETE under `/api/v1/banks`) with Pydantic schemas and FastAPI TestClient tests. Addressing reviewer-requested fixes (raw SQL table-name casing, course ownership checks, 404 handling on update/delete) and resolving merge conflicts before merge. Filter split into a separate issue (#181). Backend, Medium priority, M1 milestone. Parent: #99.
+  * Review: Feature 5 Roster schema (PR#179, Issue#158)
+    * Reviewed and approved Thanmay's `offering_roster` junction table PR (Feature 5: Student Roster Management, parent #155). Confirmed the integration tests were well implemented using `db_cursor` for CI and that the schema init order was correct. Approved and merged into `dev`. Closes #158.
+  * Review: Feature 8 Backend create question endpoint (PR#182, Issue#174)
+    * Reviewed Ishaan's backend create-question endpoint (`POST /api/v1/banks/{bank_id}/questions`), which builds on the Feature 6 question bank schema and route contract. Requested two changes: missing validator tests for `schemas/questions.py`, and restricting `difficulty` to a fixed set of values. Re-reviewed after the feedback was addressed, then approved and merged into `dev`. Closes #174.
+  * Team log creation
+    * Compiled previous cycle's team log by aggregating all six members' individual logs and the project board into the required sections (feature ownership, associated tasks, next-cycle tasks, team/individual times, completed and in-progress tasks, test report, and overview). Updated the dashboard presentation to reflect the current cycle status for the instructor meeting.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank crud and filter (Issue #114)
+        </td>
+        <td>In Review
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 5 Roster schema (PR #179)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 8 Backend create question endpoint (PR #182)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Team log creation
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle I implemented the question bank CRUD endpoints (#114, PR#187), which is currently in review, and reviewed two teammate PRs: the Feature 5 roster schema (#179) and the Feature 8 backend create-question endpoint (#182), both of which I approved and merged into `dev`. I also compiled this cycle's team log. The PRs I reviewed broadly followed the team's per-PR size rule, which kept them focused and easy to read and review.
+
+Compiling the team log took considerably longer than expected and was the largest single item this cycle. I also did not complete most of the sub-issues I had listed as next-cycle goals last time. Looking more closely at my own feature area, the scope has narrowed, so only a few of those originally listed tasks now appear to be necessary. The immediate next step is therefore to re-triage that task list before continuing implementation.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Finish addressing the review feedback on the question bank CRUD PR (#187), resolve the merge conflicts, and merge it into `dev`, closing #114.
+- Re-triage the remaining Question-Banks-Management sub-issues (under #99) against the narrowed scope to confirm which are still required.
+
+Remaining sub-issues to be re-evaluated (under #99 Question-Banks-Management):
+- Question bank list, details and filters UI (Issue#116)
+- Question bank stats, move (Issue#118)
+- Question bank archive, delete (Issue#120)
+- Question bank controls UI (Issue#121)
+- Question coverage stats (Issue#123)
+- Question Bank Filter (Issue#181)
+
+---
+
 ## 6/16 - 6/18
 
 ### Timesheet
