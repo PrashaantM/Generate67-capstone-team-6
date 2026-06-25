@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from app.auth_utils import get_current_user
 from app.database import get_db
 from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
-from fastapi import HTTPException
+from fastapi import HTTPException, status
 
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -164,8 +164,7 @@ async def update_exam(
     user_id = int(current_user["sub"])
 
     # Example logic: will be adapted to dynamically update fields
-    # based on what is provided in the exam_update schema, or write a specific SQL query
-    # for the fields being updated (like status, exam_title, etc.)
+    # based on what is provided in the exam_update schema
 
     row = await db.fetchrow(
         """
@@ -190,3 +189,76 @@ async def update_exam(
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
 
     return dict(row)
+
+
+# This endpoint allows duplicating an existing exam.
+# The new exam will be created with a "draft" status and have " (Copy)" appended to its title.
+
+@router.post("/{exam_id}/duplicate", response_model=ExamResponse, status_code=status.HTTP_201_CREATED)
+async def duplicate_exam(
+    exam_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Duplicate an existing exam. The new exam will be set to 'draft' status
+    and have ' (Copy)' appended to its title.
+    """
+    user_id = int(current_user["sub"])
+
+    # Fetch the existing exam, ensuring the user owns it
+    existing = await db.fetchrow(
+        """
+        SELECT
+            offering_id, exam_title, exam_date, instructions, total_marks
+        FROM exam
+        WHERE exam_id = $1 AND created_by_user_id = $2
+        """,
+        exam_id,
+        user_id
+    )
+
+    if not existing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam not found or you do not have permission to duplicate it."
+        )
+
+    new_title = f"{existing['exam_title']} (Copy)"
+
+    if len(new_title) > 255:
+        new_title = new_title[:255]
+
+    # Insert the duplicate as a draft
+    new_row = await db.fetchrow(
+        """
+        INSERT INTO exam (
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, 'draft')
+        RETURNING
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        """,
+        existing["offering_id"],
+        user_id,
+        new_title,
+        existing["exam_date"],
+        existing["instructions"],
+        existing["total_marks"]
+    )
+
+    return dict(new_row)
