@@ -2,6 +2,149 @@
 #
 
 <br><br>
+# Cycle Date Range: June 19, 2026 - June 25, 2026
+
+* **Total Hours this Cycle:** 18:42:00
+
+* **Work In Progress (WIPs):** Open draft PR for `feature12/134/instructor-manage-exam` (base `dev`); frontend exam management UI (UR12.1).
+* **N.B:** PR against `main` showed 158 files — branch is based on `dev`; correct review base is `dev` (8 files, 1 commit).
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** Diagnosed and fixed host-side pytest without breaking Docker or CI; exam CRUD and integration tests landed in a single clean commit; full backend suite passes (100 tests) with Postgres running.
+* **What was done:** `test/host-pytest-db-url-and-exam-integration` branch, `conftest.py` hostname rewrite, `DATABASE_URL` normalization, FR12.1 exam GET/PATCH/archive API, status filter, `ExamUpdate` schema, 6 integration tests, branch restack onto `feature12/134/instructor-manage-exam`.
+* **What didn't go well:** Initial local `pytest` runs failed silently on hostname resolution; first integration test for archived filter failed until API supported `?status=` query param; PR base confusion (`main` vs `dev`).
+* **Process retrospective:** Run login/integration tests both via `docker compose exec backend pytest` and host-side `pytest` after `docker compose up -d db`; always open feature PRs against `dev`.
+
+### Next Cycle Goals (Personal plan for next session)
+
+* Merge `feature12/134/instructor-manage-exam` into `dev` after review.
+* Begin frontend exam list / edit UI on `feature12/frontend`.
+* Continue UR12.1 variant management or FR12.4 duplicate exam after team sync.
+
+
+## June 25, 2026 daily log
+### Time Reporting
+* **Total Hours:** 01:45:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Weekly log update and PR housekeeping for FR12.1
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Updated personal daily logs (June 19–25) | [#134] | 00:35 | Completed | S | Documented pytest infrastructure work and exam management CRUD on `logs-gabriel` branch. |
+| PR review prep: confirmed diff is 8 files against `dev` | [#134] | 00:40 | Completed | S | `feature12/134/instructor-manage-exam` is one commit (`be6541c`) ahead of `dev`; base `main` incorrectly shows 158 files. |
+| Coordinated branch naming (`feature12/134/instructor-manage-exam`) | [#134] | 00:30 | Completed | S | Replaced stale local `feature/fr12.1-exam-management`; cherry-picked exam commit onto latest `dev`. |
+
+
+## June 24, 2026 daily log
+### Time Reporting
+* **Total Hours:** 02:10:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Branch restack and push for FR12.1 exam management
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Cherry-picked exam commit onto `feature12/134/instructor-manage-exam` | [#134] | 01:05 | Completed | M | Applied `be6541c` on top of latest `dev` (`b102e22`) with no conflicts. |
+| Pushed `refactor/exams-use-get-db` and `feature12/134/instructor-manage-exam` | [#134] | 00:45 | Completed | S | Both branches published to origin for stacked review. |
+| Draft PR planning (template, summary, test plan) | [#134] | 00:20 | Completed | S | Prepared PR body per `.github/PULL_REQUEST_TEMPLATE.md`. |
+
+
+## June 23, 2026 daily log
+### Time Reporting
+* **Total Hours:** 03:15:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** FR12.1 exam management API — integration tests and full-suite verification
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Added `tests/integration/conftest.py` fixtures | [#134] | 01:10 | Completed | M | `api_client`, seed instructor, `offering_id`, `other_instructor`, and `auth_headers` helpers. |
+| Added 6 integration tests in `test_exam_management.py` | [#134] | 01:25 | Completed | M | Covers list, get, update, archive, status filter, and owner-only access (404 for non-owner). |
+| Fixed `list_exams` status filter (`?status=archived`) | [#134] | 00:40 | Completed | S | Integration test failed because API ignored query param; added optional `status` filter to `GET /api/v1/exams`. |
+
+
+## June 22, 2026 daily log
+### Time Reporting
+* **Total Hours:** 03:28:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** FR12.1 exam management CRUD endpoints
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented `GET /api/v1/exams/{exam_id}` | [#134] | 00:55 | Completed | M | Owner-only fetch; returns 404 when exam not found or not owned. |
+| Implemented `PATCH /api/v1/exams/{exam_id}` | [#134] | 01:15 | Completed | M | Partial update via `ExamUpdate` schema; supports archive via `status: archived`. |
+| Added `ExamUpdate` schema in `schemas/exams.py` | [#134] | 00:38 | Completed | S | Optional fields: `exam_title`, `total_marks`, `instructions`, `status`. |
+| Committed to `test/host-pytest-db-url-and-exam-integration` | [#134] | 00:40 | Completed | S | 8 files changed (+388 / −27 lines). |
+
+
+## June 21, 2026 daily log
+### Time Reporting
+* **Total Hours:** 02:52:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Host-side pytest infrastructure (`test/host-pytest-db`)
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Verified full suite: 100 passed locally with Postgres running | [#134] | 00:45 | Completed | S | `docker compose up -d db` then `pytest tests/ -v` from `backend/`. |
+| Updated `conftest.py` to skip rewrite in Docker and CI | [#134] | 00:50 | Completed | M | Detects `/.dockerenv` and `CI` env; keeps `@db` hostname inside containers. |
+| Normalized `DATABASE_URL` in `database.py`, `worker/app/main.py`, `.env.example` | [#134] | 00:42 | Completed | S | Strip `postgresql+asyncpg://` prefix (SQLAlchemy-only); document `postgresql://` in `.env.example`. |
+| Pushed `test/host-pytest-db-url-and-exam-integration` | [#134] | 00:35 | Completed | S | Branch tracks exam pytest + CRUD work for FR12.1. |
+
+
+## June 20, 2026 daily log
+### Time Reporting
+* **Total Hours:** 02:38:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Diagnosing and fixing local pytest database connectivity
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented `_localhost_database_url()` in `conftest.py` | [#134] | 01:05 | Completed | M | Rewrites Compose hostname `db` → `localhost` before `app.database` import; preserves credentials from `.env`. |
+| Confirmed Docker path still works | [#134] | 00:38 | Completed | S | `docker compose exec backend pytest tests/test_login.py -v` — 7/7 passed. |
+| Confirmed host path after fix | [#134] | 00:55 | Completed | M | All 7 `test_login.py` tests pass without `docker compose exec`. |
+
+
+## June 19, 2026 daily log
+### Time Reporting
+* **Total Hours:** 02:34:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Debugging `test_login.py` failures on host-side pytest
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Diagnosed `socket.gaierror: getaddrinfo failed` (host `db`) | [#134] | 01:10 | Completed | M | `TestClient(app)` runs lifespan → `create_db_pool()`; `.env` uses Docker hostname `db` unreachable on Windows host. |
+| Compared host vs container test runs | [#134] | 00:48 | Completed | S | 83 passed / 7 errors host-side; 7/7 login tests pass inside `docker compose exec backend`. |
+| Identified `conftest.py` `setdefault` not overriding `.env` | [#134] | 00:36 | Completed | S | Root cause: `DATABASE_URL` from `.env` wins over localhost fallback. |
+
+
+<br><br>
 # Cycle Date Range: June 12, 2026 - June 18, 2026
 ## Time Reporting
 
