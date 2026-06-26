@@ -1,16 +1,47 @@
 import os
 from pathlib import Path
+from urllib.parse import urlparse, urlunparse
 
 from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(REPO_ROOT / ".env")
 
-# Unit tests import app.database at collection time; set safe defaults when .env is absent.
-os.environ.setdefault(
-    "DATABASE_URL",
-    "postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db",
+_DEFAULT_DATABASE_URL = (
+    "postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db"
 )
+
+
+def _localhost_database_url(url: str) -> str:
+    """Rewrite Docker Compose host ``db`` to ``localhost`` for host-side pytest."""
+    normalized = url.replace("postgresql+asyncpg://", "postgresql://", 1)
+    parsed = urlparse(normalized)
+    if parsed.hostname != "db":
+        return normalized
+
+    port = parsed.port or 5432
+    userinfo = ""
+    if parsed.username:
+        userinfo = parsed.username
+        if parsed.password:
+            userinfo += f":{parsed.password}"
+        userinfo += "@"
+
+    return urlunparse(parsed._replace(netloc=f"{userinfo}localhost:{port}"))
+
+
+def _running_inside_container() -> bool:
+    """True when pytest runs inside a Docker container (e.g. compose exec backend)."""
+    return Path("/.dockerenv").exists()
+
+
+# Host-side pytest: map Compose hostname ``db`` → ``localhost`` (port 5432 is published).
+# In-container / CI: leave DATABASE_URL unchanged (@db or localhost respectively).
+raw_db_url = os.getenv("DATABASE_URL") or _DEFAULT_DATABASE_URL
+if _running_inside_container() or os.getenv("CI"):
+    os.environ.setdefault("DATABASE_URL", _DEFAULT_DATABASE_URL)
+else:
+    os.environ["DATABASE_URL"] = _localhost_database_url(raw_db_url)
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-for-unit-tests")
 
 import psycopg2
