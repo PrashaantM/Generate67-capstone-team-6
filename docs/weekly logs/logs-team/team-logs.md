@@ -10,12 +10,12 @@ Date Range:
 ![Burn-up Chart](./Burn_Up_Charts/burnup_chat_june25.JPG)
 
 Features in the Project Plan Cycle:
-* Feature 4: Backend
-* Feature 5: Student Master Management
-* Feature 6
-* Feature 8: Auth Testing / Integration
-* Feature 12: Backend
-* Feature 13
+* Feature 4: Course & Term Managment
+* Feature 5: Student Roaster Management
+* Feature 6: Question Bank & Tagging
+* Feature 8: Question Creation
+* Feature 12: Exqam Management
+* Feature 13: Exam Variant Generation
 * Feature 14: Backend Analysis Tools
 
 Associated Tasks from Project Board:
@@ -59,7 +59,7 @@ Completed Tasks:
 
 | Task ID | Description | Completed By |
 | ------ | ------ | ------ |
-| #134 | Diagnosed `socket.gaierror`, implemented `_localhost_database_url()` in `conftest.py`, and verified host/Docker paths | Gabriel Sofekun |
+| N/A | Diagnosed `socket.gaierror`, implemented `_localhost_database_url()` in `conftest.py`, and verified host/Docker paths | Gabriel Sofekun |
 | N/A | Feature 8 sub-issues, testing, restacking, and final integration | Ishaan Singh Yadav |
 | N/A | Feature 4 Backend | Khushi Lakshmi Kishan |
 
@@ -75,7 +75,7 @@ In Progress Tasks/ To do:
 | N/A | Feature 5 Student Master Management | Thanmay Gopal |
 
 Test Report / Testing Status:
-* Gabriel resolved host-side pytest failures (Issue #134). Confirmed Docker path still works (7/7 passed for `test_login.py`).
+* Gabriel resolved host-side pytest failures. Confirmed Docker path still works (7/7 passed for `test_login.py`).
 * Ishaan completed testing and integration for Feature 8.
 * Current testing blocker: Gabriel is temporarily holding back on further Feature 12 backend pushes due to unresolved course CI issues.
 
