@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import admin, auth, exams, questions, results, roster, courses
+from app.routers import admin, auth, exams, question_banks, questions, results, roster, courses
 from app.database import close_db_pool, create_db_pool
 
 logging.basicConfig(
@@ -65,8 +65,9 @@ app.include_router(auth.router,      prefix="/api/v1")
 app.include_router(admin.router,     prefix="/api/v1")
 app.include_router(exams.router,     prefix="/api/v1")
 app.include_router(roster.router,    prefix="/api/v1")
-app.include_router(questions.router, prefix="/api/v1")
-app.include_router(results.router,   prefix="/api/v1")
+app.include_router(question_banks.router, prefix="/api/v1")
+app.include_router(questions.router,      prefix="/api/v1")
+app.include_router(results.router,        prefix="/api/v1")
 app.include_router(courses.router,   prefix="/api/v1")
 
 
