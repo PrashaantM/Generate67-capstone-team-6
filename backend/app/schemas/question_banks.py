@@ -1,170 +1,59 @@
-"""
-Pydantic schemas for Feature 8: Question Creation.
+from typing import Literal
 
-Design notes:
-- A Question stores the reusable question prompt and metadata.
-- AnswerOption stores the original/default answer labels, such as A, B, C, D.
-- Future exam variants should not overwrite these default labels.
-- Variant-specific labels belong in variant_answer_option.option_label.
-- Correctness is stored on answer_option.is_correct so answer keys/results can map
-  back through answer_option_id even when variant labels are shuffled.
-"""
+from pydantic import BaseModel, Field, model_validator
 
-from typing import Literal, Optional
-
-from pydantic import BaseModel, Field, field_validator, model_validator
-
-
-QuestionStatus = Literal["draft", "active", "archived"]
-
-
-class AnswerOptionCreate(BaseModel):
-    option_text: str = Field(..., min_length=1, max_length=2000)
-
-    @field_validator("option_text")
-    @classmethod
-    def option_text_not_blank(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("option_text must not be blank")
-        return value
-
-
-class QuestionCreate(BaseModel):
-    question_text: str = Field(..., min_length=1, max_length=5000)
-    difficulty: Literal["easy", "medium", "hard"] | None = None
-    topic: Optional[str] = Field(default=None, max_length=100)
-    learning_outcome: Optional[str] = Field(default=None, max_length=255)
-    status: QuestionStatus = "active"
-
-    # Minimum 2 options for an MCQ. Max 26 keeps default labels within A-Z.
-    answer_options: list[AnswerOptionCreate] = Field(..., min_length=2, max_length=26)
-
-    # Indices are based on answer_options order.
-    # Example: [0] means option A is correct.
-    # Example: [1, 3] means B and D are correct.
-    correct_option_indices: list[int] = Field(..., min_length=1)
-
-    @field_validator("question_text")
-    @classmethod
-    def question_text_not_blank(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("question_text must not be blank")
-        return value
-
-    @field_validator("topic", "learning_outcome")
-    @classmethod
-    def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-
-        value = value.strip()
-        return value or None
-
-    @model_validator(mode="after")
-    def correct_indices_must_match_options(self):
-        option_count = len(self.answer_options)
-
-        invalid_indices = [
-            index
-            for index in self.correct_option_indices
-            if index < 0 or index >= option_count
-        ]
-
-        if invalid_indices:
-            raise ValueError("correct_option_indices contains invalid option index")
-
-        if len(set(self.correct_option_indices)) != len(self.correct_option_indices):
-            raise ValueError("correct_option_indices must not contain duplicates")
-
-        return self
-
-
-class QuestionUpdate(BaseModel):
-    """Fields accepted when partially updating an existing question."""
-
-    question_text: Optional[str] = Field(default=None, min_length=1, max_length=5000)
-    difficulty: Literal["easy", "medium", "hard"] | None = None
-    topic: Optional[str] = Field(default=None, max_length=100)
-    learning_outcome: Optional[str] = Field(default=None, max_length=255)
-    status: QuestionStatus | None = None
-    answer_options: Optional[list[AnswerOptionCreate]] = Field(
-        default=None,
-        min_length=2,
-        max_length=26,
-    )
-    correct_option_indices: Optional[list[int]] = Field(default=None, min_length=1)
-
-    @field_validator("question_text")
-    @classmethod
-    def question_text_not_blank(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-
-        value = value.strip()
-        if not value:
-            raise ValueError("question_text must not be blank")
-        return value
-
-    @field_validator("topic", "learning_outcome")
-    @classmethod
-    def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-
-        value = value.strip()
-        return value or None
-
-    @model_validator(mode="after")
-    def validate_answer_option_update(self):
-        if "question_text" in self.model_fields_set and self.question_text is None:
-            raise ValueError("question_text must not be null")
-
-        # Options and their correct answers form one atomic replacement.
-        options_supplied = "answer_options" in self.model_fields_set
-        indices_supplied = "correct_option_indices" in self.model_fields_set
-
-        if options_supplied != indices_supplied:
-            raise ValueError(
-                "answer_options and correct_option_indices must be updated together"
-            )
-
-        if options_supplied:
-            if self.answer_options is None or self.correct_option_indices is None:
-                raise ValueError(
-                    "answer_options and correct_option_indices must not be null"
-                )
-
-            option_count = len(self.answer_options)
-            indices = self.correct_option_indices
-
-            if any(index < 0 or index >= option_count for index in indices):
-                raise ValueError(
-                    "correct_option_indices contains invalid option index"
-                )
-
-            if len(set(indices)) != len(indices):
-                raise ValueError(
-                    "correct_option_indices must not contain duplicates"
-                )
-
-        return self
-
-
-class AnswerOptionResponse(BaseModel):
-    answer_option_id: int
-    option_text: str
-    default_label: str
-    is_correct: bool
-
-
-class QuestionResponse(BaseModel):
-    question_id: int
+class QuestionBankCreate(BaseModel):
+    course_id: int
+    bank_name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] = "active"
+    
+class QuestionBankResponse(BaseModel):
     bank_id: int
+    course_id: int
+    created_by_user_id: int
+    bank_name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] = "active"
+
+class QuestionBankQuestionCreate(BaseModel):
+    bank_id: int
+    question_id: int
+    source_label: str | None = Field(default=None, max_length=10)
+    source_exam_name: str | None = Field(default=None, max_length=100)
+    source_year: int | None = None
+    notes: str | None = None
+    
+class QuestionBankQuestionResponse(BaseModel):
+    question_bank_question_id: int
+    bank_id: int
+    question_id: int
+    source_label: str | None = Field(default=None, max_length=10)
+    source_exam_name: str | None = Field(default=None, max_length=100)
+    source_year: int | None = None
+    notes: str | None = None
+    
+# For temporary Basemodel for testing QuestionBankQuestion
+class Question(BaseModel):
     question_text: str
-    difficulty: Optional[str] = None
-    topic: Optional[str] = None
-    learning_outcome: Optional[str] = None
-    status: QuestionStatus
-    answer_options: list[AnswerOptionResponse]
+    difficulty: str | None = Field(default=None, max_length=50)
+    topic: str | None = Field(default=None, max_length=100)
+    learning_outcome: str | None = Field(default=None, max_length=255)
+    status: Literal["active", "archived", "draft"] = "active"
+    
+    
+class QuestionBankUpdate(BaseModel):
+    bank_name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_field(self) -> "QuestionBankUpdate":
+        if all(v is None for v in (self.bank_name, self.description, self.status)):
+            raise ValueError("At least one field must be provided")
+        return self
+
+class QuestionBankMeta(BaseModel):
+    difficulty: str | None = None
+    topic: str| None = None
+    learning_outcome: str | None = None

@@ -1,436 +1,135 @@
-"""
-Question bank question routes.
+from fastapi import APIRouter, Depends, HTTPException
+from app.auth_utils import get_current_user, require_instructor
 
-This creates a reusable question, creates its answer options, and links the
-question to an instructor-owned question bank.
-
-Future compatibility:
-- answer_option.default_label stores the original/default label: A, B, C, etc.
-- variant_answer_option.option_label should store the shuffled label for a
-  generated variant.
-- variant answer keys/results should map through answer_option_id, not through
-  label text.
-"""
-
-from fastapi import APIRouter, Depends, HTTPException, status
-
-from app.auth_utils import require_instructor
+from app.schemas.question_banks import (
+    QuestionBankCreate,
+    QuestionBankResponse,
+    QuestionBankQuestionCreate,
+    QuestionBankQuestionResponse,
+    QuestionBankUpdate,
+    QuestionBankMeta,
+)
 from app.database import get_db
-from app.schemas.questions import QuestionCreate, QuestionResponse, QuestionUpdate
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
 
-def _default_label(index: int) -> str:
-    """
-    Convert a zero-based option index into the default source label.
-
-    Example:
-    0 -> A
-    1 -> B
-    2 -> C
-
-    The schema caps options at 26, so A-Z is enough for Feature 8.
-    """
-    return chr(ord("A") + index)
-
-
-async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id: int):
-    """Return a question only when it belongs to the instructor's bank."""
-
-    question = await db.fetchrow(
+async def verify_course_owner(db, course_id: int, user_id: int):
+    owner = await db.fetchrow(
         """
-        SELECT
-            q.question_id,
-            q.question_text,
-            q.difficulty,
-            q.topic,
-            q.learning_outcome,
-            q.status
-        FROM question q
-        JOIN question_bank_question qbq
-          ON qbq.question_id = q.question_id
-        JOIN question_bank qb
-          ON qb.bank_id = qbq.bank_id
-        WHERE qb.bank_id = $1
-          AND q.question_id = $2
-          AND qb.created_by_user_id = $3
+        SELECT *
+        FROM Course
+        WHERE course_id = $1 AND
+            created_by_user_id = $2;
         """,
-        bank_id,
-        question_id,
-        instructor_id,
+        course_id,
+        user_id,
     )
-
-    if not question:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Question not found",
-        )
-
-    return question
+    if not owner:
+        raise HTTPException(status_code=403, detail="Not authorized to access this course")
 
 
-@router.get(
-    "/{bank_id}/questions",
-    response_model=list[QuestionResponse],
-)
-async def list_questions(
-    bank_id: int,
+# Create question bank with Course_id
+@router.post("", response_model=QuestionBankResponse, status_code=201)
+async def create_question_bank(
+    question_bank: QuestionBankCreate,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List non-archived questions in an instructor-owned question bank."""
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, question_bank.course_id, user_id)
 
-    instructor_id = int(current_user["sub"])
-
-    bank = await db.fetchrow(
+    row = await db.fetchrow(
         """
-        SELECT bank_id
-        FROM question_bank
-        WHERE bank_id = $1
-          AND created_by_user_id = $2
+        INSERT INTO question_bank (course_id, created_by_user_id, bank_name, description, status)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status;
         """,
-        bank_id,
-        instructor_id,
+        question_bank.course_id,
+        user_id,
+        question_bank.bank_name,
+        question_bank.description,
+        question_bank.status,
     )
+    return dict(row)
 
-    if not bank:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Question bank not found",
-        )
 
-    question_rows = await db.fetch(
+# Read: Question banks for specific course with login user
+# TODO implement filter if needed
+@router.get("/{course_id}", response_model=list[QuestionBankResponse])
+async def list_question_banks(
+    course_id: int, current_user: dict = Depends(require_instructor), db=Depends(get_db)
+):
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, course_id, user_id)
+
+    rows = await db.fetch(
         """
-        SELECT
-            q.question_id,
-            q.question_text,
-            q.difficulty,
-            q.topic,
-            q.learning_outcome,
-            q.status
-        FROM question q
-        JOIN question_bank_question qbq
-          ON qbq.question_id = q.question_id
-        WHERE qbq.bank_id = $1
-          AND q.status != 'archived'
-        ORDER BY q.question_id
+        SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description, qb.status
+        FROM course c
+            INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+        WHERE c.course_id = $1 AND c.created_by_user_id = $2
         """,
-        bank_id,
+        course_id,
+        user_id,
     )
-
-    questions = []
-
-    for question_row in question_rows:
-        answer_option_rows = await db.fetch(
-            """
-            SELECT
-                answer_option_id,
-                option_text,
-                default_label,
-                is_correct
-            FROM answer_option
-            WHERE question_id = $1
-            ORDER BY answer_option_id
-            """,
-            question_row["question_id"],
-        )
-
-        questions.append(
-            {
-                **dict(question_row),
-                "bank_id": bank_id,
-                "answer_options": [
-                    dict(row) for row in answer_option_rows
-                ],
-            }
-        )
-
-    return questions
+    return [dict(row) for row in rows]
 
 
-@router.post(
-    "/{bank_id}/questions",
-    response_model=QuestionResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_question(
+# Update Question Bank
+@router.patch("/{bank_id}", response_model=QuestionBankResponse)
+async def update_question_bank(
     bank_id: int,
-    payload: QuestionCreate,
+    course_id: int,
+    payload: QuestionBankUpdate,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """
-    Create an MCQ question inside an instructor-owned question bank.
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, course_id, user_id)
 
-    Required behaviour:
-    - Instructor must be authenticated.
-    - Question bank must exist, be active, and belong to the instructor.
-    - Question must have text.
-    - Question must have at least two answer options.
-    - Question must have at least one correct answer option.
-    - Question is linked to the bank through question_bank_question.
-
-    This endpoint intentionally does not implement:
-    - question bank creation
-    - question import
-    - exam construction
-    - variant generation
-    - answer key export
-    """
-    instructor_id = int(current_user["sub"])
-
-    bank = await db.fetchrow(
+    row = await db.fetchrow(
         """
-        SELECT bank_id
-        FROM question_bank
-        WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND status = 'active'
+        UPDATE question_bank
+        SET bank_name = COALESCE($1, bank_name),
+            description = COALESCE($2, description),
+            status = COALESCE($3, status)
+        WHERE bank_id = $4 AND created_by_user_id = $5
+        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status
         """,
+        payload.bank_name,
+        payload.description,
+        payload.status,
         bank_id,
-        instructor_id,
+        user_id,
     )
-
-    if not bank:
-        # Return 404 instead of 403 so instructors cannot discover other users' banks.
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Question bank not found",
-        )
-
-    correct_indices = set(payload.correct_option_indices)
-
-    async with db.transaction():
-        question_row = await db.fetchrow(
-            """
-            INSERT INTO question (
-                question_text,
-                difficulty,
-                topic,
-                learning_outcome,
-                status
-            )
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING
-                question_id,
-                question_text,
-                difficulty,
-                topic,
-                learning_outcome,
-                status
-            """,
-            payload.question_text,
-            payload.difficulty,
-            payload.topic,
-            payload.learning_outcome,
-            payload.status,
-        )
-
-        question_id = question_row["question_id"]
-
-        await db.execute(
-            """
-            INSERT INTO question_bank_question (
-                bank_id,
-                question_id
-            )
-            VALUES ($1, $2)
-            """,
-            bank_id,
-            question_id,
-        )
-
-        answer_option_rows = []
-
-        for index, answer_option in enumerate(payload.answer_options):
-            answer_option_row = await db.fetchrow(
-                """
-                INSERT INTO answer_option (
-                    question_id,
-                    option_text,
-                    default_label,
-                    is_correct
-                )
-                VALUES ($1, $2, $3, $4)
-                RETURNING
-                    answer_option_id,
-                    option_text,
-                    default_label,
-                    is_correct
-                """,
-                question_id,
-                answer_option.option_text,
-                _default_label(index),
-                index in correct_indices,
-            )
-
-            answer_option_rows.append(dict(answer_option_row))
-
-    return {
-        **dict(question_row),
-        "bank_id": bank_id,
-        "answer_options": answer_option_rows,
-    }
+    
+    if row is None:
+        raise HTTPException(status_code=404,detail="Question bank not found")
+    return dict(row)
 
 
-@router.patch(
-    "/{bank_id}/questions/{question_id}",
-    response_model=QuestionResponse,
-)
-async def update_question(
+# Delete Question Bank
+@router.delete("/{bank_id}", status_code=204)
+async def delete_question_bank(
     bank_id: int,
-    question_id: int,
-    payload: QuestionUpdate,
+    course_id: int,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """Update an instructor-owned question and safely replace its options."""
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, course_id, user_id)
 
-    instructor_id = int(current_user["sub"])
-    updates = payload.model_dump(
-        exclude_unset=True,
-        exclude={"answer_options", "correct_option_indices"},
-    )
-    replace_options = "answer_options" in payload.model_fields_set
-
-    if not updates and not replace_options:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No fields to update",
-        )
-
-    async with db.transaction():
-        question_row = await _get_owned_question(
-            db,
-            bank_id,
-            question_id,
-            instructor_id,
-        )
-
-        if question_row["status"] == "archived":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Archived questions cannot be modified",
-            )
-
-        changes_exam_content = replace_options or "question_text" in updates
-
-        if changes_exam_content:
-            is_used = await db.fetchval(
-                """
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM exam_question
-                    WHERE question_id = $1
-                )
-                """,
-                question_id,
-            )
-
-            if is_used:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "Question text and answer options cannot be changed "
-                        "after a question is used in an exam"
-                    ),
-                )
-
-        if replace_options:
-            await db.execute(
-                "DELETE FROM answer_option WHERE question_id = $1",
-                question_id,
-            )
-
-            correct_indices = set(payload.correct_option_indices or [])
-
-            for index, answer_option in enumerate(payload.answer_options or []):
-                await db.execute(
-                    """
-                    INSERT INTO answer_option (
-                        question_id,
-                        option_text,
-                        default_label,
-                        is_correct
-                    )
-                    VALUES ($1, $2, $3, $4)
-                    """,
-                    question_id,
-                    answer_option.option_text,
-                    _default_label(index),
-                    index in correct_indices,
-                )
-
-        if updates:
-            set_parts = [
-                f"{field} = ${index + 2}"
-                for index, field in enumerate(updates)
-            ]
-            question_row = await db.fetchrow(
-                f"""
-                UPDATE question
-                SET {", ".join(set_parts)}
-                WHERE question_id = $1
-                RETURNING
-                    question_id,
-                    question_text,
-                    difficulty,
-                    topic,
-                    learning_outcome,
-                    status
-                """,
-                question_id,
-                *updates.values(),
-            )
-
-        answer_option_rows = await db.fetch(
-            """
-            SELECT
-                answer_option_id,
-                option_text,
-                default_label,
-                is_correct
-            FROM answer_option
-            WHERE question_id = $1
-            ORDER BY answer_option_id
-            """,
-            question_id,
-        )
-
-    return {
-        **dict(question_row),
-        "bank_id": bank_id,
-        "answer_options": [dict(row) for row in answer_option_rows],
-    }
-
-
-@router.delete(
-    "/{bank_id}/questions/{question_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-async def archive_question(
-    bank_id: int,
-    question_id: int,
-    current_user: dict = Depends(require_instructor),
-    db=Depends(get_db),
-):
-    """Archive an instructor-owned question without deleting its history."""
-
-    instructor_id = int(current_user["sub"])
-
-    await _get_owned_question(
-        db,
-        bank_id,
-        question_id,
-        instructor_id,
-    )
-
-    await db.execute(
+    row = await db.fetchrow(
         """
-        UPDATE question
-        SET status = 'archived'
-        WHERE question_id = $1
+        DELETE FROM question_bank
+        WHERE bank_id = $1 AND created_by_user_id = $2
+        RETURNING bank_id
         """,
-        question_id,
+        bank_id,
+        user_id,
     )
+    
+    if row is None:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+    

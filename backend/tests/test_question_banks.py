@@ -1,826 +1,252 @@
-import os
+import random
 
-# Docker Compose may set DATABASE_URL/JWT_SECRET_KEY to an empty string.
-# app.database reads DATABASE_URL at import time, so set safe dummy values first.
-if not os.environ.get("DATABASE_URL"):
-    os.environ["DATABASE_URL"] = "postgresql://test:test@localhost:5432/test"
-
-if not os.environ.get("JWT_SECRET_KEY"):
-    os.environ["JWT_SECRET_KEY"] = "test-secret-key"
-
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
 
+from app.auth_utils import get_current_user
 from app.database import get_db
-from app.routers.questions import router as questions_router
-SECRET_KEY = os.environ["JWT_SECRET_KEY"]
+from app.routers.question_banks import router
 
 
-def make_instructor_token(user_id: int = 1) -> str:
-    return jwt.encode(
-        {"sub": str(user_id), "role": "instructor"},
-        SECRET_KEY,
-        algorithm="HS256",
-    )
-
-
-def auth_headers(user_id: int = 1) -> dict[str, str]:
-    return {"Authorization": f"Bearer {make_instructor_token(user_id)}"}
-
-
-class FakeTransaction:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, exc_type, exc, traceback):
-        return False
-
-
-class FakeQuestionDB:
-    """
-    Minimal DB fake for POST /banks/{bank_id}/questions.
-
-    It simulates:
-    - ownership check on question_bank
-    - question insert
-    - question_bank_question link insert
-    - answer_option inserts
-    """
-
-    def __init__(self, bank_exists: bool = True):
-        self.bank_exists = bank_exists
-        self.created_options = []
-
-    def transaction(self):
-        return FakeTransaction()
-
+# Mimics asyncpg connection. fetchrow() dispatches on query content since
+# verify_course_owner adds a Course lookup before every operation.
+class QuestionBankFakePool:
     async def fetchrow(self, query, *args):
-        if "FROM question_bank" in query:
-            if not self.bank_exists:
-                return None
-            return {"bank_id": args[0]}
-
-        if "INSERT INTO question" in query:
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+        if "INSERT" in query:
+            course_id, user_id, bank_name, description, status = args
             return {
-                "question_id": 10,
-                "question_text": args[0],
-                "difficulty": args[1],
-                "topic": args[2],
-                "learning_outcome": args[3],
-                "status": args[4],
+                "bank_id": 1,
+                "course_id": course_id,
+                "created_by_user_id": user_id,
+                "bank_name": bank_name,
+                "description": description,
+                "status": status,
             }
-
-        if "INSERT INTO answer_option" in query:
-            option_row = {
-                "answer_option_id": len(self.created_options) + 1,
-                "option_text": args[1],
-                "default_label": args[2],
-                "is_correct": args[3],
-            }
-            self.created_options.append(option_row)
-            return option_row
-
-        return None
-
-    async def execute(self, query, *args):
-        return "INSERT 0 1"
-
-
-class FakeQuestionEditDB:
-    """Stateful database fake for question update and archive endpoints."""
-
-    def __init__(self, question_exists: bool = True, question_used: bool = False):
-        self.question_exists = question_exists
-        self.question_used = question_used
-        self.archived = False
-        self.options_deleted = False
-        self.question = {
-            "question_id": 10,
-            "question_text": "What is 2 + 2?",
-            "difficulty": "easy",
-            "topic": "Arithmetic",
-            "learning_outcome": "Basic addition",
-            "status": "active",
-        }
-        self.options = [
-            {
-                "answer_option_id": 1,
-                "option_text": "3",
-                "default_label": "A",
-                "is_correct": False,
-            },
-            {
-                "answer_option_id": 2,
-                "option_text": "4",
-                "default_label": "B",
-                "is_correct": True,
-            },
-        ]
-
-    def transaction(self):
-        return FakeTransaction()
-
-    async def fetchrow(self, query, *args):
-        if "FROM question q" in query:
-            return self.question.copy() if self.question_exists else None
-
-        if "UPDATE question" in query:
-            fields = query.split("SET ", 1)[1].split("WHERE", 1)[0].split(",")
-
-            for field, value in zip(fields, args[1:]):
-                field_name = field.strip().split(" = ", 1)[0]
-                self.question[field_name] = value
-
-            return self.question.copy()
-
-        return None
-
-    async def fetchval(self, query, *args):
-        if "FROM exam_question" in query:
-            return self.question_used
-        return None
-
-    async def fetch(self, query, *args):
-        if "FROM answer_option" in query:
-            return [option.copy() for option in self.options]
-        return []
-
-    async def execute(self, query, *args):
-        if "DELETE FROM answer_option" in query:
-            self.options_deleted = True
-            self.options = []
-            return "DELETE 2"
-
-        if "INSERT INTO answer_option" in query:
-            self.options.append(
-                {
-                    "answer_option_id": len(self.options) + 1,
-                    "option_text": args[1],
-                    "default_label": args[2],
-                    "is_correct": args[3],
-                }
-            )
-            return "INSERT 0 1"
-
-        if "SET status = 'archived'" in query:
-            self.question["status"] = "archived"
-            self.archived = True
-            return "UPDATE 1"
-
-        return "UPDATE 1"
-
-
-class FakeQuestionListDB:
-    """Database fake for listing questions in an owned bank."""
-
-    def __init__(self, bank_exists: bool = True, questions=None):
-        self.bank_exists = bank_exists
-        self.questions = questions if questions is not None else [
-            {
-                "question_id": 10,
-                "question_text": "What is 2 + 2?",
-                "difficulty": "easy",
-                "topic": "Arithmetic",
-                "learning_outcome": "Basic addition",
-                "status": "active",
-            },
-            {
-                "question_id": 11,
-                "question_text": "Archived question",
-                "difficulty": "medium",
-                "topic": "Arithmetic",
-                "learning_outcome": None,
-                "status": "archived",
-            },
-        ]
-        self.options = {
-            10: [
-                {
-                    "answer_option_id": 1,
-                    "option_text": "3",
-                    "default_label": "A",
-                    "is_correct": False,
-                },
-                {
-                    "answer_option_id": 2,
-                    "option_text": "4",
-                    "default_label": "B",
-                    "is_correct": True,
-                },
-            ],
-        }
-
-    async def fetchrow(self, query, *args):
-        if "FROM question_bank" in query:
-            if not self.bank_exists:
-                return None
+        if "DELETE" in query:
             return {"bank_id": args[0]}
 
-        return None
+    async def fetch(self, _query, course_id, user_id):
+        return [
+            {
+                "bank_id": 1,
+                "course_id": course_id,
+                "created_by_user_id": user_id,
+                "bank_name": "Bank Name1",
+                "description": "This is the test bank name",
+                "status": "active",
+            }
+        ]
 
-    async def fetch(self, query, *args):
-        if "FROM question q" in query:
-            return [
-                question.copy()
-                for question in self.questions
-                if question["status"] != "archived"
-            ]
 
-        if "FROM answer_option" in query:
-            return [
-                option.copy()
-                for option in self.options.get(args[0], [])
-            ]
+app = FastAPI()
+fake_pool = QuestionBankFakePool()
+app.dependency_overrides[get_db] = lambda: fake_pool
+app.include_router(router, prefix="/api/v1")
+# "sub" is the JWT subject claim; the route casts it to int as the user_id.
+app.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
 
+client = TestClient(app)
+
+
+# Test for create_question_bank
+@pytest.mark.parametrize(
+    "bank_name",
+    [
+        "a",  # min valid length (1)
+        "".join(
+            random.choices("abcdefghijklmnopqrstuvwxyz", k=200)
+        ),  # max valid length (200); generated once at collection time
+    ],
+)
+def test_create_question_bank_valid(bank_name):
+    create_payload = {
+        "course_id": 1,
+        "bank_name": bank_name,
+        "description": "This is the test question bank.",
+    }
+    response = client.post("/api/v1/banks", json=create_payload)
+
+    assert response.status_code == 201
+
+    data = response.json()
+    for column in [
+        "bank_id",
+        "course_id",
+        "created_by_user_id",
+        "bank_name",
+        "status",
+        "description",
+    ]:
+        assert column in data
+    assert data["course_id"] == 1
+    assert data["bank_name"] == bank_name
+    assert data["status"] == "active"
+    assert data["description"] == "This is the test question bank."
+
+
+@pytest.mark.parametrize(
+    "bank_name",
+    [
+        "",  # below min length
+        "".join(
+            random.choices("abcdefghijklmnopqrstuvwxyz", k=201)
+        ),  # exceeds max length (200)
+    ],
+)
+def test_create_question_bank_invalid_bank_name(bank_name):
+    invalid_payload = {"course_id": 1, "bank_name": bank_name}
+    response = client.post("/api/v1/banks", json=invalid_payload)
+    assert response.status_code == 422
+
+
+def test_create_question_bank_no_course_id():
+    no_course_payload = {"bank_name": "TestBank1"}
+    response = client.post("/api/v1/banks", json=no_course_payload)
+    assert response.status_code == 422
+
+
+def test_create_question_bank_invalid_course_id():
+    invalid_course_payload = {"course_id": "1ag", "bank_name": "TestBank1"}
+    response = client.post("/api/v1/banks", json=invalid_course_payload)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("status", ["", "invalid"])
+def test_create_question_bank_invalid_status(status):
+    status_payload = {"course_id": 1, "bank_name": "TestBank1", "status": status}
+    response = client.post("/api/v1/banks", json=status_payload)
+    assert response.status_code == 422
+
+
+# Test for list question_banks
+def test_list_question_banks_valid():
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}")
+    assert response.status_code == 200
+    data = response.json()
+    for item in data:
+        for col in [
+            "bank_id",
+            "course_id",
+            "created_by_user_id",
+            "bank_name",
+            "status",
+        ]:
+            assert col in item
+
+
+def test_list_question_banks_invalid_course_id():
+    course_id = "abc"
+    response = client.get(f"/api/v1/banks/{course_id}")
+    assert response.status_code == 422
+
+
+class QuestionBankFakePoolEmpty:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+
+    async def fetch(self, _query, _course_id, _user_id):
         return []
 
 
-def build_test_client(mock_db) -> TestClient:
-    test_app = FastAPI()
-    test_app.include_router(questions_router, prefix="/api/v1")
+emptyapp = FastAPI()
+empty_pool = QuestionBankFakePoolEmpty()
+emptyapp.dependency_overrides[get_db] = lambda: empty_pool
+emptyapp.include_router(router, prefix="/api/v1")
+# "sub" is the JWT subject claim; the route casts it to int as the user_id.
+emptyapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
 
-    async def override_get_db():
-        yield mock_db
-
-    test_app.dependency_overrides[get_db] = override_get_db
-
-    return TestClient(test_app, raise_server_exceptions=False)
+emptyclient = TestClient(emptyapp)
 
 
-VALID_PAYLOAD = {
-    "question_text": "What is 2 + 2?",
-    "difficulty": "easy",
-    "topic": "Arithmetic",
-    "learning_outcome": "Basic addition",
-    "status": "active",
-    "answer_options": [
-        {"option_text": "3"},
-        {"option_text": "4"},
-        {"option_text": "5"},
-        {"option_text": "6"},
+def test_list_question_banks_valid_empty():
+    course_id = 1
+    response = emptyclient.get(f"/api/v1/banks/{course_id}")
+    assert response.status_code == 200
+    data = response.json()
+    assert not data
+
+
+class QuestionBankFakePoolUpdate:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+        bank_name, description, status, bank_id, user_id = args
+        return {
+            "bank_id": bank_id,
+            "course_id": 1,
+            "created_by_user_id": user_id,
+            "bank_name": bank_name if bank_name is not None else "Existing Name",
+            "description": description,
+            "status": status if status is not None else "active",
+        }
+
+
+updateapp = FastAPI()
+update_pool = QuestionBankFakePoolUpdate()
+updateapp.dependency_overrides[get_db] = lambda: update_pool
+updateapp.include_router(router, prefix="/api/v1")
+# "sub" is the JWT subject claim; the route casts it to int as the user_id.
+updateapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+
+updateclient = TestClient(updateapp)
+
+
+# Test for update question_bank
+@pytest.mark.parametrize("status", ["active", "archived", None])
+@pytest.mark.parametrize("bank_name", ["UpdateBank1", None])
+@pytest.mark.parametrize("description", ["This is update description", None])
+def test_update_question_bank_valid(bank_name, status, description):
+    if bank_name is None and status is None and description is None:
+        pytest.skip("all-None payload is rejected by schema validator (at_least_one_field)")
+    bank_id = 1
+    update_payload = {
+        "bank_name": bank_name,
+        "status": status,
+        "description": description,
+    }
+    response = updateclient.patch(f"/api/v1/banks/{bank_id}?course_id=1", json=update_payload)
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "bank_name",
+    [
+        "",  # below min length
+        "".join(random.choices("abcdefghijklmnopqrstuvwxyz", k=201)),  # exceeds max length (200)
     ],
-    "correct_option_indices": [1],
-}
-
-
-def test_create_question_returns_created_question_with_answer_options():
-    client = build_test_client(FakeQuestionDB())
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=VALID_PAYLOAD,
-    )
-
-    assert response.status_code == 201
-
-    body = response.json()
-
-    assert body["question_id"] == 10
-    assert body["bank_id"] == 1
-    assert body["question_text"] == "What is 2 + 2?"
-    assert body["difficulty"] == "easy"
-    assert body["topic"] == "Arithmetic"
-    assert body["learning_outcome"] == "Basic addition"
-    assert body["status"] == "active"
-
-    assert len(body["answer_options"]) == 4
-    assert body["answer_options"][0]["default_label"] == "A"
-    assert body["answer_options"][1]["default_label"] == "B"
-    assert body["answer_options"][1]["is_correct"] is True
-    assert body["answer_options"][0]["is_correct"] is False
-
-
-def test_create_question_allows_multiple_correct_answers():
-    client = build_test_client(FakeQuestionDB())
-    payload = {
-        **VALID_PAYLOAD,
-        "correct_option_indices": [1, 2],
-    }
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=payload,
-    )
-
-    assert response.status_code == 201
-
-    body = response.json()
-    assert body["answer_options"][1]["is_correct"] is True
-    assert body["answer_options"][2]["is_correct"] is True
-
-
-def test_create_question_rejects_missing_question_text():
-    client = build_test_client(FakeQuestionDB())
-    payload = {
-        **VALID_PAYLOAD,
-        "question_text": "",
-    }
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=payload,
-    )
-
-    assert response.status_code == 422
-
-
-def test_create_question_rejects_missing_answer_options():
-    client = build_test_client(FakeQuestionDB())
-    payload = {
-        **VALID_PAYLOAD,
-        "answer_options": [],
-    }
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=payload,
-    )
-
-    assert response.status_code == 422
-
-
-def test_create_question_rejects_no_correct_answer():
-    client = build_test_client(FakeQuestionDB())
-    payload = {
-        **VALID_PAYLOAD,
-        "correct_option_indices": [],
-    }
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=payload,
-    )
-
-    assert response.status_code == 422
-
-
-def test_create_question_rejects_invalid_correct_answer_index():
-    client = build_test_client(FakeQuestionDB())
-    payload = {
-        **VALID_PAYLOAD,
-        "correct_option_indices": [99],
-    }
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=payload,
-    )
-
-    assert response.status_code == 422
-
-
-def test_create_question_returns_404_when_bank_not_found_or_not_owned():
-    client = build_test_client(FakeQuestionDB(bank_exists=False))
-
-    response = client.post(
-        "/api/v1/banks/999/questions",
-        headers=auth_headers(),
-        json=VALID_PAYLOAD,
-    )
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Question bank not found"
-
-
-def test_create_question_requires_instructor_authentication():
-    client = build_test_client(FakeQuestionDB())
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        json=VALID_PAYLOAD,
-    )
-
-    assert response.status_code == 403
-
-
-def test_create_question_rejects_blank_question_text():
-    client = build_test_client(FakeQuestionDB())
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json={**VALID_PAYLOAD, "question_text": "   "},
+)
+def test_update_question_bank_invalid_bank_name(bank_name):
+    bank_id = 1
+    response = updateclient.patch(
+        f"/api/v1/banks/{bank_id}?course_id=1", json={"bank_name": bank_name}
     )
     assert response.status_code == 422
 
 
-def test_create_question_rejects_blank_option_text():
-    client = build_test_client(FakeQuestionDB())
-    payload = {
-        **VALID_PAYLOAD,
-        "answer_options": [
-            {"option_text": "   "},
-            {"option_text": "4"},
-        ],
-    }
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json=payload,
-    )
+@pytest.mark.parametrize("status", ["", "invalid"])
+def test_update_question_bank_invalid_status(status):
+    bank_id = 1
+    response = updateclient.patch(f"/api/v1/banks/{bank_id}?course_id=1", json={"status": status})
     assert response.status_code == 422
 
 
-def test_create_question_rejects_duplicate_correct_indices():
-    client = build_test_client(FakeQuestionDB())
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json={**VALID_PAYLOAD, "correct_option_indices": [0, 0]},
-    )
+def test_update_question_bank_invalid_bank_id():
+    response = updateclient.patch("/api/v1/banks/abc?course_id=1", json={"bank_name": "Updated"})
     assert response.status_code == 422
 
 
-def test_create_question_rejects_invalid_difficulty():
-    client = build_test_client(FakeQuestionDB())
-
-    response = client.post(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-        json={**VALID_PAYLOAD, "difficulty": "extreme"},
-    )
-
-    assert response.status_code == 422
-
-
-def test_update_question_updates_text_and_metadata():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "question_text": "What is 3 + 3?",
-            "difficulty": "medium",
-            "topic": "Addition",
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["question_text"] == "What is 3 + 3?"
-    assert body["difficulty"] == "medium"
-    assert body["topic"] == "Addition"
-    assert len(body["answer_options"]) == 2
-
-
-def test_update_question_replaces_options_when_unused():
-    mock_db = FakeQuestionEditDB()
-    client = build_test_client(mock_db)
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "answer_options": [
-                {"option_text": "5"},
-                {"option_text": "6"},
-                {"option_text": "7"},
-            ],
-            "correct_option_indices": [1],
-        },
-    )
-
-    assert response.status_code == 200
-    assert mock_db.options_deleted is True
-
-    options = response.json()["answer_options"]
-    assert len(options) == 3
-    assert options[0]["default_label"] == "A"
-    assert options[1]["default_label"] == "B"
-    assert options[1]["is_correct"] is True
-
-
-def test_update_question_rejects_option_changes_when_used():
-    mock_db = FakeQuestionEditDB(question_used=True)
-    client = build_test_client(mock_db)
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "answer_options": [
-                {"option_text": "5"},
-                {"option_text": "6"},
-            ],
-            "correct_option_indices": [1],
-        },
-    )
-
-    assert response.status_code == 409
-    assert mock_db.options_deleted is False
-
-
-def test_update_question_rejects_text_changes_when_used():
-    mock_db = FakeQuestionEditDB(question_used=True)
-    client = build_test_client(mock_db)
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={"question_text": "Changed historical question"},
-    )
-
-    assert response.status_code == 409
-    assert mock_db.question["question_text"] == "What is 2 + 2?"
-
-
-def test_update_question_rejects_changes_when_archived():
-    mock_db = FakeQuestionEditDB()
-    mock_db.question["status"] = "archived"
-    client = build_test_client(mock_db)
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={"status": "active", "topic": "Reactivated"},
-    )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == "Archived questions cannot be modified"
-    assert mock_db.question["status"] == "archived"
-    assert mock_db.question["topic"] == "Arithmetic"
-
-
-def test_update_question_returns_404_when_missing_or_not_owned():
-    client = build_test_client(FakeQuestionEditDB(question_exists=False))
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/999",
-        headers=auth_headers(),
-        json={"topic": "Algebra"},
-    )
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Question not found"
-
-
-def test_update_question_rejects_empty_payload():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={},
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "No fields to update"
-
-
-def test_update_question_requires_options_and_answers_together():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "answer_options": [
-                {"option_text": "5"},
-                {"option_text": "6"},
-            ]
-        },
-    )
-
-    assert response.status_code == 422
-
-
-def test_archive_question_updates_status_without_deleting():
-    mock_db = FakeQuestionEditDB()
-    client = build_test_client(mock_db)
-
-    response = client.delete(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-    )
-
+# Test for delete_question_bank
+def test_delete_question_bank_valid():
+    bank_id = 1
+    response = client.delete(f"/api/v1/banks/{bank_id}?course_id=1")
     assert response.status_code == 204
-    assert mock_db.archived is True
-    assert mock_db.question["status"] == "archived"
 
 
-def test_archive_question_returns_404_when_missing_or_not_owned():
-    mock_db = FakeQuestionEditDB(question_exists=False)
-    client = build_test_client(mock_db)
-
-    response = client.delete(
-        "/api/v1/banks/1/questions/999",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 404
-    assert mock_db.archived is False
-
-
-def test_question_routes_reject_invalid_question_id():
-    client = build_test_client(FakeQuestionEditDB())
-
-    update_response = client.patch(
-        "/api/v1/banks/1/questions/not-a-number",
-        headers=auth_headers(),
-        json={"topic": "Algebra"},
-    )
-    archive_response = client.delete(
-        "/api/v1/banks/1/questions/not-a-number",
-        headers=auth_headers(),
-    )
-
-    assert update_response.status_code == 422
-    assert archive_response.status_code == 422
-
-
-def test_update_question_requires_authentication():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        json={"topic": "Algebra"},
-    )
-
-    assert response.status_code == 403
-
-
-def test_archive_question_requires_authentication():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.delete("/api/v1/banks/1/questions/10")
-
-    assert response.status_code == 403
-
-
-def test_used_question_allows_metadata_update():
-    client = build_test_client(FakeQuestionEditDB(question_used=True))
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={"topic": "Algebra"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["topic"] == "Algebra"
-
-
-def test_update_question_rejects_null_question_text():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={"question_text": None},
-    )
-
-    assert response.status_code == 422
-
-
-def test_update_question_rejects_null_option_replacement():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "answer_options": None,
-            "correct_option_indices": None,
-        },
-    )
-
-    assert response.status_code == 422
-
-
-def test_update_question_rejects_invalid_and_duplicate_indices():
-    client = build_test_client(FakeQuestionEditDB())
-    options = [{"option_text": "5"}, {"option_text": "6"}]
-
-    invalid_response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "answer_options": options,
-            "correct_option_indices": [5],
-        },
-    )
-    duplicate_response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={
-            "answer_options": options,
-            "correct_option_indices": [0, 0],
-        },
-    )
-
-    assert invalid_response.status_code == 422
-    assert duplicate_response.status_code == 422
-
-
-def test_archive_question_is_idempotent():
-    mock_db = FakeQuestionEditDB()
-    mock_db.question["status"] = "archived"
-    client = build_test_client(mock_db)
-
-    response = client.delete(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 204
-    assert mock_db.question["status"] == "archived"
-
-
-def test_list_questions_returns_owned_bank_questions_with_options():
-    client = build_test_client(FakeQuestionListDB())
-
-    response = client.get(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 200
-
-    body = response.json()
-    assert len(body) == 1
-    assert body[0]["question_id"] == 10
-    assert body[0]["bank_id"] == 1
-    assert body[0]["topic"] == "Arithmetic"
-    assert len(body[0]["answer_options"]) == 2
-    assert body[0]["answer_options"][1]["is_correct"] is True
-
-
-def test_list_questions_excludes_archived_questions():
-    client = build_test_client(FakeQuestionListDB())
-
-    response = client.get(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 200
-    assert all(
-        question["status"] != "archived"
-        for question in response.json()
-    )
-
-
-def test_list_questions_returns_empty_list_for_empty_bank():
-    client = build_test_client(FakeQuestionListDB(questions=[]))
-
-    response = client.get(
-        "/api/v1/banks/1/questions",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 200
-    assert response.json() == []
-
-
-def test_list_questions_returns_404_when_bank_missing_or_not_owned():
-    client = build_test_client(
-        FakeQuestionListDB(bank_exists=False)
-    )
-
-    response = client.get(
-        "/api/v1/banks/999/questions",
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Question bank not found"
-
-
-def test_list_questions_requires_authentication():
-    client = build_test_client(FakeQuestionListDB())
-
-    response = client.get("/api/v1/banks/1/questions")
-
-    assert response.status_code == 403
-
-
-def test_update_question_updates_status():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={"status": "draft"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["status"] == "draft"
-
-
-def test_update_question_rejects_invalid_status():
-    client = build_test_client(FakeQuestionEditDB())
-
-    response = client.patch(
-        "/api/v1/banks/1/questions/10",
-        headers=auth_headers(),
-        json={"status": "deleted"},
-    )
-
+def test_delete_question_bank_invalid_bank_id():
+    response = client.delete("/api/v1/banks/abc?course_id=1")
     assert response.status_code == 422
