@@ -4,6 +4,10 @@
 <br><br>
 # Cycle Date Range: June 19, 2026 - June 25, 2026
 
+## Time Reporting
+
+![Clockify report](gabriel_clockify_june25.jpg)
+
 * **Total Hours this Cycle:** 18:42:00
 
 * **Work In Progress (WIPs):** Open draft PR for `feature12/134/instructor-manage-exam` (base `dev`); frontend exam management UI (UR12.1).
@@ -81,7 +85,7 @@
 ### Tasks & Features Overview
 
 * **Features Currently Working On:** FR12.1 exam management CRUD endpoints
-* **Associated Project Board Tasks:** [Task IDs: #134]
+* **Associated Project Board Tasks:** [Task IDs:134]
 
 #### Detailed Task Breakdown
 | Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
