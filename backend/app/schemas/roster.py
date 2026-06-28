@@ -19,3 +19,13 @@ class RosterEntryResponse(BaseModel):
     last_name: str
     email: str
     enrolled_at: datetime
+
+
+class RosterImportRowError(BaseModel):
+    row: int
+    message: str
+
+
+class RosterImportResponse(BaseModel):
+    added: int
+    errors: list[RosterImportRowError]
