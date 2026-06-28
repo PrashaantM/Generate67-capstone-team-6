@@ -1,5 +1,176 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Feature 8 Completion and PR Review Cycle: June 19 - June 25, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-june25.png)
+
+Total tracked time: **19:36:09**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Fri, June 19 | Team meeting | Feature 8 check-in / review planning | 01:00:00 |
+| Sat, June 20 | Feature work | Feature 8 sub-issue 2 and PR review work | 02:37:51 |
+| Sun, June 21 | Feature work | Feature 8 sub-issues, testing, restacking, and review work | 08:21:58 |
+| Mon, June 22 | Feature work / PR review | Feature 8 final integration, tests, documentation, and review work | 06:41:20 |
+| Tue, June 23 | PR review / meeting | Team check-in and review follow-up | 00:55:00 |
+| Total |  |  | **19:36:09** |
+
+Grouped Clockify entries:
+
+| Category | Description | Time |
+|---|---|---:|
+| Feature | Feature 8 sub issue 2 + reviews | 03:44:50 |
+| Feature | Feature 8 sub issue 3 + 6 + reviews | 05:53:21 |
+| Feature | Feature 8 sub issue 4 + reviews | 01:21:38 |
+| Feature | Feature 8 sub issue 4 + 5 | 02:31:20 |
+| Meeting | Team meeting | 01:00:00 |
+| PR-review | Reviews + requested changes | 04:10:00 |
+| PR-review / meeting | Team meeting check-in + review | 00:55:00 |
+| Total |  | **19:36:09** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Feature 8: Question Creation
+  - Continued and completed the remaining Feature 8 work across the stacked PR chain.
+  - Worked through backend edit/archive support, frontend question form work, question form tests, frontend API integration, and final tests/documentation.
+  - Helped keep the Feature 8 branches in the correct merge order.
+  - Reviewed dependency issues between the Feature 8 sub-issues so each PR could be merged safely into `dev`.
+
+- Feature 8 branch / PR workflow
+  - Used a stacked-branch workflow for the Feature 8 PR chain.
+  - Created backup branches before rebases.
+  - Rebasing/restacking was used when earlier Feature 8 PRs merged into `dev`.
+  - Used `--force-with-lease` after rewritten history instead of plain force push.
+  - Verified that local branches matched the intended PR state before merging.
+
+- Feature 8 testing and verification
+  - Ran focused backend and frontend tests for the relevant sub-issues.
+  - Ran broader backend/frontend checks before approving or merging.
+  - Verified manual workflows for creating, editing, archiving, and viewing questions from an existing question bank.
+  - Checked that the final Feature 8 work was merged into `dev`.
+
+- PR Review
+  - Continued reviewing teammate PRs.
+  - Reviewed roster-related Feature 5 work and gave requested changes where needed.
+  - Checked branch state, diffs, focused tests, full test suites, and build results before review comments.
+  - Reviewed CSV import behavior, row-level errors, invalid file handling, and frontend upload behavior.
+
+- Planning for dependent exam features
+  - Began planning how Feature 10 Answer Key Management, Feature 11 Exam Construction, and exam variant generation depend on the completed Feature 8 question workflow.
+  - Noted that exam construction, answer key management, and variant generation are connected and should be planned together instead of treated as fully separate features.
+  - Planned to coordinate with Thanmay on the next implementation plan so exam creation, variants, and answer keys use consistent data flow and route contracts.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| Feature 8 Backend Edit / Archive Questions | Complete / Merged | M | Added support for editing questions and archiving questions. |
+| Feature 8 Frontend Question Form | Complete / Merged | L | Built and refined the question creation/edit form workflow. |
+| Feature 8 Question Form Tests | Complete / Merged | M | Added tests for the form behavior and validation. |
+| Feature 8 Frontend API Integration | Complete / Merged | M | Connected frontend question workflows to backend endpoints. |
+| Feature 8 Final Tests / Documentation | Complete / Merged | M | Added final integration tests and cleanup before merge. |
+| Feature 5 PR Review | In Progress / Reviewed | M | Reviewed roster CSV import and roster UI work, including requested changes. |
+| Feature 10 Answer Key Management Planning | In Progress / Next | M | Depends on Feature 8 questions, correct answer options, exam construction, and variant generation. |
+| Feature 11 Exam Construction Planning | In Progress / Next | L | Depends on course offerings, question banks, Feature 8 questions, and coordination with variant/answer key work. |
+| Exam Variant Planning | In Progress / Next | L | Closely tied to exam construction and answer key management, so it needs shared planning before implementation. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Completed the full Feature 8 Question Creation PR chain.
+- Helped merge the Feature 8 work into `dev`.
+- Worked on or reviewed the following Feature 8 PR sequence:
+  - Backend edit/archive questions.
+  - Frontend question form.
+  - Question form tests / polish.
+  - Frontend API integration.
+  - Final tests and documentation.
+- Verified that Feature 8 works from an existing valid question bank route.
+- Confirmed that Question Bank Management is separate from Feature 8 scope.
+- Ran local review commands before reviewing PRs.
+- Used `git fetch`, branch checks, diffs, focused tests, full tests, and frontend build checks during review.
+- Reviewed Feature 5 roster CSV import work.
+- Reviewed Feature 5 roster UI work.
+- Requested changes where behavior seemed risky or out of scope.
+- Began thinking through how exam construction, answer key management, and variant generation connect after Feature 8.
+- Identified that these next features need coordinated planning with Thanmay so the workflow and backend/frontend contracts stay consistent.
+
+---
+
+### Testing / Verification
+
+Feature 8 verification included focused tests, broader checks, and manual workflow review across the stacked PRs.
+
+Feature 5 roster CSV import review: **24 passed**
+
+Feature 5 wider backend review check: **191 passed**
+
+Feature 5 roster UI focused frontend tests: **37 passed**
+
+Feature 5 full frontend test suite: **122 passed**
+
+Feature 5 frontend build: **build passed**
+
+---
+
+### Work In Progress
+
+Current WIP: **3**
+
+- Continuing teammate PR reviews for Feature 5 roster work.
+- Planning Feature 10 Answer Key Management.
+- Planning Feature 11 Exam Construction and exam variant workflow with Thanmay.
+
+---
+
+### Dependency Notes
+
+| Area | Depends On | Why It Matters | Plan |
+|---|---|---|---|
+| Feature 10 Answer Key Management | Feature 8 Question Creation | Answer keys need created questions and correct answer options. | Start from completed Feature 8 question/answer data and define the first answer key view. |
+| Feature 10 Answer Key Management | Exam Construction / Variants | Variant-level answer keys depend on the final exam question order and shuffled answer labels. | Coordinate with Thanmay before deciding whether the first version is bank-level, exam-level, or variant-level. |
+| Feature 11 Exam Construction | Course Offerings | Exams must be linked to a real course offering. | Use the merged offering work as the base for exam creation. |
+| Feature 11 Exam Construction | Question Banks and Feature 8 Questions | Exam builder needs selectable questions from question banks. | Use the completed question creation/edit/archive workflow as the question source. |
+| Exam Variant Generation | Exam Construction | Variants need a finalized exam/question set before they can be generated. | Plan variant generation after the exam construction flow is clear. |
+| Answer Keys and Variants | Variant Answer Options | Shuffled option labels affect the correct answer key for each variant. | Plan answer key output together with variant generation so the labels and correct answers stay consistent. |
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle focused on finishing Feature 8 completely and getting it merged into `dev`. The work became more complicated than a single feature branch because Feature 8 was split into several smaller PRs that depended on each other. Keeping the branch order correct was important so that backend changes, frontend form work, tests, and API integration could merge without breaking the stack.
+
+One thing that went well was that the PRs were kept smaller and easier to review. Instead of putting the entire Feature 8 workflow into one large PR, the work was split into backend, frontend, tests, integration, and final cleanup. This made it easier to test each part and respond to review feedback.
+
+A challenge was managing the stacked branches after earlier PRs were merged into `dev`. Some branches needed to be rebased or restacked, so I used backup branches and `--force-with-lease` to avoid losing work or overwriting teammate updates. I also made sure not to treat local environment problems as product bugs.
+
+Another part of this cycle was PR review. I reviewed roster-related Feature 5 work by checking branch state, diffs, focused tests, full test suites, and build output before commenting. This helped make review feedback more specific instead of just approving based on the PR description.
+
+By the end of the cycle, Feature 8 was finished, so I also started looking ahead at the next dependent exam workflow. Feature 10 Answer Key Management, Feature 11 Exam Construction, and exam variant generation all depend on the question data model and on each other. Because of that, I plan to coordinate with Thanmay before starting implementation so we do not create mismatched routes, duplicated logic, or conflicting assumptions about exam variants and answer keys.
+
+---
+
+### Next Cycle Goals
+
+- Start planning Feature 10 Answer Key Management now that Feature 8 question creation is merged.
+- Review how answer keys should use created questions and correct answer options.
+- Coordinate with Thanmay on how exam construction, exam variants, and answer key management should connect.
+- Begin planning Feature 11 Exam Construction once course offerings and question selection dependencies are stable.
+- Decide whether answer key work should start at the bank level, exam level, or variant level.
+- Continue reviewing Feature 5 roster PRs before merge.
+- Keep using local review branches for PR review.
+- Keep running focused tests and wider checks before approving.
+- Keep Clockify updated with feature work, meetings, and PR review time.
+
 ## Feature 8 Backend Work and PR Review Cycle: June 15 - June 18, 2026
 
 ### Timesheet
