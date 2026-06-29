@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
-from app.auth_utils import require_instructor
+
+from pydantic import Field
+from app.auth_utils import get_current_user, require_instructor
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -139,6 +141,7 @@ async def delete_question_bank(
 # Update Question Bank Status (archive / unarchive)
 @router.patch("/{bank_id}/status", status_code=200)
 async def update_question_bank_status(
+
     bank_id: int,
     course_id: int,
     status: QuestionBankUpdateStatus,
@@ -147,6 +150,7 @@ async def update_question_bank_status(
 ):
     user_id = int(current_user.get("sub"))
     await verify_course_owner(db, course_id, user_id)
+
 
     row = await db.fetchrow(
         """
