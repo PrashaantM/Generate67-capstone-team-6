@@ -175,10 +175,10 @@ class QuestionBankFakePoolUpdate:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
-        bank_name, description, status, bank_id, user_id = args
+        bank_name, description, status, bank_id, user_id, course_id = args
         return {
             "bank_id": bank_id,
-            "course_id": 1,
+            "course_id": course_id,
             "created_by_user_id": user_id,
             "bank_name": bank_name if bank_name is not None else "Existing Name",
             "description": description,
@@ -250,3 +250,80 @@ def test_delete_question_bank_valid():
 def test_delete_question_bank_invalid_bank_id():
     response = client.delete("/api/v1/banks/abc?course_id=1")
     assert response.status_code == 422
+
+
+class QuestionBankFakePoolCrossCourse:
+    # Course ownership passes (instructor really owns the supplied course),
+    # but the bank's WHERE (... AND course_id = $n) finds no row because the
+    # bank belongs to a different course. Mirrors the real SQL returning None.
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+        # UPDATE: args = (bank_name, description, status, bank_id, user_id, course_id)
+        # DELETE: args = (bank_id, user_id, course_id)
+        return None
+
+
+crosscourseapp = FastAPI()
+crosscourse_pool = QuestionBankFakePoolCrossCourse()
+crosscourseapp.dependency_overrides[get_db] = lambda: crosscourse_pool
+crosscourseapp.include_router(router, prefix="/api/v1")
+crosscourseapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+
+crosscourseclient = TestClient(crosscourseapp)
+
+def test_update_question_bank_cross_course_forbidden():
+    # Instructor owns course 1, but bank 99 belongs to course 2.
+    # Calling with course_id=1 must NOT update bank 99 -> 404.
+    bank_id = 99
+    response = crosscourseclient.patch(
+        f"/api/v1/banks/{bank_id}?course_id=1", json={"bank_name": "Hijack"}
+    )
+    assert response.status_code == 404
+
+def test_update_question_bank_cross_course_forbidden():
+    # Instructor owns course 1, but bank 99 belongs to course 2.
+    # Calling with course_id=1 must NOT update bank 99 -> 404.
+    bank_id = 99
+    response = crosscourseclient.patch(
+        f"/api/v1/banks/{bank_id}?course_id=1", json={"bank_name": "Hijack"}
+    )
+    assert response.status_code == 404
+
+def test_update_question_bank_not_found():
+    # Bank does not exist (or not owned) -> fetchrow returns None -> 404.
+    bank_id = 12345
+    response = crosscourseclient.patch(
+        f"/api/v1/banks/{bank_id}?course_id=1", json={"bank_name": "X"}
+    )
+    assert response.status_code == 404
+
+def test_delete_question_bank_not_found():
+    # Bank does not exist (or not owned) -> 404.
+    bank_id = 12345
+    response = crosscourseclient.delete(f"/api/v1/banks/{bank_id}?course_id=1")
+    assert response.status_code == 404
+
+class QuestionBankFakePoolNoCourse:
+    # Instructor does NOT own the supplied course.
+    # verify_course_owner's lookup returns None -> raises 403 before any write.
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return None
+        return None
+
+
+nocourseapp = FastAPI()
+nocourse_pool = QuestionBankFakePoolNoCourse()
+nocourseapp.dependency_overrides[get_db] = lambda: nocourse_pool
+nocourseapp.include_router(router, prefix="/api/v1")
+nocourseapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+
+nocourseclient = TestClient(nocourseapp)
+
+
+def test_create_question_bank_unauthorized_course():
+    # Instructor does not own course 999 -> verify_course_owner -> 403.
+    create_payload = {"course_id": 999, "bank_name": "TestBank1"}
+    response = nocourseclient.post("/api/v1/banks", json=create_payload)
+    assert response.status_code == 403

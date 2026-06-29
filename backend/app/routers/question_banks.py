@@ -94,7 +94,7 @@ async def update_question_bank(
         SET bank_name = COALESCE($1, bank_name),
             description = COALESCE($2, description),
             status = COALESCE($3, status)
-        WHERE bank_id = $4 AND created_by_user_id = $5
+        WHERE bank_id = $4 AND created_by_user_id = $5 AND course_id = $6
         RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status
         """,
         payload.bank_name,
@@ -102,6 +102,7 @@ async def update_question_bank(
         payload.status,
         bank_id,
         user_id,
+        course_id
     )
 
     if row is None:
@@ -123,11 +124,12 @@ async def delete_question_bank(
     row = await db.fetchrow(
         """
         DELETE FROM question_bank
-        WHERE bank_id = $1 AND created_by_user_id = $2
+        WHERE bank_id = $1 AND created_by_user_id = $2 AND course_id = $3
         RETURNING bank_id
         """,
         bank_id,
         user_id,
+        course_id
     )
 
     if row is None:
