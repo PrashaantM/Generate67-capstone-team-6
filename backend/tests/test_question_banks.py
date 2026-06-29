@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth_utils import get_current_user
+from app.auth_utils import require_instructor
 from app.database import get_db
 from app.routers.question_banks import router
 
@@ -46,7 +46,7 @@ fake_pool = QuestionBankFakePool()
 app.dependency_overrides[get_db] = lambda: fake_pool
 app.include_router(router, prefix="/api/v1")
 # "sub" is the JWT subject claim; the route casts it to int as the user_id.
-app.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+app.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 
 client = TestClient(app)
 
@@ -158,7 +158,7 @@ empty_pool = QuestionBankFakePoolEmpty()
 emptyapp.dependency_overrides[get_db] = lambda: empty_pool
 emptyapp.include_router(router, prefix="/api/v1")
 # "sub" is the JWT subject claim; the route casts it to int as the user_id.
-emptyapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+emptyapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 
 emptyclient = TestClient(emptyapp)
 
@@ -191,7 +191,7 @@ update_pool = QuestionBankFakePoolUpdate()
 updateapp.dependency_overrides[get_db] = lambda: update_pool
 updateapp.include_router(router, prefix="/api/v1")
 # "sub" is the JWT subject claim; the route casts it to int as the user_id.
-updateapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+updateapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 
 updateclient = TestClient(updateapp)
 
@@ -250,7 +250,94 @@ def test_delete_question_bank_valid():
 def test_delete_question_bank_invalid_bank_id():
     response = client.delete("/api/v1/banks/abc?course_id=1")
     assert response.status_code == 422
+    
+    
+    
+# Test for archive_question_bank
+class QuestionBankFakePoolStatusUpdate:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+        return{
+            "bank_id":args[1],
+            "status":args[0]
+        }
 
+status_updateapp = FastAPI()
+status_update_pool = QuestionBankFakePoolStatusUpdate()
+status_updateapp.dependency_overrides[get_db] = lambda : status_update_pool
+status_updateapp.include_router(router, prefix="/api/v1")
+status_updateapp.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
+update_status_client = TestClient(status_updateapp)
+
+@pytest.mark.parametrize("status", [
+    "active",
+    "archived"
+])
+def test_archive_question_bank_valid(status):
+    bank_id = 1
+    course_id = 1
+    response = update_status_client.patch(f"/api/v1/banks/{bank_id}/archive?course_id={course_id}", json={"status":status})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["bank_id"] == 1 and data["status"] == status
+    
+class QuestionBankFakePoolStatusUpdateInvalidCourseOwner:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return None
+        return{
+            "bank_id":args[1],
+            "status":args[0]
+        }
+
+invalid_status_updateapp = FastAPI()
+invalid_status_update_pool = QuestionBankFakePoolStatusUpdateInvalidCourseOwner()
+invalid_status_updateapp.dependency_overrides[get_db] = lambda : invalid_status_update_pool
+invalid_status_updateapp.include_router(router, prefix="/api/v1")
+invalid_status_updateapp.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
+invalid_update_status_client = TestClient(invalid_status_updateapp)
+
+def test_archive_question_bank_invalid_course_owner():
+    bank_id = 1
+    course_id = 1
+    response = invalid_update_status_client.patch(f"/api/v1/banks/{bank_id}/archive?course_id={course_id}", json={"status":"archived"})
+    assert response.status_code == 403
+
+def test_archive_question_bank_invalid_course_id():
+    response = update_status_client.patch('/api/v1/banks/1/archive?course_id=abc', json={"status":"archived"})
+    assert response.status_code == 422 
+
+class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+        return None
+        
+invalid_bank_owner_app = FastAPI()
+invalid_bank_owner_pool = QuestionBankFakePoolStatusUpdateInvalidBankOwner()
+invalid_bank_owner_app.dependency_overrides[get_db] = lambda : invalid_bank_owner_pool
+invalid_bank_owner_app.include_router(router, prefix="/api/v1")
+invalid_bank_owner_app.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
+invalid_bank_owner_client = TestClient(invalid_bank_owner_app)
+
+def test_archive_question_bank_invalid_bank_owner():
+    bank_id = 1
+    course_id = 1
+    response = invalid_bank_owner_client.patch(
+        f"/api/v1/banks/{bank_id}/archive?course_id={course_id}",
+        json={"status": "archived"},
+    )
+    assert response.status_code == 404
+    
+
+def test_archive_question_bank_invalid_bank_id():
+    response = update_status_client.patch('/api/v1/banks/"abc"/archive?course_id=1', json={"status":"archived"})
+    assert response.status_code == 422 
+
+def test_archive_question_bank_invalid_status():
+    response = update_status_client.patch('/api/v1/banks/1/archive?course_id=1', json={"status":"teststatus"})
+    assert response.status_code == 422
 
 class QuestionBankFakePoolCrossCourse:
     # Course ownership passes (instructor really owns the supplied course),
