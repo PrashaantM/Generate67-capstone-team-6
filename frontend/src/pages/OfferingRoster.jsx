@@ -1,0 +1,301 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import {
+  addRosterStudent,
+  fetchRoster,
+  importRosterCsv,
+  removeRosterStudent,
+} from '../api/roster'
+import styles from './OfferingRoster.module.css'
+
+const EMPTY_FORM = {
+  student_number: '',
+  first_name: '',
+  last_name: '',
+  email: '',
+}
+
+function validateForm(form) {
+  const errors = {}
+  if (!form.student_number.trim()) errors.student_number = 'Required'
+  if (!form.first_name.trim()) errors.first_name = 'Required'
+  if (!form.last_name.trim()) errors.last_name = 'Required'
+  if (!form.email.trim()) errors.email = 'Required'
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Invalid email'
+  return errors
+}
+
+export default function OfferingRoster() {
+  const { offeringId } = useParams()
+  const [students, setStudents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [formErrors, setFormErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [actionError, setActionError] = useState(null)
+  const [successMessage, setSuccessMessage] = useState(null)
+  const [csvFile, setCsvFile] = useState(null)
+  const [importing, setImporting] = useState(false)
+  const [importErrors, setImportErrors] = useState([])
+
+  const loadRoster = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const data = await fetchRoster(offeringId)
+      setStudents(data)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setLoadError(typeof detail === 'string' ? detail : 'Failed to load roster')
+      setStudents([])
+    } finally {
+      setLoading(false)
+    }
+  }, [offeringId])
+
+  useEffect(() => {
+    loadRoster()
+  }, [loadRoster])
+
+  function updateField(field) {
+    return (e) => {
+      setForm((prev) => ({ ...prev, [field]: e.target.value }))
+      setFormErrors((prev) => ({ ...prev, [field]: undefined }))
+      setActionError(null)
+    }
+  }
+
+  async function handleAddStudent(e) {
+    e.preventDefault()
+    const errors = validateForm(form)
+    if (Object.keys(errors).length) {
+      setFormErrors(errors)
+      return
+    }
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      await addRosterStudent(offeringId, {
+        student_number: form.student_number.trim(),
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        email: form.email.trim(),
+      })
+      setForm(EMPTY_FORM)
+      setSuccessMessage('Student added to roster.')
+      await loadRoster()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      if (err.response?.status === 409) {
+        setActionError('Student is already on this roster.')
+      } else {
+        setActionError(typeof detail === 'string' ? detail : 'Failed to add student.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleRemove(studentId) {
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      await removeRosterStudent(offeringId, studentId)
+      setSuccessMessage('Student removed from roster.')
+      await loadRoster()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setActionError(typeof detail === 'string' ? detail : 'Failed to remove student.')
+    }
+  }
+
+  async function handleImportCsv(e) {
+    e.preventDefault()
+    if (!csvFile) {
+      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
+      return
+    }
+
+    setImporting(true)
+    setImportErrors([])
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      const result = await importRosterCsv(offeringId, csvFile)
+      setSuccessMessage(`Imported ${result.added} student(s) from CSV.`)
+      setCsvFile(null)
+      e.target.reset()
+      await loadRoster()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      if (detail?.errors?.length) {
+        setImportErrors(detail.errors)
+      } else if (typeof detail === 'string') {
+        setImportErrors([{ row: 0, message: detail }])
+      } else {
+        setImportErrors([{ row: 0, message: 'CSV import failed.' }])
+      }
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.pageHeader}>
+        <div>
+          <h1 className={styles.title}>Student Roster</h1>
+          <p className={styles.subtitle}>Offering #{offeringId}</p>
+        </div>
+      </div>
+
+      {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
+      {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}
+      {successMessage && (
+        <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
+      )}
+
+      <section className={styles.panel}>
+        <h2 className={styles.panelTitle}>Add Student</h2>
+        <form onSubmit={handleAddStudent} noValidate>
+          <div className={styles.formGrid}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="student_number">Student Number</label>
+              <input
+                id="student_number"
+                className={`${styles.input} ${formErrors.student_number ? styles.inputError : ''}`}
+                value={form.student_number}
+                onChange={updateField('student_number')}
+              />
+              {formErrors.student_number && (
+                <span className={styles.fieldError}>{formErrors.student_number}</span>
+              )}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="first_name">First Name</label>
+              <input
+                id="first_name"
+                className={`${styles.input} ${formErrors.first_name ? styles.inputError : ''}`}
+                value={form.first_name}
+                onChange={updateField('first_name')}
+              />
+              {formErrors.first_name && (
+                <span className={styles.fieldError}>{formErrors.first_name}</span>
+              )}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="last_name">Last Name</label>
+              <input
+                id="last_name"
+                className={`${styles.input} ${formErrors.last_name ? styles.inputError : ''}`}
+                value={form.last_name}
+                onChange={updateField('last_name')}
+              />
+              {formErrors.last_name && (
+                <span className={styles.fieldError}>{formErrors.last_name}</span>
+              )}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="email">Email</label>
+              <input
+                id="email"
+                type="email"
+                className={`${styles.input} ${formErrors.email ? styles.inputError : ''}`}
+                value={form.email}
+                onChange={updateField('email')}
+              />
+              {formErrors.email && <span className={styles.fieldError}>{formErrors.email}</span>}
+            </div>
+            <button
+              type="submit"
+              className={`${styles.btn} ${styles.btnPrimary}`}
+              disabled={submitting}
+            >
+              {submitting ? 'Adding…' : 'Add Student'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className={styles.panel}>
+        <h2 className={styles.panelTitle}>Import CSV</h2>
+        <form onSubmit={handleImportCsv}>
+          <div className={styles.csvRow}>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="CSV file"
+              className={styles.fileInput}
+              onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
+            />
+            <button
+              type="submit"
+              className={`${styles.btn} ${styles.btnSecondary}`}
+              disabled={importing}
+            >
+              {importing ? 'Importing…' : 'Upload CSV'}
+            </button>
+          </div>
+          <p className={styles.hint}>
+            Required columns: student_number, first_name, last_name, email
+          </p>
+        </form>
+        {importErrors.length > 0 && (
+          <div className={`${styles.alert} ${styles.alertError}`} style={{ marginTop: 12 }}>
+            <strong>CSV validation failed:</strong>
+            <ul className={styles.errorList}>
+              {importErrors.map((err) => (
+                <li key={`${err.row}-${err.message}`}>
+                  {err.row > 0 ? `Row ${err.row}: ` : ''}
+                  {err.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <section className={styles.tableWrap}>
+        {loading ? (
+          <div className={styles.loading}>Loading roster…</div>
+        ) : students.length === 0 ? (
+          <div className={styles.emptyState}>No students on this roster yet.</div>
+        ) : (
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Student #</th>
+                <th>First Name</th>
+                <th>Last Name</th>
+                <th>Email</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.map((student) => (
+                <tr key={student.offering_roster_id}>
+                  <td>{student.student_number}</td>
+                  <td>{student.first_name}</td>
+                  <td>{student.last_name}</td>
+                  <td>{student.email}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className={`${styles.btn} ${styles.btnDanger}`}
+                      onClick={() => handleRemove(student.student_id)}
+                    >
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  )
+}

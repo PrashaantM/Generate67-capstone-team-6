@@ -62,6 +62,13 @@ const PAGE_TITLES = {
   '/admin/permissions': 'Permissions',
 }
 
+function getPageTitle(pathname) {
+  if (pathname.startsWith('/offerings/') && pathname.endsWith('/roster')) {
+    return 'Student Roster'
+  }
+  return PAGE_TITLES[pathname] ?? 'ExamForge'
+}
+
 function decodePayload(token) {
   const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
   return JSON.parse(atob(part))
@@ -99,7 +106,7 @@ export default function Layout() {
   const initials = token ? getInitials(token) : '??'
   const email = token ? getEmail(token) : ''
   const roleLabel = role === 'admin' ? 'Administrator' : 'Instructor'
-  const pageTitle = PAGE_TITLES[location.pathname] ?? 'ExamForge'
+  const pageTitle = getPageTitle(location.pathname)
 
   function handleLogout() {
     logout()

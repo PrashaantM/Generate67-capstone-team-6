@@ -11,6 +11,13 @@ vi.mock('../api/client', () => ({
   setUnauthorizedHandler: vi.fn(),
 }))
 
+vi.mock('../api/roster', () => ({
+  fetchRoster: vi.fn(() => Promise.resolve([])),
+  addRosterStudent: vi.fn(),
+  removeRosterStudent: vi.fn(),
+  importRosterCsv: vi.fn(),
+}))
+
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '../context/AuthContext'
 import { AppRoutes } from '../App'
@@ -103,6 +110,20 @@ it('Pair 2 placeholder route renders', () => {
 it('Question Banks placeholder route renders', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: 'Question Banks' })).toBeInTheDocument()
+})
+
+it('offering roster route renders for authenticated instructors', async () => {
+  renderAt('/offerings/5/roster', {
+    token: makeJwt({ sub: '1' }),
+    role: 'instructor',
+  })
+  expect(screen.getByRole('heading', { name: 'Student Roster' })).toBeInTheDocument()
+  expect(await screen.findByText('Offering #5')).toBeInTheDocument()
+})
+
+it('unauthenticated access to offering roster redirects to login', () => {
+  renderAt('/offerings/5/roster')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 // --- wildcard ---
