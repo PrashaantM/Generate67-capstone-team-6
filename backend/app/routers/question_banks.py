@@ -132,4 +132,3 @@ async def delete_question_bank(
 
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
-
