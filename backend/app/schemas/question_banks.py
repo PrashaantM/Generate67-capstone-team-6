@@ -7,7 +7,7 @@ class QuestionBankCreate(BaseModel):
     bank_name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
-    
+
 class QuestionBankResponse(BaseModel):
     bank_id: int
     course_id: int
@@ -23,7 +23,7 @@ class QuestionBankQuestionCreate(BaseModel):
     source_exam_name: str | None = Field(default=None, max_length=100)
     source_year: int | None = None
     notes: str | None = None
-    
+
 class QuestionBankQuestionResponse(BaseModel):
     question_bank_question_id: int
     bank_id: int
@@ -32,7 +32,7 @@ class QuestionBankQuestionResponse(BaseModel):
     source_exam_name: str | None = Field(default=None, max_length=100)
     source_year: int | None = None
     notes: str | None = None
-    
+
 # For temporary Basemodel for testing QuestionBankQuestion
 class Question(BaseModel):
     question_text: str
@@ -40,8 +40,8 @@ class Question(BaseModel):
     topic: str | None = Field(default=None, max_length=100)
     learning_outcome: str | None = Field(default=None, max_length=255)
     status: Literal["active", "archived", "draft"] = "active"
-    
-    
+
+
 class QuestionBankUpdate(BaseModel):
     bank_name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None

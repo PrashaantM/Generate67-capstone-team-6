@@ -103,7 +103,7 @@ async def update_question_bank(
         bank_id,
         user_id,
     )
-    
+
     if row is None:
         raise HTTPException(status_code=404,detail="Question bank not found")
     return dict(row)
@@ -129,7 +129,7 @@ async def delete_question_bank(
         bank_id,
         user_id,
     )
-    
+
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
-    
+
