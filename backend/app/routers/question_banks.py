@@ -1,0 +1,136 @@
+from fastapi import APIRouter, Depends, HTTPException
+from app.auth_utils import get_current_user, require_instructor
+
+from app.schemas.question_banks import (
+    QuestionBankCreate,
+    QuestionBankResponse,
+    QuestionBankQuestionCreate,
+    QuestionBankQuestionResponse,
+    QuestionBankUpdate,
+    QuestionBankMeta,
+)
+from app.database import get_db
+
+router = APIRouter(prefix="/banks", tags=["questions"])
+
+
+async def verify_course_owner(db, course_id: int, user_id: int):
+    owner = await db.fetchrow(
+        """
+        SELECT *
+        FROM Course
+        WHERE course_id = $1 AND
+            created_by_user_id = $2;
+        """,
+        course_id,
+        user_id,
+    )
+    if not owner:
+        raise HTTPException(status_code=403, detail="Not authorized to access this course")
+
+
+# Create question bank with Course_id
+@router.post("", response_model=QuestionBankResponse, status_code=201)
+async def create_question_bank(
+    question_bank: QuestionBankCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, question_bank.course_id, user_id)
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO question_bank (course_id, created_by_user_id, bank_name, description, status)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status;
+        """,
+        question_bank.course_id,
+        user_id,
+        question_bank.bank_name,
+        question_bank.description,
+        question_bank.status,
+    )
+    return dict(row)
+
+
+# Read: Question banks for specific course with login user
+# TODO implement filter if needed
+@router.get("/{course_id}", response_model=list[QuestionBankResponse])
+async def list_question_banks(
+    course_id: int, current_user: dict = Depends(require_instructor), db=Depends(get_db)
+):
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, course_id, user_id)
+
+    rows = await db.fetch(
+        """
+        SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description, qb.status
+        FROM course c
+            INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+        WHERE c.course_id = $1 AND c.created_by_user_id = $2
+        """,
+        course_id,
+        user_id,
+    )
+    return [dict(row) for row in rows]
+
+
+# Update Question Bank
+@router.patch("/{bank_id}", response_model=QuestionBankResponse)
+async def update_question_bank(
+    bank_id: int,
+    course_id: int,
+    payload: QuestionBankUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, course_id, user_id)
+
+    row = await db.fetchrow(
+        """
+        UPDATE question_bank
+        SET bank_name = COALESCE($1, bank_name),
+            description = COALESCE($2, description),
+            status = COALESCE($3, status)
+        WHERE bank_id = $4 AND created_by_user_id = $5 AND course_id = $6
+        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status
+        """,
+        payload.bank_name,
+        payload.description,
+        payload.status,
+        bank_id,
+        user_id,
+        course_id
+    )
+
+    if row is None:
+        raise HTTPException(status_code=404,detail="Question bank not found")
+    return dict(row)
+
+
+# Delete Question Bank
+@router.delete("/{bank_id}", status_code=204)
+async def delete_question_bank(
+    bank_id: int,
+    course_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+    await verify_course_owner(db, course_id, user_id)
+
+    row = await db.fetchrow(
+        """
+        DELETE FROM question_bank
+        WHERE bank_id = $1 AND created_by_user_id = $2 AND course_id = $3
+        RETURNING bank_id
+        """,
+        bank_id,
+        user_id,
+        course_id
+    )
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Question bank not found")

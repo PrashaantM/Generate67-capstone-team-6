@@ -1,0 +1,59 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+class QuestionBankCreate(BaseModel):
+    course_id: int
+    bank_name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] = "active"
+
+class QuestionBankResponse(BaseModel):
+    bank_id: int
+    course_id: int
+    created_by_user_id: int
+    bank_name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] = "active"
+
+class QuestionBankQuestionCreate(BaseModel):
+    bank_id: int
+    question_id: int
+    source_label: str | None = Field(default=None, max_length=10)
+    source_exam_name: str | None = Field(default=None, max_length=100)
+    source_year: int | None = None
+    notes: str | None = None
+
+class QuestionBankQuestionResponse(BaseModel):
+    question_bank_question_id: int
+    bank_id: int
+    question_id: int
+    source_label: str | None = Field(default=None, max_length=10)
+    source_exam_name: str | None = Field(default=None, max_length=100)
+    source_year: int | None = None
+    notes: str | None = None
+
+# For temporary Basemodel for testing QuestionBankQuestion
+class Question(BaseModel):
+    question_text: str
+    difficulty: str | None = Field(default=None, max_length=50)
+    topic: str | None = Field(default=None, max_length=100)
+    learning_outcome: str | None = Field(default=None, max_length=255)
+    status: Literal["active", "archived", "draft"] = "active"
+
+
+class QuestionBankUpdate(BaseModel):
+    bank_name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_field(self) -> "QuestionBankUpdate":
+        if all(v is None for v in (self.bank_name, self.description, self.status)):
+            raise ValueError("At least one field must be provided")
+        return self
+
+class QuestionBankMeta(BaseModel):
+    difficulty: str | None = None
+    topic: str| None = None
+    learning_outcome: str | None = None
