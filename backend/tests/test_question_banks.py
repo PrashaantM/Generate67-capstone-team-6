@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_instructor, get_current_user
 from app.database import get_db
 from app.routers.question_banks import router
 
@@ -253,7 +253,7 @@ def test_delete_question_bank_invalid_bank_id():
     
     
     
-# Test for archive_question_bank
+# Test for update_question_bank_status
 class QuestionBankFakePoolStatusUpdate:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
@@ -274,10 +274,12 @@ update_status_client = TestClient(status_updateapp)
     "active",
     "archived"
 ])
-def test_archive_question_bank_valid(status):
+def test_update_question_bank_status_valid(status):
     bank_id = 1
     course_id = 1
-    response = update_status_client.patch(f"/api/v1/banks/{bank_id}/archive?course_id={course_id}", json={"status":status})
+    response = update_status_client.patch(
+        f"/api/v1/banks/{bank_id}/status?course_id={course_id}", json={"status": status}
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == status
@@ -298,15 +300,19 @@ invalid_status_updateapp.include_router(router, prefix="/api/v1")
 invalid_status_updateapp.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
 invalid_update_status_client = TestClient(invalid_status_updateapp)
 
-def test_archive_question_bank_invalid_course_owner():
+def test_update_question_bank_status_invalid_course_owner():
     bank_id = 1
     course_id = 1
-    response = invalid_update_status_client.patch(f"/api/v1/banks/{bank_id}/archive?course_id={course_id}", json={"status":"archived"})
+    response = invalid_update_status_client.patch(
+        f"/api/v1/banks/{bank_id}/status?course_id={course_id}", json={"status": "archived"}
+    )
     assert response.status_code == 403
 
-def test_archive_question_bank_invalid_course_id():
-    response = update_status_client.patch('/api/v1/banks/1/archive?course_id=abc', json={"status":"archived"})
-    assert response.status_code == 422 
+def test_update_question_bank_status_invalid_course_id():
+    response = update_status_client.patch(
+        "/api/v1/banks/1/status?course_id=abc", json={"status": "archived"}
+    )
+    assert response.status_code == 422
 
 class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
     async def fetchrow(self, query, *args):
@@ -321,22 +327,25 @@ invalid_bank_owner_app.include_router(router, prefix="/api/v1")
 invalid_bank_owner_app.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
 invalid_bank_owner_client = TestClient(invalid_bank_owner_app)
 
-def test_archive_question_bank_invalid_bank_owner():
+def test_update_question_bank_status_invalid_bank_owner():
     bank_id = 1
     course_id = 1
     response = invalid_bank_owner_client.patch(
-        f"/api/v1/banks/{bank_id}/archive?course_id={course_id}",
+        f"/api/v1/banks/{bank_id}/status?course_id={course_id}",
         json={"status": "archived"},
     )
     assert response.status_code == 404
-    
 
-def test_archive_question_bank_invalid_bank_id():
-    response = update_status_client.patch('/api/v1/banks/"abc"/archive?course_id=1', json={"status":"archived"})
-    assert response.status_code == 422 
+def test_update_question_bank_status_invalid_bank_id():
+    response = update_status_client.patch(
+        '/api/v1/banks/"abc"/status?course_id=1', json={"status": "archived"}
+    )
+    assert response.status_code == 422
 
-def test_archive_question_bank_invalid_status():
-    response = update_status_client.patch('/api/v1/banks/1/archive?course_id=1', json={"status":"teststatus"})
+def test_update_question_bank_status_invalid_status():
+    response = update_status_client.patch(
+        "/api/v1/banks/1/status?course_id=1", json={"status": "teststatus"}
+    )
     assert response.status_code == 422
 
 class QuestionBankFakePoolCrossCourse:
@@ -358,15 +367,6 @@ crosscourseapp.include_router(router, prefix="/api/v1")
 crosscourseapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
 
 crosscourseclient = TestClient(crosscourseapp)
-
-def test_update_question_bank_cross_course_forbidden():
-    # Instructor owns course 1, but bank 99 belongs to course 2.
-    # Calling with course_id=1 must NOT update bank 99 -> 404.
-    bank_id = 99
-    response = crosscourseclient.patch(
-        f"/api/v1/banks/{bank_id}?course_id=1", json={"bank_name": "Hijack"}
-    )
-    assert response.status_code == 404
 
 def test_update_question_bank_cross_course_forbidden():
     # Instructor owns course 1, but bank 99 belongs to course 2.

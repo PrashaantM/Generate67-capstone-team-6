@@ -137,9 +137,9 @@ async def delete_question_bank(
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-# Archive Question bank
-@router.patch("/{bank_id}/archive", status_code=200)
-async def archive_question_bank(
+# Update Question Bank Status (archive / unarchive)
+@router.patch("/{bank_id}/status", status_code=200)
+async def update_question_bank_status(
     bank_id: int,
     course_id: int,
     status: QuestionBankUpdateStatus,
@@ -147,8 +147,8 @@ async def archive_question_bank(
     db = Depends(get_db),
 ):
     user_id = int(current_user.get("sub"))
-    await verify_course_owner(db, course_id,user_id)
-    
+    await verify_course_owner(db, course_id, user_id)
+
     row = await db.fetchrow(
         """
         UPDATE question_bank
@@ -160,7 +160,7 @@ async def archive_question_bank(
         bank_id,
         user_id
     )
-    
+
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
     return dict(row)
