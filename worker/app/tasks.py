@@ -21,6 +21,22 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
     pass
 
 
+async def generate_exam_variants_for_exam(
+    conn: asyncpg.Connection,
+    exam_id: int,
+    count: int,
+    strategy: str,
+) -> list[dict]:
+    """
+    FR13.6 worker entry point for a single exam variant generation request.
+
+    M1 scaffold — PR #166 will implement Fisher–Yates shuffle and persist rows to
+    exam_variant, variant_question, and variant_answer_option per design.md.
+    """
+    _ = (conn, exam_id, count, strategy)
+    return []
+
+
 async def generate_answer_keys(conn: asyncpg.Connection) -> None:
     """
     Should allow each exam variant to expose a pre-computed answer key aligned

@@ -1,14 +1,94 @@
+import string
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth_utils import get_current_user
+from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
 from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
-from fastapi import HTTPException
-
+from app.schemas.variants import (
+    GenerateVariantsRequest,
+    GenerateVariantsResponse,
+    RegenerateVariantsRequest,
+    RegenerateVariantsResponse,
+    VariantResponse,
+    VariantStrategy,
+)
 
 router = APIRouter(prefix="/exams", tags=["exams"])
+
+_VARIANT_LABELS = string.ascii_uppercase[:26]
+
+_EXAM_OWNER_SELECT = """
+    SELECT
+        exam_id,
+        offering_id,
+        created_by_user_id,
+        exam_title,
+        exam_date,
+        instructions,
+        total_marks,
+        status,
+        created_at
+    FROM exam
+    WHERE exam_id = $1
+"""
+
+_VARIANT_SELECT = """
+    SELECT
+        variant_id,
+        exam_id,
+        variant_label,
+        status,
+        generated_at
+    FROM exam_variant
+    WHERE exam_id = $1
+    ORDER BY variant_label
+"""
+
+
+async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
+    row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam not found",
+        )
+    require_owner(row["created_by_user_id"], current_user)
+    return dict(row)
+
+
+def _build_stub_variants(
+    exam_id: int,
+    count: int,
+    strategy: VariantStrategy,
+) -> list[VariantResponse]:
+    now = datetime.now(timezone.utc)
+    return [
+        VariantResponse(
+            variant_id=index,
+            exam_id=exam_id,
+            variant_label=_VARIANT_LABELS[index - 1],
+            status="generated",
+            generated_at=now,
+        )
+        for index in range(1, count + 1)
+    ]
+
+
+def _stub_generate_response(
+    exam_id: int,
+    count: int,
+    strategy: VariantStrategy,
+) -> GenerateVariantsResponse:
+    return GenerateVariantsResponse(
+        exam_id=exam_id,
+        count=count,
+        strategy=strategy,
+        variants=_build_stub_variants(exam_id, count, strategy),
+        stub=True,
+    )
 
 
 @router.get("", response_model=list[ExamResponse])
@@ -190,3 +270,55 @@ async def update_exam(
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
 
     return dict(row)
+
+
+@router.post(
+    "/{exam_id}/generate-variants",
+    response_model=GenerateVariantsResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def generate_exam_variants(
+    exam_id: int,
+    payload: GenerateVariantsRequest,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    FR13.6 scaffold — validates input and returns stub variant labels (A–Z).
+
+    Real shuffle and persistence land in Feature 13 PR #166.
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+    return _stub_generate_response(exam_id, payload.count, payload.strategy)
+
+
+@router.get("/{exam_id}/variants", response_model=list[VariantResponse])
+async def list_exam_variants(
+    exam_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """List generated variants for an owned exam."""
+    await _require_owned_exam(db, exam_id, current_user)
+    rows = await db.fetch(_VARIANT_SELECT, exam_id)
+    return [dict(row) for row in rows]
+
+
+@router.patch(
+    "/{exam_id}/variants",
+    response_model=RegenerateVariantsResponse,
+)
+async def regenerate_exam_variants(
+    exam_id: int,
+    payload: RegenerateVariantsRequest,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    FR13.6 scaffold — validates regenerate input and returns stub variants.
+
+    PR #166 will delete existing generated variants and write new rows.
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+    stub = _stub_generate_response(exam_id, payload.count, payload.strategy)
+    return RegenerateVariantsResponse(**stub.model_dump())
