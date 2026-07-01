@@ -309,3 +309,48 @@ async def bulk_add_exam_questions(
         instructor_id,
         exam_question_ids=created_ids,
     )
+
+
+
+@router.delete(
+    "/{exam_id}/questions/{exam_question_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def remove_exam_question(
+    exam_id: int,
+    exam_question_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Remove an attached question from a draft exam.
+
+    The exam and exam_question must both belong to the current instructor's
+    exam. Missing exams, non-owned exams, and non-owned exam_question rows are
+    returned as 404 to avoid leaking another instructor's data.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    row = await db.fetchrow(
+        """
+        DELETE FROM exam_question eq
+        USING exam e
+        WHERE eq.exam_id = e.exam_id
+          AND eq.exam_id = $1
+          AND eq.exam_question_id = $2
+          AND e.created_by_user_id = $3
+        RETURNING eq.exam_question_id
+        """,
+        exam_id,
+        exam_question_id,
+        int(current_user["sub"]),
+    )
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam question not found",
+        )
+
+    return None
