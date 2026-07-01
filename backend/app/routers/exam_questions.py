@@ -280,8 +280,19 @@ async def bulk_add_exam_questions(
         question_numbers,
     )
 
-    existing_question_ids = {row["question_id"] for row in existing_rows}
-    existing_question_numbers = {row["question_number"] for row in existing_rows}
+    requested_question_ids = set(question_ids)
+    requested_question_numbers = set(question_numbers)
+
+    existing_question_ids = {
+        row["question_id"]
+        for row in existing_rows
+        if row["question_id"] in requested_question_ids
+    }
+    existing_question_numbers = {
+        row["question_number"]
+        for row in existing_rows
+        if row["question_number"] in requested_question_numbers
+    }
 
     if existing_question_ids:
         raise HTTPException(
