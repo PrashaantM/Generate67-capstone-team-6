@@ -1,6 +1,58 @@
 # Individual Project Log
 #
 
+
+
+<br><br>
+# Cycle Date Range: June 26, 2026 - July 7, 2026
+
+## Time Reporting
+
+![Clockify report](gabriel_clockify_july7.jpg)
+
+* **Total Hours this Cycle:** 00:00:00
+
+### Cycle Goal Review (Retrospective)
+
+
+
+## June 30, 2026 daily log
+### Time Reporting
+* **Total Hours:** 03:15:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Feature12/102/exam mgt frontend
+* **Associated Project Board Tasks:** [Task IDs: #137, 102]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Feature - Feature12/102/exam mgt frontend | [#137] | 03:35 | Completed | S | Worked on exam management CRUD. |
+
+| Reviewed teammates work | [#N/A] | 00:30 | Completed | S | Reviewed and suggested changes to PRs including requesting SQL update changes to teammates  before merge. |
+
+
+
+## June 28, 2026 daily log
+### Time Reporting
+* **Total Hours:** 01:15:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Weekly log update and PR housekeeping for FR12.1
+* **Associated Project Board Tasks:** [Task IDs: #134]
+
+#### Detailed Task Breakdown
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Feature - duplicate exam mgt | [#133] | 00:35 | Completed | S | Worked on exam management CRUD. |
+
+| clarified recommended git work flow to tesing locally before pushing | [#N/A] | 00:30 | Completed | S | Updated approach to testing teammates individual branches before merge. |
+
+
+
+#
 <br><br>
 # Cycle Date Range: June 19, 2026 - June 25, 2026
 
@@ -39,9 +91,10 @@
 #### Detailed Task Breakdown
 | Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Updated personal daily logs (June 19–25) | [#134] | 00:35 | Completed | S | Documented pytest infrastructure work and exam management CRUD on `logs-gabriel` branch. |
-| PR review prep: confirmed diff is 8 files against `dev` | [#134] | 00:40 | Completed | S | `feature12/134/instructor-manage-exam` is one commit (`be6541c`) ahead of `dev`; base `main` incorrectly shows 158 files. |
+| Updated personal daily logs (June 19–25) | [#134] | 00:35 | Completed | S | Worked on pytest infrastructure work and exam management CRUD. |
+| Git chores: reviewed and rebased branch from the confirmed diff is 8 files against `dev` | [#134] | 00:40 | Completed | S | `feature12/134/instructor-manage-exam` is one commit (`be6541c`) ahead of `dev`; base `main` incorrectly shows 158 files. |
 | Coordinated branch naming (`feature12/134/instructor-manage-exam`) | [#134] | 00:30 | Completed | S | Replaced stale local `feature/fr12.1-exam-management`; cherry-picked exam commit onto latest `dev`. |
+
 
 
 ## June 24, 2026 daily log
