@@ -12,6 +12,11 @@ import Permissions from './pages/Permissions'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
+import ExamListView from './pages/ExamListView';
+import ExamEditorView from './pages/ExamEditorView';
+
+
+
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -83,7 +88,11 @@ export function AppRoutes() {
           <Route path="/banks" element={<QuestionBanks />} />
           <Route
             path="/banks/:bankId"
-            element={<QuestionBankDetailPage />}
+            element={<QuestionBankDetailPage />} />
+
+          {/* NEW EXAM MANAGEMENT ROUTES */}
+          <Route path="/exams" element={<ExamListView />} />
+          <Route path="/exams/:id/edit" element={<ExamEditorView />}
           />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
 

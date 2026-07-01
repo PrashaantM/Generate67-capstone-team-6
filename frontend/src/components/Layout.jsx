@@ -34,6 +34,8 @@ const INSTRUCTOR_NAV = [
     items: [
       { label: 'Courses', to: '/pair2', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
       { label: 'Question Banks', to: '/banks', icon: 'M9 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M15 3l2 2-8 8H7v-2l8-8z' },
+      // NEW EXAM LINK
+      {label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'},
     ],
   },
 ]
@@ -58,6 +60,7 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/pair2': 'Courses: A list of courses that the instructor can manage (to be implemented in the future)',
   '/banks': 'Question Banks',
+  '/exams': 'Exam Management',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/permissions': 'Permissions',
 }
