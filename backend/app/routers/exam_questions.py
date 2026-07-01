@@ -222,6 +222,18 @@ async def bulk_add_exam_questions(
     question_ids = [question.question_id for question in payload.questions]
     question_numbers = [question.question_number for question in payload.questions]
 
+    if len(set(question_ids)) != len(question_ids):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Duplicate question_id values are not allowed",
+        )
+
+    if len(set(question_numbers)) != len(question_numbers):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Duplicate question_number values are not allowed",
+        )
+
     eligible_rows = await db.fetch(
         """
         SELECT DISTINCT q.question_id

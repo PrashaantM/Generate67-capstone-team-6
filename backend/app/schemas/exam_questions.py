@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 
 class AvailableQuestionResponse(BaseModel):
@@ -29,20 +29,6 @@ class ExamQuestionCreate(BaseModel):
 
 class ExamQuestionBulkCreate(BaseModel):
     questions: list[ExamQuestionCreate] = Field(..., min_length=1)
-
-    @model_validator(mode="after")
-    def prevent_duplicate_questions_and_numbers(self):
-        question_ids = [question.question_id for question in self.questions]
-        question_numbers = [question.question_number for question in self.questions]
-
-        if len(set(question_ids)) != len(question_ids):
-            raise ValueError("Duplicate question_id values are not allowed")
-
-        if len(set(question_numbers)) != len(question_numbers):
-            raise ValueError("Duplicate question_number values are not allowed")
-
-        return self
-
 
 class ExamQuestionResponse(BaseModel):
     exam_question_id: int
