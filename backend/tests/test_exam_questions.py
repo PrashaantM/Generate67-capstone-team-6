@@ -261,3 +261,480 @@ def test_available_questions_query_is_limited_to_owned_exam_and_banks():
     assert "e.created_by_user_id = $2" in query
     assert "qb.created_by_user_id = $2" in query
     assert args == (1, 1)
+
+
+class FakeExamQuestionMutationDB:
+    def __init__(
+        self,
+        *,
+        exam_exists: bool = True,
+        exam_owner_id: int = 1,
+        exam_status: str = "draft",
+        eligible_question_ids=None,
+        existing_exam_questions=None,
+        delete_returns_row: bool = True,
+    ):
+        self.exam_exists = exam_exists
+        self.exam_owner_id = exam_owner_id
+        self.exam_status = exam_status
+        self.eligible_question_ids = (
+            set(eligible_question_ids)
+            if eligible_question_ids is not None
+            else {12, 18}
+        )
+        self.exam_questions = (
+            list(existing_exam_questions)
+            if existing_exam_questions is not None
+            else []
+        )
+        self.delete_returns_row = delete_returns_row
+        self.next_exam_question_id = 100
+        self.fetch_queries = []
+        self.fetch_args = []
+        self.fetchrow_queries = []
+        self.fetchrow_args = []
+
+    def _attached_response_row(self, row):
+        question_id = row["question_id"]
+        metadata = {
+            12: {
+                "question_text": "What is a loop?",
+                "difficulty": "easy",
+                "topic": "loops",
+                "learning_outcome": "Understand iteration",
+                "status": "active",
+                "bank_id": 3,
+                "bank_name": "COSC 121 Midterm Bank",
+            },
+            18: {
+                "question_text": "What is recursion?",
+                "difficulty": "medium",
+                "topic": "recursion",
+                "learning_outcome": "Understand recursive functions",
+                "status": "active",
+                "bank_id": 4,
+                "bank_name": "COSC 121 Final Bank",
+            },
+        }.get(
+            question_id,
+            {
+                "question_text": f"Question {question_id}",
+                "difficulty": "easy",
+                "topic": "general",
+                "learning_outcome": "General outcome",
+                "status": "active",
+                "bank_id": 3,
+                "bank_name": "COSC 121 Midterm Bank",
+            },
+        )
+
+        return {
+            "exam_question_id": row["exam_question_id"],
+            "exam_id": row["exam_id"],
+            "question_id": question_id,
+            "question_number": row["question_number"],
+            "marks": float(row["marks"]),
+            **metadata,
+        }
+
+    async def fetchrow(self, query, *args):
+        self.fetchrow_queries.append(query)
+        self.fetchrow_args.append(args)
+
+        if "DELETE FROM exam_question" in query:
+            if not self.delete_returns_row:
+                return None
+
+            exam_id = args[0]
+            exam_question_id = args[1]
+            for index, row in enumerate(self.exam_questions):
+                if (
+                    row["exam_id"] == exam_id
+                    and row["exam_question_id"] == exam_question_id
+                ):
+                    self.exam_questions.pop(index)
+                    return {"exam_question_id": exam_question_id}
+
+            return None
+
+        if "INSERT INTO exam_question" in query:
+            row = {
+                "exam_question_id": self.next_exam_question_id,
+                "exam_id": args[0],
+                "question_id": args[1],
+                "question_number": args[2],
+                "marks": args[3],
+            }
+            self.next_exam_question_id += 1
+            self.exam_questions.append(row)
+            return {"exam_question_id": row["exam_question_id"]}
+
+        if "FROM exam" in query:
+            if not self.exam_exists:
+                return None
+
+            return {
+                "exam_id": args[0],
+                "offering_id": 7,
+                "created_by_user_id": self.exam_owner_id,
+                "status": self.exam_status,
+            }
+
+        return None
+
+    async def fetch(self, query, *args):
+        self.fetch_queries.append(query)
+        self.fetch_args.append(args)
+
+        if "COUNT(ao.answer_option_id)" in query:
+            return []
+
+        if "SELECT DISTINCT q.question_id" in query:
+            requested_question_ids = set(args[2])
+            return [
+                {"question_id": question_id}
+                for question_id in sorted(
+                    requested_question_ids & self.eligible_question_ids
+                )
+            ]
+
+        if "SELECT question_id, question_number" in query:
+            requested_question_ids = set(args[1])
+            requested_question_numbers = set(args[2])
+
+            return [
+                {
+                    "question_id": row["question_id"],
+                    "question_number": row["question_number"],
+                }
+                for row in self.exam_questions
+                if row["exam_id"] == args[0]
+                and (
+                    row["question_id"] in requested_question_ids
+                    or row["question_number"] in requested_question_numbers
+                )
+            ]
+
+        if "SELECT DISTINCT ON (eq.exam_question_id)" in query:
+            exam_id = args[0]
+            exam_question_ids = None
+
+            if len(args) >= 3:
+                exam_question_ids = set(args[2])
+
+            rows = []
+            for row in self.exam_questions:
+                if row["exam_id"] != exam_id:
+                    continue
+
+                if (
+                    exam_question_ids is not None
+                    and row["exam_question_id"] not in exam_question_ids
+                ):
+                    continue
+
+                rows.append(self._attached_response_row(row))
+
+            return sorted(rows, key=lambda row: row["question_number"])
+
+        return []
+
+
+def test_instructor_can_list_questions_attached_to_owned_exam():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.get(
+        "/api/v1/exams/5/questions",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "exam_question_id": 10,
+            "exam_id": 5,
+            "question_id": 12,
+            "question_number": 1,
+            "marks": 2.0,
+            "question_text": "What is a loop?",
+            "difficulty": "easy",
+            "topic": "loops",
+            "learning_outcome": "Understand iteration",
+            "status": "active",
+            "bank_id": 3,
+            "bank_name": "COSC 121 Midterm Bank",
+        }
+    ]
+
+
+def test_empty_exam_returns_empty_attached_question_list():
+    client = build_test_client(FakeExamQuestionMutationDB(existing_exam_questions=[]))
+
+    response = client.get(
+        "/api/v1/exams/5/questions",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_instructor_can_bulk_add_valid_questions_to_draft_exam():
+    db = FakeExamQuestionMutationDB(eligible_question_ids={12, 18})
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 2},
+                {"question_id": 18, "question_number": 2, "marks": 3},
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+
+    body = response.json()
+    assert [row["question_id"] for row in body] == [12, 18]
+    assert [row["question_number"] for row in body] == [1, 2]
+    assert [row["marks"] for row in body] == [2.0, 3.0]
+    assert body[0]["bank_name"] == "COSC 121 Midterm Bank"
+    assert body[1]["bank_name"] == "COSC 121 Final Bank"
+
+
+def test_cannot_add_question_from_another_course_bank():
+    db = FakeExamQuestionMutationDB(eligible_question_ids={12})
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 99, "question_number": 1, "marks": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "One or more questions are not eligible for this exam"
+
+
+def test_cannot_add_archived_question():
+    db = FakeExamQuestionMutationDB(eligible_question_ids=set())
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "One or more questions are not eligible for this exam"
+
+
+def test_cannot_add_duplicate_questions_in_same_payload():
+    client = build_test_client(FakeExamQuestionMutationDB())
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 2},
+                {"question_id": 12, "question_number": 2, "marks": 3},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Duplicate question_id values are not allowed"
+
+
+def test_cannot_use_duplicate_question_numbers_in_same_payload():
+    client = build_test_client(FakeExamQuestionMutationDB())
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 2},
+                {"question_id": 18, "question_number": 1, "marks": 3},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Duplicate question_number values are not allowed"
+
+
+def test_cannot_add_question_already_attached_to_exam():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 2, "marks": 3},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "One or more questions are already attached to this exam"
+
+
+def test_cannot_use_question_number_already_used_in_exam():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 18, "question_number": 1, "marks": 3},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "One or more question numbers are already used in this exam"
+
+
+def test_cannot_use_zero_or_negative_marks():
+    client = build_test_client(FakeExamQuestionMutationDB())
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 0},
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_cannot_modify_another_instructors_exam():
+    client = build_test_client(FakeExamQuestionMutationDB(exam_owner_id=2))
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Resource not found"
+
+
+def test_cannot_bulk_add_to_non_draft_exam():
+    client = build_test_client(FakeExamQuestionMutationDB(exam_status="finalized"))
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1, "marks": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_instructor_can_remove_attached_question_from_draft_exam():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.delete(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 204
+    assert db.exam_questions == []
+
+
+def test_cannot_remove_another_instructors_exam_question():
+    client = build_test_client(FakeExamQuestionMutationDB(exam_owner_id=2))
+
+    response = client.delete(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Resource not found"
+
+
+def test_remove_returns_404_when_exam_question_not_found():
+    client = build_test_client(FakeExamQuestionMutationDB(delete_returns_row=False))
+
+    response = client.delete(
+        "/api/v1/exams/5/questions/999",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Exam question not found"
