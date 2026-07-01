@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor, require_owner
 from app.database import get_db
-from app.schemas.exam_questions import AvailableQuestionResponse
+from app.schemas.exam_questions import AvailableQuestionResponse, ExamQuestionResponse
 
 
 router = APIRouter(prefix="/exams", tags=["exam-questions"])
@@ -101,6 +101,64 @@ async def list_available_questions(
             q.learning_outcome,
             q.status
         ORDER BY qb.bank_name, q.question_id
+        """,
+        exam_id,
+        instructor_id,
+    )
+
+    return [dict(row) for row in rows]
+
+
+
+@router.get(
+    "/{exam_id}/questions",
+    response_model=list[ExamQuestionResponse],
+)
+async def list_exam_questions(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    List questions already attached to an instructor-owned exam.
+
+    Questions are returned in exam order and include their source bank metadata
+    so the frontend can show where each attached question came from.
+    """
+    instructor_id = int(current_user["sub"])
+
+    await _require_owned_exam(db, exam_id, current_user)
+
+    rows = await db.fetch(
+        """
+        SELECT
+            eq.exam_question_id,
+            eq.exam_id,
+            eq.question_id,
+            eq.question_number,
+            eq.marks::float AS marks,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status,
+            qb.bank_id,
+            qb.bank_name
+        FROM exam_question eq
+        JOIN exam e
+          ON e.exam_id = eq.exam_id
+        JOIN question q
+          ON q.question_id = eq.question_id
+        JOIN question_bank_question qbq
+          ON qbq.question_id = q.question_id
+        JOIN question_bank qb
+          ON qb.bank_id = qbq.bank_id
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+         AND co.course_id = qb.course_id
+        WHERE eq.exam_id = $1
+          AND e.created_by_user_id = $2
+        ORDER BY eq.question_number
         """,
         exam_id,
         instructor_id,
