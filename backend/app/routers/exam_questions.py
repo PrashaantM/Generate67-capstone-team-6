@@ -2,7 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor, require_owner
 from app.database import get_db
-from app.schemas.exam_questions import AvailableQuestionResponse, ExamQuestionResponse
+from app.schemas.exam_questions import (
+    AvailableQuestionResponse,
+    ExamQuestionBulkCreate,
+    ExamQuestionResponse,
+)
 
 
 router = APIRouter(prefix="/exams", tags=["exam-questions"])
@@ -11,7 +15,9 @@ router = APIRouter(prefix="/exams", tags=["exam-questions"])
 _EXAM_OWNER_SELECT = """
     SELECT
         exam_id,
-        created_by_user_id
+        offering_id,
+        created_by_user_id,
+        status
     FROM exam
     WHERE exam_id = $1
 """
@@ -34,6 +40,66 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
 
     require_owner(exam["created_by_user_id"], current_user)
     return dict(exam)
+
+
+def _require_draft_exam(exam: dict) -> None:
+    if exam.get("status") != "draft":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Exam must be in draft status",
+        )
+
+
+async def _fetch_exam_question_rows(
+    db,
+    exam_id: int,
+    instructor_id: int,
+    exam_question_ids: list[int] | None = None,
+) -> list[dict]:
+    id_filter = ""
+    args = [exam_id, instructor_id]
+
+    if exam_question_ids is not None:
+        id_filter = "AND eq.exam_question_id = ANY($3::int[])"
+        args.append(exam_question_ids)
+
+    rows = await db.fetch(
+        f"""
+        SELECT DISTINCT ON (eq.exam_question_id)
+            eq.exam_question_id,
+            eq.exam_id,
+            eq.question_id,
+            eq.question_number,
+            eq.marks::float AS marks,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status,
+            qb.bank_id,
+            qb.bank_name
+        FROM exam_question eq
+        JOIN exam e
+          ON e.exam_id = eq.exam_id
+        JOIN question q
+          ON q.question_id = eq.question_id
+        JOIN question_bank_question qbq
+          ON qbq.question_id = q.question_id
+        JOIN question_bank qb
+          ON qb.bank_id = qbq.bank_id
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+         AND co.course_id = qb.course_id
+        WHERE eq.exam_id = $1
+          AND e.created_by_user_id = $2
+          {id_filter}
+        ORDER BY eq.exam_question_id, eq.question_number, qb.bank_id
+        """,
+        *args,
+    )
+
+    result = [dict(row) for row in rows]
+    return sorted(result, key=lambda row: row["question_number"])
 
 
 @router.get(
@@ -109,7 +175,6 @@ async def list_available_questions(
     return [dict(row) for row in rows]
 
 
-
 @router.get(
     "/{exam_id}/questions",
     response_model=list[ExamQuestionResponse],
@@ -129,39 +194,118 @@ async def list_exam_questions(
 
     await _require_owned_exam(db, exam_id, current_user)
 
-    rows = await db.fetch(
+    return await _fetch_exam_question_rows(db, exam_id, instructor_id)
+
+
+@router.post(
+    "/{exam_id}/questions/bulk",
+    response_model=list[ExamQuestionResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+async def bulk_add_exam_questions(
+    exam_id: int,
+    payload: ExamQuestionBulkCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Attach selected questions to a draft exam.
+
+    This endpoint creates exam_question rows only. It references existing
+    questions and does not copy question text, create answer keys, generate
+    variants, update marks later, or reorder existing exam questions.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    question_ids = [question.question_id for question in payload.questions]
+    question_numbers = [question.question_number for question in payload.questions]
+
+    eligible_rows = await db.fetch(
         """
-        SELECT
-            eq.exam_question_id,
-            eq.exam_id,
-            eq.question_id,
-            eq.question_number,
-            eq.marks::float AS marks,
-            q.question_text,
-            q.difficulty,
-            q.topic,
-            q.learning_outcome,
-            q.status,
-            qb.bank_id,
-            qb.bank_name
-        FROM exam_question eq
-        JOIN exam e
-          ON e.exam_id = eq.exam_id
-        JOIN question q
-          ON q.question_id = eq.question_id
-        JOIN question_bank_question qbq
-          ON qbq.question_id = q.question_id
-        JOIN question_bank qb
-          ON qb.bank_id = qbq.bank_id
+        SELECT DISTINCT q.question_id
+        FROM exam e
         JOIN course_offering co
           ON co.offering_id = e.offering_id
-         AND co.course_id = qb.course_id
-        WHERE eq.exam_id = $1
+        JOIN question_bank qb
+          ON qb.course_id = co.course_id
+        JOIN question_bank_question qbq
+          ON qbq.bank_id = qb.bank_id
+        JOIN question q
+          ON q.question_id = qbq.question_id
+        WHERE e.exam_id = $1
           AND e.created_by_user_id = $2
-        ORDER BY eq.question_number
+          AND qb.created_by_user_id = $2
+          AND qb.status = 'active'
+          AND q.status = 'active'
+          AND q.question_id = ANY($3::int[])
         """,
         exam_id,
         instructor_id,
+        question_ids,
     )
 
-    return [dict(row) for row in rows]
+    eligible_question_ids = {row["question_id"] for row in eligible_rows}
+    if eligible_question_ids != set(question_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="One or more questions are not eligible for this exam",
+        )
+
+    existing_rows = await db.fetch(
+        """
+        SELECT question_id, question_number
+        FROM exam_question
+        WHERE exam_id = $1
+          AND (
+            question_id = ANY($2::int[])
+            OR question_number = ANY($3::int[])
+          )
+        """,
+        exam_id,
+        question_ids,
+        question_numbers,
+    )
+
+    existing_question_ids = {row["question_id"] for row in existing_rows}
+    existing_question_numbers = {row["question_number"] for row in existing_rows}
+
+    if existing_question_ids:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="One or more questions are already attached to this exam",
+        )
+
+    if existing_question_numbers:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="One or more question numbers are already used in this exam",
+        )
+
+    created_ids = []
+    for question in payload.questions:
+        row = await db.fetchrow(
+            """
+            INSERT INTO exam_question (
+                exam_id,
+                question_id,
+                question_number,
+                marks
+            )
+            VALUES ($1, $2, $3, $4)
+            RETURNING exam_question_id
+            """,
+            exam_id,
+            question.question_id,
+            question.question_number,
+            question.marks,
+        )
+        created_ids.append(row["exam_question_id"])
+
+    return await _fetch_exam_question_rows(
+        db,
+        exam_id,
+        instructor_id,
+        exam_question_ids=created_ids,
+    )
