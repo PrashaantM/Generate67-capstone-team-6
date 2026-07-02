@@ -54,16 +54,12 @@ export default client
 
 
 // --- EXAM MANAGEMENT API ---
-
 export async function fetchExams(status = null) {
   try {
-    console.log("Attempting to fetch exams from:", `${API_URL}/exams`);
     // Pass params as part of the config object
     const response = await client.get('/exams', { params: status ? { status } : {} });
-    console.log("Fetch success:", response.data);
     return response;
   } catch (error) {
-    console.error("Fetch error details:", error.response || error);
     throw error; // Re-throw so your UI component can handle the error
   }
 }

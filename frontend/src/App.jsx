@@ -3,7 +3,6 @@ import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
-
 import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
@@ -14,10 +13,6 @@ import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamListView from './pages/ExamListView';
 import ExamEditorView from './pages/ExamEditorView';
-
-
-
-
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
 /* ------------------------------------------------------------------ */
@@ -51,7 +46,6 @@ export function AdminRoute() {
     return <Navigate to="/login" replace />
   }
 }
-
 /* ------------------------------------------------------------------ */
 /*                            dashboards                              */
 /* ------------------------------------------------------------------ */
@@ -69,7 +63,6 @@ function Pair2() {
 function Pair3() {
   return <h1>Pair 3</h1>
 }
-
 /* ------------------------------------------------------------------ */
 /*                             routes                                 */
 /* ------------------------------------------------------------------ */
@@ -108,7 +101,6 @@ export function AppRoutes() {
     </Routes>
   )
 }
-
 /* ------------------------------------------------------------------ */
 /*                              app                                   */
 /* ------------------------------------------------------------------ */
@@ -122,9 +114,6 @@ export default function App() {
     </BrowserRouter>
   )
 }
-
-
-
 /*
 Admin:
 admin@example.com | password123

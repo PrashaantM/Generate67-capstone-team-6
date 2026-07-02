@@ -1,85 +1,142 @@
-import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom'; // Keep this for .toBeInTheDocument()
-import { BrowserRouter } from 'react-router-dom';
-import { vi } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import ExamListView from '../pages/ExamListView';
-import * as clientAPI from '../api/client';
+import * as api from '../api/client';
 
-// 1. Mock the specific functions from your API client
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   updateExam: vi.fn(),
-  duplicateExam: vi.fn()
+  duplicateExam: vi.fn(),
 }));
 
-// Wrap the component in a Router because it uses the `useNavigate` hook
 const renderWithRouter = (ui) => {
-  return render(<BrowserRouter>{ui}</BrowserRouter>);
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
 };
 
 describe('ExamListView Component', () => {
-
   beforeEach(() => {
-    // Clear any previous mock tracking before each test
     vi.clearAllMocks();
   });
 
-  test('displays loading indicator initially', () => {
-    // We don't resolve the promise immediately so we can see the loading state
-    clientAPI.fetchExams.mockImplementation(() => new Promise(() => {}));
+  it('renders exam data successfully', async () => {
+    const mockData = {
+      data: [{
+        exam_id: 101,
+        exam_title: "Math Final",
+        exam_date: "2026-12-15",
+        total_marks: 100,
+        status: "draft"
+      }]
+    };
+    api.fetchExams.mockResolvedValue(mockData);
 
     renderWithRouter(<ExamListView />);
 
-    expect(screen.getByText(/Loading exams.../i)).toBeInTheDocument();
+    // 1. Wait for the exam title to appear in the document
+    const examTitle = await screen.findByRole('cell', { name: "Math Final" });
+    expect(api.fetchExams).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('2026-12-15')).toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(screen.getByText('Draft')).toBeInTheDocument();
+
+
+
+    // 2. Now verify the table is in the document
+    const table = screen.getByTestId('exam-table');
+    expect(table).toBeInTheDocument();
   });
 
-  test('renders exam data successfully', async () => {
-    const mockData = {
+  it('renders exam data successfully with N/A fallbacks', async () => {
+    api.fetchExams.mockResolvedValue({
+      data: [{
+        exam_id: 102,
+        exam_title: "Physics",
+        exam_date: null,
+        total_marks: null,
+        status: "draft"
+      }]
+    });
+    
+
+    renderWithRouter(<ExamListView />);
+
+    // Wait for the title
+    await screen.findByText('Physics');
+
+    // Verify title is present
+    expect(screen.getAllByText('N/A')).toHaveLength(2); // One for date, one for total marks
+  });
+
+  it('displays an error message if the API call fails', async () => {
+    api.fetchExams.mockRejectedValue(new Error('Network Error'));
+
+    renderWithRouter(<ExamListView />);
+
+    // Wait for the error div to appear
+    const errorMsg = await screen.findByText('Failed to load exams. Please try again.');
+    expect(errorMsg).toBeInTheDocument();
+  });
+
+
+  //empty test to ensure the test suite runs without errors
+  it('renders empty state when API returns no exams', async () => {
+    api.fetchExams.mockResolvedValue({ data: [] });
+
+    renderWithRouter(<ExamListView />);
+
+    expect(
+      await screen.findByText(/No exams found/i)
+    ).toBeInTheDocument();
+
+    expect(screen.queryByTestId('exam-table')).not.toBeInTheDocument();
+  });
+
+it('renders multiple exams correctly', async () => {
+    api.fetchExams.mockResolvedValue({
       data: [
         {
-          exam_id: 101,
-          exam_title: "Math Final",
-          subject: "MATH 101",
-          exam_date: "2026-12-15",
-          duration: 180,
-          total_marks: 100,
+          exam_id: 1,
+          exam_title: "Chemistry Midterm",
+          exam_date: "2026-11-20",
+          total_marks: 80,
+          status: "published"
+        },
+        {
+          exam_id: 104,
+          exam_title: "Biology Final",
+          exam_date: "2026-12-10",
+          total_marks: 90,
           status: "finalized"
         }
       ]
-    };
-
-    clientAPI.fetchExams.mockResolvedValue(mockData);
+    });
 
     renderWithRouter(<ExamListView />);
 
-    // Wait for the API call to resolve and the table to render
-    await waitFor(() => {
-      expect(screen.getByText('Math Final')).toBeInTheDocument();
-    });
-
-    expect(screen.getByText('#101')).toBeInTheDocument();
-    expect(screen.getByText('MATH 101')).toBeInTheDocument();
-    expect(screen.getByText('Finalized')).toBeInTheDocument();
+    // Verify both exam titles are present
+    expect(await screen.findByText("Chemistry Midterm")).toBeInTheDocument();
+    expect(await screen.findByText("Biology Final")).toBeInTheDocument();
+    expect(api.fetchExams).toHaveBeenCalledTimes(1);
   });
 
-  test('displays empty state when no exams are returned', async () => {
-    clientAPI.fetchExams.mockResolvedValue({ data: [] });
+  //renders total marks as 0 instead of N/A
+  it('renders total marks as 0 instead of N/A', async () => {
+    api.fetchExams.mockResolvedValue({
+      data: [{
+        exam_id: 105,
+        exam_title: "History Quiz",
+        exam_date: "2026-10-05",
+        total_marks: 0,
+        status: "draft"
+      }]
+    });
 
     renderWithRouter(<ExamListView />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/No exams found/i)).toBeInTheDocument();
-    });
+    await screen.findByText('History Quiz');
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.queryByText('N/A')).not.toBeInTheDocument();  
   });
 
-  test('displays an error message if the API call fails', async () => {
-    clientAPI.fetchExams.mockRejectedValue(new Error('Network Error'));
 
-    renderWithRouter(<ExamListView />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Failed to load exams/i)).toBeInTheDocument();
-    });
-  });
 });

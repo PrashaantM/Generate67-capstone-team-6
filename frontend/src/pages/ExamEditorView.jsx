@@ -1,76 +1,54 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { fetchExamById, fetchQuestions } from '../api/client';
+import { useParams, useNavigate } from 'react-router-dom';
+import { fetchExamById } from '../api/client';
 
 export default function ExamEditorView() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [examDetails, setExamDetails] = useState(null);
-  const [availableQuestions, setAvailableQuestions] = useState([]);
-  const [selectedQuestionIds, setSelectedQuestionIds] = useState([]);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    // 1. Fetch data
-    const loadData = async () => {
-      try {
-        const examRes = await fetchExamById(id);
-        setExamDetails(examRes.data);
-        // Assuming bankId is part of the exam details, or fetched separately
-        const questionsRes = await fetchQuestions(examRes.data.bank_id || 1);
-        setAvailableQuestions(questionsRes.data);
-      } catch (err) {
-        console.error("Failed to load editor data", err);
-      }
-    };
-    loadData();
+    // ONLY fetch exam metadata. Question fetching is reserved for Feature 11.
+    fetchExamById(id)
+      .then(res => setExamDetails(res.data))
+      .catch(err => setError("Failed to load exam details."));
   }, [id]);
 
-  const toggleQuestion = (questionId) => {
-    setSelectedQuestionIds(prev =>
-      prev.includes(questionId)
-        ? prev.filter(qId => qId !== questionId)
-        : [...prev, questionId]
-    );
-  };
-
-  if (!examDetails) return <div className="p-6">Loading exam editor...</div>;
+  if (error) return <div className="p-6 text-red-600">{error}</div>;
+  if (!examDetails) return <div className="p-6">Loading exam details...</div>;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <h2 className="text-2xl font-bold mb-6">Editing: {examDetails.exam_title}</h2>
-
-      <div className="grid grid-cols-2 gap-8">
-        {/* Column 1: Available Questions */}
-        <div className="border p-4 rounded shadow-sm">
-          <h3 className="font-semibold mb-3">Question Bank</h3>
-          <ul className="space-y-2">
-            {availableQuestions.map(q => (
-              <li key={q.id} className="p-2 border rounded flex justify-between">
-                {q.text}
-                <button
-                  onClick={() => toggleQuestion(q.id)}
-                  className="text-sm bg-blue-500 text-white px-2 py-1 rounded"
-                >
-                  {selectedQuestionIds.includes(q.id) ? 'Remove' : 'Add'}
-                </button>
-              </li>
-            ))}
-          </ul>
+    <div className="p-6 max-w-4xl mx-auto">
+      <header className="mb-6 flex justify-between items-center">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800">
+            Exam Settings: {examDetails.exam_title}
+          </h2>
+          <p className="text-gray-500">Status: {examDetails.status}</p>
         </div>
+        <button
+          onClick={() => navigate('/exams')}
+          className="text-blue-600 hover:underline"
+        >
+          &larr; Back to Exams
+        </button>
+      </header>
 
-        {/* Column 2: Selected Questions */}
-        <div className="border p-4 rounded shadow-sm bg-gray-50">
-          <h3 className="font-semibold mb-3">Selected for Exam</h3>
-          <ul className="space-y-2">
-            {availableQuestions
-              .filter(q => selectedQuestionIds.includes(q.id))
-              .map(q => <li key={q.id} className="p-2 border bg-white rounded">{q.text}</li>)}
-          </ul>
-        </div>
+      <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
+        <p className="text-yellow-700">
+          <strong>Note:</strong> The Interactive Question Builder is currently under development (Feature 11).
+          Question selection and bank routing will be integrated here in a future PR.
+        </p>
       </div>
 
-      <button className="mt-6 bg-green-600 text-white py-2 px-6 rounded font-bold">
-        Save Exam Configuration
-      </button>
+      <div className="bg-white shadow rounded-lg p-6 border border-gray-200">
+        <h3 className="text-lg font-semibold mb-4">Exam Metadata</h3>
+        {/* Future PRs can add the form to update Title, Date, Duration here */}
+        <p className="text-gray-600 mb-2"><strong>Subject:</strong> {examDetails.subject}</p>
+        <p className="text-gray-600 mb-2"><strong>Date:</strong> {new Date(examDetails.exam_date).toLocaleDateString()}</p>
+        <p className="text-gray-600"><strong>Duration:</strong> {examDetails.duration} mins</p>
+      </div>
     </div>
   );
 }
