@@ -4,6 +4,7 @@ import {
   archiveQuestion,
   createQuestion,
   fetchQuestions,
+  importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
 import QuestionForm from '../components/questions/QuestionForm'
@@ -66,6 +67,9 @@ export default function QuestionBankDetailPage () {
   const [editingQuestion, setEditingQuestion] = useState(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [csvFile, setCsvFile] = useState(null)
+  const [importing, setImporting] = useState(false)
+  const [importErrors, setImportErrors] = useState([])
 
   const validBankId = /^\d+$/.test(bankId || '')
 
@@ -97,6 +101,7 @@ export default function QuestionBankDetailPage () {
     setEditingQuestion(null)
     setError('')
     setSuccess('')
+    setImportErrors([])
     setFormOpen(true)
   }
 
@@ -104,6 +109,7 @@ export default function QuestionBankDetailPage () {
     setEditingQuestion(question)
     setError('')
     setSuccess('')
+    setImportErrors([])
     setFormOpen(true)
   }
 
@@ -155,6 +161,7 @@ export default function QuestionBankDetailPage () {
 
     setError('')
     setSuccess('')
+    setImportErrors([])
 
     try {
       await archiveQuestion(bankId, question.question_id)
@@ -162,6 +169,39 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+    }
+  }
+
+  async function handleImportCsv (event) {
+    event.preventDefault()
+
+    if (!csvFile) {
+      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
+      return
+    }
+
+    setImporting(true)
+    setImportErrors([])
+    setError('')
+    setSuccess('')
+
+    try {
+      const result = await importQuestionsCsv(bankId, csvFile)
+      setSuccess(`Imported ${result.added} question(s) from CSV.`)
+      setCsvFile(null)
+      event.target.reset()
+      await loadQuestions()
+    } catch (requestError) {
+      const detail = requestError.response?.data?.detail
+      if (detail?.errors?.length) {
+        setImportErrors(detail.errors)
+      } else if (typeof detail === 'string') {
+        setImportErrors([{ row: 0, message: detail }])
+      } else {
+        setImportErrors([{ row: 0, message: 'CSV import failed.' }])
+      }
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -199,6 +239,53 @@ export default function QuestionBankDetailPage () {
         </p>
       )}
 
+      {!formOpen && (
+        <section className={styles.importPanel} aria-labelledby="import-csv-heading">
+          <h2 id="import-csv-heading" className={styles.importTitle}>
+            Import CSV
+          </h2>
+          <form onSubmit={handleImportCsv}>
+            <div className={styles.csvRow}>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                aria-label="CSV file"
+                className={styles.fileInput}
+                disabled={!validBankId || importing}
+                onChange={(event) =>
+                  setCsvFile(event.target.files?.[0] ?? null)
+                }
+              />
+              <button
+                type="submit"
+                className={styles.secondary}
+                disabled={!validBankId || importing}
+              >
+                {importing ? 'Importing…' : 'Upload CSV'}
+              </button>
+            </div>
+            <p className={styles.hint}>
+              Required columns: prompt, option_a, option_b, correct.
+              Optional: option_c–option_z, topic, difficulty,
+              learning_outcome, status.
+            </p>
+          </form>
+          {importErrors.length > 0 && (
+            <div className={styles.importError} role="alert">
+              <strong>CSV validation failed:</strong>
+              <ul className={styles.errorList}>
+                {importErrors.map((importError) => (
+                  <li key={`${importError.row}-${importError.message}`}>
+                    {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                    {importError.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
       {formOpen && (
         <div className={styles.formSection}>
           {saving && (
@@ -231,7 +318,7 @@ export default function QuestionBankDetailPage () {
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
           <h2>No questions yet</h2>
-          <p>Create the first question in this bank.</p>
+          <p>Create a question or import questions from a CSV file.</p>
         </div>
       )}
 

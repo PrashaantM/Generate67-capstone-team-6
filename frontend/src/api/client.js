@@ -49,4 +49,12 @@ export function archiveQuestion (bankId, questionId) {
   return client.delete(`/banks/${bankId}/questions/${questionId}`)
 }
 
+export function importQuestionsCsv (bankId, file) {
+  const form = new FormData()
+  form.append('file', file)
+  return client
+    .post(`/banks/${bankId}/questions/import`, form)
+    .then((res) => res.data)
+}
+
 export default client

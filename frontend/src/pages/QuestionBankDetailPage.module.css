@@ -99,6 +99,51 @@
   max-width: 58rem;
 }
 
+.importPanel {
+  margin-bottom: 1.5rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  padding: 1.25rem;
+}
+
+.importTitle {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+.csvRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.fileInput {
+  font-size: 0.875rem;
+  color: #4b5563;
+}
+
+.hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.importError {
+  margin-top: 0.75rem;
+  border-radius: 4px;
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+  padding: 0.75rem 1rem;
+}
+
+.errorList {
+  margin: 0.5rem 0 0 1.1rem;
+  padding: 0;
+}
+
 .questionList {
   display: grid;
   gap: 1rem;
