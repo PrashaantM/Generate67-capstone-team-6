@@ -406,6 +406,8 @@ async def import_questions_csv(
     if rows:
         await _recalculate_bank_stats(db, bank_id)
 
+    await _recalculate_bank_stats(db, bank_id)
+
     return QuestionImportResponse(added=len(rows), errors=[])
 
 
