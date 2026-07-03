@@ -24,11 +24,15 @@ class QuestionBankFakePool:
                 "bank_name": bank_name,
                 "description": description,
                 "status": status,
+                "difficulty": None,
+                "topics": None,
+                "learning_outcomes": None,
             }
         if "DELETE" in query:
             return {"bank_id": args[0]}
 
-    async def fetch(self, _query, course_id, user_id):
+    async def fetch(self, _query, *args):
+        course_id, user_id = args[0], args[1]
         return [
             {
                 "bank_id": 1,
@@ -37,6 +41,9 @@ class QuestionBankFakePool:
                 "bank_name": "Bank Name1",
                 "description": "This is the test bank name",
                 "status": "active",
+                "difficulty": "easy",
+                "topics": ["calculus", "algebra"],
+                "learning_outcomes": ["lo1"],
             }
         ]
 
@@ -134,6 +141,9 @@ def test_list_question_banks_valid():
             "created_by_user_id",
             "bank_name",
             "status",
+            "difficulty",
+            "topics",
+            "learning_outcomes",
         ]:
             assert col in item
 
@@ -149,7 +159,7 @@ class QuestionBankFakePoolEmpty:
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
 
-    async def fetch(self, _query, _course_id, _user_id):
+    async def fetch(self, _query, *args):
         return []
 
 
@@ -183,6 +193,9 @@ class QuestionBankFakePoolUpdate:
             "bank_name": bank_name if bank_name is not None else "Existing Name",
             "description": description,
             "status": status if status is not None else "active",
+            "difficulty": None,
+            "topics": None,
+            "learning_outcomes": None,
         }
 
 
@@ -633,3 +646,61 @@ def test_update_question_bank_status_valid_query():
     assert data["bank_id"] == 1 and data["status"] == "archived"
 
 
+# Tests for stats fields on create and filter params on list
+
+def test_create_question_bank_includes_stats_fields():
+    create_payload = {"course_id": 1, "bank_name": "StatsBank"}
+    response = client.post("/api/v1/banks", json=create_payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["difficulty"] is None
+    assert data["topics"] is None
+    assert data["learning_outcomes"] is None
+
+
+@pytest.mark.parametrize("status", ["active", "archived"])
+def test_list_question_banks_filter_by_status_valid(status):
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}?status={status}")
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("difficulty", ["easy", "medium", "hard"])
+def test_list_question_banks_filter_by_difficulty_valid(difficulty):
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}?difficulty={difficulty}")
+    assert response.status_code == 200
+
+
+def test_list_question_banks_filter_by_topic_valid():
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}?topic=calculus")
+    assert response.status_code == 200
+
+
+def test_list_question_banks_filter_by_learning_outcome_valid():
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}?learning_outcome=lo1")
+    assert response.status_code == 200
+
+
+def test_list_question_banks_filter_by_all_params():
+    course_id = 1
+    response = client.get(
+        f"/api/v1/banks/{course_id}?status=active&difficulty=easy&topic=calculus&learning_outcome=lo1"
+    )
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("difficulty", ["", "invalid", "EASY"])
+def test_list_question_banks_filter_by_difficulty_invalid(difficulty):
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}?difficulty={difficulty}")
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("status", ["", "invalid", "ACTIVE"])
+def test_list_question_banks_filter_by_status_invalid(status):
+    course_id = 1
+    response = client.get(f"/api/v1/banks/{course_id}?status={status}")
+    assert response.status_code == 422
