@@ -250,9 +250,7 @@ def test_delete_question_bank_valid():
 def test_delete_question_bank_invalid_bank_id():
     response = client.delete("/api/v1/banks/abc?course_id=1")
     assert response.status_code == 422
-    
-    
-    
+
 # Test for archive_question_bank
 class QuestionBankFakePoolStatusUpdate:
     async def fetchrow(self, query, *args):
@@ -281,7 +279,7 @@ def test_archive_question_bank_valid(status):
     assert response.status_code == 200
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == status
-    
+
 class QuestionBankFakePoolStatusUpdateInvalidCourseOwner:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
@@ -313,7 +311,7 @@ class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
         return None
-        
+
 invalid_bank_owner_app = FastAPI()
 invalid_bank_owner_pool = QuestionBankFakePoolStatusUpdateInvalidBankOwner()
 invalid_bank_owner_app.dependency_overrides[get_db] = lambda : invalid_bank_owner_pool
@@ -329,7 +327,7 @@ def test_archive_question_bank_invalid_bank_owner():
         json={"status": "archived"},
     )
     assert response.status_code == 404
-    
+
 
 def test_archive_question_bank_invalid_bank_id():
     response = update_status_client.patch('/api/v1/banks/"abc"/archive?course_id=1', json={"status":"archived"})
@@ -633,3 +631,5 @@ def test_update_question_bank_status_valid_query():
     assert status_update_pool.last_args == ("archived", bank_id, 1, course_id)
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == "archived"
+
+

@@ -149,9 +149,7 @@ async def update_question_bank_status(
     db = Depends(get_db),
 ):
     user_id = int(current_user.get("sub"))
-    await verify_course_owner(db, course_id, user_id)
-
-
+    await verify_course_owner(db, course_id,user_id)
     row = await db.fetchrow(
         """
         UPDATE question_bank
@@ -164,7 +162,6 @@ async def update_question_bank_status(
         user_id,
         course_id
     )
-
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
     return dict(row)
