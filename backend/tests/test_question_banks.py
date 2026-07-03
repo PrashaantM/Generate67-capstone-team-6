@@ -255,12 +255,16 @@ def test_delete_question_bank_invalid_bank_id():
     
 # Test for update_question_bank_status
 class QuestionBankFakePoolStatusUpdate:
+    def __init__(self):
+        self.last_query = None
+
     async def fetchrow(self, query, *args):
+        self.last_query = query
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
-        return{
-            "bank_id":args[1],
-            "status":args[0]
+        return {
+            "bank_id": args[1],
+            "status": args[0],
         }
 
 status_updateapp = FastAPI()
@@ -414,3 +418,19 @@ def test_create_question_bank_unauthorized_course():
     create_payload = {"course_id": 999, "bank_name": "TestBank1"}
     response = nocourseclient.post("/api/v1/banks", json=create_payload)
     assert response.status_code == 403
+
+def test_update_question_bank_status_valid_query():
+    bank_id = 1
+    course_id = 1
+    response = update_status_client.patch(
+        f"/api/v1/banks/{bank_id}/status?course_id={course_id}", json={"status": "archived"}
+    )
+    assert response.status_code == 200
+    # Verify the UPDATE query includes all security constraints in the WHERE clause
+    query = status_update_pool.last_query
+    assert query is not None
+    assert "bank_id" in query
+    assert "created_by_user_id" in query
+    assert "course_id" in query
+    data = response.json()
+    assert data["bank_id"] == 1 and data["status"] == "archived"

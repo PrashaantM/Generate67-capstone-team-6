@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import Field
-from app.auth_utils import get_current_user, require_instructor
+from app.auth_utils import require_instructor
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -153,14 +152,16 @@ async def update_question_bank_status(
         """
         UPDATE question_bank
         SET status = $1
-        WHERE bank_id = $2 AND created_by_user_id = $3
-        RETURNING bank_id, status
+        WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4
+        RETURNING bank_id, status, course_id
         """,
         status.status,
         bank_id,
-        user_id
+        user_id,
+        course_id
     )
 
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
     return dict(row)
+
