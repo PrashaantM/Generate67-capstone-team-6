@@ -12,11 +12,16 @@ Future compatibility:
   label text.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
-
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.questions import QuestionCreate, QuestionResponse, QuestionUpdate
+from app.parsers.question_csv import parse_question_csv
+from app.schemas.questions import (
+    QuestionCreate,
+    QuestionImportResponse,
+    QuestionResponse,
+    QuestionUpdate,
+)
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -69,6 +74,122 @@ async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id:
         )
 
     return question
+
+
+async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
+    """Return bank row when it is active and owned by the instructor."""
+
+    bank = await db.fetchrow(
+        """
+        SELECT bank_id
+        FROM question_bank
+        WHERE bank_id = $1
+          AND created_by_user_id = $2
+          AND status = 'active'
+        """,
+        bank_id,
+        instructor_id,
+    )
+
+    if not bank:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question bank not found",
+        )
+
+    return bank
+
+
+async def _persist_question(
+    db,
+    bank_id: int,
+    payload: QuestionCreate,
+    *,
+    source_meta: dict | None = None,
+) -> dict:
+    """Insert a question, link it to the bank, and create answer options."""
+
+    correct_indices = set(payload.correct_option_indices)
+    source_meta = source_meta or {}
+
+    question_row = await db.fetchrow(
+        """
+        INSERT INTO question (
+            question_text,
+            difficulty,
+            topic,
+            learning_outcome,
+            status
+        )
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING
+            question_id,
+            question_text,
+            difficulty,
+            topic,
+            learning_outcome,
+            status
+        """,
+        payload.question_text,
+        payload.difficulty,
+        payload.topic,
+        payload.learning_outcome,
+        payload.status,
+    )
+
+    question_id = question_row["question_id"]
+
+    await db.execute(
+        """
+        INSERT INTO question_bank_question (
+            bank_id,
+            question_id,
+            source_label,
+            source_exam_name,
+            source_year,
+            notes
+        )
+        VALUES ($1, $2, $3, $4, $5, $6)
+        """,
+        bank_id,
+        question_id,
+        source_meta.get("source_label"),
+        source_meta.get("source_exam_name"),
+        source_meta.get("source_year"),
+        source_meta.get("notes"),
+    )
+
+    answer_option_rows = []
+
+    for index, answer_option in enumerate(payload.answer_options):
+        answer_option_row = await db.fetchrow(
+            """
+            INSERT INTO answer_option (
+                question_id,
+                option_text,
+                default_label,
+                is_correct
+            )
+            VALUES ($1, $2, $3, $4)
+            RETURNING
+                answer_option_id,
+                option_text,
+                default_label,
+                is_correct
+            """,
+            question_id,
+            answer_option.option_text,
+            _default_label(index),
+            index in correct_indices,
+        )
+
+        answer_option_rows.append(dict(answer_option_row))
+
+    return {
+        **dict(question_row),
+        "bank_id": bank_id,
+        "answer_options": answer_option_rows,
+    }
 
 
 @router.get(
@@ -174,105 +295,51 @@ async def create_question(
 
     This endpoint intentionally does not implement:
     - question bank creation
-    - question import
     - exam construction
     - variant generation
     - answer key export
     """
     instructor_id = int(current_user["sub"])
 
-    bank = await db.fetchrow(
-        """
-        SELECT bank_id
-        FROM question_bank
-        WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND status = 'active'
-        """,
-        bank_id,
-        instructor_id,
-    )
-
-    if not bank:
-        # Return 404 instead of 403 so instructors cannot discover other users' banks.
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Question bank not found",
-        )
-
-    correct_indices = set(payload.correct_option_indices)
+    await _get_active_owned_bank(db, bank_id, instructor_id)
 
     async with db.transaction():
-        question_row = await db.fetchrow(
-            """
-            INSERT INTO question (
-                question_text,
-                difficulty,
-                topic,
-                learning_outcome,
-                status
-            )
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING
-                question_id,
-                question_text,
-                difficulty,
-                topic,
-                learning_outcome,
-                status
-            """,
-            payload.question_text,
-            payload.difficulty,
-            payload.topic,
-            payload.learning_outcome,
-            payload.status,
+        return await _persist_question(db, bank_id, payload)
+
+
+@router.post(
+    "/{bank_id}/questions/import",
+    response_model=QuestionImportResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_questions_csv(
+    bank_id: int,
+    file: UploadFile = File(...),
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Import MCQ questions from a CSV file into an instructor-owned question bank.
+
+    Validates every row before inserting. On any error, nothing is imported.
+    """
+    instructor_id = int(current_user["sub"])
+
+    await _get_active_owned_bank(db, bank_id, instructor_id)
+
+    content = await file.read()
+    rows, errors = parse_question_csv(content)
+    if errors:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=QuestionImportResponse(added=0, errors=errors).model_dump(),
         )
 
-        question_id = question_row["question_id"]
+    async with db.transaction():
+        for _, payload, source_meta in rows:
+            await _persist_question(db, bank_id, payload, source_meta=source_meta)
 
-        await db.execute(
-            """
-            INSERT INTO question_bank_question (
-                bank_id,
-                question_id
-            )
-            VALUES ($1, $2)
-            """,
-            bank_id,
-            question_id,
-        )
-
-        answer_option_rows = []
-
-        for index, answer_option in enumerate(payload.answer_options):
-            answer_option_row = await db.fetchrow(
-                """
-                INSERT INTO answer_option (
-                    question_id,
-                    option_text,
-                    default_label,
-                    is_correct
-                )
-                VALUES ($1, $2, $3, $4)
-                RETURNING
-                    answer_option_id,
-                    option_text,
-                    default_label,
-                    is_correct
-                """,
-                question_id,
-                answer_option.option_text,
-                _default_label(index),
-                index in correct_indices,
-            )
-
-            answer_option_rows.append(dict(answer_option_row))
-
-    return {
-        **dict(question_row),
-        "bank_id": bank_id,
-        "answer_options": answer_option_rows,
-    }
+    return QuestionImportResponse(added=len(rows), errors=[])
 
 
 @router.patch(
