@@ -565,7 +565,7 @@ crosscourseapp = FastAPI()
 crosscourse_pool = QuestionBankFakePoolCrossCourse()
 crosscourseapp.dependency_overrides[get_db] = lambda: crosscourse_pool
 crosscourseapp.include_router(router, prefix="/api/v1")
-crosscourseapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+crosscourseapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 
 crosscourseclient = TestClient(crosscourseapp)
 
@@ -605,7 +605,7 @@ nocourseapp = FastAPI()
 nocourse_pool = QuestionBankFakePoolNoCourse()
 nocourseapp.dependency_overrides[get_db] = lambda: nocourse_pool
 nocourseapp.include_router(router, prefix="/api/v1")
-nocourseapp.dependency_overrides[get_current_user] = lambda: {"sub": 1, "role": "instructor"}
+nocourseapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 
 nocourseclient = TestClient(nocourseapp)
 
