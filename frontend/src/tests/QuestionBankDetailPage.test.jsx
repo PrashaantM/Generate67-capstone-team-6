@@ -276,19 +276,32 @@ describe('QuestionBankDetailPage', () => {
       screen.getByRole('button', { name: 'Create Question' })
     ).toBeDisabled()
     expect(
-      screen.getByRole('button', { name: 'Upload CSV' })
+      screen.getByRole('button', { name: 'Import Question' })
     ).toBeDisabled()
   })
 
-  it('requires a file before upload', async () => {
+  it('places Import Question to the left of Create Question', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
+    const importButton = screen.getByRole('button', { name: 'Import Question' })
+    const createButton = screen.getByRole('button', { name: 'Create Question' })
+    const buttons = screen.getAllByRole('button')
+    const headerButtons = buttons.filter(
+      (button) =>
+        button === importButton || button === createButton
+    )
 
-    expect(
-      await screen.findByText('Choose a CSV file first.')
-    ).toBeInTheDocument()
+    expect(headerButtons[0]).toBe(importButton)
+    expect(headerButtons[1]).toBe(createButton)
+  })
+
+  it('does not import until a file is selected', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
+
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
@@ -304,7 +317,6 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.change(screen.getByLabelText('CSV file'), {
       target: { files: [file] },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
 
     await waitFor(() => {
       expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
@@ -335,7 +347,6 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.change(screen.getByLabelText('CSV file'), {
       target: { files: [file] },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
 
     expect(
       await screen.findByText(/Row 3: Missing required field: prompt/)
@@ -364,7 +375,6 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.change(screen.getByLabelText('CSV file'), {
       target: { files: [file] },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
 
     expect(
       await screen.findByText(/Row 2: Missing required field: prompt/)

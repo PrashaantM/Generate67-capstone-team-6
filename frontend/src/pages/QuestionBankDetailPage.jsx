@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   archiveQuestion,
@@ -67,9 +67,9 @@ export default function QuestionBankDetailPage () {
   const [editingQuestion, setEditingQuestion] = useState(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [csvFile, setCsvFile] = useState(null)
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
+  const fileInputRef = useRef(null)
 
   const validBankId = /^\d+$/.test(bankId || '')
 
@@ -172,10 +172,18 @@ export default function QuestionBankDetailPage () {
     }
   }
 
-  async function handleImportCsv (event) {
-    event.preventDefault()
+  function openImportPicker () {
+    setImportErrors([])
+    setError('')
+    setSuccess('')
+    fileInputRef.current?.click()
+  }
 
-    if (!csvFile) {
+  async function handleFileSelected (event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+
+    if (!file) {
       setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
       return
     }
@@ -186,10 +194,8 @@ export default function QuestionBankDetailPage () {
     setSuccess('')
 
     try {
-      const result = await importQuestionsCsv(bankId, csvFile)
+      const result = await importQuestionsCsv(bankId, file)
       setSuccess(`Imported ${result.added} question(s) from CSV.`)
-      setCsvFile(null)
-      event.target.reset()
       await loadQuestions()
     } catch (requestError) {
       const detail = requestError.response?.data?.detail
@@ -216,14 +222,33 @@ export default function QuestionBankDetailPage () {
         </div>
 
         {!formOpen && (
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={openCreateForm}
-            disabled={!validBankId || saving}
-          >
-            Create Question
-          </button>
+          <div className={styles.headerActions}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="CSV file"
+              className={styles.hiddenFileInput}
+              disabled={!validBankId || importing}
+              onChange={handleFileSelected}
+            />
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={openImportPicker}
+              disabled={!validBankId || importing || saving}
+            >
+              {importing ? 'Importing…' : 'Import Question'}
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={openCreateForm}
+              disabled={!validBankId || saving || importing}
+            >
+              Create Question
+            </button>
+          </div>
         )}
       </div>
 
@@ -239,51 +264,18 @@ export default function QuestionBankDetailPage () {
         </p>
       )}
 
-      {!formOpen && (
-        <section className={styles.importPanel} aria-labelledby="import-csv-heading">
-          <h2 id="import-csv-heading" className={styles.importTitle}>
-            Import CSV
-          </h2>
-          <form onSubmit={handleImportCsv}>
-            <div className={styles.csvRow}>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                aria-label="CSV file"
-                className={styles.fileInput}
-                disabled={!validBankId || importing}
-                onChange={(event) =>
-                  setCsvFile(event.target.files?.[0] ?? null)
-                }
-              />
-              <button
-                type="submit"
-                className={styles.secondary}
-                disabled={!validBankId || importing}
-              >
-                {importing ? 'Importing…' : 'Upload CSV'}
-              </button>
-            </div>
-            <p className={styles.hint}>
-              Required columns: prompt, option_a, option_b, correct.
-              Optional: option_c–option_z, topic, difficulty,
-              learning_outcome, status.
-            </p>
-          </form>
-          {importErrors.length > 0 && (
-            <div className={styles.importError} role="alert">
-              <strong>CSV validation failed:</strong>
-              <ul className={styles.errorList}>
-                {importErrors.map((importError) => (
-                  <li key={`${importError.row}-${importError.message}`}>
-                    {importError.row > 0 ? `Row ${importError.row}: ` : ''}
-                    {importError.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
+      {!formOpen && importErrors.length > 0 && (
+        <div className={styles.importError} role="alert">
+          <strong>CSV validation failed:</strong>
+          <ul className={styles.errorList}>
+            {importErrors.map((importError) => (
+              <li key={`${importError.row}-${importError.message}`}>
+                {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                {importError.message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {formOpen && (
