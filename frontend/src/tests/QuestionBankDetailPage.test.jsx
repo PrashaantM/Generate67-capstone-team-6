@@ -353,6 +353,30 @@ describe('QuestionBankDetailPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows bank-not-found as page error not csv validation', async () => {
+    importQuestionsCsv.mockRejectedValueOnce({
+      response: {
+        status: 404,
+        data: { detail: 'Question bank not found' },
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const file = new File(['csv'], 'questions.csv', { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText('CSV file'), {
+      target: { files: [file] },
+    })
+
+    expect(
+      await screen.findByText(/Question bank not found/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('CSV validation failed:')
+    ).not.toBeInTheDocument()
+  })
+
   it('shows multiple csv validation errors', async () => {
     importQuestionsCsv.mockRejectedValueOnce({
       response: {

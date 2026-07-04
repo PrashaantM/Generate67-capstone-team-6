@@ -199,6 +199,13 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       const detail = requestError.response?.data?.detail
+      const status = requestError.response?.status
+      if (status === 404 && detail === 'Question bank not found') {
+        setError(
+          'Question bank not found. Use a valid bank ID (for example /banks/1 after seed data exists).'
+        )
+        return
+      }
       if (detail?.errors?.length) {
         setImportErrors(detail.errors)
       } else if (typeof detail === 'string') {
