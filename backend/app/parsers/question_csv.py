@@ -111,6 +111,8 @@ def _row_to_question_create(
         return None, {}, "difficulty must be easy, medium, or hard"
 
     status = row.get("status", "").strip().lower() or "active"
+    # Imported rows may be archived when migrating legacy banks; list endpoints
+    # already exclude archived questions from the active bank view.
     if status not in ("draft", "active", "archived"):
         return None, {}, "status must be draft, active, or archived"
 

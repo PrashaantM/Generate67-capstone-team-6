@@ -13,6 +13,7 @@ Future compatibility:
 """
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.parsers.question_csv import parse_question_csv
@@ -330,9 +331,9 @@ async def import_questions_csv(
     content = await file.read()
     rows, errors = parse_question_csv(content)
     if errors:
-        raise HTTPException(
+        return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=QuestionImportResponse(added=0, errors=errors).model_dump(),
+            content=QuestionImportResponse(added=0, errors=errors).model_dump(),
         )
 
     async with db.transaction():

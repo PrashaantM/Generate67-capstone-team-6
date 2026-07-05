@@ -24,8 +24,8 @@ if not os.environ.get("JWT_SECRET_KEY"):
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
-test_app = FastAPI()
-test_app.include_router(questions_router, prefix="/api/v1")
+app_under_test = FastAPI()
+app_under_test.include_router(questions_router, prefix="/api/v1")
 
 
 def make_instructor_token(user_id: int = 1) -> str:
@@ -56,20 +56,20 @@ def db_override(mock_db):
     async def _override():
         yield mock_db
 
-    prev = test_app.dependency_overrides.get(get_db)
-    test_app.dependency_overrides[get_db] = _override
+    prev = app_under_test.dependency_overrides.get(get_db)
+    app_under_test.dependency_overrides[get_db] = _override
     try:
         yield mock_db
     finally:
         if prev is not None:
-            test_app.dependency_overrides[get_db] = prev
+            app_under_test.dependency_overrides[get_db] = prev
         else:
-            test_app.dependency_overrides.pop(get_db, None)
+            app_under_test.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture
 def client():
-    with TestClient(test_app, raise_server_exceptions=False) as test_client:
+    with TestClient(app_under_test, raise_server_exceptions=False) as test_client:
         yield test_client
 
 
@@ -138,6 +138,24 @@ class TestParseQuestionCsv:
 
         assert errors == []
         assert rows[0][1].correct_option_indices == [0, 2]
+
+    def test_parses_source_metadata_columns(self):
+        csv_content = _csv_bytes(
+            "prompt,option_a,option_b,correct,source_label,source_exam_name,source_year,notes\n"
+            '"What year?",2020,2021,A,Final 2024,COSC 499,2024,Imported from legacy exam\n'
+        )
+
+        rows, errors = parse_question_csv(csv_content)
+
+        assert errors == []
+        assert len(rows) == 1
+        _, _, source_meta = rows[0]
+        assert source_meta == {
+            "source_label": "Final 2024",
+            "source_exam_name": "COSC 499",
+            "source_year": 2024,
+            "notes": "Imported from legacy exam",
+        }
 
     def test_rejects_missing_required_column(self):
         csv_content = _csv_bytes("prompt,option_a,option_b\none,two,three\n")
@@ -275,7 +293,7 @@ class TestImportQuestionsCsv:
             )
 
         assert response.status_code == 400
-        body = response.json()["detail"]
+        body = response.json()
         assert body["added"] == 0
         assert body["errors"]
 
@@ -295,8 +313,39 @@ class TestImportQuestionsCsv:
             )
 
         assert response.status_code == 400
-        errors = response.json()["detail"]["errors"]
+        errors = response.json()["errors"]
         assert errors[0]["row"] == 2
+
+    def test_import_preserves_source_metadata_in_bank_link(self, client):
+        mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
+        mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
+        csv_with_meta = _csv_bytes(
+            "prompt,option_a,option_b,correct,source_label,source_exam_name,source_year,notes\n"
+            '"What year?",2020,2021,A,Final 2024,COSC 499,2024,Imported from legacy exam\n'
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.csv", csv_with_meta, "text/csv")},
+            )
+
+        assert response.status_code == 201
+
+        bank_link_calls = [
+            call
+            for call in mock_db.execute.call_args_list
+            if call.args and "INSERT INTO question_bank_question" in call.args[0]
+        ]
+        assert len(bank_link_calls) == 1
+        args = bank_link_calls[0].args
+        assert args[1] == 5
+        assert args[3] == "Final 2024"
+        assert args[4] == "COSC 499"
+        assert args[5] == 2024
+        assert args[6] == "Imported from legacy exam"
 
     def test_import_rejects_empty_file(self, client):
         mock_db = AsyncMock()
