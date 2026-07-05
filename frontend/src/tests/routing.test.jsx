@@ -14,6 +14,9 @@ vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
   updateExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
+  duplicateExam: vi.fn(),
+  createExam: vi.fn(),
+  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -129,6 +132,14 @@ it('offering roster route renders for authenticated instructors', async () => {
 it('unauthenticated access to offering roster redirects to login', () => {
   renderAt('/offerings/5/roster')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('exam management route renders for authenticated instructors', async () => {
+  renderAt('/exams', {
+    token: makeJwt({ sub: '1' }),
+    role: 'instructor',
+  })
+  expect(screen.getByRole('heading', { name: 'Manage Exams' })).toBeInTheDocument()
 })
 
 it('exam builder route renders for authenticated instructors', () => {

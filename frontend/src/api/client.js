@@ -69,4 +69,27 @@ export function reorderExamQuestions (examId, payload) {
   return client.patch(`/exams/${examId}/questions/reorder`, payload)
 }
 
+
+export function fetchExams (status = null) {
+  return client.get('/exams', {
+    params: status ? { status } : {},
+  })
+}
+
+export function fetchExamById (examId) {
+  return client.get(`/exams/${examId}`)
+}
+
+export function createExam (payload) {
+  return client.post('/exams', payload)
+}
+
+export function updateExam (examId, payload) {
+  return client.patch(`/exams/${examId}`, payload)
+}
+
+export function duplicateExam (examId) {
+  return client.post(`/exams/${examId}/duplicate`)
+}
+
 export default client
