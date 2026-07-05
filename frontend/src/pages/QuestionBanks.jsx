@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { fetchQuestionBanks, createQuestionBank } from '../api/question_bank'
+import { fetchQuestionBanks, createQuestionBank, updateBankStatus } from '../api/question_bank'
 import styles from './QuestionBanks.module.css'
 
 export default function QuestionBanks() {
@@ -33,6 +33,14 @@ export default function QuestionBanks() {
 
   if (loading) return <p>Loading...</p>
   if (error) return <p>{error}</p>
+
+  function handleStatusToggle(e, bank) {
+    e.stopPropagation()
+    const newStatus = bank.status === 'active' ? 'archived' : 'active'
+    updateBankStatus(bank.bank_id, courseId, newStatus)
+      .then(() => setBanks(prev => prev.map(b => b.bank_id === bank.bank_id ? { ...b, status: newStatus } : b)))
+      .catch(() => setError('Failed to update status'))
+  }
 
   const filtered = filter === 'all' ? banks : banks.filter(b => b.status === filter)
 
@@ -94,6 +102,12 @@ export default function QuestionBanks() {
               <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
                 {bank.status.charAt(0).toUpperCase() + bank.status.slice(1)}
               </span>
+              <button
+                className={styles.secondaryBtn}
+                onClick={e => handleStatusToggle(e, bank)}
+              >
+                {bank.status === 'active' ? 'Archive' : 'Activate'}
+              </button>
             </div>
           </div>
         ))}

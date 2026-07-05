@@ -8,3 +8,7 @@ export function fetchQuestionBanks(courseId, filters = {}) {
 export function createQuestionBank(questionBankCreate){
   return client.post(`/banks`, questionBankCreate)
 }
+
+export function updateBankStatus(bankId, courseId, status) {
+  return client.patch(`/banks/${bankId}/archive?course_id=${courseId}`, { status })
+}
