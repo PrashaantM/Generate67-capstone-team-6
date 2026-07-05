@@ -49,4 +49,16 @@ export function archiveQuestion (bankId, questionId) {
   return client.delete(`/banks/${bankId}/questions/${questionId}`)
 }
 
+export function fetchAvailableExamQuestions (examId) {
+  return client.get(`/exams/${examId}/available-questions`)
+}
+
+export function fetchExamQuestions (examId) {
+  return client.get(`/exams/${examId}/questions`)
+}
+
+export function bulkAttachExamQuestions (examId, payload) {
+  return client.post(`/exams/${examId}/questions/bulk`, payload)
+}
+
 export default client

@@ -1,0 +1,177 @@
+.page {
+  padding: 2rem;
+}
+
+.header,
+.panelHeader,
+.attachedList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.eyebrow,
+.description,
+.message,
+.metadata {
+  color: #4b5563;
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.header h1,
+.panel h2,
+.empty h3 {
+  margin: 0;
+}
+
+.description {
+  margin: 0.5rem 0 0;
+}
+
+.primary {
+  border: 1px solid #2563eb;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #fff;
+  padding: 0.65rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.success,
+.error {
+  border-radius: 4px;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.success {
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.error {
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.75fr);
+  gap: 1.25rem;
+}
+
+.panel {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  padding: 1.25rem;
+}
+
+.panelHeader {
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+}
+
+.panelHeader span {
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+
+.questionList {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.questionCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 0.9rem;
+  cursor: pointer;
+}
+
+.questionCard:hover {
+  background: #f9fafb;
+}
+
+.questionCard input {
+  margin-top: 0.25rem;
+}
+
+.metadata {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.attachedList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.attachedList li {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0 0 0.75rem;
+}
+
+.marks {
+  white-space: nowrap;
+  color: #1e40af;
+  font-weight: 700;
+}
+
+.empty {
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  padding: 2rem;
+  text-align: center;
+}
+
+.empty p {
+  margin: 0.35rem 0 0;
+  color: #4b5563;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .header,
+  .attachedList li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+}
