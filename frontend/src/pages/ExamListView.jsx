@@ -238,10 +238,17 @@ export default function ExamListView () {
 
       {showCreate && (
         <section className={styles.createPanel} aria-labelledby="create-heading">
-          <h2 id="create-heading">Create Draft Exam</h2>
-          <p className={styles.muted}>
-            Until an offerings API is available, this form uses offering IDs from your existing exams.
-          </p>
+          <div className={styles.createHeader}>
+            <div>
+              <h2 id="create-heading">Create Draft Exam</h2>
+              <p>
+                Start with exam metadata, then continue in the builder to add questions.
+              </p>
+            </div>
+            <span className={styles.createNote}>
+              Uses existing offering IDs until the offerings API is available.
+            </span>
+          </div>
 
           <form className={styles.formGrid} onSubmit={handleCreateExam}>
             <label className={styles.field}>
@@ -296,22 +303,24 @@ export default function ExamListView () {
               />
             </label>
 
-            <button
-              type="submit"
-              className={styles.primary}
-              disabled={saving}
-            >
-              {saving ? 'Creating...' : 'Create and Build'}
-            </button>
+            <div className={styles.formActions}>
+              <button
+                type="submit"
+                className={styles.primary}
+                disabled={saving}
+              >
+                {saving ? 'Creating...' : 'Create and Build'}
+              </button>
 
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setShowCreate(false)}
-              disabled={saving}
-            >
-              Cancel
-            </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => setShowCreate(false)}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+            </div>
           </form>
         </section>
       )}

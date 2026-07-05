@@ -155,15 +155,48 @@
 
 .createPanel {
   border: 1px solid #bfdbfe;
-  border-radius: 8px;
-  background: #eff6ff;
-  padding: 1rem;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.08);
+  padding: 1.25rem;
   margin-bottom: 1.25rem;
 }
 
+.createHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid #dbeafe;
+  margin-bottom: 1rem;
+  padding-bottom: 0.9rem;
+}
+
+.createHeader h2 {
+  margin: 0;
+}
+
+.createHeader p {
+  margin: 0.35rem 0 0;
+  color: #4b5563;
+}
+
+.createNote {
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #fff;
+  color: #1e40af;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .formGrid {
+  display: grid;
+  grid-template-columns: minmax(10rem, 0.8fr) minmax(14rem, 1.4fr) minmax(10rem, 0.9fr) minmax(9rem, 0.8fr);
   align-items: end;
-  flex-wrap: wrap;
+  gap: 1rem;
 }
 
 .field {
@@ -176,12 +209,31 @@
 
 .field input,
 .field select {
-  min-width: 12rem;
+  width: 100%;
+  min-width: 0;
   border: 1px solid #d1d5db;
-  border-radius: 4px;
-  padding: 0.55rem;
+  border-radius: 6px;
+  padding: 0.6rem;
   font: inherit;
   background: #fff;
+}
+
+.field input:focus,
+.field select:focus {
+  border-color: #2563eb;
+  outline: 2px solid rgba(37, 99, 235, 0.15);
+}
+
+.formActions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  grid-column: 1 / -1;
+}
+
+.formActions .primary,
+.formActions .secondary {
+  min-width: 10rem;
 }
 
 .tableWrap {
@@ -255,9 +307,18 @@
 @media (max-width: 900px) {
   .header,
   .toolbar,
-  .tableActions {
+  .tableActions,
+  .createHeader {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .createNote {
+    white-space: normal;
   }
 
   .search {
