@@ -5,7 +5,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import admin, auth, exam_questions, exams, question_banks, questions, results, roster, courses, analysis
+from app.routers import (
+    admin,
+    analysis,
+    auth,
+    courses,
+    exam_questions,
+    exams,
+    instructor_dashboard,
+    question_banks,
+    questions,
+    results,
+    roster,
+)
 from app.database import close_db_pool, create_db_pool
 
 logging.basicConfig(
@@ -71,6 +83,7 @@ app.include_router(questions.router,      prefix="/api/v1")
 app.include_router(results.router,        prefix="/api/v1")
 app.include_router(courses.router,   prefix="/api/v1")
 app.include_router(analysis.router, prefix="/api/v1")
+app.include_router(instructor_dashboard.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
