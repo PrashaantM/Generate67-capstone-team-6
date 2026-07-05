@@ -69,3 +69,73 @@ it('server errors propagated correctly', async () => {
   const err = { response: { status: 500, data: 'Internal Server Error' } }
   await expect(resError(err)).rejects.toEqual(err)
 })
+
+// --- exam builder API helpers ---
+
+it('fetchAvailableExamQuestions calls the exam available questions endpoint', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
+
+  return import('../api/client').then(({ fetchAvailableExamQuestions }) => {
+    fetchAvailableExamQuestions(5)
+    expect(spy).toHaveBeenCalledWith('/exams/5/available-questions')
+    spy.mockRestore()
+  })
+})
+
+it('fetchExamQuestions calls the attached exam questions endpoint', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
+
+  return import('../api/client').then(({ fetchExamQuestions }) => {
+    fetchExamQuestions(5)
+    expect(spy).toHaveBeenCalledWith('/exams/5/questions')
+    spy.mockRestore()
+  })
+})
+
+it('bulkAttachExamQuestions posts to the bulk attach endpoint', () => {
+  const spy = vi.spyOn(client, 'post').mockResolvedValueOnce({ data: [] })
+  const payload = {
+    questions: [
+      {
+        question_id: 12,
+        question_number: 1,
+        marks: 2,
+      },
+    ],
+  }
+
+  return import('../api/client').then(({ bulkAttachExamQuestions }) => {
+    bulkAttachExamQuestions(5, payload)
+    expect(spy).toHaveBeenCalledWith('/exams/5/questions/bulk', payload)
+    spy.mockRestore()
+  })
+})
+
+it('updateExamQuestion patches an attached exam question', () => {
+  const spy = vi.spyOn(client, 'patch').mockResolvedValueOnce({ data: {} })
+  const payload = { marks: 4 }
+
+  return import('../api/client').then(({ updateExamQuestion }) => {
+    updateExamQuestion(5, 10, payload)
+    expect(spy).toHaveBeenCalledWith('/exams/5/questions/10', payload)
+    spy.mockRestore()
+  })
+})
+
+it('reorderExamQuestions patches the reorder endpoint', () => {
+  const spy = vi.spyOn(client, 'patch').mockResolvedValueOnce({ data: [] })
+  const payload = {
+    questions: [
+      {
+        exam_question_id: 10,
+        question_number: 2,
+      },
+    ],
+  }
+
+  return import('../api/client').then(({ reorderExamQuestions }) => {
+    reorderExamQuestions(5, payload)
+    expect(spy).toHaveBeenCalledWith('/exams/5/questions/reorder', payload)
+    spy.mockRestore()
+  })
+})
