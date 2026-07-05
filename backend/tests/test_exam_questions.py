@@ -357,6 +357,40 @@ class FakeExamQuestionMutationDB:
 
             return None
 
+        if "SELECT exam_question_id" in query and "question_number = $2" in query:
+            exam_id = args[0]
+            question_number = args[1]
+            exam_question_id = args[2]
+
+            for row in self.exam_questions:
+                if (
+                    row["exam_id"] == exam_id
+                    and row["question_number"] == question_number
+                    and row["exam_question_id"] != exam_question_id
+                ):
+                    return {"exam_question_id": row["exam_question_id"]}
+
+            return None
+
+        if "UPDATE exam_question eq" in query and "SET" in query:
+            exam_id = args[0]
+            exam_question_id = args[1]
+            question_number = args[3]
+            marks = args[4]
+
+            for row in self.exam_questions:
+                if (
+                    row["exam_id"] == exam_id
+                    and row["exam_question_id"] == exam_question_id
+                ):
+                    if question_number is not None:
+                        row["question_number"] = question_number
+                    if marks is not None:
+                        row["marks"] = marks
+                    return {"exam_question_id": exam_question_id}
+
+            return None
+
         if "INSERT INTO exam_question" in query:
             row = {
                 "exam_question_id": self.next_exam_question_id,
@@ -413,6 +447,47 @@ class FakeExamQuestionMutationDB:
                     row["question_id"] in requested_question_ids
                     or row["question_number"] in requested_question_numbers
                 )
+            ]
+
+        if "SELECT eq.exam_question_id" in query and "eq.exam_question_id = ANY" in query:
+            exam_id = args[0]
+            exam_question_ids = set(args[2])
+
+            return [
+                {"exam_question_id": row["exam_question_id"]}
+                for row in self.exam_questions
+                if row["exam_id"] == exam_id
+                and row["exam_question_id"] in exam_question_ids
+            ]
+
+        if "SELECT exam_question_id" in query and "question_number = ANY" in query:
+            exam_id = args[0]
+            question_numbers = set(args[1])
+            exam_question_ids = set(args[2])
+
+            return [
+                {"exam_question_id": row["exam_question_id"]}
+                for row in self.exam_questions
+                if row["exam_id"] == exam_id
+                and row["question_number"] in question_numbers
+                and row["exam_question_id"] not in exam_question_ids
+            ]
+
+        if "UPDATE exam_question eq" in query and "CASE eq.exam_question_id" in query:
+            exam_id = args[0]
+            update_args = args[2:-1]
+            updates = dict(zip(update_args[::2], update_args[1::2]))
+
+            for row in self.exam_questions:
+                if (
+                    row["exam_id"] == exam_id
+                    and row["exam_question_id"] in updates
+                ):
+                    row["question_number"] = updates[row["exam_question_id"]]
+
+            return [
+                {"exam_question_id": exam_question_id}
+                for exam_question_id in updates
             ]
 
         if "SELECT DISTINCT ON (eq.exam_question_id)" in query:
@@ -685,6 +760,349 @@ def test_cannot_bulk_add_to_non_draft_exam():
         json={
             "questions": [
                 {"question_id": 12, "question_number": 1, "marks": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_instructor_can_update_exam_question_marks():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"marks": 4},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["exam_question_id"] == 10
+    assert response.json()["marks"] == 4.0
+    assert response.json()["question_number"] == 1
+    assert db.exam_questions[0]["marks"] == 4
+
+
+def test_instructor_can_update_exam_question_number():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"question_number": 3},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["exam_question_id"] == 10
+    assert response.json()["question_number"] == 3
+    assert response.json()["marks"] == 2.0
+    assert db.exam_questions[0]["question_number"] == 3
+
+
+def test_instructor_can_update_exam_question_marks_and_number():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"question_number": 4, "marks": 5},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["question_number"] == 4
+    assert response.json()["marks"] == 5.0
+
+
+def test_cannot_update_exam_question_with_empty_payload():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "At least one of question_number or marks is required"
+
+
+def test_cannot_update_exam_question_to_duplicate_number():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            },
+            {
+                "exam_question_id": 11,
+                "exam_id": 5,
+                "question_id": 18,
+                "question_number": 2,
+                "marks": 3,
+            },
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"question_number": 2},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Question number is already used in this exam"
+
+
+def test_update_exam_question_returns_404_when_not_found():
+    client = build_test_client(
+        FakeExamQuestionMutationDB(existing_exam_questions=[])
+    )
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/999",
+        headers=auth_headers(user_id=1),
+        json={"marks": 4},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Exam question not found"
+
+
+def test_cannot_update_exam_question_on_non_draft_exam():
+    client = build_test_client(
+        FakeExamQuestionMutationDB(
+            exam_status="finalized",
+            existing_exam_questions=[
+                {
+                    "exam_question_id": 10,
+                    "exam_id": 5,
+                    "question_id": 12,
+                    "question_number": 1,
+                    "marks": 2,
+                }
+            ],
+        )
+    )
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"marks": 4},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_instructor_can_reorder_exam_questions():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            },
+            {
+                "exam_question_id": 11,
+                "exam_id": 5,
+                "question_id": 18,
+                "question_number": 2,
+                "marks": 3,
+            },
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/reorder",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"exam_question_id": 10, "question_number": 2},
+                {"exam_question_id": 11, "question_number": 1},
+            ]
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["exam_question_id"] for row in body] == [11, 10]
+    assert [row["question_number"] for row in body] == [1, 2]
+
+
+def test_cannot_reorder_with_duplicate_exam_question_ids():
+    client = build_test_client(FakeExamQuestionMutationDB())
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/reorder",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"exam_question_id": 10, "question_number": 1},
+                {"exam_question_id": 10, "question_number": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Duplicate exam_question_id values are not allowed"
+
+
+def test_cannot_reorder_with_duplicate_question_numbers():
+    client = build_test_client(FakeExamQuestionMutationDB())
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/reorder",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"exam_question_id": 10, "question_number": 1},
+                {"exam_question_id": 11, "question_number": 1},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Duplicate question_number values are not allowed"
+
+
+def test_reorder_returns_404_when_exam_question_missing():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/reorder",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"exam_question_id": 10, "question_number": 2},
+                {"exam_question_id": 999, "question_number": 1},
+            ]
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "One or more exam questions were not found"
+
+
+def test_cannot_reorder_to_number_used_outside_payload():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+            },
+            {
+                "exam_question_id": 11,
+                "exam_id": 5,
+                "question_id": 18,
+                "question_number": 2,
+                "marks": 3,
+            },
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/reorder",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"exam_question_id": 10, "question_number": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "One or more question numbers are already used in this exam"
+
+
+def test_cannot_reorder_non_draft_exam():
+    client = build_test_client(
+        FakeExamQuestionMutationDB(
+            exam_status="finalized",
+            existing_exam_questions=[
+                {
+                    "exam_question_id": 10,
+                    "exam_id": 5,
+                    "question_id": 12,
+                    "question_number": 1,
+                    "marks": 2,
+                }
+            ],
+        )
+    )
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/reorder",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"exam_question_id": 10, "question_number": 2},
             ]
         },
     )
