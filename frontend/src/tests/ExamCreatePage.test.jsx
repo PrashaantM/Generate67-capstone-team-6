@@ -119,24 +119,20 @@ it('requires an exam title before creating', async () => {
 })
 
 
-it('rejects exam dates before tomorrow', async () => {
+it('snaps exam dates before tomorrow to the minimum allowed date', async () => {
   renderPage()
 
   await screen.findByRole('heading', { name: 'Create New Exam' })
 
-  fireEvent.change(screen.getByLabelText(/Exam Title/), {
-    target: { value: 'Past Date Exam' },
-  })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-05' },
+  const dateInput = screen.getByLabelText(/Exam Date/)
+  const minimumDate = dateInput.getAttribute('min')
+
+  fireEvent.change(dateInput, {
+    target: { value: '2026-07-01' },
   })
 
-  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Exam date cannot be before tomorrow.'
-  )
-  expect(createExam).not.toHaveBeenCalled()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Exam date must be tomorrow or later.')
+  expect(dateInput).toHaveValue(minimumDate)
 })
 
 it('edits existing exam metadata and returns to exam list', async () => {
@@ -158,6 +154,7 @@ it('edits existing exam metadata and returns to exam list', async () => {
       exam_title: 'Updated Metadata Exam',
       exam_date: '2026-07-20',
     }))
+    expect(updateExam.mock.calls[0][1]).not.toHaveProperty('offering_id')
   })
 
   expect(createExam).not.toHaveBeenCalled()
@@ -182,3 +179,13 @@ it('requires a selected offering before creating', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Offering ID is required.')
   expect(createExam).not.toHaveBeenCalled()
 })
+
+
+it('locks offering while editing existing metadata', async () => {
+  renderPage('/exams/36/edit')
+
+  expect(await screen.findByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
+  expect(screen.getByLabelText(/Offering ID/)).toBeDisabled()
+  expect(screen.getByText('Offering cannot be changed after exam creation.')).toBeInTheDocument()
+})
+

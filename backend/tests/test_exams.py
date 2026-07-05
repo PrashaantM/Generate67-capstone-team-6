@@ -155,3 +155,50 @@ def test_create_exam_rejects_negative_total_marks(client):
     )
 
     assert response.status_code == 422
+
+
+def test_update_exam_rejects_offering_change(client):
+    mock_db = _make_mock_db()
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={
+                "offering_id": 3,
+            },
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Offering cannot be changed after exam creation."
+
+
+
+def test_create_exam_rejects_date_before_tomorrow(client):
+    response = client.post(
+        "/api/v1/exams",
+        headers=auth_headers(),
+        json={
+            "offering_id": 2,
+            "exam_title": "Past Date Exam",
+            "exam_date": "2026-07-01",
+            "total_marks": 10,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Exam date must be tomorrow or later."
+
+
+
+def test_update_exam_rejects_date_before_tomorrow(client):
+    response = client.patch(
+        "/api/v1/exams/1",
+        headers=auth_headers(),
+        json={
+            "exam_date": "2026-07-01",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Exam date must be tomorrow or later."

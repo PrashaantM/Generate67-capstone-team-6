@@ -23,10 +23,27 @@ function getErrorMessage (error) {
   return error.message || 'Unable to complete the request. Please try again.'
 }
 
+function formatDateInputValue (date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 function getTomorrowDateString () {
   const tomorrow = new Date()
+  tomorrow.setHours(0, 0, 0, 0)
   tomorrow.setDate(tomorrow.getDate() + 1)
-  return tomorrow.toISOString().slice(0, 10)
+  return formatDateInputValue(tomorrow)
+}
+
+function isBeforeTomorrow (dateValue, tomorrowDate) {
+  return Boolean(dateValue) && dateValue < tomorrowDate
+}
+
+function normalizeExamDateValue (dateValue, tomorrowDate) {
+  if (!dateValue) return ''
+  return isBeforeTomorrow(dateValue, tomorrowDate) ? tomorrowDate : dateValue
 }
 
 export default function ExamCreatePage ({ mode = 'create' }) {
@@ -83,7 +100,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           setForm({
             offering_id: String(exam.offering_id || ''),
             exam_title: exam.exam_title || '',
-            exam_date: exam.exam_date || '',
+            exam_date: normalizeExamDateValue(exam.exam_date || '', tomorrowDate),
             instructions: exam.instructions || '',
             total_marks: String(exam.total_marks ?? 0),
           })
@@ -120,6 +137,17 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     }))
   }
 
+  function updateExamDate (value) {
+    if (isBeforeTomorrow(value, tomorrowDate)) {
+      setError('Exam date must be tomorrow or later.')
+      updateField('exam_date', tomorrowDate)
+      return
+    }
+
+    setError('')
+    updateField('exam_date', value)
+  }
+
   async function handleSubmit (event) {
     event.preventDefault()
 
@@ -129,7 +157,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     const totalMarks = Number(form.total_marks || 0)
     const title = form.exam_title.trim()
 
-    if (!offeringId || Number.isNaN(offeringId)) {
+    if (!isEditMode && (!offeringId || Number.isNaN(offeringId))) {
       setError('Offering ID is required.')
       return
     }
@@ -139,8 +167,8 @@ export default function ExamCreatePage ({ mode = 'create' }) {
       return
     }
 
-    if (form.exam_date && form.exam_date < tomorrowDate) {
-      setError('Exam date cannot be before tomorrow.')
+    if (isBeforeTomorrow(form.exam_date, tomorrowDate)) {
+      setError('Exam date must be tomorrow or later.')
       return
     }
 
@@ -153,11 +181,14 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     setError('')
 
     const payload = {
-      offering_id: offeringId,
       exam_title: title,
       exam_date: form.exam_date || null,
       instructions: form.instructions.trim() || null,
       total_marks: totalMarks,
+    }
+
+    if (!isEditMode) {
+      payload.offering_id = offeringId
     }
 
     try {
@@ -236,6 +267,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 className={styles.input}
                 value={form.offering_id}
                 onChange={event => updateField('offering_id', event.target.value)}
+                disabled={isEditMode}
               >
                 <option value="">Select an offering</option>
                 {offeringIds.map(offeringId => (
@@ -244,6 +276,11 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                   </option>
                 ))}
               </select>
+              {isEditMode && (
+                <span className={styles.muted}>
+                  Offering cannot be changed after exam creation.
+                </span>
+              )}
             </label>
 
             <label className={styles.field} htmlFor="exam-date">
@@ -253,8 +290,9 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 className={styles.input}
                 type="date"
                 min={tomorrowDate}
-                value={form.exam_date}
-                onChange={event => updateField('exam_date', event.target.value)}
+                value={normalizeExamDateValue(form.exam_date, tomorrowDate)}
+                onChange={event => updateExamDate(event.target.value)}
+                onBlur={event => updateExamDate(event.target.value)}
               />
             </label>
 
