@@ -18,6 +18,23 @@ vi.mock('../api/roster', () => ({
   importRosterCsv: vi.fn(),
 }))
 
+vi.mock('../api/exams', () => ({
+  fetchExam: vi.fn(() =>
+    Promise.resolve({
+      exam_id: 5,
+      exam_title: 'Midterm A',
+      status: 'finalized',
+      exam_date: '2026-07-10',
+    })
+  ),
+}))
+
+vi.mock('../api/variants', () => ({
+  fetchVariants: vi.fn(() => Promise.resolve([])),
+  generateVariants: vi.fn(),
+  regenerateVariants: vi.fn(),
+}))
+
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '../context/AuthContext'
 import { AppRoutes } from '../App'
@@ -124,6 +141,17 @@ it('offering roster route renders for authenticated instructors', async () => {
 
 it('unauthenticated access to offering roster redirects to login', () => {
   renderAt('/offerings/5/roster')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('authenticated instructors can access exam detail route', async () => {
+  renderAt('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to exam detail redirects to login', () => {
+  renderAt('/exams/5')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
