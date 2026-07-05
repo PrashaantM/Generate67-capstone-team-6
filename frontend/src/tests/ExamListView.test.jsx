@@ -1,14 +1,32 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ExamListView from '../pages/ExamListView';
 import * as api from '../api/client';
+
+const mockNavigate = vi.fn();
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),
 }));
+
+const EXAM = {
+  exam_id: 101,
+  exam_title: 'Math Final',
+  exam_date: '2026-12-15',
+  total_marks: 100,
+  status: 'draft',
+};
 
 const renderWithRouter = (ui) => {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -17,55 +35,43 @@ const renderWithRouter = (ui) => {
 describe('ExamListView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigate.mockReset();
+    api.fetchExams.mockResolvedValue({ data: [EXAM] });
+    api.updateExam.mockResolvedValue({ data: { ...EXAM, status: 'archived' } });
+    api.duplicateExam.mockResolvedValue({
+      data: { ...EXAM, exam_id: 202, exam_title: 'Math Final (Copy)' },
+    });
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('alert', vi.fn());
   });
 
   it('renders exam data successfully', async () => {
-    const mockData = {
-      data: [{
-        exam_id: 101,
-        exam_title: "Math Final",
-        exam_date: "2026-12-15",
-        total_marks: 100,
-        status: "draft"
-      }]
-    };
-    api.fetchExams.mockResolvedValue(mockData);
-
     renderWithRouter(<ExamListView />);
 
-    // 1. Wait for the exam title to appear in the document
-    const examTitle = await screen.findByRole('cell', { name: "Math Final" });
+    const examTitle = await screen.findByRole('cell', { name: 'Math Final' });
     expect(api.fetchExams).toHaveBeenCalledTimes(1);
+    expect(examTitle).toBeInTheDocument();
     expect(screen.getByText('2026-12-15')).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.getByText('Draft')).toBeInTheDocument();
-
-
-
-    // 2. Now verify the table is in the document
-    const table = screen.getByTestId('exam-table');
-    expect(table).toBeInTheDocument();
+    expect(screen.getByTestId('exam-table')).toBeInTheDocument();
   });
 
   it('renders exam data successfully with N/A fallbacks', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{
         exam_id: 102,
-        exam_title: "Physics",
+        exam_title: 'Physics',
         exam_date: null,
         total_marks: null,
-        status: "draft"
-      }]
+        status: 'draft',
+      }],
     });
-    
 
     renderWithRouter(<ExamListView />);
 
-    // Wait for the title
     await screen.findByText('Physics');
-
-    // Verify title is present
-    expect(screen.getAllByText('N/A')).toHaveLength(2); // One for date, one for total marks
+    expect(screen.getAllByText('N/A')).toHaveLength(2);
   });
 
   it('displays an error message if the API call fails', async () => {
@@ -73,70 +79,121 @@ describe('ExamListView Component', () => {
 
     renderWithRouter(<ExamListView />);
 
-    // Wait for the error div to appear
     const errorMsg = await screen.findByText('Failed to load exams. Please try again.');
     expect(errorMsg).toBeInTheDocument();
   });
 
-
-  //empty test to ensure the test suite runs without errors
   it('renders empty state when API returns no exams', async () => {
     api.fetchExams.mockResolvedValue({ data: [] });
 
     renderWithRouter(<ExamListView />);
 
-    expect(
-      await screen.findByText(/No exams found/i)
-    ).toBeInTheDocument();
-
+    expect(await screen.findByText(/No exams found/i)).toBeInTheDocument();
     expect(screen.queryByTestId('exam-table')).not.toBeInTheDocument();
   });
 
-it('renders multiple exams correctly', async () => {
+  it('renders multiple exams correctly', async () => {
     api.fetchExams.mockResolvedValue({
       data: [
         {
           exam_id: 1,
-          exam_title: "Chemistry Midterm",
-          exam_date: "2026-11-20",
+          exam_title: 'Chemistry Midterm',
+          exam_date: '2026-11-20',
           total_marks: 80,
-          status: "published"
+          status: 'published',
         },
         {
           exam_id: 104,
-          exam_title: "Biology Final",
-          exam_date: "2026-12-10",
+          exam_title: 'Biology Final',
+          exam_date: '2026-12-10',
           total_marks: 90,
-          status: "finalized"
-        }
-      ]
+          status: 'finalized',
+        },
+      ],
     });
 
     renderWithRouter(<ExamListView />);
 
-    // Verify both exam titles are present
-    expect(await screen.findByText("Chemistry Midterm")).toBeInTheDocument();
-    expect(await screen.findByText("Biology Final")).toBeInTheDocument();
+    expect(await screen.findByText('Chemistry Midterm')).toBeInTheDocument();
+    expect(await screen.findByText('Biology Final')).toBeInTheDocument();
     expect(api.fetchExams).toHaveBeenCalledTimes(1);
   });
 
-  //renders total marks as 0 instead of N/A
   it('renders total marks as 0 instead of N/A', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{
         exam_id: 105,
-        exam_title: "History Quiz",
-        exam_date: "2026-10-05",
+        exam_title: 'History Quiz',
+        exam_date: '2026-10-05',
         total_marks: 0,
-        status: "draft"
-      }]
+        status: 'draft',
+      }],
     });
 
     renderWithRouter(<ExamListView />);
     await screen.findByText('History Quiz');
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('N/A')).not.toBeInTheDocument();  
+    expect(screen.queryByText('N/A')).not.toBeInTheDocument();
   });
 
+  it('navigates to edit when Edit is clicked', async () => {
+    renderWithRouter(<ExamListView />);
+    await screen.findByText('Math Final');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Math Final' }));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/101/edit');
+  });
+
+  it('duplicates an exam and navigates to the new exam editor', async () => {
+    renderWithRouter(<ExamListView />);
+    await screen.findByText('Math Final');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Math Final' }));
+
+    await waitFor(() => {
+      expect(api.duplicateExam).toHaveBeenCalledWith(101);
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/202/edit');
+  });
+
+  it('archives an exam and refreshes the list', async () => {
+    renderWithRouter(<ExamListView />);
+    await screen.findByText('Math Final');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive Math Final' }));
+
+    await waitFor(() => {
+      expect(api.updateExam).toHaveBeenCalledWith(101, { status: 'archived' });
+    });
+
+    expect(window.confirm).toHaveBeenCalledOnce();
+    expect(api.fetchExams).toHaveBeenCalledTimes(2);
+    expect(window.alert).toHaveBeenCalledWith('Exam archived successfully.');
+  });
+
+  it('does not archive when confirmation is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false));
+
+    renderWithRouter(<ExamListView />);
+    await screen.findByText('Math Final');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive Math Final' }));
+
+    expect(api.updateExam).not.toHaveBeenCalled();
+    expect(api.fetchExams).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides Archive action for already archived exams', async () => {
+    api.fetchExams.mockResolvedValue({
+      data: [{ ...EXAM, status: 'archived' }],
+    });
+
+    renderWithRouter(<ExamListView />);
+    await screen.findByText('Math Final');
+
+    expect(screen.getByRole('button', { name: 'Edit Math Final' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Duplicate Math Final' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive Math Final' })).not.toBeInTheDocument();
+  });
 });

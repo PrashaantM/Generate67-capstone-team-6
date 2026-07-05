@@ -107,6 +107,7 @@ export default function ExamListView() {
                 <th>Date</th>
                 <th>Total Marks</th>
                 <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
 
@@ -120,6 +121,37 @@ export default function ExamListView() {
                   <td>{exam.total_marks ?? 'N/A'}</td>
 
                   <td>{getStatusBadge(exam.status)}</td>
+
+                  <td>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${exam.exam_title}`}
+                        onClick={() => handleEdit(exam.exam_id)}
+                        className="text-blue-600 hover:underline text-sm"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Duplicate ${exam.exam_title}`}
+                        onClick={() => handleDuplicate(exam.exam_id)}
+                        className="text-gray-700 hover:underline text-sm"
+                      >
+                        Duplicate
+                      </button>
+                      {exam.status !== 'archived' && (
+                        <button
+                          type="button"
+                          aria-label={`Archive ${exam.exam_title}`}
+                          onClick={() => handleArchive(exam.exam_id)}
+                          className="text-red-600 hover:underline text-sm"
+                        >
+                          Archive
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -9,6 +9,11 @@ vi.mock('../api/client', () => ({
     post: vi.fn(),
   },
   setUnauthorizedHandler: vi.fn(),
+  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
+  fetchExamById: vi.fn(),
+  createExam: vi.fn(),
+  updateExam: vi.fn(),
+  duplicateExam: vi.fn(),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -110,6 +115,16 @@ it('Pair 2 placeholder route renders', () => {
 it('Question Banks placeholder route renders', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: 'Question Banks' })).toBeInTheDocument()
+})
+
+it('exam management route renders for authenticated instructors', async () => {
+  renderAt('/exams', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(await screen.findByRole('heading', { name: 'Manage Exams' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to exams redirects to login', () => {
+  renderAt('/exams')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 it('offering roster route renders for authenticated instructors', async () => {
