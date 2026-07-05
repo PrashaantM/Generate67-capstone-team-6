@@ -241,7 +241,16 @@ export default function ExamListView () {
                           onClick={() => navigate(`/exams/${exam.exam_id}/build`)}
                           disabled={exam.status !== 'draft'}
                         >
-                          {exam.status === 'draft' ? 'Build Exam' : 'Draft Only'}
+                          {exam.status === 'draft' ? 'Edit Exam' : 'Draft Only'}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={() => navigate(`/exams/${exam.exam_id}/edit`)}
+                          disabled={exam.status !== 'draft'}
+                        >
+                          Edit Metadata
                         </button>
 
                         <button

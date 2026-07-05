@@ -5,12 +5,16 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
   createExam: vi.fn(),
+  fetchExamById: vi.fn(),
   fetchExams: vi.fn(),
+  updateExam: vi.fn(),
 }))
 
 import {
   createExam,
+  fetchExamById,
   fetchExams,
+  updateExam,
 } from '../api/client'
 import ExamCreatePage from '../pages/ExamCreatePage'
 
@@ -33,11 +37,12 @@ const exams = [
   },
 ]
 
-function renderPage () {
+function renderPage (initialPath = '/exams/new') {
   return render(
-    <MemoryRouter initialEntries={['/exams/new']}>
+    <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route path="/exams/new" element={<ExamCreatePage />} />
+        <Route path="/exams/:examId/edit" element={<ExamCreatePage />} />
         <Route path="/exams/:examId/build" element={<h1>Builder opened</h1>} />
         <Route path="/exams" element={<h1>Exam list opened</h1>} />
       </Routes>
@@ -48,6 +53,8 @@ function renderPage () {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchExams.mockResolvedValue({ data: exams })
+  fetchExamById.mockResolvedValue({ data: exams[0] })
+  updateExam.mockResolvedValue({ data: exams[0] })
   createExam.mockResolvedValue({
     data: {
       exam_id: 99,
@@ -109,4 +116,49 @@ it('requires an exam title before creating', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Exam title is required.')
   expect(createExam).not.toHaveBeenCalled()
+})
+
+
+it('rejects exam dates before tomorrow', async () => {
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Past Date Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-05' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Exam date cannot be before tomorrow.'
+  )
+  expect(createExam).not.toHaveBeenCalled()
+})
+
+it('edits existing exam metadata and returns to exam list', async () => {
+  renderPage('/exams/36/edit')
+
+  expect(await screen.findByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Updated Metadata Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save Metadata' }))
+
+  await waitFor(() => {
+    expect(updateExam).toHaveBeenCalledWith('36', expect.objectContaining({
+      exam_title: 'Updated Metadata Exam',
+      exam_date: '2026-07-20',
+    }))
+  })
+
+  expect(await screen.findByRole('heading', { name: 'Exam list opened' })).toBeInTheDocument()
 })

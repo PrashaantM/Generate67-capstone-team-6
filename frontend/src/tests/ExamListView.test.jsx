@@ -21,6 +21,7 @@ function renderPage () {
         <Route path="/exams" element={<ExamListView />} />
         <Route path="/exams/:examId/build" element={<h1>Builder opened</h1>} />
         <Route path="/exams/new" element={<h1>Create exam opened</h1>} />
+        <Route path="/exams/:examId/edit" element={<h1>Edit metadata opened</h1>} />
       </Routes>
     </MemoryRouter>
   )
@@ -57,7 +58,7 @@ it('renders polished exam list with actions', async () => {
 
   expect(await screen.findByText('Feature 11 Demo Exam')).toBeInTheDocument()
   expect(screen.getByText('Archived Exam')).toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: 'Build Exam' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Edit Exam' })).toHaveLength(1)
   expect(screen.getAllByRole('button', { name: 'Draft Only' })).toHaveLength(1)
 })
 
@@ -65,7 +66,7 @@ it('opens builder from a draft exam row', async () => {
   renderPage()
 
   await screen.findByText('Feature 11 Demo Exam')
-  fireEvent.click(screen.getAllByRole('button', { name: 'Build Exam' })[0])
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit Exam' })[0])
 
   expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
 })
@@ -77,6 +78,15 @@ it('opens create exam metadata page', async () => {
   fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
 
   expect(await screen.findByRole('heading', { name: 'Create exam opened' })).toBeInTheDocument()
+})
+
+it('opens metadata editor from a draft exam row', async () => {
+  renderPage()
+
+  await screen.findByText('Feature 11 Demo Exam')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit Metadata' })[0])
+
+  expect(await screen.findByRole('heading', { name: 'Edit metadata opened' })).toBeInTheDocument()
 })
 
 it('archives an exam and reloads list', async () => {

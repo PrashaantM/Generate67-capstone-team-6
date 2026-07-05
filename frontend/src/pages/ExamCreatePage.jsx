@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   createExam,
+  fetchExamById,
   fetchExams,
+  updateExam,
 } from '../api/client'
 import styles from './ExamListView.module.css'
 
@@ -21,8 +23,17 @@ function getErrorMessage (error) {
   return error.message || 'Unable to complete the request. Please try again.'
 }
 
+function getTomorrowDateString () {
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  return tomorrow.toISOString().slice(0, 10)
+}
+
 export default function ExamCreatePage () {
   const navigate = useNavigate()
+  const { examId } = useParams()
+  const isEditMode = Boolean(examId)
+  const tomorrowDate = getTomorrowDateString()
 
   const [exams, setExams] = useState([])
   const [loading, setLoading] = useState(true)
@@ -45,17 +56,33 @@ export default function ExamCreatePage () {
   useEffect(() => {
     let active = true
 
-    async function loadExistingExams () {
+    async function loadExamContext () {
       setLoading(true)
       setError('')
 
       try {
-        const response = await fetchExams()
-        const rows = response.data || []
+        const [examsResponse, examResponse] = await Promise.all([
+          fetchExams(),
+          isEditMode ? fetchExamById(examId) : Promise.resolve(null),
+        ])
 
         if (!active) return
 
+        const rows = examsResponse.data || []
         setExams(rows)
+
+        if (isEditMode && examResponse?.data) {
+          const exam = examResponse.data
+
+          setForm({
+            offering_id: String(exam.offering_id || ''),
+            exam_title: exam.exam_title || '',
+            exam_date: exam.exam_date || '',
+            instructions: exam.instructions || '',
+            total_marks: String(exam.total_marks ?? 0),
+          })
+          return
+        }
 
         const latestOfferingId = [...new Set(rows.map(exam => exam.offering_id).filter(Boolean))]
           .sort((left, right) => Number(right) - Number(left))[0]
@@ -73,12 +100,12 @@ export default function ExamCreatePage () {
       }
     }
 
-    loadExistingExams()
+    loadExamContext()
 
     return () => {
       active = false
     }
-  }, [])
+  }, [examId, isEditMode])
 
   function updateField (field, value) {
     setForm(current => ({
@@ -106,6 +133,11 @@ export default function ExamCreatePage () {
       return
     }
 
+    if (form.exam_date && form.exam_date < tomorrowDate) {
+      setError('Exam date cannot be before tomorrow.')
+      return
+    }
+
     if (Number.isNaN(totalMarks) || totalMarks < 0) {
       setError('Total marks cannot be negative.')
       return
@@ -114,15 +146,22 @@ export default function ExamCreatePage () {
     setSaving(true)
     setError('')
 
-    try {
-      const response = await createExam({
-        offering_id: offeringId,
-        exam_title: title,
-        exam_date: form.exam_date || null,
-        instructions: form.instructions.trim() || null,
-        total_marks: totalMarks,
-      })
+    const payload = {
+      offering_id: offeringId,
+      exam_title: title,
+      exam_date: form.exam_date || null,
+      instructions: form.instructions.trim() || null,
+      total_marks: totalMarks,
+    }
 
+    try {
+      if (isEditMode) {
+        await updateExam(examId, payload)
+        navigate('/exams')
+        return
+      }
+
+      const response = await createExam(payload)
       navigate(`/exams/${response.data.exam_id}/build`)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -136,7 +175,7 @@ export default function ExamCreatePage () {
       <div className={styles.header}>
         <div>
           <p className={styles.eyebrow}>Exam Management</p>
-          <h1>Create New Exam</h1>
+          <h1>{isEditMode ? 'Edit Exam Metadata' : 'Create New Exam'}</h1>
           <p className={styles.description}>
             Set exam metadata first, then continue into the builder to select questions.
           </p>
@@ -211,6 +250,7 @@ export default function ExamCreatePage () {
                 id="exam-date"
                 className={styles.input}
                 type="date"
+                min={tomorrowDate}
                 value={form.exam_date}
                 onChange={event => updateField('exam_date', event.target.value)}
               />
@@ -255,7 +295,11 @@ export default function ExamCreatePage () {
                 className={styles.primary}
                 disabled={saving}
               >
-                {saving ? 'Creating...' : 'Create Draft and Build'}
+                {saving
+                  ? 'Saving...'
+                  : isEditMode
+                    ? 'Save Metadata'
+                    : 'Create Draft and Build'}
               </button>
             </div>
           </form>
