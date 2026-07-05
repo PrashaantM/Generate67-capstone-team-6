@@ -50,3 +50,32 @@ export function archiveQuestion (bankId, questionId) {
 }
 
 export default client
+
+
+
+// --- EXAM MANAGEMENT API ---
+export async function fetchExams(status = null) {
+  try {
+    // Pass params as part of the config object
+    const response = await client.get('/exams', { params: status ? { status } : {} });
+    return response;
+  } catch (error) {
+    throw error; // Re-throw so your UI component can handle the error
+  }
+}
+
+export function fetchExamById (examId) {
+  return client.get(`/exams/${examId}`)
+}
+
+export function createExam (payload) {
+  return client.post('/exams', payload)
+}
+
+export function updateExam (examId, payload) {
+  return client.patch(`/exams/${examId}`, payload)
+}
+
+export function duplicateExam (examId) {
+  return client.post(`/exams/${examId}/duplicate`)
+}
