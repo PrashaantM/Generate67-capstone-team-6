@@ -135,9 +135,9 @@ it('Pair 2 placeholder route renders', () => {
   expect(screen.getByRole('heading', { name: 'Pair 2' })).toBeInTheDocument()
 })
 
-it('unknown /banks route redirects to login', () => {
+it('unknown /banks route redirects authenticated users to dashboard', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
 })
 
 it('exam management route renders for authenticated instructors', async () => {
