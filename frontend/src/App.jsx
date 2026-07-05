@@ -8,6 +8,7 @@ import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import Permissions from './pages/Permissions'
+import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
@@ -80,7 +81,8 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
 
-          <Route path="/banks" element={<QuestionBanks />} />
+          <Route path="/courses" element={<Courses />} />
+          <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
           <Route
             path="/banks/:bankId"
             element={<QuestionBankDetailPage />} />
