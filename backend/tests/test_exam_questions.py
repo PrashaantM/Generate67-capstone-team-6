@@ -1172,3 +1172,233 @@ def test_remove_returns_404_when_exam_question_not_found():
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Exam question not found"
+
+
+class FakeExamConstructionConfigDB:
+    def __init__(
+        self,
+        *,
+        exam_exists: bool = True,
+        exam_owner_id: int = 1,
+        exam_status: str = "draft",
+        config=None,
+    ):
+        self.exam_exists = exam_exists
+        self.exam_owner_id = exam_owner_id
+        self.exam_status = exam_status
+        self.config = config
+        self.fetchrow_queries = []
+        self.fetchrow_args = []
+
+    async def fetchrow(self, query, *args):
+        self.fetchrow_queries.append(query)
+        self.fetchrow_args.append(args)
+
+        if "FROM exam_construction_config" in query:
+            return self.config
+
+        if "INSERT INTO exam_construction_config" in query:
+            self.config = {
+                "exam_id": args[0],
+                "number_of_versions": args[1],
+                "questions_per_exam": args[2],
+                "shuffle_questions": args[3],
+                "shuffle_answers": args[4],
+                "difficulty_distribution": args[5],
+                "updated_at": "2026-07-05T10:00:00",
+            }
+            return self.config
+
+        if "FROM exam" in query:
+            if not self.exam_exists:
+                return None
+
+            return {
+                "exam_id": args[0],
+                "offering_id": 7,
+                "created_by_user_id": self.exam_owner_id,
+                "status": self.exam_status,
+            }
+
+        return None
+
+    async def fetch(self, query, *args):
+        return []
+
+
+def test_get_exam_construction_config_returns_default_when_missing():
+    client = build_test_client(FakeExamConstructionConfigDB())
+
+    response = client.get(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["exam_id"] == 5
+    assert body["number_of_versions"] == 1
+    assert body["questions_per_exam"] == 0
+    assert body["shuffle_questions"] is True
+    assert body["shuffle_answers"] is True
+    assert body["difficulty_distribution"] == {}
+    assert "updated_at" in body
+
+
+def test_get_exam_construction_config_returns_saved_config():
+    db = FakeExamConstructionConfigDB(
+        config={
+            "exam_id": 5,
+            "number_of_versions": 3,
+            "questions_per_exam": 20,
+            "shuffle_questions": True,
+            "shuffle_answers": False,
+            "difficulty_distribution": {"easy": 5, "medium": 10, "hard": 5},
+            "updated_at": "2026-07-05T10:00:00",
+        }
+    )
+    client = build_test_client(db)
+
+    response = client.get(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["number_of_versions"] == 3
+    assert response.json()["questions_per_exam"] == 20
+    assert response.json()["shuffle_answers"] is False
+    assert response.json()["difficulty_distribution"] == {
+        "easy": 5,
+        "medium": 10,
+        "hard": 5,
+    }
+
+
+def test_instructor_can_save_exam_construction_config():
+    db = FakeExamConstructionConfigDB()
+    client = build_test_client(db)
+
+    response = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {"easy": 3, "medium": 5, "hard": 2},
+        },
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["exam_id"] == 5
+    assert body["number_of_versions"] == 2
+    assert body["questions_per_exam"] == 10
+    assert body["shuffle_questions"] is True
+    assert body["shuffle_answers"] is True
+    assert body["difficulty_distribution"] == {
+        "easy": 3,
+        "medium": 5,
+        "hard": 2,
+    }
+
+
+def test_cannot_save_config_for_another_instructors_exam():
+    client = build_test_client(FakeExamConstructionConfigDB(exam_owner_id=2))
+
+    response = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Resource not found"
+
+
+def test_cannot_save_config_for_non_draft_exam():
+    client = build_test_client(
+        FakeExamConstructionConfigDB(exam_status="finalized")
+    )
+
+    response = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_rejects_invalid_construction_config_values():
+    client = build_test_client(FakeExamConstructionConfigDB())
+
+    bad_versions = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 0,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {},
+        },
+    )
+
+    bad_questions_per_exam = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 0,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {},
+        },
+    )
+
+    bad_distribution_total = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 5,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {"easy": 3, "medium": 3},
+        },
+    )
+
+    bad_distribution_key = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 5,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "difficulty_distribution": {"extreme": 1},
+        },
+    )
+
+    assert bad_versions.status_code == 422
+    assert bad_questions_per_exam.status_code == 422
+    assert bad_distribution_total.status_code == 422
+    assert bad_distribution_key.status_code == 422

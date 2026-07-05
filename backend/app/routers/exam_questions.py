@@ -1,9 +1,13 @@
+import json
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor, require_owner
 from app.database import get_db
 from app.schemas.exam_questions import (
     AvailableQuestionResponse,
+    ExamConstructionConfigResponse,
+    ExamConstructionConfigUpdate,
     ExamQuestionBulkCreate,
     ExamQuestionReorder,
     ExamQuestionResponse,
@@ -43,6 +47,17 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     require_owner(exam["created_by_user_id"], current_user)
     return dict(exam)
 
+
+
+def _normalize_construction_config(row: dict) -> dict:
+    config = dict(row)
+    distribution = config.get("difficulty_distribution") or {}
+
+    if isinstance(distribution, str):
+        distribution = json.loads(distribution)
+
+    config["difficulty_distribution"] = distribution
+    return config
 
 def _require_draft_exam(exam: dict) -> None:
     if exam.get("status") != "draft":
@@ -176,6 +191,112 @@ async def list_available_questions(
 
     return [dict(row) for row in rows]
 
+
+
+@router.get(
+    "/{exam_id}/construction-config",
+    response_model=ExamConstructionConfigResponse,
+)
+async def get_exam_construction_config(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Return saved exam construction configuration.
+
+    Feature 11 stores settings needed later by Feature 13 variant generation.
+    This endpoint does not generate variants, answer keys, or exports.
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+
+    row = await db.fetchrow(
+        """
+        SELECT
+            exam_id,
+            number_of_versions,
+            questions_per_exam,
+            shuffle_questions,
+            shuffle_answers,
+            difficulty_distribution,
+            updated_at
+        FROM exam_construction_config
+        WHERE exam_id = $1
+        """,
+        exam_id,
+    )
+
+    if row:
+        return _normalize_construction_config(row)
+
+    return {
+        "exam_id": exam_id,
+        "number_of_versions": 1,
+        "questions_per_exam": 0,
+        "shuffle_questions": True,
+        "shuffle_answers": True,
+        "difficulty_distribution": {},
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+
+@router.put(
+    "/{exam_id}/construction-config",
+    response_model=ExamConstructionConfigResponse,
+)
+async def save_exam_construction_config(
+    exam_id: int,
+    payload: ExamConstructionConfigUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Save exam construction configuration for a draft exam.
+
+    This stores configuration only. Feature 13 owns actual randomized variant
+    generation, and Feature 10 owns answer key management.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO exam_construction_config (
+            exam_id,
+            number_of_versions,
+            questions_per_exam,
+            shuffle_questions,
+            shuffle_answers,
+            difficulty_distribution,
+            updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, CURRENT_TIMESTAMP)
+        ON CONFLICT (exam_id)
+        DO UPDATE SET
+            number_of_versions = EXCLUDED.number_of_versions,
+            questions_per_exam = EXCLUDED.questions_per_exam,
+            shuffle_questions = EXCLUDED.shuffle_questions,
+            shuffle_answers = EXCLUDED.shuffle_answers,
+            difficulty_distribution = EXCLUDED.difficulty_distribution,
+            updated_at = CURRENT_TIMESTAMP
+        RETURNING
+            exam_id,
+            number_of_versions,
+            questions_per_exam,
+            shuffle_questions,
+            shuffle_answers,
+            difficulty_distribution,
+            updated_at
+        """,
+        exam_id,
+        payload.number_of_versions,
+        payload.questions_per_exam,
+        payload.shuffle_questions,
+        payload.shuffle_answers,
+        json.dumps(payload.difficulty_distribution),
+    )
+
+    return _normalize_construction_config(row)
 
 @router.get(
     "/{exam_id}/questions",
