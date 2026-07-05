@@ -61,4 +61,12 @@ export function bulkAttachExamQuestions (examId, payload) {
   return client.post(`/exams/${examId}/questions/bulk`, payload)
 }
 
+export function updateExamQuestion (examId, examQuestionId, payload) {
+  return client.patch(`/exams/${examId}/questions/${examQuestionId}`, payload)
+}
+
+export function reorderExamQuestions (examId, payload) {
+  return client.patch(`/exams/${examId}/questions/reorder`, payload)
+}
+
 export default client

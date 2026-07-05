@@ -4,6 +4,8 @@ import {
   bulkAttachExamQuestions,
   fetchAvailableExamQuestions,
   fetchExamQuestions,
+  reorderExamQuestions,
+  updateExamQuestion,
 } from '../api/client'
 import styles from './ExamBuilderPage.module.css'
 
@@ -33,6 +35,19 @@ function getNextQuestionNumber (attachedQuestions, offset) {
   return maxQuestionNumber + offset + 1
 }
 
+function sortByQuestionNumber (questions) {
+  return [...questions].sort(
+    (left, right) => Number(left.question_number) - Number(right.question_number)
+  )
+}
+
+function renumberQuestions (questions) {
+  return questions.map((question, index) => ({
+    ...question,
+    question_number: index + 1,
+  }))
+}
+
 export default function ExamBuilderPage () {
   const { examId } = useParams()
   const validExamId = /^\d+$/.test(examId || '')
@@ -42,6 +57,7 @@ export default function ExamBuilderPage () {
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -70,8 +86,9 @@ export default function ExamBuilderPage () {
       ])
 
       setAvailableQuestions(availableResponse.data)
-      setAttachedQuestions(attachedResponse.data)
+      setAttachedQuestions(sortByQuestionNumber(attachedResponse.data))
       setSelectedQuestionIds([])
+      setDraftDirty(false)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -89,6 +106,40 @@ export default function ExamBuilderPage () {
         ? current.filter(id => id !== questionId)
         : [...current, questionId]
     )
+    setSuccess('')
+  }
+
+  function moveAttachedQuestion (examQuestionId, direction) {
+    setAttachedQuestions(current => {
+      const index = current.findIndex(
+        question => question.exam_question_id === examQuestionId
+      )
+
+      const targetIndex = index + direction
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
+        return current
+      }
+
+      const reordered = [...current]
+      const [movedQuestion] = reordered.splice(index, 1)
+      reordered.splice(targetIndex, 0, movedQuestion)
+      return renumberQuestions(reordered)
+    })
+
+    setDraftDirty(true)
+    setSuccess('')
+  }
+
+  function updateLocalMarks (examQuestionId, marks) {
+    setAttachedQuestions(current =>
+      current.map(question =>
+        question.exam_question_id === examQuestionId
+          ? { ...question, marks }
+          : question
+      )
+    )
+
+    setDraftDirty(true)
     setSuccess('')
   }
 
@@ -110,16 +161,61 @@ export default function ExamBuilderPage () {
     try {
       const response = await bulkAttachExamQuestions(examId, payload)
       setAttachedQuestions(current =>
-        [...current, ...response.data].sort(
-          (left, right) => left.question_number - right.question_number
-        )
+        sortByQuestionNumber([...current, ...response.data])
       )
       const attachedIds = new Set(response.data.map(question => question.question_id))
       setAvailableQuestions(current =>
         current.filter(question => !attachedIds.has(question.question_id))
       )
       setSelectedQuestionIds([])
+      setDraftDirty(false)
       setSuccess('Selected questions added to the exam draft.')
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveDraft () {
+    if (saving || attachedQuestions.length === 0) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    const normalizedQuestions = renumberQuestions(attachedQuestions)
+    const invalidMarks = normalizedQuestions.some(
+      question => Number(question.marks) <= 0 || Number.isNaN(Number(question.marks))
+    )
+
+    if (invalidMarks) {
+      setError('Marks must be greater than zero.')
+      setSaving(false)
+      return
+    }
+
+    try {
+      await reorderExamQuestions(examId, {
+        questions: normalizedQuestions.map(question => ({
+          exam_question_id: question.exam_question_id,
+          question_number: question.question_number,
+        })),
+      })
+
+      const updatedRows = await Promise.all(
+        normalizedQuestions.map(question =>
+          updateExamQuestion(examId, question.exam_question_id, {
+            marks: Number(question.marks),
+          })
+        )
+      )
+
+      setAttachedQuestions(sortByQuestionNumber(
+        updatedRows.map(response => response.data)
+      ))
+      setDraftDirty(false)
+      setSuccess('Exam draft saved.')
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -134,20 +230,31 @@ export default function ExamBuilderPage () {
           <p className={styles.eyebrow}>Exam Builder</p>
           <h1>Build Exam {examId}</h1>
           <p className={styles.description}>
-            Select available questions and add them to this draft exam.
+            Select, order, assign marks, and save questions for this draft exam.
           </p>
         </div>
 
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={handleAttachSelected}
-          disabled={!validExamId || saving || selectedQuestions.length === 0}
-        >
-          {saving
-            ? 'Adding...'
-            : `Add selected (${selectedQuestions.length})`}
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={handleSaveDraft}
+            disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+          >
+            {saving ? 'Saving...' : 'Save Draft'}
+          </button>
+
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={handleAttachSelected}
+            disabled={!validExamId || saving || selectedQuestions.length === 0}
+          >
+            {saving
+              ? 'Adding...'
+              : `Add selected (${selectedQuestions.length})`}
+          </button>
+        </div>
       </div>
 
       {success && (
@@ -221,19 +328,61 @@ export default function ExamBuilderPage () {
               </div>
             ) : (
               <ol className={styles.attachedList}>
-                {attachedQuestions.map(question => (
+                {attachedQuestions.map((question, index) => (
                   <li key={question.exam_question_id}>
-                    <div>
-                      <strong>{question.question_text}</strong>
-                      <span className={styles.metadata}>
-                        {question.bank_name}
-                        {question.difficulty ? ` · ${question.difficulty}` : ''}
-                        {question.topic ? ` · ${question.topic}` : ''}
-                      </span>
+                    <div className={styles.attachedQuestion}>
+                      <div>
+                        <strong>
+                          {question.question_number}. {question.question_text}
+                        </strong>
+                        <span className={styles.metadata}>
+                          {question.bank_name}
+                          {question.difficulty ? ` · ${question.difficulty}` : ''}
+                          {question.topic ? ` · ${question.topic}` : ''}
+                        </span>
+                      </div>
+
+                      <div className={styles.controls}>
+                        <label className={styles.marksField}>
+                          Marks
+                          <input
+                            type="number"
+                            min="0.5"
+                            step="0.5"
+                            value={question.marks}
+                            aria-label={`Marks for ${question.question_text}`}
+                            onChange={event =>
+                              updateLocalMarks(
+                                question.exam_question_id,
+                                event.target.value
+                              )
+                            }
+                          />
+                        </label>
+
+                        <button
+                          type="button"
+                          className={styles.smallButton}
+                          onClick={() =>
+                            moveAttachedQuestion(question.exam_question_id, -1)
+                          }
+                          disabled={saving || index === 0}
+                        >
+                          Move up
+                        </button>
+
+                        <button
+                          type="button"
+                          className={styles.smallButton}
+                          onClick={() =>
+                            moveAttachedQuestion(question.exam_question_id, 1)
+                          }
+                          disabled={saving || index === attachedQuestions.length - 1}
+                        >
+                          Move down
+                        </button>
+                      </div>
                     </div>
-                    <span className={styles.marks}>
-                      {question.marks} mark{question.marks === 1 ? '' : 's'}
-                    </span>
                   </li>
                 ))}
               </ol>
