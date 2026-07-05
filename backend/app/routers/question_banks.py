@@ -164,4 +164,3 @@ async def update_question_bank_status(
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
     return dict(row)
-

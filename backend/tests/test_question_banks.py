@@ -250,16 +250,17 @@ def test_delete_question_bank_valid():
 def test_delete_question_bank_invalid_bank_id():
     response = client.delete("/api/v1/banks/abc?course_id=1")
     assert response.status_code == 422
-    
-    
-    
+
+
 # Test for update_question_bank_status
 class QuestionBankFakePoolStatusUpdate:
     def __init__(self):
         self.last_query = None
+        self.last_args = None
 
     async def fetchrow(self, query, *args):
         self.last_query = query
+        self.last_args = args
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
         return {
@@ -269,9 +270,9 @@ class QuestionBankFakePoolStatusUpdate:
 
 status_updateapp = FastAPI()
 status_update_pool = QuestionBankFakePoolStatusUpdate()
-status_updateapp.dependency_overrides[get_db] = lambda : status_update_pool
+status_updateapp.dependency_overrides[get_db] = lambda: status_update_pool
 status_updateapp.include_router(router, prefix="/api/v1")
-status_updateapp.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
+status_updateapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 update_status_client = TestClient(status_updateapp)
 
 @pytest.mark.parametrize("status", [
@@ -287,21 +288,23 @@ def test_update_question_bank_status_valid(status):
     assert response.status_code == 200
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == status
-    
+
 class QuestionBankFakePoolStatusUpdateInvalidCourseOwner:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
             return None
-        return{
-            "bank_id":args[1],
-            "status":args[0]
+        return {
+            "bank_id": args[1],
+            "status": args[0],
         }
 
 invalid_status_updateapp = FastAPI()
 invalid_status_update_pool = QuestionBankFakePoolStatusUpdateInvalidCourseOwner()
-invalid_status_updateapp.dependency_overrides[get_db] = lambda : invalid_status_update_pool
+invalid_status_updateapp.dependency_overrides[get_db] = lambda: invalid_status_update_pool
 invalid_status_updateapp.include_router(router, prefix="/api/v1")
-invalid_status_updateapp.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
+invalid_status_updateapp.dependency_overrides[require_instructor] = (
+    lambda: {"sub": 1, "role": "instructor"}
+)
 invalid_update_status_client = TestClient(invalid_status_updateapp)
 
 def test_update_question_bank_status_invalid_course_owner():
@@ -323,12 +326,14 @@ class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
         return None
-        
+
 invalid_bank_owner_app = FastAPI()
 invalid_bank_owner_pool = QuestionBankFakePoolStatusUpdateInvalidBankOwner()
-invalid_bank_owner_app.dependency_overrides[get_db] = lambda : invalid_bank_owner_pool
+invalid_bank_owner_app.dependency_overrides[get_db] = lambda: invalid_bank_owner_pool
 invalid_bank_owner_app.include_router(router, prefix="/api/v1")
-invalid_bank_owner_app.dependency_overrides[require_instructor] = lambda : {"sub": 1, "role": "instructor"}
+invalid_bank_owner_app.dependency_overrides[require_instructor] = (
+    lambda: {"sub": 1, "role": "instructor"}
+)
 invalid_bank_owner_client = TestClient(invalid_bank_owner_app)
 
 def test_update_question_bank_status_invalid_bank_owner():
@@ -426,11 +431,13 @@ def test_update_question_bank_status_valid_query():
         f"/api/v1/banks/{bank_id}/status?course_id={course_id}", json={"status": "archived"}
     )
     assert response.status_code == 200
-    # Verify the UPDATE query includes all security constraints in the WHERE clause
+    # Verify the UPDATE query constrains the WHERE clause on bank_id,
+    # created_by_user_id, and course_id (not just that those words appear
+    # anywhere in the SQL, e.g. in the RETURNING clause).
     query = status_update_pool.last_query
     assert query is not None
-    assert "bank_id" in query
-    assert "created_by_user_id" in query
-    assert "course_id" in query
+    normalized_query = " ".join(query.split())
+    assert "WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4" in normalized_query
+    assert status_update_pool.last_args == ("archived", bank_id, 1, course_id)
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == "archived"
