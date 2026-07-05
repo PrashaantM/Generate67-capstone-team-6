@@ -739,7 +739,7 @@ async def reorder_exam_questions(
         question_number_index = len(args) + 2
         args.extend([question.exam_question_id, question.question_number])
         case_clauses.append(
-            f"WHEN ${exam_question_id_index} THEN ${question_number_index}"
+            f"WHEN ${exam_question_id_index}::int THEN ${question_number_index}::int"
         )
 
     ids_index = len(args) + 1
@@ -748,17 +748,19 @@ async def reorder_exam_questions(
     # Use a two-phase update so swaps do not violate the
     # unique (exam_id, question_number) constraint mid-update.
     await db.fetch(
-        f"""
+        """
         UPDATE exam_question eq
         SET question_number = -eq.exam_question_id
         FROM exam e
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
           AND e.created_by_user_id = $2
-          AND eq.exam_question_id = ANY(${ids_index}::int[])
+          AND eq.exam_question_id = ANY($3::int[])
         RETURNING eq.exam_question_id
         """,
-        *args,
+        exam_id,
+        instructor_id,
+        exam_question_ids,
     )
 
     await db.fetch(

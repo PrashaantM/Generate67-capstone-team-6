@@ -171,3 +171,14 @@ it('updateExam patches an exam', () => {
     spy.mockRestore()
   })
 })
+
+
+it('deleteExamQuestion deletes an attached exam question', () => {
+  const spy = vi.spyOn(client, 'delete').mockResolvedValueOnce({ data: null })
+
+  return import('../api/client').then(({ deleteExamQuestion }) => {
+    deleteExamQuestion(5, 10)
+    expect(spy).toHaveBeenCalledWith('/exams/5/questions/10')
+    spy.mockRestore()
+  })
+})
