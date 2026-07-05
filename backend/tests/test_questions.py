@@ -862,7 +862,7 @@ def test_update_question_metadata_triggers_stats_recalculation():
     assert mock_db.recalculate_stats_calls == [1]
 
 
-def test_update_question_status_only_does_not_trigger_stats_recalculation():
+def test_update_question_status_only_triggers_stats_recalculation():
     mock_db = FakeQuestionEditDB()
     client = build_test_client(mock_db)
 
@@ -873,7 +873,21 @@ def test_update_question_status_only_does_not_trigger_stats_recalculation():
     )
 
     assert response.status_code == 200
-    assert not mock_db.recalculate_stats_calls
+    assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_update_question_status_to_archived_triggers_stats_recalculation():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"status": "archived"},
+    )
+
+    assert response.status_code == 200
+    assert mock_db.recalculate_stats_calls == [1]
 
 
 def test_archive_question_triggers_stats_recalculation():

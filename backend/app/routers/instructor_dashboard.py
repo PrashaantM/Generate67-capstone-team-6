@@ -1,0 +1,59 @@
+from fastapi import APIRouter, Depends
+
+from app.auth_utils import require_instructor
+from app.database import get_db
+from app.schemas.instructor_dashboard import InstructorDashboardResponse
+
+router = APIRouter(prefix="/instructor", tags=["instructor"])
+
+# Single CTE query hits the database in one round-trip, avoiding four sequential
+# fetches that would hold the connection open longer than necessary.
+_DASHBOARD_QUERY = """
+WITH
+  course_counts AS (
+    SELECT COUNT(*) AS course_count
+    FROM course
+    WHERE created_by_user_id = $1
+  ),
+  bank_counts AS (
+    SELECT COUNT(*) AS question_bank_count
+    FROM question_bank
+    WHERE created_by_user_id = $1
+  ),
+  question_counts AS (
+    SELECT COUNT(qbq.question_bank_question_id) AS total_question_count
+    FROM question_bank_question qbq
+    JOIN question_bank qb ON qbq.bank_id = qb.bank_id
+    WHERE qb.created_by_user_id = $1
+  ),
+  exam_counts AS (
+    SELECT COUNT(*) AS upcoming_exam_count
+    FROM exam e
+    JOIN course_offering co ON e.offering_id = co.offering_id
+    JOIN course c ON co.course_id = c.course_id
+    WHERE c.created_by_user_id = $1
+      AND e.exam_date >= CURRENT_DATE
+  )
+SELECT
+  (SELECT course_count    FROM course_counts)   AS course_count,
+  (SELECT question_bank_count FROM bank_counts) AS question_bank_count,
+  (SELECT total_question_count FROM question_counts) AS total_question_count,
+  (SELECT upcoming_exam_count  FROM exam_counts) AS upcoming_exam_count
+"""
+
+
+@router.get("/dashboard", response_model=InstructorDashboardResponse)
+async def get_instructor_dashboard(
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+
+    row = await db.fetchrow(_DASHBOARD_QUERY, user_id)
+
+    return {
+        "course_count": row["course_count"],
+        "question_bank_count": row["question_bank_count"],
+        "total_question_count": row["total_question_count"],
+        "upcoming_exam_count": row["upcoming_exam_count"],
+    }
