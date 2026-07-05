@@ -16,6 +16,49 @@
 
 
 
+## July 3, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 04:45:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Feature 9 — Question Import (frontend UI + local testing)
+* **Associated Project Board Tasks:** [Task IDs:#126, #129, #130, # 145]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented Import Question UI on question bank detail page | [#126] | 02:00 | Completed | M | Added `importQuestionsCsv` API client, file picker flow, success/error handling on `/banks/:bankId`. |
+| Moved Import Question button to header (left of Create Question) | [#129] | 00:45 | Completed | S | Replaced separate Import CSV panel with header action buttons. |
+| Frontend unit tests for import flow | [#130] | 00:45 | Completed | S | Extended `QuestionBankDetailPage.test.jsx` (import success, row errors, bank-not-found). |
+| Reviewed Teammates's PR | [#N/A] | 00:30 | Completed | S | Reviewing, sending feedbacks and re-reviewing after changes, allowed for blockers to be removed for overall implementations. |
+| Manual end-to-end test of CSV import | [#130, #145] | 00:30 | Completed | S | Verified import with `questions_import_valid.csv` after creating demo bank in Docker Postgres. |
+| Removed debug instrumentation from frontend | [#N/A] | 00:15 | Completed | S | Cleaned up temporary debug logging after fix confirmed. |
+
+## July 2, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 05:45:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Feature 9 — Question Import (backend API)
+* **Associated Project Board Tasks:** [Task IDs:#126, #129, #130, # 145]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Planned Task 9.1 CSV import approach (backend-first) | [#126] | 00:45 | Completed | S | Mirrored roster import pattern; scoped CSV-only for PR 1, frontend for PR 2. |
+| Implemented CSV parser (`question_csv.py`) | [#145] | 01:30 | Completed | M | Required columns: `prompt`, `option_a`, `option_b`, `correct`; optional metadata and provenance fields. |
+| Added import endpoint and refactored question persistence | [#129] | 02:30 | Completed | L | `POST /api/v1/banks/{bank_id}/questions/import`; extracted `_persist_question()`; fail-before-insert transaction. |
+| Added import schemas and unit tests | [#130] | 01:00 | Completed | M | `QuestionImportResponse`, `test_question_import.py`, sample fixture CSV; 54 backend tests passing. |
+
+
 ## June 30, 2026 daily log
 ### Time Reporting
 * **Total Hours:** 03:15:00
