@@ -83,10 +83,10 @@ async def list_question_banks(
             INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
         WHERE c.course_id = $1
           AND c.created_by_user_id = $2
-          AND ($3 IS NULL OR qb.status = $3)
-          AND ($4 IS NULL OR qb.difficulty = $4)
-          AND ($5 IS NULL OR $5 = ANY(qb.topics))
-          AND ($6 IS NULL OR $6 = ANY(qb.learning_outcomes))
+          AND ($3::text IS NULL OR qb.status = $3::text)
+          AND ($4::text IS NULL OR qb.difficulty = $4::text)
+          AND ($5::text IS NULL OR $5::text = ANY(qb.topics))
+          AND ($6::text IS NULL OR $6::text = ANY(qb.learning_outcomes))
         """,
         course_id,
         user_id,

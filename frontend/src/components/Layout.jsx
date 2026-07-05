@@ -58,8 +58,7 @@ const ADMIN_NAV = [
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
-  '/pair2': 'Courses: A list of courses that the instructor can manage (to be implemented in the future)',
-  '/banks': 'Question Banks',
+  '/courses': 'Courses',
   '/exams': 'Exam Management',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/permissions': 'Permissions',
