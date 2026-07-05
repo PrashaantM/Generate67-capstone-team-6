@@ -9,6 +9,7 @@ vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
   deleteExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
+  updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
 }))
 
@@ -18,6 +19,7 @@ import {
   fetchAvailableExamQuestions,
   fetchExamQuestions,
   reorderExamQuestions,
+  updateExam,
   updateExamQuestion,
 } from '../api/client'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
@@ -121,6 +123,7 @@ beforeEach(() => {
     ],
   })
   reorderExamQuestions.mockResolvedValue({ data: [] })
+  updateExam.mockResolvedValue({ data: { total_marks: 2 } })
   deleteExamQuestion.mockResolvedValue({ data: null })
   updateExamQuestion.mockImplementation((examId, examQuestionId, payload) =>
     Promise.resolve({
@@ -195,6 +198,9 @@ it('saves updated marks for the draft', async () => {
   expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
     marks: 4,
     is_mandatory: false,
+  })
+  expect(updateExam).toHaveBeenCalledWith('5', {
+    total_marks: 4,
   })
   expect(await screen.findByText('Exam draft saved.')).toBeInTheDocument()
 })

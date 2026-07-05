@@ -6,6 +6,7 @@ import {
   fetchAvailableExamQuestions,
   fetchExamQuestions,
   reorderExamQuestions,
+  updateExam,
   updateExamQuestion,
 } from '../api/client'
 import styles from './ExamBuilderPage.module.css'
@@ -267,9 +268,19 @@ export default function ExamBuilderPage () {
         )
       )
 
-      setAttachedQuestions(sortByQuestionNumber(
+      const savedQuestions = sortByQuestionNumber(
         updatedRows.map(response => response.data)
-      ))
+      )
+      const savedTotalMarks = savedQuestions.reduce(
+        (sum, question) => sum + Number(question.marks || 0),
+        0
+      )
+
+      await updateExam(examId, {
+        total_marks: savedTotalMarks,
+      })
+
+      setAttachedQuestions(savedQuestions)
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
     } catch (requestError) {
