@@ -7,6 +7,7 @@ import { setUnauthorizedHandler } from './api/client'
 import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
+import InstructorDashboard from './pages/InstructorDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import Permissions from './pages/Permissions'
 import QuestionBanks from './pages/QuestionBanks'
@@ -53,7 +54,7 @@ export function AdminRoute() {
 function Dashboard() {
   const { role } = useAuth()
   if (role === 'admin') return <AdminDashboard />
-  return <h1>Dashboard</h1>
+  return <InstructorDashboard />
 }
 
 /* placeholder pages (not yet implemented) */
