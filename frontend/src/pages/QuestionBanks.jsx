@@ -1,12 +1,9 @@
-import React, { useEffect, useState} from 'react'
+import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import {
-  fetchQuestionBanks,
-  createQuestionBank
-} from '../api/question_bank'
+import { fetchQuestionBanks, createQuestionBank } from '../api/question_bank'
 import styles from './QuestionBanks.module.css'
 
-export default function QuestionBanks () {
+export default function QuestionBanks() {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const [banks, setBanks] = useState([])
@@ -14,12 +11,13 @@ export default function QuestionBanks () {
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ bank_name: '', description: '' })
+  const [filter, setFilter] = useState('all')
 
-  useEffect (() => {
+  useEffect(() => {
     fetchQuestionBanks(courseId)
-    .then(res => setBanks(res.data))
-    .catch(() => setError('Failed'))
-    .finally(() => setLoading(false))
+      .then(res => setBanks(res.data))
+      .catch(() => setError('Failed'))
+      .finally(() => setLoading(false))
   }, [])
 
   function handleSubmit(e) {
@@ -36,12 +34,22 @@ export default function QuestionBanks () {
   if (loading) return <p>Loading...</p>
   if (error) return <p>{error}</p>
 
+  const filtered = filter === 'all' ? banks : banks.filter(b => b.status === filter)
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <button onClick={() => setShowForm(prev => !prev)}>+ New Question Bank</button>
+        <div className={styles.titleBlock}>
+          <h1>Question Banks</h1>
+          <p>Manage question banks for this course</p>
+        </div>
+        <button className={styles.primaryBtn} onClick={() => setShowForm(prev => !prev)}>
+          + New Question Bank
+        </button>
+      </div>
 
-        {showForm && (
+      {showForm && (
+        <div className={styles.form}>
           <form onSubmit={handleSubmit}>
             <input
               placeholder="Bank Name"
@@ -54,14 +62,39 @@ export default function QuestionBanks () {
               value={form.description}
               onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
             />
-            <button type="submit">Create</button>
-            <button type="button" onClick={() => setShowForm(false)}>Cancel</button>
+            <div className={styles.formActions}>
+              <button type="submit" className={styles.primaryBtn}>Create</button>
+              <button type="button" className={styles.secondaryBtn} onClick={() => setShowForm(false)}>Cancel</button>
+            </div>
           </form>
-        )}
+        </div>
+      )}
 
-        {banks.map(bank => (
-          <div key={bank.bank_id} onClick={() => navigate(`/banks/${bank.bank_id}`)} style={{ cursor: 'pointer' }}>
-            {bank.bank_name}
+      <div className={styles.filters}>
+        {['all', 'active', 'archived'].map(f => (
+          <button
+            key={f}
+            className={`${styles.filterBtn} ${filter === f ? styles.active : ''}`}
+            onClick={() => setFilter(f)}
+          >
+            {f.charAt(0).toUpperCase() + f.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 && <p className={styles.empty}>No question banks found.</p>}
+
+      <div className={styles.grid}>
+        {filtered.map(bank => (
+          <div key={bank.bank_id} className={styles.card} onClick={() => navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}>
+            <div className={styles.cardTitle}>{bank.bank_name}</div>
+            {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+            {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+            <div className={styles.cardFooter}>
+              <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
+                {bank.status.charAt(0).toUpperCase() + bank.status.slice(1)}
+              </span>
+            </div>
           </div>
         ))}
       </div>

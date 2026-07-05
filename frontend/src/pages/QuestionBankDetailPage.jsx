@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   archiveQuestion,
   createQuestion,
@@ -61,6 +61,8 @@ function toFormValues (question) {
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const bankName = state?.bankName ?? `Question Bank ${bankId}`
   const [questions, setQuestions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -231,7 +233,7 @@ export default function QuestionBankDetailPage () {
           <button className={styles.backLink} onClick={() => navigate(-1)}>
             Back to Question Banks
           </button>
-          <h1>Question Bank {bankId}</h1>
+          <h1>{bankName}</h1>
         </div>
 
         {!formOpen && (
