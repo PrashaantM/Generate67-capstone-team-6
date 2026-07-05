@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { fetchQuestionBanks, createQuestionBank, updateBankStatus } from '../api/question_bank'
+import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank } from '../api/question_bank'
 import styles from './QuestionBanks.module.css'
 
 export default function QuestionBanks() {
@@ -12,6 +12,7 @@ export default function QuestionBanks() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ bank_name: '', description: '' })
   const [filter, setFilter] = useState('all')
+  const [confirmDelete, setConfirmDelete] = useState(null)
 
   useEffect(() => {
     fetchQuestionBanks(courseId)
@@ -33,6 +34,20 @@ export default function QuestionBanks() {
 
   if (loading) return <p>Loading...</p>
   if (error) return <p>{error}</p>
+
+  function handleDelete(e, bank) {
+    e.stopPropagation()
+    setConfirmDelete(bank)
+  }
+
+  function confirmDeleteBank() {
+    deleteQuestionBank(confirmDelete.bank_id, courseId)
+      .then(() => {
+        setBanks(prev => prev.filter(b => b.bank_id !== confirmDelete.bank_id))
+        setConfirmDelete(null)
+      })
+      .catch(() => setError('Failed to delete question bank'))
+  }
 
   function handleStatusToggle(e, bank) {
     e.stopPropagation()
@@ -102,16 +117,30 @@ export default function QuestionBanks() {
               <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
                 {bank.status.charAt(0).toUpperCase() + bank.status.slice(1)}
               </span>
-              <button
-                className={styles.secondaryBtn}
-                onClick={e => handleStatusToggle(e, bank)}
-              >
-                {bank.status === 'active' ? 'Archive' : 'Activate'}
-              </button>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button className={styles.secondaryBtn} onClick={e => handleStatusToggle(e, bank)}>
+                  {bank.status === 'active' ? 'Archive' : 'Activate'}
+                </button>
+                <button className={styles.dangerBtn} onClick={e => handleDelete(e, bank)}>
+                  Delete
+                </button>
+              </div>
             </div>
           </div>
         ))}
       </div>
+      {confirmDelete && (
+        <div className={styles.overlay}>
+          <div className={styles.dialog}>
+            <h2>Delete Question Bank</h2>
+            <p>Are you sure you want to delete "{confirmDelete.bank_name}"? This action cannot be undone.</p>
+            <div className={styles.dialogActions}>
+              <button className={styles.secondaryBtn} onClick={() => setConfirmDelete(null)}>Cancel</button>
+              <button className={styles.dangerBtn} onClick={confirmDeleteBank}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
