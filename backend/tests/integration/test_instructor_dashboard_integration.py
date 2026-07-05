@@ -37,23 +37,31 @@ def fresh_instructor(db_connection):
 
 
 @pytest.fixture
-def instructor_with_data(db_connection, fresh_instructor):
-    """
-    Builds the following dataset for fresh_instructor:
-      - 2 courses
-      - 1 question bank (linked to course 1)
-      - 3 questions linked to that bank
-      - 1 course offering (linked to course 1)
-      - 1 exam with exam_date = tomorrow  (should be counted as upcoming)
-      - 1 exam with exam_date = yesterday (should NOT be counted)
+def instructor_with_data(db_connection):
 
-    Returns the user_id of fresh_instructor.
+
     """
-    user_id = fresh_instructor
+    Builds a standalone dataset for a completely separate instructor.
+    """
+    # 1. Create a distinct user first
+    suffix = uuid.uuid4().hex[:8]
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO "user" (first_name, last_name, email, password_hash, role)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING user_id
+            """,
+            ("Data", "Instructor", f"data-{suffix}@example.com", "hashed_pass", "instructor"),
+        )
+        user_id = cursor.fetchone()[0]
+    
+    # 2. Seed data exactly as before
     today = datetime.date.today()
     tomorrow = today + datetime.timedelta(days=2)
     yesterday = today - datetime.timedelta(days=2)
-
+    
+    
     with db_connection.cursor() as cursor:
         # two courses
         cursor.execute(
