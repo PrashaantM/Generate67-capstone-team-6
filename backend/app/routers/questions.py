@@ -28,6 +28,65 @@ from app.schemas.questions import (
 router = APIRouter(prefix="/banks", tags=["questions"])
 
 
+async def _recalculate_bank_stats(db, bank_id: int) -> None:
+    """Recompute and store difficulty, topics, learning_outcomes on the question bank.
+
+    Only non-archived questions contribute to stats.
+    Topics and learning_outcomes are lowercased and trimmed before aggregation.
+    """
+    await db.execute(
+        """
+        UPDATE question_bank
+        SET
+            difficulty = (
+                SELECT CASE
+                    WHEN AVG(CASE q.difficulty
+                        WHEN 'easy'   THEN 1
+                        WHEN 'medium' THEN 2
+                        WHEN 'hard'   THEN 3
+                    END) IS NULL THEN NULL
+                    WHEN AVG(CASE q.difficulty
+                        WHEN 'easy'   THEN 1
+                        WHEN 'medium' THEN 2
+                        WHEN 'hard'   THEN 3
+                    END) <= 1.5 THEN 'easy'
+                    WHEN AVG(CASE q.difficulty
+                        WHEN 'easy'   THEN 1
+                        WHEN 'medium' THEN 2
+                        WHEN 'hard'   THEN 3
+                    END) <= 2.5 THEN 'medium'
+                    ELSE 'hard'
+                END
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = $1
+                  AND q.status != 'archived'
+                  AND q.difficulty IS NOT NULL
+            ),
+            topics = (
+                SELECT ARRAY_AGG(DISTINCT LOWER(TRIM(q.topic)))
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = $1
+                  AND q.status != 'archived'
+                  AND q.topic IS NOT NULL
+                  AND TRIM(q.topic) <> ''
+            ),
+            learning_outcomes = (
+                SELECT ARRAY_AGG(DISTINCT LOWER(TRIM(q.learning_outcome)))
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = $1
+                  AND q.status != 'archived'
+                  AND q.learning_outcome IS NOT NULL
+                  AND TRIM(q.learning_outcome) <> ''
+            )
+        WHERE bank_id = $1
+        """,
+        bank_id,
+    )
+
+
 def _default_label(index: int) -> str:
     """
     Convert a zero-based option index into the default source label.
@@ -305,7 +364,11 @@ async def create_question(
     await _get_active_owned_bank(db, bank_id, instructor_id)
 
     async with db.transaction():
-        return await _persist_question(db, bank_id, payload)
+        result = await _persist_question(db, bank_id, payload)
+
+    await _recalculate_bank_stats(db, bank_id)
+
+    return result
 
 
 @router.post(
@@ -339,6 +402,9 @@ async def import_questions_csv(
     async with db.transaction():
         for _, payload, source_meta in rows:
             await _persist_question(db, bank_id, payload, source_meta=source_meta)
+
+    if rows:
+        await _recalculate_bank_stats(db, bank_id)
 
     return QuestionImportResponse(added=len(rows), errors=[])
 
@@ -467,6 +533,11 @@ async def update_question(
             question_id,
         )
 
+    if replace_options or (
+        updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
+    ):
+        await _recalculate_bank_stats(db, bank_id)
+
     return {
         **dict(question_row),
         "bank_id": bank_id,
@@ -503,3 +574,5 @@ async def archive_question(
         """,
         question_id,
     )
+
+    await _recalculate_bank_stats(db, bank_id)

@@ -6,7 +6,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import admin, auth, exam_questions, exams, question_banks, questions, results, roster, courses, analysis
-
 from app.database import close_db_pool, create_db_pool
 
 logging.basicConfig(

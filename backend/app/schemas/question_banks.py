@@ -15,6 +15,9 @@ class QuestionBankResponse(BaseModel):
     bank_name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    topics: list[str] | None = None
+    learning_outcomes: list[str] | None = None
 
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int
