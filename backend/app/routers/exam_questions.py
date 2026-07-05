@@ -432,6 +432,22 @@ async def reorder_exam_questions(
     ids_index = len(args) + 1
     args.append(exam_question_ids)
 
+    # Use a two-phase update so swaps do not violate the
+    # unique (exam_id, question_number) constraint mid-update.
+    await db.fetch(
+        f"""
+        UPDATE exam_question eq
+        SET question_number = -eq.exam_question_id
+        FROM exam e
+        WHERE eq.exam_id = e.exam_id
+          AND eq.exam_id = $1
+          AND e.created_by_user_id = $2
+          AND eq.exam_question_id = ANY(${ids_index}::int[])
+        RETURNING eq.exam_question_id
+        """,
+        *args,
+    )
+
     await db.fetch(
         f"""
         UPDATE exam_question eq

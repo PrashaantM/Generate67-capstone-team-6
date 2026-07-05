@@ -473,6 +473,22 @@ class FakeExamQuestionMutationDB:
                 and row["exam_question_id"] not in exam_question_ids
             ]
 
+        if "UPDATE exam_question eq" in query and "SET question_number = -eq.exam_question_id" in query:
+            exam_id = args[0]
+            exam_question_ids = set(args[-1])
+
+            for row in self.exam_questions:
+                if (
+                    row["exam_id"] == exam_id
+                    and row["exam_question_id"] in exam_question_ids
+                ):
+                    row["question_number"] = -row["exam_question_id"]
+
+            return [
+                {"exam_question_id": exam_question_id}
+                for exam_question_id in exam_question_ids
+            ]
+
         if "UPDATE exam_question eq" in query and "CASE eq.exam_question_id" in query:
             exam_id = args[0]
             update_args = args[2:-1]
