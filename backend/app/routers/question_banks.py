@@ -1,4 +1,7 @@
+from typing import Literal, Optional
+
 from fastapi import APIRouter, Depends, HTTPException
+
 from app.auth_utils import require_instructor
 
 from app.schemas.question_banks import (
@@ -44,7 +47,8 @@ async def create_question_bank(
         """
         INSERT INTO question_bank (course_id, created_by_user_id, bank_name, description, status)
         VALUES ($1, $2, $3, $4, $5)
-        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status;
+        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
+                  difficulty, topics, learning_outcomes;
         """,
         question_bank.course_id,
         user_id,
@@ -55,24 +59,41 @@ async def create_question_bank(
     return dict(row)
 
 
-# Read: Question banks for specific course with login user
-# TODO implement filter if needed
 @router.get("/{course_id}", response_model=list[QuestionBankResponse])
 async def list_question_banks(
-    course_id: int, current_user: dict = Depends(require_instructor), db=Depends(get_db)
+    course_id: int,
+    status: Optional[Literal["active", "archived"]] = None,
+    difficulty: Optional[Literal["easy", "medium", "hard"]] = None,
+    topic: Optional[str] = None,
+    learning_outcome: Optional[str] = None,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
     await verify_course_owner(db, course_id, user_id)
 
+    normalized_topic = topic.lower().strip() if topic is not None else None
+    normalized_lo = learning_outcome.lower().strip() if learning_outcome is not None else None
+
     rows = await db.fetch(
         """
-        SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description, qb.status
+        SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
+               qb.status, qb.difficulty, qb.topics, qb.learning_outcomes
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
-        WHERE c.course_id = $1 AND c.created_by_user_id = $2
+        WHERE c.course_id = $1
+          AND c.created_by_user_id = $2
+          AND ($3 IS NULL OR qb.status = $3)
+          AND ($4 IS NULL OR qb.difficulty = $4)
+          AND ($5 IS NULL OR $5 = ANY(qb.topics))
+          AND ($6 IS NULL OR $6 = ANY(qb.learning_outcomes))
         """,
         course_id,
         user_id,
+        status,
+        difficulty,
+        normalized_topic,
+        normalized_lo,
     )
     return [dict(row) for row in rows]
 
@@ -96,7 +117,8 @@ async def update_question_bank(
             description = COALESCE($2, description),
             status = COALESCE($3, status)
         WHERE bank_id = $4 AND created_by_user_id = $5 AND course_id = $6
-        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status
+        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
+                  difficulty, topics, learning_outcomes
         """,
         payload.bank_name,
         payload.description,
@@ -146,8 +168,7 @@ async def update_question_bank_status(
     db = Depends(get_db),
 ):
     user_id = int(current_user.get("sub"))
-    await verify_course_owner(db, course_id, user_id)
-
+    await verify_course_owner(db, course_id,user_id)
     row = await db.fetchrow(
         """
         UPDATE question_bank
@@ -160,7 +181,6 @@ async def update_question_bank_status(
         user_id,
         course_id
     )
-
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
     return dict(row)
