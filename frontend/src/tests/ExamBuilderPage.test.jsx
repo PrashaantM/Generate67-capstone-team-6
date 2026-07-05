@@ -229,6 +229,41 @@ it('does not save when marks are invalid', async () => {
   expect(updateExamQuestion).not.toHaveBeenCalled()
 })
 
+it('does not show already attached questions in the available list', async () => {
+  fetchAvailableExamQuestions.mockResolvedValueOnce({
+    data: [
+      {
+        question_id: 7,
+        bank_id: 3,
+        bank_name: 'COSC 121 Midterm Bank',
+        question_text: 'Existing question',
+        difficulty: 'easy',
+        topic: 'basics',
+        learning_outcome: 'Review basics',
+        status: 'active',
+        option_count: 4,
+      },
+      {
+        question_id: 12,
+        bank_id: 3,
+        bank_name: 'COSC 121 Midterm Bank',
+        question_text: 'What is a loop?',
+        difficulty: 'easy',
+        topic: 'loops',
+        learning_outcome: 'Understand iteration',
+        status: 'active',
+        option_count: 4,
+      },
+    ],
+  })
+
+  renderBuilder()
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: /Existing question/ })).not.toBeInTheDocument()
+  expect(screen.getByText(/1. Existing question/)).toBeInTheDocument()
+})
+
 it('shows invalid exam id message', async () => {
   renderBuilder('/exams/not-a-number/build')
 
