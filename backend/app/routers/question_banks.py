@@ -2,8 +2,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from pydantic import Field
-from app.auth_utils import get_current_user, require_instructor
+from app.auth_utils import require_instructor
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -161,6 +160,7 @@ async def delete_question_bank(
 
 # Update Question Bank Status (archive / unarchive)
 @router.patch("/{bank_id}/status", status_code=200)
+@router.patch("/{bank_id}/archive", status_code=200)
 async def update_question_bank_status(
 
     bank_id: int,

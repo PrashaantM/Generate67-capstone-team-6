@@ -70,6 +70,7 @@ async def _recalculate_bank_stats(db, bank_id: int) -> None:
                 WHERE qbq.bank_id = $1
                   AND q.status != 'archived'
                   AND q.topic IS NOT NULL
+                  AND TRIM(q.topic) <> ''
             ),
             learning_outcomes = (
                 SELECT ARRAY_AGG(DISTINCT LOWER(TRIM(q.learning_outcome)))
@@ -78,6 +79,7 @@ async def _recalculate_bank_stats(db, bank_id: int) -> None:
                 WHERE qbq.bank_id = $1
                   AND q.status != 'archived'
                   AND q.learning_outcome IS NOT NULL
+                  AND TRIM(q.learning_outcome) <> ''
             )
         WHERE bank_id = $1
         """,
