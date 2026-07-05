@@ -160,9 +160,7 @@ async def delete_question_bank(
 
 # Update Question Bank Status (archive / unarchive)
 @router.patch("/{bank_id}/status", status_code=200)
-@router.patch("/{bank_id}/archive", status_code=200)
 async def update_question_bank_status(
-
     bank_id: int,
     course_id: int,
     status: QuestionBankUpdateStatus,
