@@ -57,3 +57,6 @@ class QuestionBankMeta(BaseModel):
     difficulty: str | None = None
     topic: str| None = None
     learning_outcome: str | None = None
+
+class QuestionBankUpdateStatus(BaseModel):
+    status: Literal["active", "archived"]
