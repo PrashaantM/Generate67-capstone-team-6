@@ -29,10 +29,11 @@ function getTomorrowDateString () {
   return tomorrow.toISOString().slice(0, 10)
 }
 
-export default function ExamCreatePage () {
+export default function ExamCreatePage ({ mode = 'create' }) {
   const navigate = useNavigate()
   const { examId } = useParams()
-  const isEditMode = Boolean(examId)
+  const isEditMode = mode === 'edit'
+  const metadataExamId = isEditMode ? examId : null
   const tomorrowDate = getTomorrowDateString()
 
   const [exams, setExams] = useState([])
@@ -49,9 +50,14 @@ export default function ExamCreatePage () {
   })
 
   const offeringIds = useMemo(() => {
-    const ids = [...new Set(exams.map(exam => exam.offering_id).filter(Boolean))]
+    const ids = [
+      ...new Set([
+        ...exams.map(exam => exam.offering_id).filter(Boolean),
+        form.offering_id ? Number(form.offering_id) : null,
+      ].filter(Boolean)),
+    ]
     return ids.sort((left, right) => Number(right) - Number(left))
-  }, [exams])
+  }, [exams, form.offering_id])
 
   useEffect(() => {
     let active = true
@@ -63,7 +69,7 @@ export default function ExamCreatePage () {
       try {
         const [examsResponse, examResponse] = await Promise.all([
           fetchExams(),
-          isEditMode ? fetchExamById(examId) : Promise.resolve(null),
+          isEditMode ? fetchExamById(metadataExamId) : Promise.resolve(null),
         ])
 
         if (!active) return
@@ -105,7 +111,7 @@ export default function ExamCreatePage () {
     return () => {
       active = false
     }
-  }, [examId, isEditMode])
+  }, [metadataExamId, isEditMode])
 
   function updateField (field, value) {
     setForm(current => ({
@@ -156,7 +162,7 @@ export default function ExamCreatePage () {
 
     try {
       if (isEditMode) {
-        await updateExam(examId, payload)
+        await updateExam(metadataExamId, payload)
         navigate('/exams')
         return
       }
@@ -225,23 +231,19 @@ export default function ExamCreatePage () {
 
             <label className={styles.field} htmlFor="offering-id">
               Offering ID
-              <input
+              <select
                 id="offering-id"
                 className={styles.input}
-                list="offering-options"
-                type="number"
-                min="1"
                 value={form.offering_id}
                 onChange={event => updateField('offering_id', event.target.value)}
-                placeholder="Example: 32"
-              />
-              <datalist id="offering-options">
+              >
+                <option value="">Select an offering</option>
                 {offeringIds.map(offeringId => (
-                  <option key={offeringId} value={offeringId}>
+                  <option key={offeringId} value={String(offeringId)}>
                     Offering #{offeringId}
                   </option>
                 ))}
-              </datalist>
+              </select>
             </label>
 
             <label className={styles.field} htmlFor="exam-date">

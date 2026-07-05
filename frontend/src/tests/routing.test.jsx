@@ -17,6 +17,8 @@ vi.mock('../api/client', () => ({
   duplicateExam: vi.fn(),
   createExam: vi.fn(),
   fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
+  fetchExamById: vi.fn(() => Promise.resolve({ data: { exam_id: 5, offering_id: 1, exam_title: 'Demo Exam', exam_date: '2026-10-15', total_marks: 0, status: 'draft' } })),
+  updateExam: vi.fn(),
 }))
 
 vi.mock('../api/roster', () => ({

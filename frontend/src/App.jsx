@@ -90,8 +90,8 @@ export function AppRoutes() {
           />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/exams" element={<ExamListView />} />
-          <Route path="/exams/new" element={<ExamCreatePage />} />
-          <Route path="/exams/:examId/edit" element={<ExamCreatePage />} />
+          <Route path="/exams/new" element={<ExamCreatePage mode="create" />} />
+          <Route path="/exams/:examId/edit" element={<ExamCreatePage mode="edit" />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
 
           <Route element={<AdminRoute />}>

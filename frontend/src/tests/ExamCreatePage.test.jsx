@@ -41,8 +41,8 @@ function renderPage (initialPath = '/exams/new') {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
-        <Route path="/exams/new" element={<ExamCreatePage />} />
-        <Route path="/exams/:examId/edit" element={<ExamCreatePage />} />
+        <Route path="/exams/new" element={<ExamCreatePage mode="create" />} />
+        <Route path="/exams/:examId/edit" element={<ExamCreatePage mode="edit" />} />
         <Route path="/exams/:examId/build" element={<h1>Builder opened</h1>} />
         <Route path="/exams" element={<h1>Exam list opened</h1>} />
       </Routes>
@@ -71,7 +71,7 @@ it('renders create exam metadata form with latest offering prefilled', async () 
   renderPage()
 
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
-  expect(screen.getByLabelText(/Offering ID/)).toHaveValue(33)
+  expect(screen.getByLabelText(/Offering ID/)).toHaveValue('33')
   expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
 })
 
@@ -160,5 +160,25 @@ it('edits existing exam metadata and returns to exam list', async () => {
     }))
   })
 
+  expect(createExam).not.toHaveBeenCalled()
   expect(await screen.findByRole('heading', { name: 'Exam list opened' })).toBeInTheDocument()
+})
+
+
+it('requires a selected offering before creating', async () => {
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Offering Required Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Offering ID/), {
+    target: { value: '' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Offering ID is required.')
+  expect(createExam).not.toHaveBeenCalled()
 })
