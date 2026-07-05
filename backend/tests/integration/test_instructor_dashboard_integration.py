@@ -1,8 +1,8 @@
 """
 Integration tests for GET /api/v1/instructor/dashboard.
 
-Each test creates a brand-new instructor (unique email via uuid) so that the
-starting state is always exactly zero — no dependency on seed data ordering.
+Each test creates a brand new instructor (unique email via uuid) so that the
+starting state of the data is always exactly zero so the order of the seed data doesnt matter.
 Data is committed via psycopg2 and read by the asyncpg-backed API client.
 """
 
@@ -14,9 +14,9 @@ import pytest
 from tests.integration.conftest import auth_headers
 
 
-# ---------------------------------------------------------------------------
+
 # Fixtures
-# ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def fresh_instructor(db_connection):
@@ -101,7 +101,7 @@ def instructor_with_data(db_connection, fresh_instructor):
             (offering_id, user_id, "Upcoming Exam", tomorrow, 100),
         )
 
-        # past exam (should NOT count)
+        # past exam (shouldn't count)
         cursor.execute(
             """
             INSERT INTO exam (offering_id, created_by_user_id, exam_title, exam_date, total_marks)
@@ -114,9 +114,12 @@ def instructor_with_data(db_connection, fresh_instructor):
     return user_id
 
 
-# ---------------------------------------------------------------------------
+
+
+
+
 # Tests
-# ---------------------------------------------------------------------------
+
 
 def test_dashboard_empty_state(api_client, fresh_instructor):
     """A brand-new instructor with no data should receive all-zero counts."""
@@ -194,7 +197,7 @@ def test_dashboard_requires_instructor_auth(api_client):
 
 
 def test_dashboard_rejects_admin_role(api_client, fresh_instructor):
-    """Admin role is rejected with 403 — admins do not have an instructor dashboard."""
+    """Admin role is rejected with 403 so they do not have an instructor dashboard."""
     response = api_client.get(
         "/api/v1/instructor/dashboard",
         headers=auth_headers(fresh_instructor, role="admin"),

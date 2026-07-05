@@ -11,9 +11,7 @@ from app.database import get_db
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
 
-# ---------------------------------------------------------------------------
 # Fake database pools
-# ---------------------------------------------------------------------------
 
 class FakePool:
     """Returns non-zero aggregate counts for the dashboard CTE query."""
@@ -41,9 +39,10 @@ class FakeEmptyPool:
             }
 
 
-# ---------------------------------------------------------------------------
+
+
+
 # App fixtures
-# ---------------------------------------------------------------------------
 
 async def override_get_db_populated():
     yield FakePool()
@@ -64,9 +63,10 @@ populated_client = TestClient(_make_app(override_get_db_populated))
 empty_client = TestClient(_make_app(override_get_db_empty))
 
 
-# ---------------------------------------------------------------------------
+
+
+
 # Token helpers
-# ---------------------------------------------------------------------------
 
 def instructor_headers():
     token = jwt.encode({"sub": "1", "role": "instructor"}, SECRET_KEY, algorithm="HS256")
@@ -83,9 +83,10 @@ def student_headers():
     return {"Authorization": f"Bearer {token}"}
 
 
-# ---------------------------------------------------------------------------
-# Tests — normal data state
-# ---------------------------------------------------------------------------
+
+
+
+# Tests for when the data is all normal
 
 def test_dashboard_returns_counts():
     response = populated_client.get("/api/v1/instructor/dashboard", headers=instructor_headers())
@@ -106,9 +107,9 @@ def test_dashboard_response_includes_timestamp():
     assert response.json()["timestamp"] is not None
 
 
-# ---------------------------------------------------------------------------
-# Tests — empty state
-# ---------------------------------------------------------------------------
+
+# Tests for when the data is empty
+
 
 def test_dashboard_returns_zeros_for_empty_instructor():
     response = empty_client.get("/api/v1/instructor/dashboard", headers=instructor_headers())
@@ -121,9 +122,12 @@ def test_dashboard_returns_zeros_for_empty_instructor():
     assert data["upcoming_exam_count"] == 0
 
 
-# ---------------------------------------------------------------------------
-# Tests — auth matrix
-# ---------------------------------------------------------------------------
+
+
+
+
+# Tests for the auth matrix
+
 
 def test_dashboard_requires_auth():
     response = populated_client.get("/api/v1/instructor/dashboard")
