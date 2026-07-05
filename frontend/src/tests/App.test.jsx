@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
@@ -13,45 +13,28 @@ vi.mock('../api/client', () => ({
 import App from '../App'
 import { setUnauthorizedHandler } from '../api/client'
 
+// Builds a structurally valid, base64url-encoded JWT (unsigned — signature is never validated by isTokenExpired)
 function makeJwt(payload) {
   const enc = (obj) =>
     btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
 }
 
-function mockWindowLocation(pathname = '/login') {
-  const location = {
-    pathname,
-    href: pathname,
-    assign: vi.fn(),
-  }
-
-  Object.defineProperty(window, 'location', {
-    configurable: true,
-    value: location,
-  })
-
-  return location
-}
-
 beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
-  mockWindowLocation('/login')
-  window.history.pushState({}, '', '/login')
 })
 
 afterEach(() => {
-  window.history.pushState({}, '', '/login')
+  window.history.pushState({}, '', '/')
 })
 
-it('unknown path redirects to /login', async () => {
+// --- routing ---
+
+it('unknown path redirects to /login', () => {
   window.history.pushState({}, '', '/unknown')
   render(<App />)
-
-  await waitFor(() => {
-    expect(screen.getByLabelText('Email')).toBeInTheDocument()
-  })
+  expect(screen.getByLabelText('Email')).toBeInTheDocument()
 })
 
 it('/login renders the login form', () => {
@@ -60,27 +43,24 @@ it('/login renders the login form', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('/dashboard renders for an authenticated user', async () => {
+it('/dashboard renders for an authenticated user', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   localStorage.setItem('token', token)
   localStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
-
-  await waitFor(() => {
-    expect(
-      screen.getByRole('heading', { name: 'Administrator Overview' })
-    ).toBeInTheDocument()
-  })
+  expect(
+  screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
+
+// --- AuthSetup ---
 
 it('registers the 401 handler on mount', () => {
   render(<App />)
   expect(setUnauthorizedHandler).toHaveBeenCalledOnce()
 })
 
-it('401 handler clears auth when triggered', async () => {
-  const location = mockWindowLocation('/dashboard')
+it('401 handler clears auth when triggered', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   localStorage.setItem('token', token)
   localStorage.setItem('role', 'admin')
@@ -88,50 +68,32 @@ it('401 handler clears auth when triggered', async () => {
   let capturedHandler
   setUnauthorizedHandler.mockImplementationOnce((fn) => { capturedHandler = fn })
 
-  window.history.pushState({}, '', '/dashboard')
   render(<App />)
-
-  await act(async () => {
-    capturedHandler()
-  })
+  act(() => capturedHandler())
 
   expect(localStorage.getItem('token')).toBeNull()
   expect(localStorage.getItem('role')).toBeNull()
-  expect(location.href).toBe('/login')
+  expect(window.location.pathname).toBe('/login')
 })
 
-it('logout button clears token from localStorage', async () => {
+// --- logout ---
+
+it('logout button clears token from localStorage', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   localStorage.setItem('token', token)
   localStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
-
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
-  })
-
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
-  })
-
+  act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
   expect(localStorage.getItem('token')).toBeNull()
 })
 
-it('logout button clears role from localStorage', async () => {
+it('logout button clears role from localStorage', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   localStorage.setItem('token', token)
   localStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
-
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
-  })
-
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
-  })
-
+  act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
   expect(localStorage.getItem('role')).toBeNull()
 })
