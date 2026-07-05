@@ -16,3 +16,7 @@ export function updateBankStatus(bankId, courseId, status) {
 export function deleteQuestionBank(bankId, courseId) {
   return client.delete(`/banks/${bankId}?course_id=${courseId}`)
 }
+
+export function updateQuestionBank(bankId, courseId, data) {
+  return client.patch(`/banks/${bankId}?course_id=${courseId}`, data)
+}

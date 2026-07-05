@@ -21,6 +21,21 @@
   font-size: 0.9rem;
 }
 
+.backLink {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #2563eb;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
 .primaryBtn {
   padding: 0.55rem 1rem;
   background: #2563eb;
@@ -136,11 +151,19 @@
   max-width: 400px;
 }
 
+.form form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 .form input {
   padding: 0.5rem 0.75rem;
   border: 1px solid #d1d5db;
   border-radius: 6px;
   font-size: 0.875rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .formActions {
@@ -156,6 +179,23 @@
   border-radius: 6px;
   cursor: pointer;
   font-size: 0.875rem;
+}
+
+.fieldError {
+  color: #dc2626;
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.editInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
 }
 
 .empty {
