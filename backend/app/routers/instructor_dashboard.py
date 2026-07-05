@@ -19,12 +19,16 @@ WITH
     SELECT COUNT(*) AS question_bank_count
     FROM question_bank
     WHERE created_by_user_id = $1
+      AND status = 'active'
   ),
   question_counts AS (
     SELECT COUNT(qbq.question_bank_question_id) AS total_question_count
     FROM question_bank_question qbq
     JOIN question_bank qb ON qbq.bank_id = qb.bank_id
+    JOIN question q ON q.question_id = qbq.question_id
     WHERE qb.created_by_user_id = $1
+      AND qb.status = 'active'
+      AND q.status != 'archived'
   ),
   exam_counts AS (
     SELECT COUNT(*) AS upcoming_exam_count
@@ -33,6 +37,7 @@ WITH
     JOIN course c ON co.course_id = c.course_id
     WHERE c.created_by_user_id = $1
       AND e.exam_date >= CURRENT_DATE
+      AND e.status != 'archived'
   )
 SELECT
   (SELECT course_count    FROM course_counts)   AS course_count,
