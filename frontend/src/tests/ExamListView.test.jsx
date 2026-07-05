@@ -90,7 +90,7 @@ it('creates a default draft exam and navigates to builder', async () => {
   await waitFor(() => {
     expect(createExam).toHaveBeenCalledWith(
       expect.objectContaining({
-        offering_id: 32,
+        offering_id: 33,
         exam_title: 'New Draft Exam',
         total_marks: 0,
       })
