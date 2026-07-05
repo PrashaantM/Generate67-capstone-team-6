@@ -12,6 +12,7 @@ import Permissions from './pages/Permissions'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
+import ExamDetailPage from './pages/ExamDetailPage'
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -86,6 +87,7 @@ export function AppRoutes() {
             element={<QuestionBankDetailPage />}
           />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
+          <Route path="/exams/:examId" element={<ExamDetailPage />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />

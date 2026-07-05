@@ -1,0 +1,319 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import {
+  fetchVariants,
+  generateVariants,
+  regenerateVariants,
+} from '../../api/variants'
+import styles from './ExamVariantPanel.module.css'
+
+const MAX_VARIANTS = 26
+
+const STRATEGIES = [
+  { value: 'both', label: 'Shuffle questions and answers' },
+  { value: 'questions', label: 'Shuffle questions only' },
+  { value: 'answers', label: 'Shuffle answers only' },
+]
+
+function validateCount(rawCount) {
+  const parsed = Number(rawCount)
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_VARIANTS) {
+    return `Count must be between 1 and ${MAX_VARIANTS}.`
+  }
+  return null
+}
+
+export default function ExamVariantPanel({ examId, examStatus }) {
+  const isFinalized = examStatus === 'finalized'
+  const [variants, setVariants] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [actionError, setActionError] = useState(null)
+  const [successMessage, setSuccessMessage] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  const [generateOpen, setGenerateOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [count, setCount] = useState('2')
+  const [strategy, setStrategy] = useState('both')
+  const [countError, setCountError] = useState(null)
+
+  const loadVariants = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const data = await fetchVariants(examId)
+      setVariants(data)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setLoadError(typeof detail === 'string' ? detail : 'Failed to load variants')
+      setVariants([])
+    } finally {
+      setLoading(false)
+    }
+  }, [examId])
+
+  useEffect(() => {
+    if (isFinalized) {
+      loadVariants()
+    } else {
+      setLoading(false)
+      setVariants([])
+    }
+  }, [isFinalized, loadVariants])
+
+  function openGenerateModal() {
+    setCountError(null)
+    setActionError(null)
+    setSuccessMessage(null)
+    setGenerateOpen(true)
+  }
+
+  function closeGenerateModal() {
+    if (!submitting) setGenerateOpen(false)
+  }
+
+  async function handleGenerateSubmit(e) {
+    e.preventDefault()
+    const error = validateCount(count)
+    if (error) {
+      setCountError(error)
+      return
+    }
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      const payload = { count: Number(count), strategy }
+      const result = await generateVariants(examId, payload)
+      setVariants(result.variants)
+      setSuccessMessage(`Generated ${result.variants.length} variant(s).`)
+      setGenerateOpen(false)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      if (err.response?.status === 403) {
+        setActionError('You can only generate variants for finalized exams you own.')
+      } else {
+        setActionError(typeof detail === 'string' ? detail : 'Failed to generate variants.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleRegenerateConfirm() {
+    const error = validateCount(count)
+    if (error) {
+      setCountError(error)
+      return
+    }
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      const payload = { count: Number(count), strategy }
+      const result = await regenerateVariants(examId, payload)
+      setVariants(result.variants)
+      setSuccessMessage(`Regenerated ${result.variants.length} variant(s).`)
+      setConfirmOpen(false)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setActionError(typeof detail === 'string' ? detail : 'Failed to regenerate variants.')
+      setConfirmOpen(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (!isFinalized) {
+    return (
+      <section className={styles.panel}>
+        <h2 className={styles.panelTitle}>Exam Variants</h2>
+        <p className={styles.hint}>
+          Finalize this exam before generating variants.
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <section className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <h2 className={styles.panelTitle}>Exam Variants</h2>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnPrimary}`}
+            onClick={openGenerateModal}
+            disabled={variants.length > 0}
+          >
+            Generate Variants
+          </button>
+          {variants.length > 0 && (
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnSecondary}`}
+              onClick={() => {
+                setCountError(null)
+                setConfirmOpen(true)
+              }}
+              disabled={submitting}
+            >
+              Regenerate
+            </button>
+          )}
+        </div>
+      </div>
+
+      {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
+      {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}
+      {successMessage && (
+        <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
+      )}
+
+      <div className={styles.tableWrap}>
+        {loading ? (
+          <div className={styles.loading}>Loading variants…</div>
+        ) : variants.length === 0 ? (
+          <div className={styles.emptyState}>No variants generated yet.</div>
+        ) : (
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Variant</th>
+                <th>Status</th>
+                <th>Generated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {variants.map((variant) => (
+                <tr key={variant.variant_id}>
+                  <td>
+                    <span className={styles.variantLabel}>{variant.variant_label}</span>
+                  </td>
+                  <td>{variant.status}</td>
+                  <td>{new Date(variant.generated_at).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {generateOpen && (
+        <div className={styles.modalBackdrop} role="presentation" onClick={closeGenerateModal}>
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="generate-variants-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="generate-variants-title" className={styles.modalTitle}>
+              Generate Variants
+            </h3>
+            <p className={styles.modalText}>
+              Choose how many variants to create and how questions and answers should be shuffled.
+            </p>
+            <form onSubmit={handleGenerateSubmit} noValidate>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="variant-count">
+                  Number of Variants
+                </label>
+                <input
+                  id="variant-count"
+                  type="number"
+                  min={1}
+                  max={MAX_VARIANTS}
+                  className={`${styles.input} ${countError ? styles.inputError : ''}`}
+                  value={count}
+                  onChange={(e) => {
+                    setCount(e.target.value)
+                    setCountError(null)
+                  }}
+                />
+                {countError && <span className={styles.fieldError}>{countError}</span>}
+              </div>
+              <fieldset className={styles.field}>
+                <legend className={styles.label}>Strategy</legend>
+                <div className={styles.radioGroup}>
+                  {STRATEGIES.map((option) => (
+                    <label key={option.value} className={styles.radioOption}>
+                      <input
+                        type="radio"
+                        name="variant-strategy"
+                        value={option.value}
+                        checked={strategy === option.value}
+                        onChange={() => setStrategy(option.value)}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  onClick={closeGenerateModal}
+                  disabled={submitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`${styles.btn} ${styles.btnPrimary}`}
+                  disabled={submitting}
+                >
+                  {submitting ? 'Generating…' : 'Generate'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {confirmOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onClick={() => !submitting && setConfirmOpen(false)}
+        >
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="regenerate-variants-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="regenerate-variants-title" className={styles.modalTitle}>
+              Regenerate Variants?
+            </h3>
+            <p className={styles.modalText}>
+              This replaces the current variant set with a fresh set using the same count and strategy settings.
+            </p>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSecondary}`}
+                onClick={() => setConfirmOpen(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={handleRegenerateConfirm}
+                disabled={submitting}
+              >
+                {submitting ? 'Regenerating…' : 'Regenerate'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
