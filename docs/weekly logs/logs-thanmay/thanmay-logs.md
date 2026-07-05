@@ -1,3 +1,119 @@
+## 6/18 - 6/25
+
+### Timesheet
+Clockify report
+![alt text](thanmay-7-clockify.png)
+- Total hours this cycle: 08:42:26
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 5: Roster CSV import (PR#197, Issues#157, #159–#161)
+    * Merged into `dev` on June 22. Implemented `POST /api/v1/offerings/{id}/roster/import` with CSV validation, duplicate detection, and row-level error reporting. Addressed review feedback: UTF-8 encoding for uploaded files and clearer row numbers in import error messages. Closes Issues#157, #159, #160, #161. Linked to UR2.8, FR5.3–FR5.5. M1 milestone. Parent: #155.
+  * Feature 5: Roster UI (PR#204, Issue#162)
+    * In review. Built frontend roster management (list, add, remove, CSV import) wired to the roster API, with loading/empty/error states and row-level import error display. Addressed Ishaan's review feedback by removing the manual `Content-Type: multipart/form-data` header from `importRosterCsv()` so the browser sets the multipart boundary correctly. Gabriel approved; awaiting Ishaan re-review after rebase onto latest `dev`. Closes #162 when merged; completes parent #155.
+  * Feature 13: Exam variant generation — API scaffold (PR#218, Issue#171)
+    * In review. Opened PR targeting `dev`. Added Pydantic schemas, stub variant routes on the exams router (`POST/GET/PATCH`), worker task stub (`generate_exam_variants_for_exam`), and unit tests. Validates request payloads (422 on bad input), enforces instructor ownership via `require_instructor()` + `require_owner()`, returns stub A–Z variant labels with `"stub": true`. Ran focused Docker pytest before opening PR. Part of parent #103 (M2). Closes #171.
+  * Review: Feature 12 Instructor manage exam (PR#212, Issue#134)
+    * Reviewed Gabriel's exam management CRUD PR against `dev`. Verified exam GET/PATCH/archive endpoints, status filter, and integration test coverage. Approved.
+  * Review: Feature 14 Similarity detection (PR#213, Issue#206)
+    * Pulled branch locally and ran similarity tests (8/8 passed). Reviewed API behaviour against charter requirements. Approved with rebase note after #205 merged.
+  * Review: Feature 6 Question bank CRUD (PR#187, Issue#114)
+    * Requested changes on Kohei's PR: raw SQL table-name casing (`question_bank` vs `QuestionBank`), missing 404 on PATCH/DELETE, and unresolved merge conflicts with `dev`.
+  * Review: Peer individual logs (PR#216 Gabriel, PR#217 Kohei)
+    * Reviewed and approved both Week 5 individual log PRs targeting `logs`.
+  * Team meeting (June 23)
+    * Attended team sync on M1/M2 progress, Feature 5 merge order (#197 → #204), and Feature 13 scaffold review plan.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster CSV import (PR #197)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster UI (PR #204, Issue #162)
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 13: Variant API scaffold (PR #218, Issue #171)
+        </td>
+        <td>In Review
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 12 exam management (PR #212)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 14 similarity (PR #213)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 6 question bank CRUD (PR #187)
+        </td>
+        <td>Completed (Changes Requested)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Peer logs (PR #216, #217)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>XS
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle I merged Feature 5 CSV import (#197) and opened the final Feature 5 PR (#204 roster UI) plus the first Feature 13 PR (#218 variant API scaffold). I also reviewed four teammate PRs (#212, #213, #187, and peer log PRs #216/#217). Splitting Feature 5 into four small PRs (schema, API, CSV, UI) kept reviews focused — three of four are merged or approved. Opening #218 as a stub scaffold before shuffle logic (#166) matches how the team split other features and should keep M2 reviews manageable.
+
+What was harder: #204 needed a rebase after #197 merged and Ishaan's multipart header feedback before final approval. Stacked PR dependencies (schema → API → CSV → UI) meant merge order mattered more than expected. Clockify for this cycle (08:42:26) was mostly Feature 13 tests/PR prep and the June 23 team meeting — I forgot to start the timer for some Feature 13 discussion time.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Rebase PR#204 onto latest `dev`, get Ishaan's re-approval, and merge into `dev`, closing Feature 5 (#162, parent #155).
+- Get PR#218 reviewed and merged; begin variant shuffle logic PR (#166 under parent #103).
+- Continue teammate PR reviews (2 approvals required for `dev`).
+- Track all work sessions in Clockify from the start of each block.
+
+Remaining Feature 13 sub-issues (under #103 Exam Variant Generation):
+- Implement question shuffle logic (Issue#166)
+- Implement answer-option shuffle logic (Issue#167)
+- Enforce variant uniqueness constraints (Issue#168)
+- Persist variant mappings to `variant_answer_option` (Issue#169)
+- Wire worker task to real generation pipeline (Issue#170)
+- Variant generation UI (Issue#172)
+
+---
+
 ## 6/16 - 6/18
 
 ### Timesheet
