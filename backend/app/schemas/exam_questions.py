@@ -64,6 +64,45 @@ class ExamQuestionResponse(BaseModel):
     bank_name: str
 
 
+class ExamQuestionPoolCreate(BaseModel):
+    bank_id: int = Field(..., gt=0)
+    questions_to_draw: int | None = Field(default=None, gt=0)
+    difficulty_distribution: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_difficulty_distribution(self):
+        allowed_difficulties = {"easy", "medium", "hard"}
+        unknown_difficulties = set(self.difficulty_distribution) - allowed_difficulties
+
+        if unknown_difficulties:
+            raise ValueError(
+                "difficulty_distribution can only include easy, medium, and hard"
+            )
+
+        if any(count < 0 for count in self.difficulty_distribution.values()):
+            raise ValueError("difficulty_distribution values must be non-negative")
+
+        if (
+            self.questions_to_draw is not None
+            and sum(self.difficulty_distribution.values()) > self.questions_to_draw
+        ):
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_to_draw"
+            )
+
+        return self
+
+
+class ExamQuestionPoolResponse(BaseModel):
+    pool_id: int
+    exam_id: int
+    bank_id: int
+    bank_name: str
+    questions_to_draw: int | None = None
+    difficulty_distribution: dict[str, int]
+    created_at: datetime
+
+
 class ExamConstructionConfigUpdate(BaseModel):
     number_of_versions: int = Field(..., gt=0, le=26)
     questions_per_exam: int = Field(..., gt=0)

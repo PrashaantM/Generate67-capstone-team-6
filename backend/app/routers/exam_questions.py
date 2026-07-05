@@ -9,6 +9,8 @@ from app.schemas.exam_questions import (
     ExamConstructionConfigResponse,
     ExamConstructionConfigUpdate,
     ExamQuestionBulkCreate,
+    ExamQuestionPoolCreate,
+    ExamQuestionPoolResponse,
     ExamQuestionReorder,
     ExamQuestionResponse,
     ExamQuestionUpdate,
@@ -58,6 +60,17 @@ def _normalize_construction_config(row: dict) -> dict:
 
     config["difficulty_distribution"] = distribution
     return config
+
+
+def _normalize_question_pool(row: dict) -> dict:
+    pool = dict(row)
+    distribution = pool.get("difficulty_distribution") or {}
+
+    if isinstance(distribution, str):
+        distribution = json.loads(distribution)
+
+    pool["difficulty_distribution"] = distribution
+    return pool
 
 def _require_draft_exam(exam: dict) -> None:
     if exam.get("status") != "draft":
@@ -298,6 +311,182 @@ async def save_exam_construction_config(
     )
 
     return _normalize_construction_config(row)
+
+
+@router.get(
+    "/{exam_id}/question-pools",
+    response_model=list[ExamQuestionPoolResponse],
+)
+async def list_exam_question_pools(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    List question bank pools linked to an owned exam.
+
+    Feature 11 stores source pool configuration only. Feature 13 later uses
+    these pools for actual variant generation and substitution.
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+
+    rows = await db.fetch(
+        """
+        SELECT
+            p.pool_id,
+            p.exam_id,
+            p.bank_id,
+            qb.bank_name,
+            p.questions_to_draw,
+            p.difficulty_distribution,
+            p.created_at
+        FROM exam_question_pool p
+        JOIN exam e
+          ON e.exam_id = p.exam_id
+        JOIN question_bank qb
+          ON qb.bank_id = p.bank_id
+        WHERE p.exam_id = $1
+          AND e.created_by_user_id = $2
+        ORDER BY qb.bank_name, p.pool_id
+        """,
+        exam_id,
+        int(current_user["sub"]),
+    )
+
+    return [_normalize_question_pool(row) for row in rows]
+
+
+@router.post(
+    "/{exam_id}/question-pools",
+    response_model=ExamQuestionPoolResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_exam_question_pool(
+    exam_id: int,
+    payload: ExamQuestionPoolCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Link an active same-course question bank as an exam construction pool.
+
+    This does not attach every question from the bank and does not generate
+    variants. It only stores pool configuration for later generation.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    eligible_bank = await db.fetchrow(
+        """
+        SELECT
+            qb.bank_id,
+            qb.bank_name
+        FROM exam e
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+        JOIN question_bank qb
+          ON qb.course_id = co.course_id
+        WHERE e.exam_id = $1
+          AND e.created_by_user_id = $2
+          AND qb.created_by_user_id = $2
+          AND qb.bank_id = $3
+          AND qb.status = 'active'
+        """,
+        exam_id,
+        instructor_id,
+        payload.bank_id,
+    )
+
+    if not eligible_bank:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Question bank is not eligible for this exam",
+        )
+
+    existing_pool = await db.fetchrow(
+        """
+        SELECT pool_id
+        FROM exam_question_pool
+        WHERE exam_id = $1
+          AND bank_id = $2
+        """,
+        exam_id,
+        payload.bank_id,
+    )
+
+    if existing_pool:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Question bank is already linked to this exam",
+        )
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO exam_question_pool (
+            exam_id,
+            bank_id,
+            questions_to_draw,
+            difficulty_distribution
+        )
+        VALUES ($1, $2, $3, $4::jsonb)
+        RETURNING
+            pool_id,
+            exam_id,
+            bank_id,
+            questions_to_draw,
+            difficulty_distribution,
+            created_at
+        """,
+        exam_id,
+        payload.bank_id,
+        payload.questions_to_draw,
+        json.dumps(payload.difficulty_distribution),
+    )
+
+    pool = _normalize_question_pool(row)
+    pool["bank_name"] = eligible_bank["bank_name"]
+    return pool
+
+
+@router.delete(
+    "/{exam_id}/question-pools/{pool_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def remove_exam_question_pool(
+    exam_id: int,
+    pool_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Remove a linked question bank pool from a draft exam.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    row = await db.fetchrow(
+        """
+        DELETE FROM exam_question_pool p
+        USING exam e
+        WHERE p.exam_id = e.exam_id
+          AND p.exam_id = $1
+          AND p.pool_id = $2
+          AND e.created_by_user_id = $3
+        RETURNING p.pool_id
+        """,
+        exam_id,
+        pool_id,
+        int(current_user["sub"]),
+    )
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question pool not found",
+        )
+
+    return None
 
 @router.get(
     "/{exam_id}/questions",

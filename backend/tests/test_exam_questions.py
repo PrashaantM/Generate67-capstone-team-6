@@ -1490,3 +1490,365 @@ def test_rejects_invalid_construction_config_values():
     assert bad_questions_per_exam.status_code == 422
     assert bad_distribution_total.status_code == 422
     assert bad_distribution_key.status_code == 422
+
+
+class FakeExamQuestionPoolDB:
+    def __init__(
+        self,
+        *,
+        exam_exists: bool = True,
+        exam_owner_id: int = 1,
+        exam_status: str = "draft",
+        eligible_bank_ids=None,
+        existing_pools=None,
+    ):
+        self.exam_exists = exam_exists
+        self.exam_owner_id = exam_owner_id
+        self.exam_status = exam_status
+        self.eligible_bank_ids = (
+            set(eligible_bank_ids)
+            if eligible_bank_ids is not None
+            else {3, 4}
+        )
+        self.pools = list(existing_pools or [])
+        self.next_pool_id = 100
+        self.fetchrow_queries = []
+        self.fetchrow_args = []
+        self.fetch_queries = []
+        self.fetch_args = []
+
+    async def fetchrow(self, query, *args):
+        self.fetchrow_queries.append(query)
+        self.fetchrow_args.append(args)
+
+        if "DELETE FROM exam_question_pool" in query:
+            exam_id = args[0]
+            pool_id = args[1]
+
+            for index, pool in enumerate(self.pools):
+                if pool["exam_id"] == exam_id and pool["pool_id"] == pool_id:
+                    self.pools.pop(index)
+                    return {"pool_id": pool_id}
+
+            return None
+
+        if "INSERT INTO exam_question_pool" in query:
+            pool = {
+                "pool_id": self.next_pool_id,
+                "exam_id": args[0],
+                "bank_id": args[1],
+                "questions_to_draw": args[2],
+                "difficulty_distribution": args[3],
+                "created_at": "2026-07-05T10:00:00",
+            }
+            self.next_pool_id += 1
+            self.pools.append(pool)
+            return pool
+
+        if "FROM exam_question_pool" in query and "WHERE exam_id" in query:
+            exam_id = args[0]
+            bank_id = args[1]
+
+            for pool in self.pools:
+                if pool["exam_id"] == exam_id and pool["bank_id"] == bank_id:
+                    return {"pool_id": pool["pool_id"]}
+
+            return None
+
+        if "JOIN question_bank qb" in query and "qb.bank_id = $3" in query:
+            bank_id = args[2]
+
+            if bank_id not in self.eligible_bank_ids:
+                return None
+
+            return {
+                "bank_id": bank_id,
+                "bank_name": f"Bank {bank_id}",
+            }
+
+        if "FROM exam" in query:
+            if not self.exam_exists:
+                return None
+
+            return {
+                "exam_id": args[0],
+                "offering_id": 7,
+                "created_by_user_id": self.exam_owner_id,
+                "status": self.exam_status,
+            }
+
+        return None
+
+    async def fetch(self, query, *args):
+        self.fetch_queries.append(query)
+        self.fetch_args.append(args)
+
+        if "FROM exam_question_pool p" in query:
+            exam_id = args[0]
+            return [
+                {
+                    **pool,
+                    "bank_name": f"Bank {pool['bank_id']}",
+                }
+                for pool in self.pools
+                if pool["exam_id"] == exam_id
+            ]
+
+        return []
+
+
+def test_list_exam_question_pools_returns_existing_pools():
+    db = FakeExamQuestionPoolDB(
+        existing_pools=[
+            {
+                "pool_id": 10,
+                "exam_id": 5,
+                "bank_id": 3,
+                "questions_to_draw": 8,
+                "difficulty_distribution": {"easy": 3, "medium": 5},
+                "created_at": "2026-07-05T10:00:00",
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.get(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "pool_id": 10,
+            "exam_id": 5,
+            "bank_id": 3,
+            "bank_name": "Bank 3",
+            "questions_to_draw": 8,
+            "difficulty_distribution": {"easy": 3, "medium": 5},
+            "created_at": "2026-07-05T10:00:00",
+        }
+    ]
+
+
+def test_empty_exam_question_pools_returns_empty_list():
+    client = build_test_client(FakeExamQuestionPoolDB(existing_pools=[]))
+
+    response = client.get(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_instructor_can_add_question_bank_pool_to_draft_exam():
+    db = FakeExamQuestionPoolDB(eligible_bank_ids={3})
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 10,
+            "difficulty_distribution": {"easy": 3, "medium": 5, "hard": 2},
+        },
+    )
+
+    assert response.status_code == 201
+
+    body = response.json()
+    assert body["exam_id"] == 5
+    assert body["bank_id"] == 3
+    assert body["bank_name"] == "Bank 3"
+    assert body["questions_to_draw"] == 10
+    assert body["difficulty_distribution"] == {
+        "easy": 3,
+        "medium": 5,
+        "hard": 2,
+    }
+
+
+def test_add_question_bank_pool_allows_null_questions_to_draw():
+    db = FakeExamQuestionPoolDB(eligible_bank_ids={3})
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["questions_to_draw"] is None
+
+
+def test_cannot_add_duplicate_question_bank_pool():
+    db = FakeExamQuestionPoolDB(
+        existing_pools=[
+            {
+                "pool_id": 10,
+                "exam_id": 5,
+                "bank_id": 3,
+                "questions_to_draw": 8,
+                "difficulty_distribution": {},
+                "created_at": "2026-07-05T10:00:00",
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 10,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Question bank is already linked to this exam"
+
+
+def test_cannot_add_ineligible_question_bank_pool():
+    client = build_test_client(FakeExamQuestionPoolDB(eligible_bank_ids={3}))
+
+    response = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 99,
+            "questions_to_draw": 10,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Question bank is not eligible for this exam"
+
+
+def test_cannot_add_question_pool_to_non_draft_exam():
+    client = build_test_client(FakeExamQuestionPoolDB(exam_status="finalized"))
+
+    response = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 10,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_cannot_add_question_pool_to_another_instructors_exam():
+    client = build_test_client(FakeExamQuestionPoolDB(exam_owner_id=2))
+
+    response = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 10,
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Resource not found"
+
+
+def test_rejects_invalid_question_pool_values():
+    client = build_test_client(FakeExamQuestionPoolDB())
+
+    bad_draw_count = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 0,
+            "difficulty_distribution": {},
+        },
+    )
+
+    bad_distribution_key = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 5,
+            "difficulty_distribution": {"extreme": 1},
+        },
+    )
+
+    bad_distribution_total = client.post(
+        "/api/v1/exams/5/question-pools",
+        headers=auth_headers(user_id=1),
+        json={
+            "bank_id": 3,
+            "questions_to_draw": 5,
+            "difficulty_distribution": {"easy": 3, "medium": 3},
+        },
+    )
+
+    assert bad_draw_count.status_code == 422
+    assert bad_distribution_key.status_code == 422
+    assert bad_distribution_total.status_code == 422
+
+
+def test_instructor_can_remove_question_bank_pool_from_draft_exam():
+    db = FakeExamQuestionPoolDB(
+        existing_pools=[
+            {
+                "pool_id": 10,
+                "exam_id": 5,
+                "bank_id": 3,
+                "questions_to_draw": 8,
+                "difficulty_distribution": {},
+                "created_at": "2026-07-05T10:00:00",
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.delete(
+        "/api/v1/exams/5/question-pools/10",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 204
+    assert db.pools == []
+
+
+def test_remove_question_bank_pool_returns_404_when_missing():
+    client = build_test_client(FakeExamQuestionPoolDB(existing_pools=[]))
+
+    response = client.delete(
+        "/api/v1/exams/5/question-pools/999",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Question pool not found"
+
+
+def test_cannot_remove_question_pool_from_non_draft_exam():
+    client = build_test_client(FakeExamQuestionPoolDB(exam_status="finalized"))
+
+    response = client.delete(
+        "/api/v1/exams/5/question-pools/10",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
