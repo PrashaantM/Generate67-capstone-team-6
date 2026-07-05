@@ -95,3 +95,37 @@ class TestBuildVariantPlans:
         question_orders = [tuple(q.exam_question_id for q in plan.questions) for plan in plans]
         assert len({order for order in question_orders}) == 3
         assert plans[0].questions[0].answer_options[0].option_label == "A"
+
+    def test_answers_strategy_preserves_answer_option_ids(self):
+        """FR13.3: shuffling labels must not drop or replace answer_option_id values."""
+        questions = [_question(1, 1, ("A", "B", "C", "D"))]
+        plans = build_variant_plans(questions, 2, "answers", random.Random(11))
+
+        for plan in plans:
+            options = plan.questions[0].answer_options
+            assert sorted(option.answer_option_id for option in options) == [1, 2, 3, 4]
+            assert sorted(option.option_label for option in options) == ["A", "B", "C", "D"]
+
+    def test_both_strategy_assigns_permuted_option_labels(self):
+        """FR13.3: answer labels may change but remain a full A-D set per question."""
+        questions = [
+            _question(1, 1, ("A", "B", "C", "D")),
+            _question(2, 2, ("A", "B", "C")),
+        ]
+        plans = build_variant_plans(questions, 2, "both", random.Random(42))
+
+        def mapping_for_question(plan, exam_question_id: int):
+            question = next(
+                item for item in plan.questions if item.exam_question_id == exam_question_id
+            )
+            return tuple(
+                (option.answer_option_id, option.option_label)
+                for option in question.answer_options
+            )
+
+        mappings = [mapping_for_question(plan, 1) for plan in plans]
+        assert all(
+            sorted(label for _, label in mapping) == ["A", "B", "C", "D"]
+            for mapping in mappings
+        )
+        assert mappings[0] != mappings[1]
