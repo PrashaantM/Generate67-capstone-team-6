@@ -88,6 +88,7 @@ async def _fetch_exam_question_rows(
             eq.question_id,
             eq.question_number,
             eq.marks::float AS marks,
+            eq.is_mandatory,
             q.question_text,
             q.difficulty,
             q.topic,
@@ -437,15 +438,17 @@ async def bulk_add_exam_questions(
                 exam_id,
                 question_id,
                 question_number,
-                marks
+                marks,
+                is_mandatory
             )
-            VALUES ($1, $2, $3, $4)
+            VALUES ($1, $2, $3, $4, $5)
             RETURNING exam_question_id
             """,
             exam_id,
             question.question_id,
             question.question_number,
             question.marks,
+            question.is_mandatory,
         )
         created_ids.append(row["exam_question_id"])
 
@@ -601,7 +604,7 @@ async def update_exam_question(
     db=Depends(get_db),
 ):
     """
-    Update marks and/or order for one attached question in a draft exam.
+    Update marks, order, and/or mandatory status for one attached question in a draft exam.
 
     This endpoint only updates the exam_question join row. It does not edit
     the underlying question bank question, answer options, exam shell metadata,
@@ -611,10 +614,14 @@ async def update_exam_question(
     exam = await _require_owned_exam(db, exam_id, current_user)
     _require_draft_exam(exam)
 
-    if payload.question_number is None and payload.marks is None:
+    if (
+        payload.question_number is None
+        and payload.marks is None
+        and payload.is_mandatory is None
+    ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="At least one of question_number or marks is required",
+            detail="At least one of question_number, marks, or is_mandatory is required",
         )
 
     if payload.question_number is not None:
@@ -642,7 +649,8 @@ async def update_exam_question(
         UPDATE exam_question eq
         SET
             question_number = COALESCE($4, eq.question_number),
-            marks = COALESCE($5, eq.marks)
+            marks = COALESCE($5, eq.marks),
+            is_mandatory = COALESCE($6, eq.is_mandatory)
         FROM exam e
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
@@ -655,6 +663,7 @@ async def update_exam_question(
         instructor_id,
         payload.question_number,
         payload.marks,
+        payload.is_mandatory,
     )
 
     if not row:
