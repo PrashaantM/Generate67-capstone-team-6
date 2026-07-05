@@ -13,6 +13,7 @@ import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamBuilderPage from './pages/ExamBuilderPage'
+import ExamCreatePage from './pages/ExamCreatePage'
 import ExamListView from './pages/ExamListView'
 
 /* ------------------------------------------------------------------ */
@@ -89,6 +90,7 @@ export function AppRoutes() {
           />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/exams" element={<ExamListView />} />
+          <Route path="/exams/new" element={<ExamCreatePage />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
 
           <Route element={<AdminRoute />}>

@@ -5,12 +5,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
-  createExam: vi.fn(),
   updateExam: vi.fn(),
 }))
 
 import {
-  createExam,
   fetchExams,
   updateExam,
 } from '../api/client'
@@ -22,6 +20,7 @@ function renderPage () {
       <Routes>
         <Route path="/exams" element={<ExamListView />} />
         <Route path="/exams/:examId/build" element={<h1>Builder opened</h1>} />
+        <Route path="/exams/new" element={<h1>Create exam opened</h1>} />
       </Routes>
     </MemoryRouter>
   )
@@ -50,16 +49,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('confirm', vi.fn(() => true))
   fetchExams.mockResolvedValue({ data: exams })
-  createExam.mockResolvedValue({
-    data: {
-      exam_id: 99,
-      offering_id: 32,
-      exam_title: 'Created Exam',
-      exam_date: null,
-      total_marks: 0,
-      status: 'draft',
-    },
-  })
   updateExam.mockResolvedValue({ data: { ...exams[0], status: 'archived' } })
 })
 
@@ -81,23 +70,13 @@ it('opens builder from a draft exam row', async () => {
   expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
 })
 
-it('creates a default draft exam and navigates to builder', async () => {
+it('opens create exam metadata page', async () => {
   renderPage()
 
   await screen.findByText('Feature 11 Demo Exam')
   fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
 
-  await waitFor(() => {
-    expect(createExam).toHaveBeenCalledWith(
-      expect.objectContaining({
-        offering_id: 33,
-        exam_title: 'New Draft Exam',
-        total_marks: 0,
-      })
-    )
-  })
-
-  expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Create exam opened' })).toBeInTheDocument()
 })
 
 it('archives an exam and reloads list', async () => {
