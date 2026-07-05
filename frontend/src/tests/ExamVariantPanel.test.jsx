@@ -23,6 +23,14 @@ const VARIANT_A = {
   generated_at: '2026-07-01T00:00:00Z',
 }
 
+const VARIANT_B = {
+  variant_id: 2,
+  exam_id: 5,
+  variant_label: 'B',
+  status: 'generated',
+  generated_at: '2026-07-01T00:00:00Z',
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   fetchVariants.mockResolvedValue([])
@@ -84,18 +92,57 @@ describe('ExamVariantPanel', () => {
     expect(await screen.findByText('Generated 1 variant(s).')).toBeInTheDocument()
   })
 
-  it('shows regenerate confirmation modal before patch', async () => {
+  it('shows regenerate confirmation with current variant count prefilled', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A, VARIANT_B])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('A')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
+    const dialog = screen.getByRole('dialog', { name: 'Regenerate Variants?' })
+
+    expect(within(dialog).getByLabelText('Number of Variants')).toHaveValue(2)
+    expect(within(dialog).getByRole('radio', { name: 'Shuffle questions and answers' })).toBeChecked()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate' }))
+
+    await waitFor(() => {
+      expect(regenerateVariants).toHaveBeenCalledWith('5', { count: 2, strategy: 'both' })
+    })
+  })
+
+  it('submits selected regenerate count and strategy', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('A')
 
     fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
     const dialog = screen.getByRole('dialog', { name: 'Regenerate Variants?' })
+
+    expect(within(dialog).getByLabelText('Number of Variants')).toHaveValue(1)
+    fireEvent.change(within(dialog).getByLabelText('Number of Variants'), {
+      target: { value: '3' },
+    })
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Shuffle questions only' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate' }))
 
     await waitFor(() => {
-      expect(regenerateVariants).toHaveBeenCalledWith('5', { count: 2, strategy: 'both' })
+      expect(regenerateVariants).toHaveBeenCalledWith('5', { count: 3, strategy: 'questions' })
     })
+  })
+
+  it('reuses last generation strategy when reopening regenerate', async () => {
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('No variants generated yet.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.change(screen.getByLabelText('Number of Variants'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Shuffle answers only' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await screen.findByText('Generated 1 variant(s).')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
+    const dialog = screen.getByRole('dialog', { name: 'Regenerate Variants?' })
+    expect(within(dialog).getByRole('radio', { name: 'Shuffle answers only' })).toBeChecked()
   })
 
   it('shows load error when variant fetch fails', async () => {

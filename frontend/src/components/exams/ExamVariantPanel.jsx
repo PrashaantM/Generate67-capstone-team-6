@@ -35,6 +35,9 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [count, setCount] = useState('2')
   const [strategy, setStrategy] = useState('both')
+  const [regenerateCount, setRegenerateCount] = useState('2')
+  const [regenerateStrategy, setRegenerateStrategy] = useState('both')
+  const [lastStrategy, setLastStrategy] = useState('both')
   const [countError, setCountError] = useState(null)
 
   const loadVariants = useCallback(async () => {
@@ -87,6 +90,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const payload = { count: Number(count), strategy }
       const result = await generateVariants(examId, payload)
       setVariants(result.variants)
+      setLastStrategy(strategy)
       setSuccessMessage(`Generated ${result.variants.length} variant(s).`)
       setGenerateOpen(false)
     } catch (err) {
@@ -101,8 +105,18 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     }
   }
 
-  async function handleRegenerateConfirm() {
-    const error = validateCount(count)
+  function openRegenerateModal() {
+    setCountError(null)
+    setActionError(null)
+    setSuccessMessage(null)
+    setRegenerateCount(String(Math.max(variants.length, 1)))
+    setRegenerateStrategy(lastStrategy)
+    setConfirmOpen(true)
+  }
+
+  async function handleRegenerateConfirm(e) {
+    e.preventDefault()
+    const error = validateCount(regenerateCount)
     if (error) {
       setCountError(error)
       return
@@ -112,9 +126,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setActionError(null)
     setSuccessMessage(null)
     try {
-      const payload = { count: Number(count), strategy }
+      const payload = { count: Number(regenerateCount), strategy: regenerateStrategy }
       const result = await regenerateVariants(examId, payload)
       setVariants(result.variants)
+      setLastStrategy(regenerateStrategy)
       setSuccessMessage(`Regenerated ${result.variants.length} variant(s).`)
       setConfirmOpen(false)
     } catch (err) {
@@ -154,10 +169,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             <button
               type="button"
               className={`${styles.btn} ${styles.btnSecondary}`}
-              onClick={() => {
-                setCountError(null)
-                setConfirmOpen(true)
-              }}
+              onClick={openRegenerateModal}
               disabled={submitting}
             >
               Regenerate
@@ -291,26 +303,63 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               Regenerate Variants?
             </h3>
             <p className={styles.modalText}>
-              This replaces the current variant set with a fresh set using the same count and strategy settings.
+              This replaces the current variant set with a fresh set. Confirm the count and shuffle
+              strategy below.
             </p>
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.btnSecondary}`}
-                onClick={() => setConfirmOpen(false)}
-                disabled={submitting}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.btnPrimary}`}
-                onClick={handleRegenerateConfirm}
-                disabled={submitting}
-              >
-                {submitting ? 'Regenerating…' : 'Regenerate'}
-              </button>
-            </div>
+            <form onSubmit={handleRegenerateConfirm} noValidate>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="regenerate-variant-count">
+                  Number of Variants
+                </label>
+                <input
+                  id="regenerate-variant-count"
+                  type="number"
+                  min={1}
+                  max={MAX_VARIANTS}
+                  className={`${styles.input} ${countError ? styles.inputError : ''}`}
+                  value={regenerateCount}
+                  onChange={(e) => {
+                    setRegenerateCount(e.target.value)
+                    setCountError(null)
+                  }}
+                />
+                {countError && <span className={styles.fieldError}>{countError}</span>}
+              </div>
+              <fieldset className={styles.field}>
+                <legend className={styles.label}>Strategy</legend>
+                <div className={styles.radioGroup}>
+                  {STRATEGIES.map((option) => (
+                    <label key={option.value} className={styles.radioOption}>
+                      <input
+                        type="radio"
+                        name="regenerate-variant-strategy"
+                        value={option.value}
+                        checked={regenerateStrategy === option.value}
+                        onChange={() => setRegenerateStrategy(option.value)}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  onClick={() => setConfirmOpen(false)}
+                  disabled={submitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`${styles.btn} ${styles.btnPrimary}`}
+                  disabled={submitting}
+                >
+                  {submitting ? 'Regenerating…' : 'Regenerate'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
