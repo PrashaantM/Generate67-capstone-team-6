@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from app.auth_utils import get_current_user, require_instructor
+from app.auth_utils import require_instructor
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -8,6 +8,7 @@ from app.schemas.question_banks import (
     QuestionBankQuestionResponse,
     QuestionBankUpdate,
     QuestionBankMeta,
+    QuestionBankUpdateStatus,
 )
 from app.database import get_db
 
@@ -134,3 +135,32 @@ async def delete_question_bank(
 
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
+
+# Update Question Bank Status (archive / unarchive)
+@router.patch("/{bank_id}/status", status_code=200)
+async def update_question_bank_status(
+    bank_id: int,
+    course_id: int,
+    status: QuestionBankUpdateStatus,
+    current_user = Depends(require_instructor),
+    db = Depends(get_db),
+):
+    user_id = int(current_user.get("sub"))
+    await verify_course_owner(db, course_id, user_id)
+
+    row = await db.fetchrow(
+        """
+        UPDATE question_bank
+        SET status = $1
+        WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4
+        RETURNING bank_id, status, course_id
+        """,
+        status.status,
+        bank_id,
+        user_id,
+        course_id
+    )
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+    return dict(row)
