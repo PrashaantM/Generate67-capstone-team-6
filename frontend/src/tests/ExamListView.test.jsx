@@ -81,21 +81,18 @@ it('opens builder from a draft exam row', async () => {
   expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
 })
 
-it('creates a draft exam and navigates to builder', async () => {
+it('creates a default draft exam and navigates to builder', async () => {
   renderPage()
 
   await screen.findByText('Feature 11 Demo Exam')
   fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
-  fireEvent.change(screen.getByLabelText('Title'), {
-    target: { value: 'Created Exam' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Create and Build' }))
 
   await waitFor(() => {
     expect(createExam).toHaveBeenCalledWith(
       expect.objectContaining({
         offering_id: 32,
-        exam_title: 'Created Exam',
+        exam_title: 'New Draft Exam',
+        total_marks: 0,
       })
     )
   })
