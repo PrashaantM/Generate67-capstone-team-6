@@ -198,15 +198,20 @@ export default function QuestionBankDetailPage () {
       setSuccess(`Imported ${result.added} question(s) from CSV.`)
       await loadQuestions()
     } catch (requestError) {
-      const detail = requestError.response?.data?.detail
+      const data = requestError.response?.data
+      const detail = data?.detail
       const status = requestError.response?.status
+
       if (status === 404 && detail === 'Question bank not found') {
         setError(
           'Question bank not found. Use a valid bank ID (for example /banks/1 after seed data exists).'
         )
         return
       }
-      if (detail?.errors?.length) {
+
+      if (data?.errors?.length) {
+        setImportErrors(data.errors)
+      } else if (detail?.errors?.length) {
         setImportErrors(detail.errors)
       } else if (typeof detail === 'string') {
         setImportErrors([{ row: 0, message: detail }])

@@ -332,10 +332,8 @@ describe('QuestionBankDetailPage', () => {
     importQuestionsCsv.mockRejectedValueOnce({
       response: {
         data: {
-          detail: {
-            added: 0,
-            errors: [{ row: 3, message: 'Missing required field: prompt' }],
-          },
+          added: 0,
+          errors: [{ row: 3, message: 'Missing required field: prompt' }],
         },
       },
     })
@@ -381,13 +379,11 @@ describe('QuestionBankDetailPage', () => {
     importQuestionsCsv.mockRejectedValueOnce({
       response: {
         data: {
-          detail: {
-            added: 0,
-            errors: [
-              { row: 2, message: 'Missing required field: prompt' },
-              { row: 3, message: 'Invalid correct answer: Z' },
-            ],
-          },
+          added: 0,
+          errors: [
+            { row: 2, message: 'Missing required field: prompt' },
+            { row: 3, message: 'Invalid correct answer: Z' },
+          ],
         },
       },
     })
