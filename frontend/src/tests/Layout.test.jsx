@@ -34,6 +34,7 @@ function renderLayout (path = '/', { token, role } = {}) {
             <Route path="/dashboard" element={<CurrentPath />} />
             <Route path="/pair2"    element={<h1>Pair 2</h1>} />
             <Route path="/banks"    element={<h1>Question Banks</h1>} />
+            <Route path="/exams/:examId" element={<h1>Exam page</h1>} />
           </Route>
           <Route path="/login" element={<div>Login</div>} />
         </Routes>
@@ -69,6 +70,11 @@ it('navigation links route correctly', () => {
 it('active navigation state updates correctly', () => {
   renderLayout('/banks')
   expect(screen.getAllByRole('link', { name: 'Question Banks' })[0]).toHaveAttribute('aria-current', 'page')
+})
+
+it('shows exam details title on exam routes', () => {
+  renderLayout('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByText('Exam Details')).toBeInTheDocument()
 })
 
 // --- admin menu visibility ---
