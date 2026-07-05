@@ -71,25 +71,26 @@ it('unauthenticated access to pair3 redirects to login', () => {
 })
 
 it('unauthenticated access to admin redirects to login', () => {
-  renderAt('/admin')
+  renderAt('/admin/instructors')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 // --- admin route ---
 
 it('admin users can access admin routes', () => {
-  // role must be in JWT payload — AdminRoute reads from signed token, not localStorage
-  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
+  // AdminDashboard is rendered at /dashboard when role === 'admin'
+  renderAt('/dashboard', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
   expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
 it('non-admin users are denied access to admin routes', () => {
-  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
+  // AdminRoute redirects non-admins from /admin/instructors back to /dashboard
+  renderAt('/admin/instructors', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
 })
 
 it('admin route with malformed JWT redirects to login', () => {
-  renderAt('/admin', { token: 'bad.!!!.token', role: 'admin' })
+  renderAt('/admin/instructors', { token: 'bad.!!!.token', role: 'admin' })
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 

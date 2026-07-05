@@ -35,7 +35,7 @@ function renderLayout (path = '/', { token, role } = {}) {
             <Route path="/pair2"    element={<h1>Pair 2</h1>} />
             <Route path="/banks"    element={<h1>Question Banks</h1>} />
           </Route>
-
+          <Route path="/login" element={<div>Login</div>} />
         </Routes>
       </AuthProvider>
     </MemoryRouter>
