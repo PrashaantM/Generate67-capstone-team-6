@@ -14,6 +14,11 @@ vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
   updateExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
+  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
+  fetchExamById: vi.fn(),
+  createExam: vi.fn(),
+  updateExam: vi.fn(),
+  duplicateExam: vi.fn(),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -21,6 +26,23 @@ vi.mock('../api/roster', () => ({
   addRosterStudent: vi.fn(),
   removeRosterStudent: vi.fn(),
   importRosterCsv: vi.fn(),
+}))
+
+vi.mock('../api/exams', () => ({
+  fetchExam: vi.fn(() =>
+    Promise.resolve({
+      exam_id: 5,
+      exam_title: 'Midterm A',
+      status: 'finalized',
+      exam_date: '2026-07-10',
+    })
+  ),
+}))
+
+vi.mock('../api/variants', () => ({
+  fetchVariants: vi.fn(() => Promise.resolve([])),
+  generateVariants: vi.fn(),
+  regenerateVariants: vi.fn(),
 }))
 
 import { MemoryRouter } from 'react-router-dom'
@@ -57,7 +79,7 @@ it('login route renders successfully', () => {
 
 it('authenticated users can access protected routes', () => {
   renderAt('/dashboard', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('unauthenticated users are redirected to login', () => {
@@ -70,31 +92,37 @@ it('unauthenticated access to pair2 redirects to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthenticated access to pair3 redirects to login', () => {
-  renderAt('/banks')
+it('unauthenticated access to courses redirects to login', () => {
+  renderAt('/courses')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to course question banks redirects to login', () => {
+  renderAt('/courses/1/banks')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to admin redirects to login', () => {
-  renderAt('/admin')
+  renderAt('/admin/instructors')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 // --- admin route ---
 
 it('admin users can access admin routes', () => {
-  // role must be in JWT payload — AdminRoute reads from signed token, not localStorage
-  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
+  // AdminDashboard is rendered at /dashboard when role === 'admin'
+  renderAt('/dashboard', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
   expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
 it('non-admin users are denied access to admin routes', () => {
-  renderAt('/admin', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  // AdminRoute redirects non-admins from /admin/instructors back to /dashboard
+  renderAt('/admin/instructors', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('admin route with malformed JWT redirects to login', () => {
-  renderAt('/admin', { token: 'bad.!!!.token', role: 'admin' })
+  renderAt('/admin/instructors', { token: 'bad.!!!.token', role: 'admin' })
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
@@ -102,7 +130,7 @@ it('admin route with malformed JWT redirects to login', () => {
 
 it('authenticated users visiting /login are redirected to dashboard', () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 // --- placeholder routes ---
@@ -112,9 +140,19 @@ it('Pair 2 placeholder route renders', () => {
   expect(screen.getByRole('heading', { name: 'Pair 2' })).toBeInTheDocument()
 })
 
-it('Question Banks placeholder route renders', () => {
+it('unknown /banks route redirects authenticated users to dashboard', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Question Banks' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
+})
+
+it('exam management route renders for authenticated instructors', async () => {
+  renderAt('/exams', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(await screen.findByRole('heading', { name: 'Manage Exams' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to exams redirects to login', () => {
+  renderAt('/exams')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
 it('offering roster route renders for authenticated instructors', async () => {
@@ -141,6 +179,17 @@ it('exam builder route renders for authenticated instructors', () => {
 
 it('unauthenticated access to exam builder redirects to login', () => {
   renderAt('/exams/5/build')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('authenticated instructors can access exam detail route', async () => {
+  renderAt('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to exam detail redirects to login', () => {
+  renderAt('/exams/5')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 

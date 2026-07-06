@@ -263,7 +263,18 @@ def test_available_questions_query_is_limited_to_owned_exam_and_banks():
     assert args == (1, 1)
 
 
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+
 class FakeExamQuestionMutationDB:
+    def transaction(self):
+        return _FakeTransaction()
+
     def __init__(
         self,
         *,
@@ -490,9 +501,18 @@ class FakeExamQuestionMutationDB:
             ]
 
         if "UPDATE exam_question eq" in query and "CASE eq.exam_question_id" in query:
+            import re
+
             exam_id = args[0]
-            update_args = args[2:-1]
-            updates = dict(zip(update_args[::2], update_args[1::2]))
+            updates = {}
+
+            for exam_question_id_index, question_number_index in re.findall(
+                r"WHEN \$(\d+) THEN \$(\d+)",
+                query,
+            ):
+                exam_question_id = args[int(exam_question_id_index) - 1]
+                question_number = args[int(question_number_index) - 1]
+                updates[exam_question_id] = question_number
 
             for row in self.exam_questions:
                 if (

@@ -1,0 +1,62 @@
+import React from 'react'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { fetchExam } from '../api/exams'
+import ExamDetailPage from '../pages/ExamDetailPage'
+
+vi.mock('../api/exams', () => ({
+  fetchExam: vi.fn(),
+}))
+
+vi.mock('../api/variants', () => ({
+  fetchVariants: vi.fn(() => Promise.resolve([])),
+  generateVariants: vi.fn(),
+  regenerateVariants: vi.fn(),
+}))
+
+const FINALIZED_EXAM = {
+  exam_id: 5,
+  offering_id: 1,
+  created_by_user_id: 2,
+  exam_title: 'Midterm A',
+  exam_date: '2026-07-10',
+  instructions: null,
+  total_marks: 100,
+  status: 'finalized',
+  created_at: '2026-06-01T00:00:00Z',
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/exams/5']}>
+      <Routes>
+        <Route path="/exams/:examId" element={<ExamDetailPage />} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchExam.mockResolvedValue(FINALIZED_EXAM)
+})
+
+describe('ExamDetailPage', () => {
+  it('renders exam detail header and variant panel', async () => {
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
+    expect(screen.getByText('Exam #5')).toBeInTheDocument()
+    expect(screen.getByText(/finalized/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+  })
+
+  it('shows load error when exam fetch fails', async () => {
+    fetchExam.mockRejectedValueOnce({
+      response: { data: { detail: 'Exam not found' } },
+    })
+    renderPage()
+    expect(await screen.findByText('Exam not found')).toBeInTheDocument()
+  })
+})

@@ -30,7 +30,6 @@ class GenerateVariantsResponse(BaseModel):
     count: int
     strategy: VariantStrategy
     variants: list[VariantResponse]
-    stub: bool = True
 
 
 class RegenerateVariantsResponse(BaseModel):
@@ -38,4 +37,3 @@ class RegenerateVariantsResponse(BaseModel):
     count: int
     strategy: VariantStrategy
     variants: list[VariantResponse]
-    stub: bool = True

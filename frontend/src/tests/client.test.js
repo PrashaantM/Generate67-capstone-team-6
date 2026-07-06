@@ -12,7 +12,6 @@ beforeEach(() => {
 })
 
 // --- request interceptor ---
-
 it('authorization header attached when token exists', () => {
   localStorage.setItem('token', 'my-token')
   const result = reqHandler({ headers: {} })
@@ -25,14 +24,12 @@ it('authorization header not attached when token absent', () => {
 })
 
 // --- response interceptor: success ---
-
 it('200 responses handled correctly', async () => {
   const response = { status: 200, data: { ok: true } }
   expect(await resSuccess(response)).toEqual(response)
 })
 
 // --- response interceptor: 401 ---
-
 it('401 responses trigger logout', async () => {
   const handler = vi.fn()
   localStorage.setItem('token', 'my-token')
@@ -60,7 +57,6 @@ it('logout redirects correctly', async () => {
 })
 
 // --- response interceptor: errors ---
-
 it('network errors handled gracefully', async () => {
   await expect(resError(new Error('Network Error'))).rejects.toThrow('Network Error')
 })
