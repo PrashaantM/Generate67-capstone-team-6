@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   createExam,
+  duplicateExam,
   fetchExams,
   updateExam,
 } from '../api/client'
@@ -19,26 +20,31 @@ function getErrorMessage (error) {
       .join(' ')
   }
 
-  return 'Unable to complete the request. Please try again.'
+  return 'Failed to load exams. Please try again.'
 }
 
 function formatDate (value) {
-  if (!value) return 'No date set'
+  return value || 'N/A'
+}
+
+function formatMarks (value) {
+  if (value === 0) return '0'
+  if (value === null || value === undefined) return 'N/A'
   return value
 }
 
 function normalizeStatus (status) {
   if (status === 'finalized') return 'Finalized'
+  if (status === 'published') return 'Published'
   if (status === 'archived') return 'Archived'
   return 'Draft'
 }
 
 function getStatusClass (status) {
-  if (status === 'finalized') return styles.finalized
+  if (status === 'finalized' || status === 'published') return styles.finalized
   if (status === 'archived') return styles.archived
   return styles.draft
 }
-
 
 export default function ExamListView () {
   const navigate = useNavigate()
@@ -82,7 +88,7 @@ export default function ExamListView () {
         acc[exam.status] = (acc[exam.status] || 0) + 1
         return acc
       },
-      { total: 0, draft: 0, finalized: 0, archived: 0 }
+      { total: 0, draft: 0, finalized: 0, published: 0, archived: 0 }
     )
   }, [exams])
 
@@ -92,9 +98,7 @@ export default function ExamListView () {
 
     try {
       const response = await fetchExams()
-      const rows = response.data || []
-      setExams(rows)
-
+      setExams(response.data || [])
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -106,7 +110,6 @@ export default function ExamListView () {
     loadExams()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
 
   async function handleCreateExam () {
     if (saving) return
@@ -129,9 +132,33 @@ export default function ExamListView () {
         instructions: null,
         total_marks: 0,
       })
-      const newExam = response.data
 
-      navigate(`/exams/${newExam.exam_id}/build`)
+      navigate(`/exams/${response.data.exam_id}/build`)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function handleEdit (examId) {
+    navigate(`/exams/${examId}/edit`)
+  }
+
+  function handleBuild (examId) {
+    navigate(`/exams/${examId}/build`)
+  }
+
+  async function handleDuplicate (examId) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await duplicateExam(examId)
+      navigate(`/exams/${response.data.exam_id}/edit`)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -150,6 +177,9 @@ export default function ExamListView () {
     try {
       await updateExam(examId, { status: 'archived' })
       setSuccess('Exam archived successfully.')
+      if (typeof window.alert === 'function') {
+        window.alert('Exam archived successfully.')
+      }
       await loadExams()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -158,7 +188,6 @@ export default function ExamListView () {
     }
   }
 
-
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -166,7 +195,7 @@ export default function ExamListView () {
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>Manage Exams</h1>
           <p className={styles.description}>
-            Create draft exams, open the builder for drafts, and archive old work.
+            Create draft exams, open the builder for drafts, and manage existing exams.
           </p>
         </div>
 
@@ -194,7 +223,6 @@ export default function ExamListView () {
         </p>
       )}
 
-
       <section className={styles.panel} aria-labelledby="exam-list-heading">
         <div className={styles.toolbar}>
           <div>
@@ -202,7 +230,9 @@ export default function ExamListView () {
             <div className={styles.stats}>
               <span className={styles.stat}>{counts.total} total</span>
               <span className={styles.stat}>{counts.draft} draft</span>
-              <span className={styles.stat}>{counts.finalized} finalized</span>
+              <span className={styles.stat}>
+                {(counts.finalized || 0) + (counts.published || 0)} finalized
+              </span>
               <span className={styles.stat}>{counts.archived} archived</span>
             </div>
           </div>
@@ -224,6 +254,7 @@ export default function ExamListView () {
               <option value="all">All statuses</option>
               <option value="draft">Draft</option>
               <option value="finalized">Finalized</option>
+              <option value="published">Published</option>
               <option value="archived">Archived</option>
             </select>
           </div>
@@ -252,39 +283,61 @@ export default function ExamListView () {
               <tbody>
                 {filteredExams.map(exam => (
                   <tr key={exam.exam_id}>
-                    <td className={styles.titleCell}>
-                      <strong>{exam.exam_title}</strong>
-                      <span className={styles.meta}>
-                        Exam #{exam.exam_id} · Offering #{exam.offering_id}
-                      </span>
-                    </td>
+                    <td>{exam.exam_title}</td>
                     <td>{formatDate(exam.exam_date)}</td>
-                    <td>{exam.total_marks ?? 0}</td>
+                    <td>{formatMarks(exam.total_marks)}</td>
                     <td>
-                      <span className={`${styles.badge} ${getStatusClass(exam.status)}`}>
+                      <span className={getStatusClass(exam.status)}>
                         {normalizeStatus(exam.status)}
                       </span>
                     </td>
                     <td>
-                      <div className={styles.tableActions}>
+                      {exam.status === 'draft' ? (
                         <button
                           type="button"
                           className={styles.primary}
-                          onClick={() => navigate(`/exams/${exam.exam_id}/build`)}
-                          disabled={exam.status !== 'draft'}
+                          onClick={() => handleBuild(exam.exam_id)}
+                          disabled={saving}
                         >
-                          {exam.status === 'draft' ? 'Build Exam' : 'Draft Only'}
+                          Build Exam
                         </button>
+                      ) : (
+                        <button type="button" disabled>
+                          Draft Only
+                        </button>
+                      )}
 
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        aria-label={`Edit ${exam.exam_title}`}
+                        onClick={() => handleEdit(exam.exam_id)}
+                        disabled={saving}
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        aria-label={`Duplicate ${exam.exam_title}`}
+                        onClick={() => handleDuplicate(exam.exam_id)}
+                        disabled={saving}
+                      >
+                        Duplicate
+                      </button>
+
+                      {exam.status !== 'archived' && (
                         <button
                           type="button"
                           className={styles.danger}
+                          aria-label={`Archive ${exam.exam_title}`}
                           onClick={() => handleArchive(exam.exam_id)}
-                          disabled={saving || exam.status !== 'draft'}
+                          disabled={saving}
                         >
                           Archive
                         </button>
-                      </div>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -3,17 +3,20 @@ import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
-
 import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
+import InstructorDashboard from './pages/InstructorDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import Permissions from './pages/Permissions'
+import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamBuilderPage from './pages/ExamBuilderPage'
 import ExamListView from './pages/ExamListView'
+import ExamEditorView from './pages/ExamEditorView'
+import ExamDetailPage from './pages/ExamDetailPage'
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -48,14 +51,13 @@ export function AdminRoute() {
     return <Navigate to="/login" replace />
   }
 }
-
 /* ------------------------------------------------------------------ */
 /*                            dashboards                              */
 /* ------------------------------------------------------------------ */
 function Dashboard() {
   const { role } = useAuth()
   if (role === 'admin') return <AdminDashboard />
-  return <h1>Dashboard</h1>
+  return <InstructorDashboard />
 }
 
 /* placeholder pages (not yet implemented) */
@@ -66,7 +68,6 @@ function Pair2() {
 function Pair3() {
   return <h1>Pair 3</h1>
 }
-
 /* ------------------------------------------------------------------ */
 /*                             routes                                 */
 /* ------------------------------------------------------------------ */
@@ -82,13 +83,18 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
 
-          <Route path="/banks" element={<QuestionBanks />} />
+          <Route path="/courses" element={<Courses />} />
+          <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
           <Route
             path="/banks/:bankId"
-            element={<QuestionBankDetailPage />}
+            element={<QuestionBankDetailPage />} />
+
+          {/* NEW EXAM MANAGEMENT ROUTES */}
+          <Route path="/exams" element={<ExamListView />} />
+          <Route path="/exams/:id/edit" element={<ExamEditorView />}
           />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
-          <Route path="/exams" element={<ExamListView />} />
+          <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
 
           <Route element={<AdminRoute />}>
@@ -103,7 +109,6 @@ export function AppRoutes() {
     </Routes>
   )
 }
-
 /* ------------------------------------------------------------------ */
 /*                              app                                   */
 /* ------------------------------------------------------------------ */
@@ -117,9 +122,6 @@ export default function App() {
     </BrowserRouter>
   )
 }
-
-
-
 /*
 Admin:
 admin@example.com | password123
