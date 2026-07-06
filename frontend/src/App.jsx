@@ -14,6 +14,7 @@ import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamBuilderPage from './pages/ExamBuilderPage'
+import ExamCreatePage from './pages/ExamCreatePage'
 import ExamListView from './pages/ExamListView'
 import ExamEditorView from './pages/ExamEditorView'
 import ExamDetailPage from './pages/ExamDetailPage'
@@ -93,8 +94,8 @@ export function AppRoutes() {
 
           {/* NEW EXAM MANAGEMENT ROUTES */}
           <Route path="/exams" element={<ExamListView />} />
-          <Route path="/exams/:id/edit" element={<ExamEditorView />}
-          />
+          <Route path="/exams/new" element={<ExamCreatePage mode="create" />} />
+          <Route path="/exams/:examId/edit" element={<ExamCreatePage mode="edit" />} />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />

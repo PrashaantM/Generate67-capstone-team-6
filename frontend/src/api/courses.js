@@ -23,3 +23,6 @@ export function unarchiveCourse(courseId) {
 export function fetchCourse(courseId) {
   return client.get(`/courses/${courseId}`)
 }
+export function fetchCourseOfferings(courseId) {
+  return client.get(`/courses/${courseId}/offerings`)
+}

@@ -65,6 +65,10 @@ export function updateExamQuestion (examId, examQuestionId, payload) {
   return client.patch(`/exams/${examId}/questions/${examQuestionId}`, payload)
 }
 
+export function deleteExamQuestion (examId, examQuestionId) {
+  return client.delete(`/exams/${examId}/questions/${examQuestionId}`)
+}
+
 export function reorderExamQuestions (examId, payload) {
   return client.patch(`/exams/${examId}/questions/reorder`, payload)
 }

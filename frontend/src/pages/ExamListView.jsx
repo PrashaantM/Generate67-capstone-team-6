@@ -1,164 +1,323 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { fetchExams, updateExam, duplicateExam } from '../api/client';
+import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  duplicateExam,
+  fetchExams,
+  updateExam,
+} from '../api/client'
+import styles from './ExamListView.module.css'
 
-export default function ExamListView() {
-  const [exams, setExams] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+function getErrorMessage (error) {
+  const detail = error.response?.data?.detail
 
-  const navigate = useNavigate();
+  if (typeof detail === 'string') return detail
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map(item => item.msg || item.message)
+      .filter(Boolean)
+      .join(' ')
+  }
+
+  return 'Failed to load exams. Please try again.'
+}
+
+function formatDate (value) {
+  return value || 'N/A'
+}
+
+function formatMarks (value) {
+  if (value === 0) return '0'
+  if (value === null || value === undefined) return 'N/A'
+  return value
+}
+
+function normalizeStatus (status) {
+  if (status === 'finalized') return 'Finalized'
+  if (status === 'published') return 'Published'
+  if (status === 'archived') return 'Archived'
+  return 'Draft'
+}
+
+function getStatusClass (status) {
+  if (status === 'finalized' || status === 'published') return styles.finalized
+  if (status === 'archived') return styles.archived
+  return styles.draft
+}
+
+export default function ExamListView () {
+  const navigate = useNavigate()
+
+  const [exams, setExams] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  const offeringIds = useMemo(() => {
+    const ids = [...new Set(exams.map(exam => exam.offering_id).filter(Boolean))]
+    return ids.sort((left, right) => Number(right) - Number(left))
+  }, [exams])
+
+  const filteredExams = useMemo(() => {
+    return exams.filter(exam => {
+      const matchesStatus =
+        statusFilter === 'all' || exam.status === statusFilter
+
+      const haystack = [
+        exam.exam_title,
+        exam.status,
+        exam.exam_date,
+        exam.offering_id,
+        exam.exam_id,
+      ]
+        .join(' ')
+        .toLowerCase()
+
+      return matchesStatus && haystack.includes(searchTerm.toLowerCase())
+    })
+  }, [exams, searchTerm, statusFilter])
+
+  const counts = useMemo(() => {
+    return exams.reduce(
+      (acc, exam) => {
+        acc.total += 1
+        acc[exam.status] = (acc[exam.status] || 0) + 1
+        return acc
+      },
+      { total: 0, draft: 0, finalized: 0, published: 0, archived: 0 }
+    )
+  }, [exams])
+
+  async function loadExams () {
+    setLoading(true)
+    setError('')
+
+    try {
+      const response = await fetchExams()
+      setExams(response.data || [])
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-   loadExams();
-  }, []);
+    loadExams()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  const loadExams = async () => {
+  function handleEdit (examId) {
+    navigate(`/exams/${examId}/edit`)
+  }
+
+  function handleBuild (examId) {
+    navigate(`/exams/${examId}/build`)
+  }
+
+  async function handleDuplicate (examId) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
     try {
-      setLoading(true);
-      const response = await fetchExams();
-
-      // Directly set the data returned from the API
-      setExams(response.data);
-      setError(null);
-    } catch (err) {
-      setError('Failed to load exams. Please try again.');
+      const response = await duplicateExam(examId)
+      navigate(`/exams/${response.data.exam_id}/edit`)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
     } finally {
-      setLoading(false);
+      setSaving(false)
     }
-  };
+  }
 
-  // --- Actions ---
+  async function handleArchive (examId) {
+    if (saving) return
+    if (!window.confirm('Archive this exam?')) return
 
-  const handleEdit = (examId) => {
-    navigate(`/exams/${examId}/edit`);
-  };
-
-  const handleDuplicate = async (examId) => {
-    try {
-      const response = await duplicateExam(examId);
-      const newExam = response.data;
-      navigate(`/exams/${newExam.exam_id}/edit`);
-    } catch (err) {
-      alert('Failed to duplicate exam.');
-    }
-  };
-
-  const handleArchive = async (examId) => {
-    if (!window.confirm('Are you sure you want to archive this exam?')) return;
+    setSaving(true)
+    setError('')
+    setSuccess('')
 
     try {
-      await updateExam(examId, { status: 'archived' });
-      alert('Exam archived successfully.');
-      loadExams();
-    } catch (err) {
-      alert('Failed to archive exam.');
+      await updateExam(examId, { status: 'archived' })
+      setSuccess('Exam archived successfully.')
+      if (typeof window.alert === 'function') {
+        window.alert('Exam archived successfully.')
+      }
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
     }
-  };
-
-  // --- Tailwind Status Badges ---
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'finalized':
-        return (
-          <span className="bg-green-100 text-green-800 text-xs font-semibold px-2.5 py-0.5 rounded-full border border-green-200">
-            Finalized
-          </span>
-        );
-      case 'archived':
-        return (
-          <span className="bg-red-100 text-red-800 text-xs font-semibold px-2.5 py-0.5 rounded-full border border-red-200">
-            Archived
-          </span>
-        );
-      default:
-        return (
-          <span className="bg-gray-100 text-gray-800 text-xs font-semibold px-2.5 py-0.5 rounded-full border border-gray-200">
-            Draft
-          </span>
-        );
-    }
-  };
-
-  // --- Render ---
-  if (loading) return <div className="p-6 text-center animate-pulse">Loading exams...</div>;
+  }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <header className="flex justify-between items-center mb-6">
-        <h2 className="text-2xl font-bold text-gray-800">Manage Exams</h2>
-        <button onClick={() => navigate('/exams/new')} className="bg-blue-600 text-white py-2 px-4 rounded shadow">
-          + Create New Exam
-        </button>
-      </header>
-
-      {error && <div className="bg-red-50 p-4 mb-6 rounded text-red-700">{error}</div>}
-
-      {exams.length === 0 ? (
-        <div className="text-center p-12 border-2 border-dashed rounded-lg text-gray-500">
-          No exams found. Create one to get started!
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div>
+          <p className={styles.eyebrow}>Exam Management</p>
+          <h1>Manage Exams</h1>
+          <p className={styles.description}>
+            Open the builder for draft exams and manage existing exams.
+          </p>
         </div>
-      ) : (
-        <div data-testid="exam-table" className="bg-white rounded-lg shadow overflow-hidden border">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Date</th>
-                <th>Total Marks</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
 
-            <tbody>
-              {exams.map((exam) => (
-                <tr key={exam.exam_id}>
-                  <td>{exam.exam_title}</td>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={() => navigate('/exams/new')}
+            disabled={saving}
+          >
+            + Create New Exam
+          </button>
+        </div>
+      </div>
 
-                  <td>{exam.exam_date ?? 'N/A'}</td>
+      {success && (
+        <p className={styles.success} role="status">
+          {success}
+        </p>
+      )}
 
-                  <td>{exam.total_marks ?? 'N/A'}</td>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
 
-                  <td>{getStatusBadge(exam.status)}</td>
+      <section className={styles.panel} aria-labelledby="exam-list-heading">
+        <div className={styles.toolbar}>
+          <div>
+            <h2 id="exam-list-heading">Exams</h2>
+            <div className={styles.stats}>
+              <span className={styles.stat}>{counts.total} total</span>
+              <span className={styles.stat}>{counts.draft} draft</span>
+              <span className={styles.stat}>
+                {(counts.finalized || 0) + (counts.published || 0)} finalized
+              </span>
+              <span className={styles.stat}>{counts.archived} archived</span>
+            </div>
+          </div>
 
-                  <td>
-                    <div className="flex gap-2">
+          <div className={styles.headerActions}>
+            <input
+              className={styles.search}
+              placeholder="Search exams..."
+              value={searchTerm}
+              onChange={event => setSearchTerm(event.target.value)}
+            />
+
+            <select
+              className={styles.filter}
+              value={statusFilter}
+              onChange={event => setStatusFilter(event.target.value)}
+              aria-label="Filter by status"
+            >
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="finalized">Finalized</option>
+              <option value="published">Published</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <p className={styles.muted}>Loading exams...</p>
+        ) : filteredExams.length === 0 ? (
+          <div className={styles.empty}>
+            <h3>No exams found</h3>
+            <p>Create a draft exam or adjust your filters.</p>
+          </div>
+        ) : (
+          <div className={styles.tableWrap}>
+            <table className={styles.table} data-testid="exam-table">
+              <thead>
+                <tr>
+                  <th>Exam</th>
+                  <th>Date</th>
+                  <th>Total Marks</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredExams.map(exam => (
+                  <tr key={exam.exam_id}>
+                    <td>{exam.exam_title}</td>
+                    <td>{formatDate(exam.exam_date)}</td>
+                    <td>{formatMarks(exam.total_marks)}</td>
+                    <td>
+                      <span className={getStatusClass(exam.status)}>
+                        {normalizeStatus(exam.status)}
+                      </span>
+                    </td>
+                    <td>
+                      {exam.status === 'draft' ? (
+                        <>
+                          <button
+                            type="button"
+                            className={styles.primary}
+                            onClick={() => handleBuild(exam.exam_id)}
+                            disabled={saving}
+                          >
+                            Edit Exam
+                          </button>
+
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            aria-label={`Edit Metadata ${exam.exam_title}`}
+                            onClick={() => handleEdit(exam.exam_id)}
+                            disabled={saving}
+                          >
+                            Edit Metadata
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" disabled>
+                          Draft Only
+                        </button>
+                      )}
+
+
                       <button
                         type="button"
-                        aria-label={`Edit ${exam.exam_title}`}
-                        onClick={() => handleEdit(exam.exam_id)}
-                        className="text-blue-600 hover:underline text-sm"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
+                        className={styles.secondary}
                         aria-label={`Duplicate ${exam.exam_title}`}
                         onClick={() => handleDuplicate(exam.exam_id)}
-                        className="text-gray-700 hover:underline text-sm"
+                        disabled={saving}
                       >
                         Duplicate
                       </button>
+
                       {exam.status !== 'archived' && (
                         <button
                           type="button"
+                          className={styles.danger}
                           aria-label={`Archive ${exam.exam_title}`}
                           onClick={() => handleArchive(exam.exam_id)}
-                          className="text-red-600 hover:underline text-sm"
+                          disabled={saving}
                         >
                           Archive
                         </button>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-        </div>
-      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
-  );
+  )
 }

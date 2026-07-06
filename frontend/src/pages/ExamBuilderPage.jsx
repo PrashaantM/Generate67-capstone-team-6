@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
+  deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamQuestions,
   reorderExamQuestions,
+  updateExam,
   updateExamQuestion,
 } from '../api/client'
 import styles from './ExamBuilderPage.module.css'
@@ -23,7 +25,7 @@ function getErrorMessage (error) {
       .join(' ')
   }
 
-  return 'Unable to complete the request. Please try again.'
+  return error.message || 'Unable to complete the request. Please try again.'
 }
 
 function getNextQuestionNumber (attachedQuestions, offset) {
@@ -49,9 +51,11 @@ function renumberQuestions (questions) {
 }
 
 export default function ExamBuilderPage () {
+  const navigate = useNavigate()
   const { examId } = useParams()
   const validExamId = /^\d+$/.test(examId || '')
 
+  const [activeStep, setActiveStep] = useState('select')
   const [availableQuestions, setAvailableQuestions] = useState([])
   const [attachedQuestions, setAttachedQuestions] = useState([])
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([])
@@ -60,6 +64,15 @@ export default function ExamBuilderPage () {
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+
+  const totalMarks = useMemo(
+    () =>
+      attachedQuestions.reduce(
+        (total, question) => total + Number(question.marks || 0),
+        0
+      ),
+    [attachedQuestions]
+  )
 
   const selectedQuestions = useMemo(
     () =>
@@ -151,7 +164,20 @@ export default function ExamBuilderPage () {
     setSuccess('')
   }
 
-  async function handleAttachSelected () {
+  function updateLocalMandatory (examQuestionId, isMandatory) {
+    setAttachedQuestions(current =>
+      current.map(question =>
+        question.exam_question_id === examQuestionId
+          ? { ...question, is_mandatory: isMandatory }
+          : question
+      )
+    )
+
+    setDraftDirty(true)
+    setSuccess('')
+  }
+
+  async function handleAttachSelected (options = {}) {
     if (saving || selectedQuestions.length === 0) return
 
     setSaving(true)
@@ -163,20 +189,67 @@ export default function ExamBuilderPage () {
         question_id: question.question_id,
         question_number: getNextQuestionNumber(attachedQuestions, index),
         marks: 1,
+        is_mandatory: false,
       })),
     }
 
     try {
       const response = await bulkAttachExamQuestions(examId, payload)
-      setAttachedQuestions(current =>
-        sortByQuestionNumber([...current, ...response.data])
+      const savedQuestions = sortByQuestionNumber([
+        ...attachedQuestions,
+        ...response.data,
+      ])
+      const savedTotalMarks = savedQuestions.reduce(
+        (sum, question) => sum + Number(question.marks || 0),
+        0
       )
+
+      await updateExam(examId, {
+        total_marks: savedTotalMarks,
+      })
+
+      setAttachedQuestions(savedQuestions)
       const attachedIds = new Set(response.data.map(question => question.question_id))
       setAvailableQuestions(current =>
         current.filter(question => !attachedIds.has(question.question_id))
       )
       setSelectedQuestionIds([])
+      setDraftDirty(false)
       setSuccess('Selected questions added to the exam draft.')
+
+      if (options.navigateAfter) {
+        navigate(options.navigateAfter)
+      } else {
+        setActiveStep(options.nextStep || 'review')
+      }
+
+      return true
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleRemoveQuestion (examQuestionId) {
+    if (saving) return
+
+    const confirmMessage = draftDirty
+      ? 'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
+      : 'Remove this question from the exam draft?'
+
+    if (!window.confirm(confirmMessage)) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await deleteExamQuestion(examId, examQuestionId)
+      await loadBuilderData()
+      setSuccess('Question removed from the exam draft.')
+      setActiveStep('review')
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -184,8 +257,20 @@ export default function ExamBuilderPage () {
     }
   }
 
-  async function handleSaveDraft () {
-    if (saving || attachedQuestions.length === 0) return
+  async function handleSaveDraft (options = {}) {
+    if (saving) return false
+
+    if (attachedQuestions.length === 0) {
+      if (options.navigateAfter) navigate(options.navigateAfter)
+      if (options.nextStep) setActiveStep(options.nextStep)
+      return true
+    }
+
+    if (!draftDirty) {
+      if (options.navigateAfter) navigate(options.navigateAfter)
+      if (options.nextStep) setActiveStep(options.nextStep)
+      return true
+    }
 
     setSaving(true)
     setError('')
@@ -214,19 +299,76 @@ export default function ExamBuilderPage () {
         normalizedQuestions.map(question =>
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
+            is_mandatory: Boolean(question.is_mandatory),
           })
         )
       )
 
-      setAttachedQuestions(sortByQuestionNumber(
+      const savedQuestions = sortByQuestionNumber(
         updatedRows.map(response => response.data)
-      ))
+      )
+      const savedTotalMarks = savedQuestions.reduce(
+        (sum, question) => sum + Number(question.marks || 0),
+        0
+      )
+
+      await updateExam(examId, {
+        total_marks: savedTotalMarks,
+      })
+
+      setAttachedQuestions(savedQuestions)
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
+
+      if (options.navigateAfter) {
+        navigate(options.navigateAfter)
+      }
+
+      if (options.nextStep) {
+        setActiveStep(options.nextStep)
+      }
+
+      return true
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+      return false
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleBackToExams () {
+    if (saving) return
+
+    if (activeStep === 'select' && selectedQuestions.length > 0) {
+      await handleAttachSelected({ navigateAfter: '/exams' })
+      return
+    }
+
+    await handleSaveDraft({ navigateAfter: '/exams' })
+  }
+
+  async function handleSelectStep () {
+    if (saving) return
+
+    if (activeStep === 'review') {
+      await handleSaveDraft({ nextStep: 'select' })
+      return
+    }
+
+    setActiveStep('select')
+  }
+
+  async function handleReviewStep () {
+    if (saving || activeStep === 'review') return
+
+    if (selectedQuestions.length > 0) {
+      await handleAttachSelected({ nextStep: 'review' })
+      return
+    }
+
+    if (attachedQuestions.length > 0) {
+      setActiveStep('review')
     }
   }
 
@@ -237,7 +379,7 @@ export default function ExamBuilderPage () {
           <p className={styles.eyebrow}>Exam Builder</p>
           <h1>Build Exam {examId}</h1>
           <p className={styles.description}>
-            Select, order, assign marks, and save questions for this draft exam.
+            Select questions first, then review order, marks, and mandatory settings.
           </p>
         </div>
 
@@ -245,23 +387,51 @@ export default function ExamBuilderPage () {
           <button
             type="button"
             className={styles.secondary}
-            onClick={handleSaveDraft}
-            disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+            onClick={handleBackToExams}
+            disabled={saving}
           >
-            {saving ? 'Saving...' : 'Save Draft'}
+            {saving ? 'Saving...' : 'Back to Exams'}
           </button>
-
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={handleAttachSelected}
-            disabled={!validExamId || saving || selectedQuestions.length === 0}
-          >
-            {saving
-              ? 'Adding...'
-              : `Add selected (${selectedQuestions.length})`}
-          </button>
+          {activeStep === 'select' && (
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={handleAttachSelected}
+              disabled={!validExamId || saving || selectedQuestions.length === 0}
+            >
+              {saving
+                ? 'Adding...'
+                : `Add selected (${selectedQuestions.length})`}
+            </button>
+          )}
         </div>
+      </div>
+
+      <div className={styles.stepBar} aria-label="Exam builder steps">
+        <button
+          type="button"
+          className={activeStep === 'select' ? styles.activeStep : styles.stepButton}
+          onClick={handleSelectStep}
+          disabled={saving}
+        >
+          <span>1</span>
+          Select Questions
+        </button>
+
+        <button
+          type="button"
+          className={activeStep === 'review' ? styles.activeStep : styles.stepButton}
+          onClick={handleReviewStep}
+          disabled={
+            saving ||
+            (activeStep === 'select' &&
+              selectedQuestions.length === 0 &&
+              attachedQuestions.length === 0)
+          }
+        >
+          <span>2</span>
+          Order, Marks & Mandatory
+        </button>
       </div>
 
       {success && (
@@ -280,122 +450,172 @@ export default function ExamBuilderPage () {
         <p className={styles.message}>Loading exam builder...</p>
       )}
 
-      {!loading && !error && (
-        <div className={styles.grid}>
-          <section className={styles.panel} aria-labelledby="available-heading">
-            <div className={styles.panelHeader}>
+      {!loading && activeStep === 'select' && (
+        <section className={styles.panel} aria-labelledby="available-heading">
+          <div className={styles.panelHeader}>
+            <div>
               <h2 id="available-heading">Available Questions</h2>
-              <span>{availableQuestions.length} available</span>
+              <p>Select questions to add to this exam draft.</p>
             </div>
+            <span>
+              {availableQuestions.length} available · {selectedQuestions.length} selected
+            </span>
+          </div>
 
-            {availableQuestions.length === 0 ? (
-              <div className={styles.empty}>
-                <h3>No available questions</h3>
-                <p>All eligible questions may already be attached.</p>
-              </div>
-            ) : (
-              <div className={styles.questionList}>
-                {availableQuestions.map(question => (
-                  <label
-                    key={question.question_id}
-                    className={styles.questionCard}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedQuestionIds.includes(question.question_id)}
-                      onChange={() => toggleQuestion(question.question_id)}
-                    />
-                    <span>
+          {availableQuestions.length === 0 ? (
+            <div className={styles.empty}>
+              <h3>No available questions</h3>
+              <p>All eligible questions may already be attached.</p>
+            </div>
+          ) : (
+            <div className={styles.questionList}>
+              {availableQuestions.map(question => (
+                <label
+                  key={question.question_id}
+                  className={styles.questionCard}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedQuestionIds.includes(question.question_id)}
+                    onChange={() => toggleQuestion(question.question_id)}
+                  />
+                  <span>
+                    <strong>{question.question_text}</strong>
+                    <span className={styles.metadata}>
+                      {question.bank_name}
+                      {question.difficulty ? ` · ${question.difficulty}` : ''}
+                      {question.topic ? ` · ${question.topic}` : ''}
+                    </span>
+                    <span className={styles.metadata}>
+                      {question.option_count} options
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {!loading && activeStep === 'review' && (
+        <section className={styles.panel} aria-labelledby="attached-heading">
+          <div className={styles.panelHeader}>
+            <div>
+              <h2 id="attached-heading">Exam Draft Questions</h2>
+              <p>Review order, marks, mandatory questions, and removals.</p>
+            </div>
+            <span>
+              {attachedQuestions.length} attached · {totalMarks} marks ·{' '}
+              {draftDirty ? 'Unsaved changes' : 'Saved'}
+            </span>
+          </div>
+
+          {attachedQuestions.length === 0 ? (
+            <div className={styles.empty}>
+              <h3>No questions attached</h3>
+              <p>Go back to selection and add questions to start the draft.</p>
+            </div>
+          ) : (
+            <ol className={styles.attachedList}>
+              {attachedQuestions.map((question, index) => (
+                <li key={question.exam_question_id}>
+                  <div className={styles.attachedQuestion}>
+                    <div className={styles.questionNumber}>
+                      {question.question_number}
+                    </div>
+
+                    <div className={styles.attachedBody}>
                       <strong>{question.question_text}</strong>
                       <span className={styles.metadata}>
                         {question.bank_name}
                         {question.difficulty ? ` · ${question.difficulty}` : ''}
                         {question.topic ? ` · ${question.topic}` : ''}
                       </span>
-                      <span className={styles.metadata}>
-                        {question.option_count} options
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className={styles.panel} aria-labelledby="attached-heading">
-            <div className={styles.panelHeader}>
-              <h2 id="attached-heading">Exam Draft Questions</h2>
-              <span>{attachedQuestions.length} attached</span>
-            </div>
-
-            {attachedQuestions.length === 0 ? (
-              <div className={styles.empty}>
-                <h3>No questions attached</h3>
-                <p>Select questions from the available list to start the draft.</p>
-              </div>
-            ) : (
-              <ol className={styles.attachedList}>
-                {attachedQuestions.map((question, index) => (
-                  <li key={question.exam_question_id}>
-                    <div className={styles.attachedQuestion}>
-                      <div>
-                        <strong>
-                          {question.question_number}. {question.question_text}
-                        </strong>
-                        <span className={styles.metadata}>
-                          {question.bank_name}
-                          {question.difficulty ? ` · ${question.difficulty}` : ''}
-                          {question.topic ? ` · ${question.topic}` : ''}
-                        </span>
-                      </div>
-
-                      <div className={styles.controls}>
-                        <label className={styles.marksField}>
-                          Marks
-                          <input
-                            type="number"
-                            min="0.5"
-                            step="0.5"
-                            value={question.marks}
-                            aria-label={`Marks for ${question.question_text}`}
-                            onChange={event =>
-                              updateLocalMarks(
-                                question.exam_question_id,
-                                event.target.value
-                              )
-                            }
-                          />
-                        </label>
-
-                        <button
-                          type="button"
-                          className={styles.smallButton}
-                          onClick={() =>
-                            moveAttachedQuestion(question.exam_question_id, -1)
-                          }
-                          disabled={saving || index === 0}
-                        >
-                          Move up
-                        </button>
-
-                        <button
-                          type="button"
-                          className={styles.smallButton}
-                          onClick={() =>
-                            moveAttachedQuestion(question.exam_question_id, 1)
-                          }
-                          disabled={saving || index === attachedQuestions.length - 1}
-                        >
-                          Move down
-                        </button>
-                      </div>
                     </div>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </div>
+
+                    <div className={styles.controls}>
+                      <label className={styles.checkboxField}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(question.is_mandatory)}
+                          aria-label={`Mandatory for ${question.question_text}`}
+                          onChange={event =>
+                            updateLocalMandatory(
+                              question.exam_question_id,
+                              event.target.checked
+                            )
+                          }
+                        />
+                        Mandatory
+                      </label>
+
+                      <label className={styles.marksField}>
+                        Marks
+                        <input
+                          type="number"
+                          min="0.5"
+                          step="0.5"
+                          value={question.marks}
+                          aria-label={`Marks for ${question.question_text}`}
+                          onChange={event =>
+                            updateLocalMarks(
+                              question.exam_question_id,
+                              event.target.value
+                            )
+                          }
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        onClick={() =>
+                          moveAttachedQuestion(question.exam_question_id, -1)
+                        }
+                        disabled={saving || index === 0}
+                      >
+                        Move up
+                      </button>
+
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        onClick={() =>
+                          moveAttachedQuestion(question.exam_question_id, 1)
+                        }
+                        disabled={saving || index === attachedQuestions.length - 1}
+                      >
+                        Move down
+                      </button>
+
+                      <button
+                        type="button"
+                        className={styles.dangerButton}
+                        onClick={() =>
+                          handleRemoveQuestion(question.exam_question_id)
+                        }
+                        disabled={saving}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <div className={styles.footerActions}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => handleSaveDraft()}
+              disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+            >
+              {saving ? 'Saving...' : 'Save Draft'}
+            </button>
+          </div>
+        </section>
       )}
     </div>
   )
