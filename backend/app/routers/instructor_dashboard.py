@@ -148,5 +148,11 @@ async def get_instructor_dashboard(
         "upcoming_exam_count": row["upcoming_exam_count"],
         "courses": [dict(r) for r in course_rows],
         "question_banks": [dict(r) for r in bank_rows],
-        "upcoming_exams": [dict(r) for r in exam_rows],
+        "upcoming_exams": [
+            {
+                **dict(r),
+                "status": dict(r).get("status", dict(r).get("db_status")),
+            }
+            for r in exam_rows
+        ],
     }

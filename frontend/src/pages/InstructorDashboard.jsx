@@ -208,10 +208,6 @@ export default function InstructorDashboard() {
         />
       </div>
 
-<<<<<<< HEAD
-      {/* ── upcoming exams detail list ── */}
-      <UpcomingExams />
-=======
       {/* ── summary cards ── */}
       {!loading && !error && (
         <div className={styles.detailsGrid}>
@@ -220,7 +216,9 @@ export default function InstructorDashboard() {
           <UpcomingExamsSummaryCard exams={stats?.upcoming_exams ?? []} />
         </div>
       )}
->>>>>>> origin/sidebar-nav
+
+      {/* ── upcoming exams detail list ── */}
+      <UpcomingExams />
 
       {/* ── getting started (first-time instructors only) ── */}
       {isFirstTime && (
