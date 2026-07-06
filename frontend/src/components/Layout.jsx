@@ -33,8 +33,8 @@ const INSTRUCTOR_NAV = [
     section: 'Teaching',
     items: [
       { label: 'Courses', to: '/courses', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
-      // NEW EXAM LINK
-      {label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'},
+      { label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+      { label: 'Exports', to: '/exports', icon: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4' },
     ],
   },
 ]
@@ -59,6 +59,7 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/courses': 'Courses',
   '/exams': 'Exam Management',
+  '/exports': 'Export Exam',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/permissions': 'Permissions',
 }
