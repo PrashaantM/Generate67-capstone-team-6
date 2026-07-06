@@ -55,6 +55,11 @@ function renderPageWithRealRoutes () {
   )
 }
 
+/** Open the actions dropdown for a given exam title. */
+function openMenu (examTitle) {
+  fireEvent.click(screen.getByRole('button', { name: `Actions for ${examTitle}` }))
+}
+
 describe('ExamListView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -87,8 +92,15 @@ describe('ExamListView Component', () => {
 
     expect(await screen.findByText('Math Final')).toBeInTheDocument()
     expect(screen.getByText('Archived Exam')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Edit Exam' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Draft Only' })).toHaveLength(1)
+
+    // Draft exam dropdown contains Edit Exam
+    openMenu('Math Final')
+    expect(screen.getAllByRole('menuitem', { name: 'Edit Exam' })).toHaveLength(1)
+    openMenu('Math Final') // close
+
+    // Archived exam dropdown does NOT contain Edit Exam
+    openMenu('Archived Exam')
+    expect(screen.queryByRole('menuitem', { name: 'Edit Exam' })).not.toBeInTheDocument()
   })
 
   it('renders exam data successfully with N/A fallbacks', async () => {
@@ -174,7 +186,8 @@ describe('ExamListView Component', () => {
     renderPageWithRealRoutes()
 
     await screen.findByText('Math Final')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Exam' }))
+    openMenu('Math Final')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Exam' }))
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/build')
   })
@@ -188,12 +201,12 @@ describe('ExamListView Component', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/exams/new')
   })
 
-
-  it('navigates to edit when Edit is clicked', async () => {
+  it('navigates to edit when Edit Metadata is clicked', async () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Metadata Math Final' }))
+    openMenu('Math Final')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Metadata Math Final' }))
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/edit')
   })
@@ -202,7 +215,8 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Math Final' }))
+    openMenu('Math Final')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate Math Final' }))
 
     await waitFor(() => {
       expect(api.duplicateExam).toHaveBeenCalledWith(101)
@@ -214,7 +228,8 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archive Math Final' }))
+    openMenu('Math Final')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive Math Final' }))
 
     await waitFor(() => {
       expect(api.updateExam).toHaveBeenCalledWith(101, { status: 'archived' })
@@ -231,13 +246,14 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archive Math Final' }))
+    openMenu('Math Final')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive Math Final' }))
 
     expect(api.updateExam).not.toHaveBeenCalled()
     expect(api.fetchExams).toHaveBeenCalledTimes(1)
   })
 
-  it('hides Archive action for already archived exams', async () => {
+  it('hides Archive and Edit actions for already archived exams', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{ ...EXAM, status: 'archived' }],
     })
@@ -245,9 +261,11 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    expect(screen.queryByRole('button', { name: 'Edit Metadata Math Final' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Duplicate Math Final' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Archive Math Final' })).not.toBeInTheDocument()
+    openMenu('Math Final')
+
+    expect(screen.queryByRole('menuitem', { name: 'Edit Metadata Math Final' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Duplicate Math Final' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Archive Math Final' })).not.toBeInTheDocument()
   })
 
   it('shows Variants action only for finalized exams and navigates to detail', async () => {
@@ -258,7 +276,8 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'View variants for Math Final' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Math Final' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'View variants for Math Final' }))
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
   })
 
@@ -270,4 +289,5 @@ describe('ExamListView Component', () => {
       screen.queryByRole('button', { name: 'View variants for Math Final' })
     ).not.toBeInTheDocument()
   })
+
 })

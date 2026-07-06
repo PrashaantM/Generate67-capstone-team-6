@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   duplicateExam,
@@ -55,6 +55,8 @@ export default function ExamListView () {
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [openMenu, setOpenMenu] = useState(null)
+  const tableRef = useRef(null)
 
   const offeringIds = useMemo(() => {
     const ids = [...new Set(exams.map(exam => exam.offering_id).filter(Boolean))]
@@ -109,6 +111,18 @@ export default function ExamListView () {
     loadExams()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!openMenu) return
+    function handlePointerDown (event) {
+      const wrapper = event.target.closest('[data-exam-menu]')
+      if (!wrapper || wrapper.dataset.examMenu !== String(openMenu)) {
+        setOpenMenu(null)
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [openMenu])
 
   function handleEdit (examId) {
     navigate(`/exams/${examId}/edit`)
@@ -242,7 +256,7 @@ export default function ExamListView () {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table} data-testid="exam-table">
+            <table className={styles.table} data-testid="exam-table" ref={tableRef}>
               <thead>
                 <tr>
                   <th>Exam</th>
@@ -264,68 +278,99 @@ export default function ExamListView () {
                         {normalizeStatus(exam.status)}
                       </span>
                     </td>
-                    <td>
-                      {exam.status === 'draft' ? (
-                        <>
-                          <button
-                            type="button"
-                            className={styles.primary}
-                            onClick={() => handleBuild(exam.exam_id)}
-                            disabled={saving}
-                          >
-                            Edit Exam
-                          </button>
-
-                          <button
-                            type="button"
-                            className={styles.secondary}
-                            aria-label={`Edit Metadata ${exam.exam_title}`}
-                            onClick={() => handleEdit(exam.exam_id)}
-                            disabled={saving}
-                          >
-                            Edit Metadata
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" disabled>
-                          Draft Only
-                        </button>
-                      )}
-
-
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        aria-label={`Duplicate ${exam.exam_title}`}
-                        onClick={() => handleDuplicate(exam.exam_id)}
-                        disabled={saving}
+                    <td className={styles.actionsCell}>
+                      <div
+                        className={styles.menuWrapper}
+                        data-exam-menu={exam.exam_id}
                       >
-                        Duplicate
-                      </button>
-
-                      {(exam.status === 'finalized' || exam.status === 'published') && (
                         <button
                           type="button"
-                          className={styles.secondary}
-                          aria-label={`View variants for ${exam.exam_title}`}
-                          onClick={() => handleViewVariants(exam.exam_id)}
+                          className={styles.menuTrigger}
+                          aria-label={`Actions for ${exam.exam_title}`}
+                          aria-haspopup="menu"
+                          aria-expanded={openMenu === exam.exam_id}
                           disabled={saving}
+                          onClick={() =>
+                            setOpenMenu(prev =>
+                              prev === exam.exam_id ? null : exam.exam_id
+                            )
+                          }
                         >
-                          Variants
+                          ⋮
                         </button>
-                      )}
 
-                      {exam.status !== 'archived' && (
-                        <button
-                          type="button"
-                          className={styles.danger}
-                          aria-label={`Archive ${exam.exam_title}`}
-                          onClick={() => handleArchive(exam.exam_id)}
-                          disabled={saving}
-                        >
-                          Archive
-                        </button>
-                      )}
+                        {openMenu === exam.exam_id && (
+                          <div className={styles.menu} role="menu">
+                            {exam.status === 'draft' && (
+                              <>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    handleBuild(exam.exam_id)
+                                  }}
+                                >
+                                  Edit Exam
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  aria-label={`Edit Metadata ${exam.exam_title}`}
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    handleEdit(exam.exam_id)
+                                  }}
+                                >
+                                  Edit Metadata
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={styles.menuItem}
+                              aria-label={`Duplicate ${exam.exam_title}`}
+                              onClick={() => {
+                                setOpenMenu(null)
+                                handleDuplicate(exam.exam_id)
+                              }}
+                            >
+                              Duplicate
+                            </button>
+                            {(exam.status === 'finalized' || exam.status === 'published') && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.menuItem}
+                                aria-label={`View variants for ${exam.exam_title}`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleViewVariants(exam.exam_id)
+                                }}
+                              >
+                                Variants
+                              </button>
+                            )}
+                            {exam.status !== 'archived' && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={`${styles.menuItem} ${styles.menuItemDanger}`}
+                                aria-label={`Archive ${exam.exam_title}`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleArchive(exam.exam_id)
+                                }}
+                              >
+                                Archive
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
