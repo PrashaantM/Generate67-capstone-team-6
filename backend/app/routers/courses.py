@@ -268,7 +268,7 @@ async def archive_course(
         """,
         course_id,
     )
-
+    
     return dict(row)
 
 
