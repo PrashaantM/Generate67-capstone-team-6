@@ -260,6 +260,15 @@ async def archive_course(
         user_id,
     )
 
+    await db.execute(
+        """
+        UPDATE course_offering
+        SET status = 'archived'
+        WHERE course_id = $1
+        """,
+        course_id,
+    )
+    
     return dict(row)
 
 
