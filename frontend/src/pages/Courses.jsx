@@ -208,7 +208,6 @@ export default function Courses() {
       <div className={styles.header}>
         <div>
           <h1>Courses</h1>
-          <p>Create and manage instructor-owned courses.</p>
         </div>
 
         <button className={styles.primaryButton} onClick={openCreateModal}>

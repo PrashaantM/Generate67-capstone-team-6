@@ -4,6 +4,10 @@ export function fetchCourses() {
   return client.get('/courses')
 }
 
+export function fetchCourse(courseId) {
+  return client.get(`/courses/${courseId}`)
+}
+
 export function createCourse(data) {
   return client.post('/courses', data)
 }
@@ -20,9 +24,22 @@ export function unarchiveCourse(courseId) {
   return client.patch(`/courses/${courseId}/unarchive`)
 }
 
-export function fetchCourse(courseId) {
-  return client.get(`/courses/${courseId}`)
-}
 export function fetchCourseOfferings(courseId) {
   return client.get(`/courses/${courseId}/offerings`)
+}
+
+export function createCourseOffering(courseId, data) {
+  return client.post(`/courses/${courseId}/offerings`, data)
+}
+
+export function archiveCourseOffering(courseId, offeringId) {
+  return client.patch(`/courses/${courseId}/offerings/${offeringId}/archive`)
+}
+
+export function unarchiveCourseOffering(courseId, offeringId) {
+  return client.patch(`/courses/${courseId}/offerings/${offeringId}/unarchive`)
+}
+
+export function updateCourseOffering(courseId, offeringId, data) {
+  return client.patch(`/courses/${courseId}/offerings/${offeringId}`, data)
 }
