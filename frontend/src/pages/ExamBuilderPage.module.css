@@ -4,21 +4,29 @@
 
 .header,
 .panelHeader,
-.attachedList li {
+.headerActions,
+.stepBar,
+.controls,
+.footerActions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
 }
 
+.header,
+.panelHeader {
+  justify-content: space-between;
+}
+
 .header {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .eyebrow,
 .description,
 .message,
-.metadata {
+.metadata,
+.panelHeader p {
   color: #4b5563;
 }
 
@@ -36,29 +44,105 @@
   margin: 0;
 }
 
-.description {
+.description,
+.panelHeader p {
   margin: 0.5rem 0 0;
 }
 
-.primary {
-  border: 1px solid #2563eb;
-  border-radius: 4px;
-  background: #2563eb;
-  color: #fff;
-  padding: 0.65rem 1rem;
+.primary,
+.secondary,
+.smallButton,
+.dangerButton,
+.stepButton,
+.activeStep {
+  border-radius: 6px;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
-.primary:disabled {
+.primary {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+  padding: 0.65rem 1rem;
+}
+
+.secondary,
+.smallButton,
+.stepButton {
+  border: 1px solid #9ca3af;
+  background: #fff;
+  color: #111827;
+}
+
+.secondary {
+  padding: 0.65rem 1rem;
+}
+
+.smallButton,
+.dangerButton {
+  padding: 0.45rem 0.65rem;
+  white-space: nowrap;
+}
+
+.dangerButton {
+  border: 1px solid #dc2626;
+  background: #fff;
+  color: #991b1b;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.smallButton:disabled,
+.dangerButton:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 
+.stepBar {
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #fff;
+  margin-bottom: 1rem;
+  padding: 0.5rem;
+}
+
+.stepButton,
+.activeStep {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #4b5563;
+  padding: 0.6rem 0.9rem;
+}
+
+.activeStep {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.stepButton span,
+.activeStep span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background: #e5e7eb;
+  margin-right: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.activeStep span {
+  background: #2563eb;
+  color: #fff;
+}
+
 .success,
 .error {
-  border-radius: 4px;
+  border-radius: 6px;
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
 }
@@ -75,15 +159,9 @@
   color: #991b1b;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.75fr);
-  gap: 1.25rem;
-}
-
 .panel {
   border: 1px solid #d1d5db;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
   padding: 1.25rem;
 }
@@ -97,6 +175,7 @@
 .panelHeader span {
   color: #4b5563;
   font-size: 0.9rem;
+  font-weight: 700;
 }
 
 .questionList {
@@ -109,8 +188,8 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.75rem;
   border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  padding: 0.9rem;
+  border-radius: 8px;
+  padding: 0.95rem;
   cursor: pointer;
 }
 
@@ -130,90 +209,58 @@
 
 .attachedList {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.85rem;
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
 }
 
 .attachedList li {
-  border-bottom: 1px solid #e5e7eb;
-  padding: 0 0 0.75rem;
-}
-
-.marks {
-  white-space: nowrap;
-  color: #1e40af;
-  font-weight: 700;
-}
-
-.empty {
-  border: 1px dashed #9ca3af;
-  border-radius: 6px;
-  padding: 2rem;
-  text-align: center;
-}
-
-.empty p {
-  margin: 0.35rem 0 0;
-  color: #4b5563;
-}
-
-@media (max-width: 900px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
-
-  .header,
-  .attachedList li {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
-
-@media (max-width: 640px) {
-  .page {
-    padding: 1rem;
-  }
-}
-
-.headerActions,
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.secondary,
-.smallButton {
-  border: 1px solid #9ca3af;
-  border-radius: 4px;
-  background: #fff;
-  color: #111827;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.secondary {
-  padding: 0.65rem 1rem;
-}
-
-.smallButton {
-  padding: 0.45rem 0.65rem;
-  white-space: nowrap;
-}
-
-.secondary:disabled,
-.smallButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
 }
 
 .attachedQuestion {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 1rem;
-  width: 100%;
+}
+
+.questionNumber {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 800;
+}
+
+.attachedBody strong {
+  display: block;
+}
+
+.controls {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.checkboxField {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #374151;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.checkboxField input {
+  margin: 0;
 }
 
 .marksField {
@@ -232,16 +279,57 @@
   font: inherit;
 }
 
-@media (max-width: 900px) {
-  .headerActions,
-  .controls,
+.footerActions {
+  justify-content: flex-end;
+  border-top: 1px solid #e5e7eb;
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+
+.empty {
+  border: 1px dashed #9ca3af;
+  border-radius: 8px;
+  padding: 2rem;
+  text-align: center;
+}
+
+.empty p {
+  margin: 0.35rem 0 0;
+  color: #4b5563;
+}
+
+@media (max-width: 1000px) {
   .attachedQuestion {
     align-items: stretch;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .controls {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 1rem;
+  }
+
+  .header,
+  .panelHeader,
+  .headerActions,
+  .footerActions,
+  .stepBar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .attachedQuestion {
     grid-template-columns: 1fr;
   }
 
-  .headerActions,
   .controls {
+    align-items: stretch;
     flex-direction: column;
   }
 }

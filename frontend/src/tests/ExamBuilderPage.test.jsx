@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { it, expect, beforeEach, vi } from 'vitest'
 
@@ -7,15 +7,19 @@ vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamQuestions: vi.fn(),
   bulkAttachExamQuestions: vi.fn(),
+  deleteExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
+  updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
 }))
 
 import {
   bulkAttachExamQuestions,
+  deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamQuestions,
   reorderExamQuestions,
+  updateExam,
   updateExamQuestion,
 } from '../api/client'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
@@ -30,12 +34,19 @@ function renderBuilder(path = '/exams/5/build') {
   )
 }
 
+async function openReviewStep () {
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Order, Marks & Mandatory/ })
+  )
+}
+
 const attachedQuestion = {
   exam_question_id: 10,
   exam_id: 5,
   question_id: 7,
   question_number: 1,
   marks: 2,
+  is_mandatory: false,
   question_text: 'Existing question',
   difficulty: 'easy',
   topic: 'basics',
@@ -51,6 +62,7 @@ const secondAttachedQuestion = {
   question_id: 8,
   question_number: 2,
   marks: 3,
+  is_mandatory: true,
   question_text: 'Second existing question',
   difficulty: 'medium',
   topic: 'recursion',
@@ -61,6 +73,7 @@ const secondAttachedQuestion = {
 }
 
 beforeEach(() => {
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
   fetchAvailableExamQuestions.mockResolvedValue({
     data: [
@@ -99,6 +112,7 @@ beforeEach(() => {
         question_id: 12,
         question_number: 2,
         marks: 1,
+        is_mandatory: false,
         question_text: 'What is a loop?',
         difficulty: 'easy',
         topic: 'loops',
@@ -110,12 +124,15 @@ beforeEach(() => {
     ],
   })
   reorderExamQuestions.mockResolvedValue({ data: [] })
+  updateExam.mockResolvedValue({ data: { total_marks: 2 } })
+  deleteExamQuestion.mockResolvedValue({ data: null })
   updateExamQuestion.mockImplementation((examId, examQuestionId, payload) =>
     Promise.resolve({
       data: {
         ...attachedQuestion,
         exam_question_id: examQuestionId,
         marks: payload.marks,
+        is_mandatory: payload.is_mandatory,
       },
     })
   )
@@ -125,7 +142,10 @@ it('loads available and attached exam questions', async () => {
   renderBuilder()
 
   expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
-  expect(screen.getByText(/Existing question/)).toBeInTheDocument()
+
+  await openReviewStep()
+  expect(screen.getByText('Existing question')).toBeInTheDocument()
+
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
 })
@@ -147,6 +167,7 @@ it('bulk attaches selected questions with generated question number and default 
           question_id: 12,
           question_number: 2,
           marks: 1,
+          is_mandatory: false,
         },
       ],
     })
@@ -157,6 +178,7 @@ it('bulk attaches selected questions with generated question number and default 
 
 it('saves updated marks for the draft', async () => {
   renderBuilder()
+  await openReviewStep()
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
@@ -174,15 +196,41 @@ it('saves updated marks for the draft', async () => {
     })
   })
 
-  expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, { marks: 4 })
+  expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+    marks: 4,
+    is_mandatory: false,
+  })
+  expect(updateExam).toHaveBeenCalledWith('5', {
+    total_marks: 4,
+  })
   expect(await screen.findByText('Exam draft saved.')).toBeInTheDocument()
+})
+
+it('saves mandatory status changes for the draft', async () => {
+  renderBuilder()
+  await openReviewStep()
+
+  const mandatoryInput = await screen.findByLabelText('Mandatory for Existing question')
+  fireEvent.click(mandatoryInput)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+  await waitFor(() => {
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+      marks: 2,
+      is_mandatory: true,
+    })
+  })
 })
 
 it('keeps unsaved draft changes dirty after attaching selected questions', async () => {
   renderBuilder()
+  await openReviewStep()
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Select Questions' }))
 
   const checkbox = await screen.findByRole('checkbox', {
     name: /What is a loop?/,
@@ -205,11 +253,13 @@ it('moves questions and saves reordered draft', async () => {
         ...(examQuestionId === 10 ? attachedQuestion : secondAttachedQuestion),
         exam_question_id: examQuestionId,
         marks: payload.marks,
+        is_mandatory: payload.is_mandatory,
       },
     })
   )
 
   renderBuilder()
+  await openReviewStep()
 
   const moveUpButtons = await screen.findAllByRole('button', { name: 'Move up' })
   fireEvent.click(moveUpButtons[1])
@@ -231,8 +281,53 @@ it('moves questions and saves reordered draft', async () => {
   })
 })
 
+it('removes an attached question from the draft', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  renderBuilder()
+  await openReviewStep()
+
+  await screen.findByText(/Existing question/)
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+  await waitFor(() => {
+    expect(deleteExamQuestion).toHaveBeenCalledWith('5', 10)
+  })
+
+  expect(await screen.findByText('Question removed from the exam draft.')).toBeInTheDocument()
+})
+
+it('warns before removing a question when unsaved draft edits would be lost', async () => {
+  fetchExamQuestions.mockResolvedValueOnce({
+    data: [attachedQuestion, secondAttachedQuestion],
+  })
+
+  const confirmMock = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirmMock)
+
+  renderBuilder()
+  await openReviewStep()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  const secondQuestion = await screen.findByText(/Second existing question/)
+  const secondQuestionRow = secondQuestion.closest('li')
+
+  fireEvent.click(
+    within(secondQuestionRow).getByRole('button', { name: 'Remove' })
+  )
+
+  expect(confirmMock).toHaveBeenCalledWith(
+    'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
+  )
+  expect(deleteExamQuestion).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).not.toBeDisabled()
+  expect(screen.getByLabelText('Marks for Existing question')).toHaveValue(4)
+})
+
 it('does not save when marks are invalid', async () => {
   renderBuilder()
+  await openReviewStep()
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '0' } })
@@ -277,8 +372,17 @@ it('does not show already attached questions in the available list', async () =>
   renderBuilder()
 
   expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
-  expect(screen.queryByRole('checkbox', { name: /Existing question/ })).not.toBeInTheDocument()
-  expect(screen.getByText(/1. Existing question/)).toBeInTheDocument()
+
+  const availableRegion = screen.getByRole('region', {
+    name: 'Available Questions',
+  })
+
+  expect(
+    within(availableRegion).queryByRole('checkbox', { name: /Existing question/ })
+  ).not.toBeInTheDocument()
+
+  await openReviewStep()
+  expect(screen.getByText('Existing question')).toBeInTheDocument()
 })
 
 it('shows invalid exam id message', async () => {
