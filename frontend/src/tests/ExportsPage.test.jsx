@@ -237,11 +237,15 @@ describe('ExportsPage — variant loading', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    // Select a different exam
+    // Select a different exam — variants returns empty, select resets
     api.fetchVariants.mockResolvedValueOnce({ data: [] })
     fireEvent.change(examSelect, { target: { value: '11' } })
 
-    expect(variantSelect.value).toBe('')
+    // The variant select becomes disabled and shows no variant options
+    await waitFor(() =>
+      expect(screen.getByLabelText(/variant/i)).toBeDisabled()
+    )
+    expect(screen.queryByRole('option', { name: /Variant A/i })).not.toBeInTheDocument()
   })
 })
 
@@ -378,7 +382,7 @@ describe('ExportsPage — variant badge', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    expect(await screen.findByText('Variant A')).toBeInTheDocument()
+    expect(await screen.findByText('Variant A', { selector: 'span' })).toBeInTheDocument()
   })
 
   it('does not show the variant badge before a variant is selected', async () => {
