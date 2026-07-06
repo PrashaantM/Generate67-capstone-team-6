@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -96,6 +97,19 @@ def _variants_response(
     return payload
 
 
+
+def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
+    if exam_date is None:
+        return
+
+    tomorrow = date.today() + timedelta(days=1)
+    if exam_date < tomorrow:
+        raise HTTPException(
+            status_code=400,
+            detail="Exam date must be tomorrow or later.",
+        )
+
+
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(
     status: Optional[Literal["draft", "finalized", "archived"]] = None,
@@ -161,6 +175,9 @@ async def create_exam(
     """
     user_id = int(current_user["sub"])
     await _require_owned_offering(db, exam.offering_id, user_id)
+
+    _validate_exam_date_not_before_tomorrow(exam.exam_date)
+
 
     row = await db.fetchrow(
         """
@@ -248,28 +265,66 @@ async def update_exam(
     Update an existing exam.
     """
     user_id = int(current_user["sub"])
+    fields_set = exam_update.model_fields_set
 
-    # Example logic: will be adapted to dynamically update fields
-    # based on what is provided in the exam_update schema, or write a specific SQL query
-    # for the fields being updated (like status, exam_title, etc.)
+    if "exam_date" in fields_set:
+        _validate_exam_date_not_before_tomorrow(exam_update.exam_date)
+
+
+    if "offering_id" in fields_set:
+        raise HTTPException(
+            status_code=400,
+            detail="Offering cannot be changed after exam creation.",
+        )
 
     row = await db.fetchrow(
         """
         UPDATE exam
         SET
-            exam_title = COALESCE($1, exam_title),
-            total_marks = COALESCE($2, total_marks),
-            instructions = COALESCE($3, instructions),
-            status = COALESCE($4, status)
-        WHERE exam_id = $5 AND created_by_user_id = $6
-        RETURNING *
+            exam_title = CASE
+                WHEN $1::boolean THEN $2::text
+                ELSE exam_title
+            END,
+            exam_date = CASE
+                WHEN $3::boolean THEN $4::date
+                ELSE exam_date
+            END,
+            total_marks = CASE
+                WHEN $5::boolean THEN $6::numeric
+                ELSE total_marks
+            END,
+            instructions = CASE
+                WHEN $7::boolean THEN $8::text
+                ELSE instructions
+            END,
+            status = CASE
+                WHEN $9::boolean THEN $10::text
+                ELSE status
+            END
+        WHERE exam_id = $11 AND created_by_user_id = $12
+        RETURNING
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
         """,
+        "exam_title" in fields_set,
         exam_update.exam_title,
+        "exam_date" in fields_set,
+        exam_update.exam_date,
+        "total_marks" in fields_set,
         exam_update.total_marks,
+        "instructions" in fields_set,
         exam_update.instructions,
+        "status" in fields_set,
         exam_update.status,
         exam_id,
-        user_id
+        user_id,
     )
 
     if not row:

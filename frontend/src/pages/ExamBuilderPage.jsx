@@ -177,7 +177,7 @@ export default function ExamBuilderPage () {
     setSuccess('')
   }
 
-  async function handleAttachSelected () {
+  async function handleAttachSelected (options = {}) {
     if (saving || selectedQuestions.length === 0) return
 
     setSaving(true)
@@ -195,19 +195,38 @@ export default function ExamBuilderPage () {
 
     try {
       const response = await bulkAttachExamQuestions(examId, payload)
-      setAttachedQuestions(current =>
-        sortByQuestionNumber([...current, ...response.data])
+      const savedQuestions = sortByQuestionNumber([
+        ...attachedQuestions,
+        ...response.data,
+      ])
+      const savedTotalMarks = savedQuestions.reduce(
+        (sum, question) => sum + Number(question.marks || 0),
+        0
       )
+
+      await updateExam(examId, {
+        total_marks: savedTotalMarks,
+      })
+
+      setAttachedQuestions(savedQuestions)
       const attachedIds = new Set(response.data.map(question => question.question_id))
       setAvailableQuestions(current =>
         current.filter(question => !attachedIds.has(question.question_id))
       )
       setSelectedQuestionIds([])
-      setDraftDirty(true)
+      setDraftDirty(false)
       setSuccess('Selected questions added to the exam draft.')
-      setActiveStep('review')
+
+      if (options.navigateAfter) {
+        navigate(options.navigateAfter)
+      } else {
+        setActiveStep(options.nextStep || 'review')
+      }
+
+      return true
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+      return false
     } finally {
       setSaving(false)
     }
@@ -238,8 +257,20 @@ export default function ExamBuilderPage () {
     }
   }
 
-  async function handleSaveDraft () {
-    if (saving || attachedQuestions.length === 0) return
+  async function handleSaveDraft (options = {}) {
+    if (saving) return false
+
+    if (attachedQuestions.length === 0) {
+      if (options.navigateAfter) navigate(options.navigateAfter)
+      if (options.nextStep) setActiveStep(options.nextStep)
+      return true
+    }
+
+    if (!draftDirty) {
+      if (options.navigateAfter) navigate(options.navigateAfter)
+      if (options.nextStep) setActiveStep(options.nextStep)
+      return true
+    }
 
     setSaving(true)
     setError('')
@@ -288,10 +319,56 @@ export default function ExamBuilderPage () {
       setAttachedQuestions(savedQuestions)
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
+
+      if (options.navigateAfter) {
+        navigate(options.navigateAfter)
+      }
+
+      if (options.nextStep) {
+        setActiveStep(options.nextStep)
+      }
+
+      return true
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+      return false
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleBackToExams () {
+    if (saving) return
+
+    if (activeStep === 'select' && selectedQuestions.length > 0) {
+      await handleAttachSelected({ navigateAfter: '/exams' })
+      return
+    }
+
+    await handleSaveDraft({ navigateAfter: '/exams' })
+  }
+
+  async function handleSelectStep () {
+    if (saving) return
+
+    if (activeStep === 'review') {
+      await handleSaveDraft({ nextStep: 'select' })
+      return
+    }
+
+    setActiveStep('select')
+  }
+
+  async function handleReviewStep () {
+    if (saving || activeStep === 'review') return
+
+    if (selectedQuestions.length > 0) {
+      await handleAttachSelected({ nextStep: 'review' })
+      return
+    }
+
+    if (attachedQuestions.length > 0) {
+      setActiveStep('review')
     }
   }
 
@@ -310,16 +387,10 @@ export default function ExamBuilderPage () {
           <button
             type="button"
             className={styles.secondary}
-            onClick={() => {
-              if (activeStep === 'review') {
-                setActiveStep('select')
-                return
-              }
-
-              navigate('/exams')
-            }}
+            onClick={handleBackToExams}
+            disabled={saving}
           >
-            {activeStep === 'review' ? 'Back to Select Questions' : 'Back to Exams'}
+            {saving ? 'Saving...' : 'Back to Exams'}
           </button>
           {activeStep === 'select' && (
             <button
@@ -340,7 +411,8 @@ export default function ExamBuilderPage () {
         <button
           type="button"
           className={activeStep === 'select' ? styles.activeStep : styles.stepButton}
-          onClick={() => setActiveStep('select')}
+          onClick={handleSelectStep}
+          disabled={saving}
         >
           <span>1</span>
           Select Questions
@@ -349,7 +421,13 @@ export default function ExamBuilderPage () {
         <button
           type="button"
           className={activeStep === 'review' ? styles.activeStep : styles.stepButton}
-          onClick={() => setActiveStep('review')}
+          onClick={handleReviewStep}
+          disabled={
+            saving ||
+            (activeStep === 'select' &&
+              selectedQuestions.length === 0 &&
+              attachedQuestions.length === 0)
+          }
         >
           <span>2</span>
           Order, Marks & Mandatory
@@ -531,7 +609,7 @@ export default function ExamBuilderPage () {
             <button
               type="button"
               className={styles.primary}
-              onClick={handleSaveDraft}
+              onClick={() => handleSaveDraft()}
               disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
             >
               {saving ? 'Saving...' : 'Save Draft'}

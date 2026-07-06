@@ -49,6 +49,7 @@ function renderPageWithRealRoutes () {
       <Routes>
         <Route path="/exams" element={<ExamListView />} />
         <Route path="/exams/:examId/build" element={<h1>Builder opened</h1>} />
+        <Route path="/exams/:examId/edit" element={<h1>Edit metadata opened</h1>} />
       </Routes>
     </MemoryRouter>
   )
@@ -86,7 +87,7 @@ describe('ExamListView Component', () => {
 
     expect(await screen.findByText('Math Final')).toBeInTheDocument()
     expect(screen.getByText('Archived Exam')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Build Exam' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Edit Exam' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Draft Only' })).toHaveLength(1)
   })
 
@@ -173,7 +174,7 @@ describe('ExamListView Component', () => {
     renderPageWithRealRoutes()
 
     await screen.findByText('Math Final')
-    fireEvent.click(screen.getByRole('button', { name: 'Build Exam' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Exam' }))
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/build')
   })
@@ -192,7 +193,7 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Math Final' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Metadata Math Final' }))
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/edit')
   })
@@ -244,7 +245,7 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    expect(screen.getByRole('button', { name: 'Edit Math Final' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit Metadata Math Final' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Duplicate Math Final' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive Math Final' })).not.toBeInTheDocument()
   })

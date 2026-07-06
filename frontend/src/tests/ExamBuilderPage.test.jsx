@@ -223,14 +223,21 @@ it('saves mandatory status changes for the draft', async () => {
   })
 })
 
-it('keeps unsaved draft changes dirty after attaching selected questions', async () => {
+it('saves dirty review edits before returning to question selection', async () => {
   renderBuilder()
   await openReviewStep()
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
 
-  fireEvent.click(screen.getByRole('button', { name: 'Back to Select Questions' }))
+  fireEvent.click(screen.getByRole('button', { name: /Select Questions/i }))
+
+  await waitFor(() => {
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+      marks: 4,
+      is_mandatory: false,
+    })
+  })
 
   const checkbox = await screen.findByRole('checkbox', {
     name: /What is a loop?/,
@@ -240,7 +247,7 @@ it('keeps unsaved draft changes dirty after attaching selected questions', async
   fireEvent.click(screen.getByRole('button', { name: 'Add selected (1)' }))
 
   expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Save Draft' })).not.toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
 })
 
 it('moves questions and saves reordered draft', async () => {

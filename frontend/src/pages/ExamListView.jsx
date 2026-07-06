@@ -262,29 +262,32 @@ export default function ExamListView () {
                     </td>
                     <td>
                       {exam.status === 'draft' ? (
-                        <button
-                          type="button"
-                          className={styles.primary}
-                          onClick={() => handleBuild(exam.exam_id)}
-                          disabled={saving}
-                        >
-                          Build Exam
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className={styles.primary}
+                            onClick={() => handleBuild(exam.exam_id)}
+                            disabled={saving}
+                          >
+                            Edit Exam
+                          </button>
+
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            aria-label={`Edit Metadata ${exam.exam_title}`}
+                            onClick={() => handleEdit(exam.exam_id)}
+                            disabled={saving}
+                          >
+                            Edit Metadata
+                          </button>
+                        </>
                       ) : (
                         <button type="button" disabled>
                           Draft Only
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        aria-label={`Edit ${exam.exam_title}`}
-                        onClick={() => handleEdit(exam.exam_id)}
-                        disabled={saving}
-                      >
-                        Edit
-                      </button>
 
                       <button
                         type="button"
