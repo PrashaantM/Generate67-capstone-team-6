@@ -35,7 +35,6 @@ const INSTRUCTOR_NAV = [
       { label: 'Courses', to: '/courses', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
       // NEW EXAM LINK
       {label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'},
-      { label: 'Question Banks', to: '/courses', icon: 'M4 4h12v12H4zM7 7h6M7 10h6M7 13h4' },
     ],
   },
 ]
