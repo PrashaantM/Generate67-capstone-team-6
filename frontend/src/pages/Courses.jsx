@@ -39,6 +39,18 @@ export default function Courses() {
     }
   }
 
+  function loadOfferings(courseId) {
+    if (offeringsByCourse[courseId]) return
+    fetchCourseOfferings(courseId)
+      .then(res => setOfferingsByCourse(prev => ({ ...prev, [courseId]: res.data })))
+      .catch(() => setOfferingsByCourse(prev => ({ ...prev, [courseId]: [] })))
+  }
+
+  function offeringLabel(offering) {
+    const parts = [offering.term, offering.year, offering.section].filter(Boolean)
+    return parts.length ? parts.join(' ') : `Offering #${offering.offering_id}`
+  }
+
   useEffect(() => {
     loadCourses()
   }, [])

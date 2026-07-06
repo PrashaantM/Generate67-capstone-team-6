@@ -118,6 +118,10 @@ export default function ExamListView () {
     navigate(`/exams/${examId}/build`)
   }
 
+  function handleViewVariants (examId) {
+    navigate(`/exams/${examId}`)
+  }
+
   async function handleDuplicate (examId) {
     if (saving) return
 
@@ -298,6 +302,18 @@ export default function ExamListView () {
                       >
                         Duplicate
                       </button>
+
+                      {(exam.status === 'finalized' || exam.status === 'published') && (
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          aria-label={`View variants for ${exam.exam_title}`}
+                          onClick={() => handleViewVariants(exam.exam_id)}
+                          disabled={saving}
+                        >
+                          Variants
+                        </button>
+                      )}
 
                       {exam.status !== 'archived' && (
                         <button
