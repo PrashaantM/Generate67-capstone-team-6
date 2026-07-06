@@ -13,8 +13,9 @@ import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import OfferingRoster from './pages/OfferingRoster'
-import ExamListView from './pages/ExamListView';
-import ExamEditorView from './pages/ExamEditorView';
+import ExamBuilderPage from './pages/ExamBuilderPage'
+import ExamListView from './pages/ExamListView'
+import ExamEditorView from './pages/ExamEditorView'
 import ExamDetailPage from './pages/ExamDetailPage'
 
 /* ------------------------------------------------------------------ */
@@ -94,6 +95,7 @@ export function AppRoutes() {
           />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
+          <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
