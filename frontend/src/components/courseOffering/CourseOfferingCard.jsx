@@ -1,5 +1,5 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import styles from '../../pages/CourseDetail.module.css'
 
 export default function CourseOfferingCard({
@@ -11,10 +11,33 @@ export default function CourseOfferingCard({
   onArchive,
   onUnarchive,
 }) {
+  const navigate = useNavigate()
   const offeringId = offering.offering_id
 
+  function openOfferingWorkspace() {
+    navigate(`/courses/${courseId}/offerings/${offeringId}`)
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      openOfferingWorkspace()
+    }
+  }
+
+  function stopCardNavigation(event) {
+    event.stopPropagation()
+  }
+
   return (
-    <article className={styles.offeringCard}>
+    <article
+      className={`${styles.offeringCard} ${styles.clickableOfferingCard}`}
+      role="link"
+      tabIndex={0}
+      onClick={openOfferingWorkspace}
+      onKeyDown={handleKeyDown}
+      aria-label={`Open ${offering.term} ${offering.year} section ${offering.section} workspace`}
+    >
       <div>
         <div className={styles.offeringTitle}>
           {offering.term} {offering.year}
@@ -23,38 +46,15 @@ export default function CourseOfferingCard({
         <p>
           {offering.start_date || 'No start date'} - {offering.end_date || 'No end date'}
         </p>
+        <p className={styles.cardHint}>Open offering workspace</p>
       </div>
-
-      {!archived && (
-        <div className={styles.workspaceLinks} aria-label="Offering workspace links">
-          <Link to={`/offerings/${offeringId}/roster`}>
-            Roster
-          </Link>
-
-          <Link to={`/courses/${courseId}/banks?offeringId=${offeringId}`}>
-            Question Banks
-          </Link>
-
-          <Link to={`/exams?courseId=${courseId}&offeringId=${offeringId}`}>
-            Exams
-          </Link>
-
-          <Link to={`/analysis?courseId=${courseId}&offeringId=${offeringId}`}>
-            Analytics
-          </Link>
-
-          <Link to={`/results?courseId=${courseId}&offeringId=${offeringId}`}>
-            Results
-          </Link>
-        </div>
-      )}
 
       <div className={styles.offeringFooter}>
         <span className={archived ? styles.offeringArchivedBadge : styles.offeringActiveBadge}>
           {offering.status}
         </span>
 
-        <div className={styles.offeringActions}>
+        <div className={styles.offeringActions} onClick={stopCardNavigation}>
           {!archived && (
             <>
               <button type="button" onClick={() => onEdit(offering)} disabled={saving}>
