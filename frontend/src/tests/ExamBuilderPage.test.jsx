@@ -73,6 +73,7 @@ const secondAttachedQuestion = {
 }
 
 beforeEach(() => {
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
   fetchAvailableExamQuestions.mockResolvedValue({
     data: [
@@ -222,6 +223,33 @@ it('saves mandatory status changes for the draft', async () => {
   })
 })
 
+it('saves dirty review edits before returning to question selection', async () => {
+  renderBuilder()
+  await openReviewStep()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  fireEvent.click(screen.getByRole('button', { name: /Select Questions/i }))
+
+  await waitFor(() => {
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+      marks: 4,
+      is_mandatory: false,
+    })
+  })
+
+  const checkbox = await screen.findByRole('checkbox', {
+    name: /What is a loop?/,
+  })
+
+  fireEvent.click(checkbox)
+  fireEvent.click(screen.getByRole('button', { name: 'Add selected (1)' }))
+
+  expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
+})
+
 it('moves questions and saves reordered draft', async () => {
   fetchExamQuestions.mockResolvedValueOnce({
     data: [attachedQuestion, secondAttachedQuestion],
@@ -273,6 +301,35 @@ it('removes an attached question from the draft', async () => {
   })
 
   expect(await screen.findByText('Question removed from the exam draft.')).toBeInTheDocument()
+})
+
+it('warns before removing a question when unsaved draft edits would be lost', async () => {
+  fetchExamQuestions.mockResolvedValueOnce({
+    data: [attachedQuestion, secondAttachedQuestion],
+  })
+
+  const confirmMock = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirmMock)
+
+  renderBuilder()
+  await openReviewStep()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  const secondQuestion = await screen.findByText(/Second existing question/)
+  const secondQuestionRow = secondQuestion.closest('li')
+
+  fireEvent.click(
+    within(secondQuestionRow).getByRole('button', { name: 'Remove' })
+  )
+
+  expect(confirmMock).toHaveBeenCalledWith(
+    'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
+  )
+  expect(deleteExamQuestion).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).not.toBeDisabled()
+  expect(screen.getByLabelText('Marks for Existing question')).toHaveValue(4)
 })
 
 it('does not save when marks are invalid', async () => {

@@ -1,5 +1,4 @@
-import string
-from datetime import datetime, timezone, date, timedelta
+from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,12 +12,15 @@ from app.schemas.variants import (
     RegenerateVariantsRequest,
     RegenerateVariantsResponse,
     VariantResponse,
-    VariantStrategy,
+)
+from app.services.variant_generation import (
+    ExamNotFinalizedError,
+    NoExamQuestionsError,
+    VariantsAlreadyExistError,
+    generate_variants_for_exam,
 )
 
 router = APIRouter(prefix="/exams", tags=["exams"])
-
-_VARIANT_LABELS = string.ascii_uppercase[:26]
 
 _EXAM_OWNER_SELECT = """
     SELECT
@@ -48,6 +50,27 @@ _VARIANT_SELECT = """
 """
 
 
+
+async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
+    row = await db.fetchrow(
+        """
+        SELECT co.offering_id
+        FROM course_offering co
+        JOIN course c ON c.course_id = co.course_id
+        WHERE co.offering_id = $1
+          AND c.created_by_user_id = $2
+        """,
+        offering_id,
+        user_id,
+    )
+
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
     if row is None:
@@ -59,36 +82,19 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     return dict(row)
 
 
-def _build_stub_variants(
+def _variants_response(
     exam_id: int,
     count: int,
-    strategy: VariantStrategy,
-) -> list[VariantResponse]:
-    now = datetime.now(timezone.utc)
-    return [
-        VariantResponse(
-            variant_id=index,
-            exam_id=exam_id,
-            variant_label=_VARIANT_LABELS[index - 1],
-            status="generated",
-            generated_at=now,
-        )
-        for index in range(1, count + 1)
-    ]
-
-
-def _stub_generate_response(
-    exam_id: int,
-    count: int,
-    strategy: VariantStrategy,
-) -> GenerateVariantsResponse:
-    return GenerateVariantsResponse(
-        exam_id=exam_id,
-        count=count,
-        strategy=strategy,
-        variants=_build_stub_variants(exam_id, count, strategy),
-        stub=True,
-    )
+    strategy: str,
+    variants: list[VariantResponse],
+):
+    payload = {
+        "exam_id": exam_id,
+        "count": count,
+        "strategy": strategy,
+        "variants": variants,
+    }
+    return payload
 
 
 
@@ -168,6 +174,7 @@ async def create_exam(
     Create a new exam with draft status.
     """
     user_id = int(current_user["sub"])
+    await _require_owned_offering(db, exam.offering_id, user_id)
 
     _validate_exam_date_not_before_tomorrow(exam.exam_date)
 
@@ -338,12 +345,31 @@ async def generate_exam_variants(
     current_user: dict = Depends(require_instructor),
 ):
     """
-    FR13.6 scaffold — validates input and returns stub variant labels (A–Z).
+    Generate randomized exam variants (FR13.1–FR13.5).
 
-    Real shuffle and persistence land in Feature 13 PR #166.
+    Persists rows to exam_variant, variant_question, and variant_answer_option.
     """
     await _require_owned_exam(db, exam_id, current_user)
-    return _stub_generate_response(exam_id, payload.count, payload.strategy)
+    try:
+        variants = await generate_variants_for_exam(
+            db,
+            exam_id,
+            payload.count,
+            payload.strategy,
+            replace_existing=False,
+        )
+    except ExamNotFinalizedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except NoExamQuestionsError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except VariantsAlreadyExistError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    return GenerateVariantsResponse(
+        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+    )
 
 
 @router.get("/{exam_id}/variants", response_model=list[VariantResponse])
@@ -368,11 +394,23 @@ async def regenerate_exam_variants(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    """
-    FR13.6 scaffold — validates regenerate input and returns stub variants.
-
-    PR #166 will delete existing generated variants and write new rows.
-    """
+    """Delete existing variants and generate a fresh set."""
     await _require_owned_exam(db, exam_id, current_user)
-    stub = _stub_generate_response(exam_id, payload.count, payload.strategy)
-    return RegenerateVariantsResponse(**stub.model_dump())
+    try:
+        variants = await generate_variants_for_exam(
+            db,
+            exam_id,
+            payload.count,
+            payload.strategy,
+            replace_existing=True,
+        )
+    except ExamNotFinalizedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except NoExamQuestionsError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    return RegenerateVariantsResponse(
+        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+    )

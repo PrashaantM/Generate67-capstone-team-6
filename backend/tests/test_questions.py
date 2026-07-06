@@ -51,6 +51,7 @@ class FakeQuestionDB:
     def __init__(self, bank_exists: bool = True):
         self.bank_exists = bank_exists
         self.created_options = []
+        self.recalculate_stats_calls = []
 
     def transaction(self):
         return FakeTransaction()
@@ -84,6 +85,8 @@ class FakeQuestionDB:
         return None
 
     async def execute(self, query, *args):
+        if "UPDATE question_bank" in query and "SET" in query:
+            self.recalculate_stats_calls.append(args[0])
         return "INSERT 0 1"
 
 
@@ -95,6 +98,7 @@ class FakeQuestionEditDB:
         self.question_used = question_used
         self.archived = False
         self.options_deleted = False
+        self.recalculate_stats_calls = []
         self.question = {
             "question_id": 10,
             "question_text": "What is 2 + 2?",
@@ -166,6 +170,10 @@ class FakeQuestionEditDB:
         if "SET status = 'archived'" in query:
             self.question["status"] = "archived"
             self.archived = True
+            return "UPDATE 1"
+
+        if "UPDATE question_bank" in query and "SET" in query:
+            self.recalculate_stats_calls.append(args[0])
             return "UPDATE 1"
 
         return "UPDATE 1"
@@ -824,3 +832,72 @@ def test_update_question_rejects_invalid_status():
     )
 
     assert response.status_code == 422
+
+
+def test_create_question_triggers_stats_recalculation():
+    mock_db = FakeQuestionDB()
+    client = build_test_client(mock_db)
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json=VALID_PAYLOAD,
+    )
+
+    assert response.status_code == 201
+    assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_update_question_metadata_triggers_stats_recalculation():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"difficulty": "medium", "topic": "Addition", "learning_outcome": "Adding"},
+    )
+
+    assert response.status_code == 200
+    assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_update_question_status_only_triggers_stats_recalculation():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"status": "draft"},
+    )
+
+    assert response.status_code == 200
+    assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_update_question_status_to_archived_triggers_stats_recalculation():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"status": "archived"},
+    )
+
+    assert response.status_code == 200
+    assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_archive_question_triggers_stats_recalculation():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 204
+    assert mock_db.recalculate_stats_calls == [1]

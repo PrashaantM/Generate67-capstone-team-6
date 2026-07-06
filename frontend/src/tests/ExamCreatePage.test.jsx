@@ -188,4 +188,3 @@ it('locks offering while editing existing metadata', async () => {
   expect(screen.getByLabelText(/Offering ID/)).toBeDisabled()
   expect(screen.getByText('Offering cannot be changed after exam creation.')).toBeInTheDocument()
 })
-

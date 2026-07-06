@@ -73,11 +73,27 @@ export function reorderExamQuestions (examId, payload) {
   return client.patch(`/exams/${examId}/questions/reorder`, payload)
 }
 
+export function importQuestionsCsv (bankId, file) {
+  const form = new FormData()
+  form.append('file', file)
+  return client
+    .post(`/banks/${bankId}/questions/import`, form)
+    .then((res) => res.data)
+}
 
-export function fetchExams (status = null) {
-  return client.get('/exams', {
-    params: status ? { status } : {},
-  })
+export default client
+
+
+
+// --- EXAM MANAGEMENT API ---
+export async function fetchExams(status = null) {
+  try {
+    // Pass params as part of the config object
+    const response = await client.get('/exams', { params: status ? { status } : {} });
+    return response;
+  } catch (error) {
+    throw error; // Re-throw so your UI component can handle the error
+  }
 }
 
 export function fetchExamById (examId) {
@@ -95,5 +111,3 @@ export function updateExam (examId, payload) {
 export function duplicateExam (examId) {
   return client.post(`/exams/${examId}/duplicate`)
 }
-
-export default client

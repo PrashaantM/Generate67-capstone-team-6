@@ -234,7 +234,12 @@ export default function ExamBuilderPage () {
 
   async function handleRemoveQuestion (examQuestionId) {
     if (saving) return
-    if (!window.confirm('Remove this question from the exam draft?')) return
+
+    const confirmMessage = draftDirty
+      ? 'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
+      : 'Remove this question from the exam draft?'
+
+    if (!window.confirm(confirmMessage)) return
 
     setSaving(true)
     setError('')

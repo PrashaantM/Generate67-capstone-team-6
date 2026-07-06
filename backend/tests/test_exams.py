@@ -49,6 +49,19 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
     }
 
 
+def _sample_offering_row(user_id: int = 1, offering_id: int = 2):
+    return {
+        "offering_id": offering_id,
+        "course_id": 10,
+        "start_date": date(2026, 9, 1),
+        "end_date": date(2026, 12, 15),
+        "section": "001",
+        "term": "Winter",
+        "year": 2026,
+        "status": "active",
+    }
+
+
 def _make_mock_db(fetch_return=None, fetchrow_return=None):
     db = AsyncMock()
     if fetch_return is not None:
@@ -101,7 +114,13 @@ def test_list_exams_returns_exam_list(client):
 
 
 def test_create_exam_returns_draft_exam(client):
-    with db_override(_make_mock_db(fetchrow_return=_sample_exam_row(1))):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_offering_row(user_id=1, offering_id=2),
+        _sample_exam_row(1),
+    ]
+
+    with db_override(mock_db):
         response = client.post(
             "/api/v1/exams",
             headers=auth_headers(),
@@ -127,6 +146,29 @@ def test_create_exam_returns_draft_exam(client):
     assert data["total_marks"] == 100.0
     assert data["status"] == "draft"
     assert "created_at" in data
+    assert mock_db.fetchrow.call_count == 2
+
+
+def test_create_exam_rejects_unowned_offering(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = None
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/exams",
+            headers=auth_headers(),
+            json={
+                "offering_id": 999,
+                "exam_title": "Unauthorized Exam",
+                "exam_date": "2026-10-15",
+                "instructions": "Answer all questions.",
+                "total_marks": 100,
+            },
+        )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course offering not found"
+    assert mock_db.fetchrow.call_count == 1
 
 
 def test_create_exam_rejects_empty_title(client):
