@@ -32,6 +32,7 @@ function renderLayout (path = '/', { token, role } = {}) {
         <Routes>
           <Route element={<Layout />}>
             <Route path="/dashboard" element={<CurrentPath />} />
+            <Route path="/courses"   element={<h1>Courses</h1>} />
             <Route path="/pair2"    element={<h1>Pair 2</h1>} />
             <Route path="/banks"    element={<h1>Question Banks</h1>} />
             <Route path="/exams/:examId" element={<h1>Exam page</h1>} />
@@ -64,12 +65,12 @@ it('route outlet displays active page content', () => {
 it('navigation links route correctly', () => {
   renderLayout('/dashboard')
   fireEvent.click(screen.getAllByRole('link', { name: 'Courses' })[0])
-  expect(screen.getAllByRole('heading', { name: 'Pair 2' })[0]).toBeInTheDocument()
+  expect(screen.getAllByRole('heading', { name: 'Courses' })[0]).toBeInTheDocument()
 })
 
 it('active navigation state updates correctly', () => {
-  renderLayout('/banks')
-  expect(screen.getAllByRole('link', { name: 'Question Banks' })[0]).toHaveAttribute('aria-current', 'page')
+  renderLayout('/courses')
+  expect(screen.getAllByRole('link', { name: 'Courses' })[0]).toHaveAttribute('aria-current', 'page')
 })
 
 it('shows exam details title on exam routes', () => {
