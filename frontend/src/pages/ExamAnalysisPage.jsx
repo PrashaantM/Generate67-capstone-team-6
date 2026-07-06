@@ -110,12 +110,12 @@ export default function ExamAnalysisPage() {
               </thead>
               <tbody>
                 {questions.map((question) => (
-                  <tr key={question.exam_question_id}>
+                  <tr key={question.exam_question_id ?? question.question_number}>
                     <td>Q{question.question_number}</td>
                     <td>{formatPercent(question.similarity_score)}</td>
                     <td>
                       <div className={styles.variantList}>
-                        {question.variant_stats.map((variant) => (
+                        {(question.variant_stats ?? []).map((variant) => (
                           <span key={variant.variant_id}>
                             Variant {variant.variant_label}:{" "}
                             {formatPercent(variant.correct_rate)} correct (
