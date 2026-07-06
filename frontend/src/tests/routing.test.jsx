@@ -74,7 +74,7 @@ it('login route renders successfully', () => {
 
 it('authenticated users can access protected routes', () => {
   renderAt('/dashboard', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('unauthenticated users are redirected to login', () => {
@@ -108,7 +108,7 @@ it('admin users can access admin routes', () => {
 it('non-admin users are denied access to admin routes', () => {
   // AdminRoute redirects non-admins from /admin/instructors back to /dashboard
   renderAt('/admin/instructors', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('admin route with malformed JWT redirects to login', () => {
@@ -120,7 +120,7 @@ it('admin route with malformed JWT redirects to login', () => {
 
 it('authenticated users visiting /login are redirected to dashboard', () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 // --- placeholder routes ---
