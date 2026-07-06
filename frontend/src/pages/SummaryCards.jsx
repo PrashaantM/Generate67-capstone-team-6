@@ -68,7 +68,7 @@ export function QuestionBanksSummaryCard({ banks = [] }) {
 
 
 
-// Upcoming Exams Summary Card 
+// Upcoming Exams Summary Card
 
 function formatDate(dateStr) {
   if (!dateStr) return null
