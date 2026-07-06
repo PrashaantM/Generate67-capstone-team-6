@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
 import styles from './InstructorDashboard.module.css'
@@ -73,9 +74,11 @@ function StatCard({ label, value, sub, accentColor, iconBg, icon, subGreen }) {
 
 export default function InstructorDashboard() {
   const { token } = useAuth()
+  const navigate = useNavigate()
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [fetchedAt, setFetchedAt] = useState(null)
 
   const displayName = getDisplayName(token)
   const greeting = getGreeting()
@@ -87,6 +90,7 @@ export default function InstructorDashboard() {
       .get('/instructor/dashboard')
       .then((res) => {
         setStats(res.data)
+        setFetchedAt(res.data.timestamp ? new Date(res.data.timestamp) : new Date())
         setLoading(false)
       })
       .catch(() => {
@@ -125,8 +129,29 @@ export default function InstructorDashboard() {
         <div className={styles.header}>
           <h1 className={styles.title}>{greeting}, {displayName} 👋</h1>
           <p className={styles.subtitle}>Here's what's happening across your courses</p>
+          {loading && (
+            <div className={styles.loadingRow}>
+              <span
+                className={styles.spinner}
+                role="status"
+                aria-label="Loading dashboard"
+              />
+              <span className={styles.loadingText}>Updating…</span>
+            </div>
+          )}
+          {!loading && fetchedAt && (
+            <p className={styles.freshness} aria-label="Data freshness">
+              Last updated{' '}
+              {fetchedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
         </div>
-        <button className={styles.actionButton}>+ New Exam</button>
+        <button
+          className={styles.actionButton}
+          onClick={() => navigate('/exams/new')}
+        >
+          + New Exam
+        </button>
       </div>
 
       {/* ── error banner ── */}
