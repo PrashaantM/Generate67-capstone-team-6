@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class AvailableQuestionResponse(BaseModel):
@@ -58,3 +59,41 @@ class ExamQuestionResponse(BaseModel):
     status: Literal["active", "draft", "archived"]
     bank_id: int
     bank_name: str
+
+
+class ExamConstructionConfigUpdate(BaseModel):
+    number_of_versions: int = Field(..., gt=0, le=26)
+    questions_per_exam: int = Field(..., gt=0)
+    shuffle_questions: bool = True
+    shuffle_answers: bool = True
+    difficulty_distribution: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_difficulty_distribution(self):
+        allowed_difficulties = {"easy", "medium", "hard"}
+        unknown_difficulties = set(self.difficulty_distribution) - allowed_difficulties
+
+        if unknown_difficulties:
+            raise ValueError(
+                "difficulty_distribution can only include easy, medium, and hard"
+            )
+
+        if any(count < 0 for count in self.difficulty_distribution.values()):
+            raise ValueError("difficulty_distribution values must be non-negative")
+
+        if sum(self.difficulty_distribution.values()) > self.questions_per_exam:
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_per_exam"
+            )
+
+        return self
+
+
+class ExamConstructionConfigResponse(BaseModel):
+    exam_id: int
+    number_of_versions: int
+    questions_per_exam: int
+    shuffle_questions: bool
+    shuffle_answers: bool
+    difficulty_distribution: dict[str, int]
+    updated_at: datetime
