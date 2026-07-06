@@ -135,3 +135,35 @@ it('reorderExamQuestions patches the reorder endpoint', () => {
     spy.mockRestore()
   })
 })
+
+
+it('fetchExams calls the exam list endpoint', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
+
+  return import('../api/client').then(({ fetchExams }) => {
+    fetchExams()
+    expect(spy).toHaveBeenCalledWith('/exams', { params: {} })
+    spy.mockRestore()
+  })
+})
+
+it('createExam posts to the exam create endpoint', () => {
+  const spy = vi.spyOn(client, 'post').mockResolvedValueOnce({ data: {} })
+  const payload = { offering_id: 3, exam_title: 'New Draft Exam' }
+
+  return import('../api/client').then(({ createExam }) => {
+    createExam(payload)
+    expect(spy).toHaveBeenCalledWith('/exams', payload)
+    spy.mockRestore()
+  })
+})
+
+it('updateExam patches an exam', () => {
+  const spy = vi.spyOn(client, 'patch').mockResolvedValueOnce({ data: {} })
+
+  return import('../api/client').then(({ updateExam }) => {
+    updateExam(5, { status: 'archived' })
+    expect(spy).toHaveBeenCalledWith('/exams/5', { status: 'archived' })
+    spy.mockRestore()
+  })
+})

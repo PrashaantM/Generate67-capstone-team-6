@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
   fetchAvailableExamQuestions,
@@ -49,6 +49,7 @@ function renumberQuestions (questions) {
 }
 
 export default function ExamBuilderPage () {
+  const navigate = useNavigate()
   const { examId } = useParams()
   const validExamId = /^\d+$/.test(examId || '')
 
@@ -242,6 +243,14 @@ export default function ExamBuilderPage () {
         </div>
 
         <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => navigate('/exams')}
+          >
+            Back to Exams
+          </button>
+
           <button
             type="button"
             className={styles.secondary}
