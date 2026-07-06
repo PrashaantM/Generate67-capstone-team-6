@@ -1,0 +1,351 @@
+"""
+Export endpoints — produce print-ready PDF or DOCX for a single exam variant.
+
+Endpoints
+---------
+GET /exports/{exam_id}/variants/{variant_id}/pdf
+GET /exports/{exam_id}/variants/{variant_id}/docx
+"""
+
+from __future__ import annotations
+
+import io
+from typing import Any
+
+from docx import Document
+from docx.shared import Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
+from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import (
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+from reportlab.lib import colors
+
+from app.auth_utils import get_current_user
+from app.database import get_db
+
+router = APIRouter(prefix="/exports", tags=["exports"])
+
+# ---------------------------------------------------------------------------
+# SQL
+# ---------------------------------------------------------------------------
+
+_VARIANT_META_SQL = """
+    SELECT
+        ev.variant_id,
+        ev.variant_label,
+        e.exam_id,
+        e.exam_title,
+        e.instructions,
+        e.exam_date,
+        e.total_marks
+    FROM exam_variant ev
+    JOIN exam e ON e.exam_id = ev.exam_id
+    WHERE ev.variant_id = $1
+      AND e.exam_id     = $2
+      AND e.created_by_user_id = $3
+"""
+
+_VARIANT_QUESTIONS_SQL = """
+    SELECT
+        vq.question_number,
+        q.question_text,
+        vao.option_label,
+        ao.option_text,
+        ao.is_correct
+    FROM variant_question vq
+    JOIN exam_question eq   ON eq.exam_question_id = vq.exam_question_id
+    JOIN question q          ON q.question_id       = eq.question_id
+    JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
+    JOIN answer_option ao    ON ao.answer_option_id  = vao.answer_option_id
+    WHERE vq.variant_id = $1
+    ORDER BY vq.question_number, vao.option_label
+"""
+
+
+# ---------------------------------------------------------------------------
+# Shared data helpers
+# ---------------------------------------------------------------------------
+
+async def _load_variant_data(
+    db, exam_id: int, variant_id: int, user_id: int
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    meta_row = await db.fetchrow(_VARIANT_META_SQL, variant_id, exam_id, user_id)
+    if meta_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Variant not found or access denied",
+        )
+
+    rows = await db.fetch(_VARIANT_QUESTIONS_SQL, variant_id)
+    if not rows:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Variant has no questions to export",
+        )
+
+    questions: list[dict[str, Any]] = []
+    current_q: dict[str, Any] | None = None
+    for row in rows:
+        if current_q is None or current_q["question_number"] != row["question_number"]:
+            current_q = {
+                "question_number": row["question_number"],
+                "question_text": row["question_text"],
+                "options": [],
+                "correct_labels": [],
+            }
+            questions.append(current_q)
+        current_q["options"].append(
+            {"label": row["option_label"], "text": row["option_text"]}
+        )
+        if row["is_correct"]:
+            current_q["correct_labels"].append(row["option_label"])
+
+    return dict(meta_row), questions
+
+
+# ---------------------------------------------------------------------------
+# PDF generation
+# ---------------------------------------------------------------------------
+
+def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=LETTER,
+        leftMargin=inch,
+        rightMargin=inch,
+        topMargin=inch,
+        bottomMargin=inch,
+    )
+
+    base = getSampleStyleSheet()
+
+    title_style = ParagraphStyle(
+        "ExamTitle",
+        parent=base["Title"],
+        fontSize=18,
+        spaceAfter=4,
+    )
+    subtitle_style = ParagraphStyle(
+        "Subtitle",
+        parent=base["Normal"],
+        fontSize=11,
+        textColor=colors.HexColor("#555555"),
+        spaceAfter=2,
+    )
+    instructions_style = ParagraphStyle(
+        "Instructions",
+        parent=base["Normal"],
+        fontSize=10,
+        textColor=colors.HexColor("#333333"),
+        spaceAfter=12,
+        borderPad=6,
+    )
+    question_style = ParagraphStyle(
+        "Question",
+        parent=base["Normal"],
+        fontSize=11,
+        leading=15,
+        spaceAfter=4,
+        fontName="Helvetica-Bold",
+    )
+    option_style = ParagraphStyle(
+        "Option",
+        parent=base["Normal"],
+        fontSize=10,
+        leading=14,
+        leftIndent=16,
+        spaceAfter=2,
+    )
+    answer_key_header_style = ParagraphStyle(
+        "AKHeader",
+        parent=base["Heading2"],
+        fontSize=13,
+        spaceBefore=24,
+        spaceAfter=8,
+    )
+
+    story = []
+
+    # --- Header ---
+    story.append(Paragraph(meta["exam_title"], title_style))
+    story.append(Paragraph(f"Variant {meta['variant_label']}", subtitle_style))
+    if meta.get("exam_date"):
+        story.append(Paragraph(f"Date: {meta['exam_date']}", subtitle_style))
+    if meta.get("total_marks"):
+        story.append(Paragraph(f"Total Marks: {meta['total_marks']}", subtitle_style))
+    story.append(Spacer(1, 10))
+    if meta.get("instructions"):
+        story.append(Paragraph(f"<i>Instructions: {meta['instructions']}</i>", instructions_style))
+
+    story.append(Spacer(1, 6))
+
+    # --- Questions ---
+    for q in questions:
+        story.append(
+            Paragraph(f"{q['question_number']}. {q['question_text']}", question_style)
+        )
+        for opt in q["options"]:
+            story.append(
+                Paragraph(f"{opt['label']}.  {opt['text']}", option_style)
+            )
+        story.append(Spacer(1, 8))
+
+    # --- Answer Key ---
+    story.append(Paragraph("Answer Key", answer_key_header_style))
+    ak_data = [["Q#", "Answer"]] + [
+        [str(q["question_number"]), ", ".join(q["correct_labels"]) or "—"]
+        for q in questions
+    ]
+    ak_table = Table(ak_data, colWidths=[0.6 * inch, 0.8 * inch])
+    ak_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a5f")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 10),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
+    story.append(ak_table)
+
+    doc.build(story)
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# DOCX generation
+# ---------------------------------------------------------------------------
+
+def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
+    doc = Document()
+
+    # Narrow margins (1 inch)
+    for section in doc.sections:
+        section.top_margin = Pt(72)
+        section.bottom_margin = Pt(72)
+        section.left_margin = Pt(72)
+        section.right_margin = Pt(72)
+
+    # --- Header ---
+    title_para = doc.add_heading(meta["exam_title"], level=1)
+    title_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    sub_parts = [f"Variant {meta['variant_label']}"]
+    if meta.get("exam_date"):
+        sub_parts.append(f"Date: {meta['exam_date']}")
+    if meta.get("total_marks"):
+        sub_parts.append(f"Total Marks: {meta['total_marks']}")
+    sub_para = doc.add_paragraph("  |  ".join(sub_parts))
+    sub_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    sub_para.runs[0].font.size = Pt(11)
+
+    if meta.get("instructions"):
+        instr = doc.add_paragraph()
+        run = instr.add_run(f"Instructions: {meta['instructions']}")
+        run.italic = True
+        run.font.size = Pt(10)
+
+    doc.add_paragraph()
+
+    # --- Questions ---
+    for q in questions:
+        q_para = doc.add_paragraph()
+        q_run = q_para.add_run(f"{q['question_number']}. {q['question_text']}")
+        q_run.bold = True
+        q_run.font.size = Pt(11)
+
+        for opt in q["options"]:
+            opt_para = doc.add_paragraph(style="List Bullet")
+            opt_para.paragraph_format.left_indent = Pt(24)
+            opt_run = opt_para.add_run(f"{opt['label']}.  {opt['text']}")
+            opt_run.font.size = Pt(10)
+
+        doc.add_paragraph()
+
+    # --- Answer Key ---
+    doc.add_page_break()
+    doc.add_heading("Answer Key", level=2)
+
+    table = doc.add_table(rows=1, cols=2)
+    table.style = "Table Grid"
+    hdr = table.rows[0].cells
+    hdr[0].text = "Q#"
+    hdr[1].text = "Answer"
+    for cell in hdr:
+        run = cell.paragraphs[0].runs[0]
+        run.bold = True
+        run.font.size = Pt(10)
+
+    for q in questions:
+        row = table.add_row().cells
+        row[0].text = str(q["question_number"])
+        row[1].text = ", ".join(q["correct_labels"]) or "—"
+        for cell in row:
+            cell.paragraphs[0].runs[0].font.size = Pt(10)
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@router.get("/{exam_id}/variants/{variant_id}/pdf")
+async def export_variant_pdf(
+    exam_id: int,
+    variant_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """Download an instructor PDF copy for one exam variant, including answer key."""
+    user_id = int(current_user["sub"])
+    meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
+
+    pdf_bytes = _build_pdf(meta, questions)
+    filename = f"exam_{exam_id}_variant_{meta['variant_label']}_instructor_key.pdf"
+
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{exam_id}/variants/{variant_id}/docx")
+async def export_variant_docx(
+    exam_id: int,
+    variant_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """Download an instructor DOCX copy for one exam variant, including answer key."""
+    user_id = int(current_user["sub"])
+    meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
+
+    docx_bytes = _build_docx(meta, questions)
+    filename = f"exam_{exam_id}_variant_{meta['variant_label']}_instructor_key.docx"
+
+    return StreamingResponse(
+        io.BytesIO(docx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

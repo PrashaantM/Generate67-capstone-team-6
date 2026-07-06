@@ -19,6 +19,7 @@ vi.mock('../api/client', () => ({
   createExam: vi.fn(),
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),
+  fetchUpcomingExams: vi.fn(() => Promise.resolve({ data: { exams: [], timestamp: '2026-07-06T12:00:00Z' } })),
 }))
 
 vi.mock('../api/roster', () => ({

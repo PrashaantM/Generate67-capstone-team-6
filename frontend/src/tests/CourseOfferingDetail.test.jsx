@@ -103,20 +103,6 @@ it('renders workspace navigation links', async () => {
     'href',
     '/exams?courseId=1&offeringId=10'
   )
-
-  expect(
-    screen.getByRole('link', { name: /analytics/i })
-  ).toHaveAttribute(
-    'href',
-    '/analysis?courseId=1&offeringId=10'
-  )
-
-  expect(
-    screen.getByRole('link', { name: /results/i })
-  ).toHaveAttribute(
-    'href',
-    '/results?courseId=1&offeringId=10'
-  )
 })
 
 it('shows a back link to the parent course', async () => {

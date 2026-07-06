@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Optional, Literal
 
 from pydantic import BaseModel, Field
@@ -24,8 +24,20 @@ class ExamResponse(BaseModel):
     created_at: datetime
 
 
-# This model is used for updating an exam. All fields are optional,
-# and only the provided fields will be updated.
+class UpcomingExamItem(BaseModel):
+    exam_id: int
+    exam_title: str
+    exam_date: Optional[date] = None
+    db_status: Literal["draft", "finalized", "archived"]
+    display_status: Literal["scheduled", "in-progress", "completed"]
+    offering_id: int
+    created_at: datetime
+
+
+class UpcomingExamsResponse(BaseModel):
+    exams: list[UpcomingExamItem]
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 
 class ExamUpdate(BaseModel):
     offering_id: Optional[int] = Field(default=None, gt=0)

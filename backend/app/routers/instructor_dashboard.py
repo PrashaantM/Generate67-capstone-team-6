@@ -1,7 +1,10 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends
 
 from app.auth_utils import require_instructor
 from app.database import get_db
+from app.schemas.exams import UpcomingExamsResponse
 from app.schemas.instructor_dashboard import InstructorDashboardResponse
 
 router = APIRouter(prefix="/instructor", tags=["instructor"])
@@ -46,6 +49,85 @@ SELECT
   (SELECT upcoming_exam_count  FROM exam_counts) AS upcoming_exam_count
 """
 
+_COURSES_QUERY = """
+SELECT course_id, course_name, course_code, status
+FROM course
+WHERE created_by_user_id = $1
+  AND status = 'active'
+ORDER BY course_name ASC
+LIMIT 5
+"""
+
+_BANKS_QUERY = """
+SELECT
+    qb.bank_id,
+    qb.bank_name,
+    qb.status,
+    COUNT(qbq.question_bank_question_id) AS question_count
+FROM question_bank qb
+LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
+WHERE qb.created_by_user_id = $1
+  AND qb.status = 'active'
+GROUP BY qb.bank_id, qb.bank_name, qb.status
+ORDER BY qb.bank_name ASC
+LIMIT 5
+"""
+
+_UPCOMING_EXAMS_QUERY = """
+SELECT e.exam_id, e.exam_title, e.exam_date, e.status
+FROM exam e
+JOIN course_offering co ON e.offering_id = co.offering_id
+JOIN course c ON co.course_id = c.course_id
+WHERE c.created_by_user_id = $1
+  AND e.exam_date >= CURRENT_DATE
+  AND e.status != 'archived'
+ORDER BY e.exam_date ASC
+LIMIT 5
+"""
+
+
+_UPCOMING_EXAMS_QUERY = """
+SELECT
+    e.exam_id,
+    e.exam_title,
+    e.exam_date,
+    e.status        AS db_status,
+    e.offering_id,
+    e.created_at
+FROM exam e
+JOIN course_offering co ON e.offering_id = co.offering_id
+JOIN course c           ON co.course_id  = c.course_id
+WHERE c.created_by_user_id = $1
+  AND e.exam_date >= CURRENT_DATE
+  AND e.status != 'archived'
+ORDER BY e.exam_date ASC, e.exam_id ASC
+"""
+
+
+def _derive_display_status(exam_date: date | None, today: date) -> str:
+    if exam_date is None:
+        return "scheduled"
+    if exam_date < today:
+        return "completed"
+    if exam_date == today:
+        return "in-progress"
+    return "scheduled"
+
+
+@router.get("/exams/upcoming", response_model=UpcomingExamsResponse)
+async def get_upcoming_exams(
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+    rows = await db.fetch(_UPCOMING_EXAMS_QUERY, user_id)
+    today = date.today()
+    exams = [
+        {**dict(r), "display_status": _derive_display_status(r["exam_date"], today)}
+        for r in rows
+    ]
+    return {"exams": exams}
+
 
 @router.get("/dashboard", response_model=InstructorDashboardResponse)
 async def get_instructor_dashboard(
@@ -55,10 +137,22 @@ async def get_instructor_dashboard(
     user_id = int(current_user["sub"])
 
     row = await db.fetchrow(_DASHBOARD_QUERY, user_id)
+    course_rows = await db.fetch(_COURSES_QUERY, user_id)
+    bank_rows = await db.fetch(_BANKS_QUERY, user_id)
+    exam_rows = await db.fetch(_UPCOMING_EXAMS_QUERY, user_id)
 
     return {
         "course_count": row["course_count"],
         "question_bank_count": row["question_bank_count"],
         "total_question_count": row["total_question_count"],
         "upcoming_exam_count": row["upcoming_exam_count"],
+        "courses": [dict(r) for r in course_rows],
+        "question_banks": [dict(r) for r in bank_rows],
+        "upcoming_exams": [
+            {
+                **dict(r),
+                "status": dict(r).get("status", dict(r).get("db_status")),
+            }
+            for r in exam_rows
+        ],
     }
