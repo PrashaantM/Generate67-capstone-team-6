@@ -4,12 +4,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchCourses, createCourse } from '../api/courses'
+import { fetchCourses, createCourse, fetchCourseOfferings } from '../api/courses'
 import Courses from '../pages/Courses'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
   createCourse: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
 }))
 
 function renderPage() {
@@ -18,6 +19,7 @@ function renderPage() {
       <Routes>
         <Route path="/courses" element={<Courses />} />
         <Route path="/courses/:courseId/banks" element={<div>Question Banks Page</div>} />
+        <Route path="/offerings/:offeringId/roster" element={<div>Offering Roster Page</div>} />
       </Routes>
     </MemoryRouter>
   )
@@ -38,6 +40,17 @@ describe('Courses page', () => {
     await screen.findByText('COSC 101 — Intro to Computing')
     fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
     expect(await screen.findByText('Question Banks Page')).toBeInTheDocument()
+  })
+
+  it('shows offerings and navigates to roster on Manage Roster click', async () => {
+    fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_name: 'Intro to Computing', course_code: 'COSC 101' }] })
+    fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 5, term: 'Fall', year: 2026, section: '001' }] })
+    renderPage()
+    await screen.findByText('COSC 101 — Intro to Computing')
+    fireEvent.click(screen.getByRole('button', { name: 'View Offerings' }))
+    await screen.findByText('Fall 2026 001')
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Roster' }))
+    expect(await screen.findByText('Offering Roster Page')).toBeInTheDocument()
   })
 
   it('creates a course and adds it to the list', async () => {

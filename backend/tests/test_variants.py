@@ -217,6 +217,74 @@ class TestRegenerateVariantsValidation:
         assert response.status_code == 422
 
 
+class TestVariantDetail:
+    def _detail_side_effect(self, owner_id=2, variant_exists=True):
+        async def side(query, *args):
+            if "FROM exam" in query and "created_by_user_id" in query:
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            if "FROM exam_variant" in query and "variant_id = $1" in query:
+                if not variant_exists:
+                    return None
+                return {
+                    "variant_id": 1,
+                    "exam_id": 10,
+                    "variant_label": "A",
+                    "status": "generated",
+                    "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                }
+            return None
+
+        return side
+
+    def test_returns_ordered_questions_for_owned_variant(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = self._detail_side_effect(2)
+        mock_db.fetch.return_value = [
+            {"question_number": 1, "question_text": "What is a loop?",
+             "option_label": "A", "option_text": "A control structure"},
+            {"question_number": 1, "question_text": "What is a loop?",
+             "option_label": "B", "option_text": "A variable"},
+            {"question_number": 2, "question_text": "What is a list?",
+             "option_label": "A", "option_text": "An ordered collection"},
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["variant_label"] == "A"
+        assert body["exam_title"] == "Midterm"
+        assert len(body["questions"]) == 2
+        assert body["questions"][0]["question_number"] == 1
+        assert len(body["questions"][0]["answer_options"]) == 2
+        assert body["questions"][0]["answer_options"][0]["option_label"] == "A"
+
+    def test_missing_variant_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = self._detail_side_effect(2, variant_exists=False)
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/999", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 404
+
+    def test_other_instructor_gets_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = self._detail_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1", headers=OTHER_INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 404
+
+
 class TestWorkerEntryPoint:
     def test_generate_exam_variants_for_exam_defined_in_worker_tasks(self):
         repo_root = Path(__file__).resolve().parents[2]
