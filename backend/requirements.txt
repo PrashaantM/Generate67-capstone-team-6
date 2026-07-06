@@ -24,6 +24,10 @@ python-multipart==0.0.12
 # HTTP client (internal service calls, webhooks)
 httpx==0.28.0
 
+# Export: PDF and DOCX generation (UR2.11)
+reportlab==4.2.5
+python-docx==1.1.2
+
 # Testing
 pytest==9.0.3
 pytest-md-report==0.8.0

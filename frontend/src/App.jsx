@@ -19,6 +19,7 @@ import ExamCreatePage from './pages/ExamCreatePage'
 import ExamListView from './pages/ExamListView'
 import ExamEditorView from './pages/ExamEditorView'
 import ExamDetailPage from './pages/ExamDetailPage'
+import ExportsPage from './pages/ExportsPage'
 import CourseDetail from './pages/CourseDetail'
 
 /* ------------------------------------------------------------------ */
@@ -68,10 +69,6 @@ function Pair2() {
   return <h1>Pair 2</h1>
 }
 
-
-function Exports() {
-  return <h1>Exports</h1>
-}
 /* ------------------------------------------------------------------ */
 /*                             routes                                 */
 /* ------------------------------------------------------------------ */
@@ -87,7 +84,7 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
-          <Route path="/exports" element={<Exports />} />
+          <Route path="/exports" element={<ExportsPage />} />
 
           <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
