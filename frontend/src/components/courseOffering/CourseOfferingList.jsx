@@ -5,6 +5,7 @@ import styles from '../../pages/CourseDetail.module.css'
 export default function CourseOfferingList({
   title,
   emptyMessage,
+  courseId,
   offerings,
   archived = false,
   saving = false,
@@ -23,6 +24,7 @@ export default function CourseOfferingList({
           {offerings.map((offering) => (
             <CourseOfferingCard
               key={offering.offering_id}
+              courseId={courseId}
               offering={offering}
               archived={archived}
               saving={saving}
