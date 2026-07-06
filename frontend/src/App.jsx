@@ -12,12 +12,14 @@ import Permissions from './pages/Permissions'
 import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
+import QuestionBanksOverview from './pages/QuestionBanksOverview'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamBuilderPage from './pages/ExamBuilderPage'
 import ExamCreatePage from './pages/ExamCreatePage'
 import ExamListView from './pages/ExamListView'
 import ExamEditorView from './pages/ExamEditorView'
 import ExamDetailPage from './pages/ExamDetailPage'
+import ExportsPage from './pages/ExportsPage'
 import CourseDetail from './pages/CourseDetail'
 import CourseOfferingDetail from './pages/CourseOfferingDetail'
 
@@ -68,9 +70,6 @@ function Pair2() {
   return <h1>Pair 2</h1>
 }
 
-function Pair3() {
-  return <h1>Pair 3</h1>
-}
 /* ------------------------------------------------------------------ */
 /*                             routes                                 */
 /* ------------------------------------------------------------------ */
@@ -85,6 +84,8 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
+          <Route path="/question-banks" element={<QuestionBanksOverview />} />
+          <Route path="/exports" element={<ExportsPage />} />
 
           <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />

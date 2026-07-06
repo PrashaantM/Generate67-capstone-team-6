@@ -257,6 +257,74 @@
 }
 
 
+/* ---- per-row actions dropdown ---- */
+
+.actionsCell {
+  white-space: nowrap;
+}
+
+.menuWrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.menuTrigger {
+  background: none;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 0.3rem 0.6rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: #374151;
+  cursor: pointer;
+}
+
+.menuTrigger:hover {
+  background: #f3f4f6;
+}
+
+.menuTrigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 11rem;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  padding: 0.3rem 0;
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  color: #111827;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: #f3f4f6;
+}
+
+.menuItemDanger {
+  color: #991b1b;
+}
+
+.menuItemDanger:hover {
+  background: #fef2f2;
+}
+
 .form {
   display: grid;
   gap: 1rem;

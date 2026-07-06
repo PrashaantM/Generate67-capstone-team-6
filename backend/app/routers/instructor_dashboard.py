@@ -1,7 +1,10 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends
 
 from app.auth_utils import require_instructor
 from app.database import get_db
+from app.schemas.exams import UpcomingExamsResponse
 from app.schemas.instructor_dashboard import InstructorDashboardResponse
 
 router = APIRouter(prefix="/instructor", tags=["instructor"])
@@ -47,9 +50,10 @@ SELECT
 """
 
 _COURSES_QUERY = """
-SELECT course_id, course_name, course_code
+SELECT course_id, course_name, course_code, status
 FROM course
 WHERE created_by_user_id = $1
+  AND status = 'active'
 ORDER BY course_name ASC
 LIMIT 5
 """
@@ -82,6 +86,49 @@ LIMIT 5
 """
 
 
+_UPCOMING_EXAMS_QUERY = """
+SELECT
+    e.exam_id,
+    e.exam_title,
+    e.exam_date,
+    e.status        AS db_status,
+    e.offering_id,
+    e.created_at
+FROM exam e
+JOIN course_offering co ON e.offering_id = co.offering_id
+JOIN course c           ON co.course_id  = c.course_id
+WHERE c.created_by_user_id = $1
+  AND e.exam_date >= CURRENT_DATE
+  AND e.status != 'archived'
+ORDER BY e.exam_date ASC, e.exam_id ASC
+"""
+
+
+def _derive_display_status(exam_date: date | None, today: date) -> str:
+    if exam_date is None:
+        return "scheduled"
+    if exam_date < today:
+        return "completed"
+    if exam_date == today:
+        return "in-progress"
+    return "scheduled"
+
+
+@router.get("/exams/upcoming", response_model=UpcomingExamsResponse)
+async def get_upcoming_exams(
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+    rows = await db.fetch(_UPCOMING_EXAMS_QUERY, user_id)
+    today = date.today()
+    exams = [
+        {**dict(r), "display_status": _derive_display_status(r["exam_date"], today)}
+        for r in rows
+    ]
+    return {"exams": exams}
+
+
 @router.get("/dashboard", response_model=InstructorDashboardResponse)
 async def get_instructor_dashboard(
     current_user: dict = Depends(require_instructor),
@@ -101,5 +148,11 @@ async def get_instructor_dashboard(
         "upcoming_exam_count": row["upcoming_exam_count"],
         "courses": [dict(r) for r in course_rows],
         "question_banks": [dict(r) for r in bank_rows],
-        "upcoming_exams": [dict(r) for r in exam_rows],
+        "upcoming_exams": [
+            {
+                **dict(r),
+                "status": dict(r).get("status", dict(r).get("db_status")),
+            }
+            for r in exam_rows
+        ],
     }
