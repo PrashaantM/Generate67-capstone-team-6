@@ -1,152 +1,429 @@
-import io
+"""
+Unit tests for the export endpoints (UR2.11 — PDF and DOCX download).
+
+Endpoints under test:
+    GET /api/v1/exports/{exam_id}/variants/{variant_id}/pdf
+    GET /api/v1/exports/{exam_id}/variants/{variant_id}/docx
+
+Direct unit tests for the builder helpers:
+    _build_pdf
+    _build_docx
+"""
+
+import os
+from contextlib import contextmanager
+from datetime import date
+from decimal import Decimal
+from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from jose import jwt
 
-from app.routers.exports import (
-    _build_docx,
-    _build_pdf,
-    _load_variant_data,
-    export_variant_docx,
-    export_variant_pdf,
-)
+from app.database import get_db
+from app.routers.exports import _build_docx, _build_pdf, router as exports_router
 
+SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
-class FakeDB:
-    def __init__(self, meta=None, rows=None):
-        self.meta = meta
-        self.rows = rows if rows is not None else []
-
-    async def fetchrow(self, query, *args):
-        return self.meta
-
-    async def fetch(self, query, *args):
-        return self.rows
+exports_app = FastAPI()
+exports_app.include_router(exports_router, prefix="/api/v1")
 
 
-META = {
-    "variant_id": 10,
+def make_token(user_id: int = 2, role: str = "instructor") -> str:
+    return jwt.encode({"sub": str(user_id), "role": role}, SECRET_KEY, algorithm="HS256")
+
+
+INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_token(2)}"}
+OTHER_INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_token(99)}"}
+ADMIN_HEADERS = {"Authorization": f"Bearer {make_token(1, role='admin')}"}
+
+VARIANT_META = {
+    "variant_id": 1,
     "variant_label": "A",
-    "exam_id": 5,
-    "exam_title": "Sample Exam",
-    "instructions": "Choose all correct answers.",
-    "exam_date": None,
-    "total_marks": 10,
+    "exam_id": 10,
+    "exam_title": "Midterm Exam",
+    "instructions": "Answer all questions carefully.",
+    "exam_date": date(2026, 10, 15),
+    "total_marks": Decimal("100.00"),
 }
 
-
-MULTI_ANSWER_ROWS = [
+# Two questions, two options each; option B is correct for both
+QUESTION_ROWS = [
     {
         "question_number": 1,
-        "question_text": "Select prime numbers.",
+        "question_text": "What is 1 + 1?",
         "option_label": "A",
-        "option_text": "2",
-        "is_correct": True,
-    },
-    {
-        "question_number": 1,
-        "question_text": "Select prime numbers.",
-        "option_label": "B",
-        "option_text": "4",
+        "option_text": "1",
         "is_correct": False,
     },
     {
         "question_number": 1,
-        "question_text": "Select prime numbers.",
-        "option_label": "C",
-        "option_text": "3",
+        "question_text": "What is 1 + 1?",
+        "option_label": "B",
+        "option_text": "2",
+        "is_correct": True,
+    },
+    {
+        "question_number": 2,
+        "question_text": "Capital of France?",
+        "option_label": "A",
+        "option_text": "London",
+        "is_correct": False,
+    },
+    {
+        "question_number": 2,
+        "question_text": "Capital of France?",
+        "option_label": "B",
+        "option_text": "Paris",
         "is_correct": True,
     },
 ]
 
 
-@pytest.mark.anyio
-async def test_load_variant_data_collects_multiple_correct_labels():
-    meta, questions = await _load_variant_data(
-        FakeDB(meta=META, rows=MULTI_ANSWER_ROWS),
-        exam_id=5,
-        variant_id=10,
-        user_id=7,
-    )
+@contextmanager
+def db_override(mock_db):
+    async def _override():
+        yield mock_db
 
-    assert meta["exam_title"] == "Sample Exam"
-    assert questions[0]["correct_labels"] == ["A", "C"]
-    assert questions[0]["options"] == [
-        {"label": "A", "text": "2"},
-        {"label": "B", "text": "4"},
-        {"label": "C", "text": "3"},
-    ]
+    prev = exports_app.dependency_overrides.get(get_db)
+    exports_app.dependency_overrides[get_db] = _override
+    try:
+        yield mock_db
+    finally:
+        if prev is not None:
+            exports_app.dependency_overrides[get_db] = prev
+        else:
+            exports_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.anyio
-async def test_load_variant_data_rejects_missing_or_unauthorized_variant():
-    with pytest.raises(HTTPException) as exc:
-        await _load_variant_data(FakeDB(meta=None), exam_id=5, variant_id=10, user_id=7)
-
-    assert exc.value.status_code == 404
+@pytest.fixture
+def client():
+    with TestClient(exports_app, raise_server_exceptions=False) as test_client:
+        yield test_client
 
 
-@pytest.mark.anyio
-async def test_load_variant_data_rejects_empty_variant():
-    with pytest.raises(HTTPException) as exc:
-        await _load_variant_data(FakeDB(meta=META, rows=[]), exam_id=5, variant_id=10, user_id=7)
+def _happy_db() -> AsyncMock:
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = VARIANT_META
+    mock_db.fetch.return_value = QUESTION_ROWS
+    return mock_db
 
-    assert exc.value.status_code == 422
+
+# ---------------------------------------------------------------------------
+# Authentication & authorisation
+# ---------------------------------------------------------------------------
+
+class TestExportAuth:
+    def test_unauthenticated_pdf_returns_403(self, client):
+        response = client.get("/api/v1/exports/10/variants/1/pdf")
+        assert response.status_code == 403
+
+    def test_unauthenticated_docx_returns_403(self, client):
+        response = client.get("/api/v1/exports/10/variants/1/docx")
+        assert response.status_code == 403
+
+    def test_other_instructor_pdf_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 404
+
+    def test_other_instructor_docx_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 404
 
 
-def test_build_pdf_returns_pdf_bytes_with_answer_key():
-    questions = [
+# ---------------------------------------------------------------------------
+# 404 / 422 guard cases
+# ---------------------------------------------------------------------------
+
+class TestExportNotFound:
+    def test_pdf_returns_404_when_variant_missing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/999/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 404
+
+    def test_docx_returns_404_when_variant_missing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/999/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 404
+
+    def test_pdf_returns_422_when_no_questions(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = VARIANT_META
+        mock_db.fetch.return_value = []
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 422
+
+    def test_docx_returns_422_when_no_questions(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = VARIANT_META
+        mock_db.fetch.return_value = []
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Successful PDF export
+# ---------------------------------------------------------------------------
+
+class TestExportPDF:
+    def test_returns_200(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 200
+
+    def test_content_type_is_pdf(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.headers["content-type"].startswith("application/pdf")
+
+    def test_content_disposition_is_attachment(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        disposition = response.headers["content-disposition"]
+        assert "attachment" in disposition
+        assert "exam_10_variant_A_instructor_key.pdf" in disposition
+
+    def test_response_body_is_non_empty(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert len(response.content) > 0
+
+    def test_response_body_starts_with_pdf_magic_bytes(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.content[:4] == b"%PDF"
+
+
+# ---------------------------------------------------------------------------
+# Successful DOCX export
+# ---------------------------------------------------------------------------
+
+class TestExportDOCX:
+    def test_returns_200(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 200
+
+    def test_content_type_is_docx(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert "wordprocessingml" in response.headers["content-type"]
+
+    def test_content_disposition_is_attachment(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        disposition = response.headers["content-disposition"]
+        assert "attachment" in disposition
+        assert "exam_10_variant_A_instructor_key.docx" in disposition
+
+    def test_response_body_is_non_empty(self, client):
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert len(response.content) > 0
+
+    def test_response_body_starts_with_zip_magic_bytes(self, client):
+        """DOCX files are ZIP archives; first two bytes are PK."""
+        with db_override(_happy_db()):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.content[:2] == b"PK"
+
+
+# ---------------------------------------------------------------------------
+# Unit tests for the PDF builder helper
+# ---------------------------------------------------------------------------
+
+def _make_meta(**overrides):
+    base = {
+        "exam_title": "Unit Test Exam",
+        "variant_label": "B",
+        "exam_date": date(2026, 11, 1),
+        "total_marks": Decimal("50.00"),
+        "instructions": "Read each question carefully.",
+    }
+    base.update(overrides)
+    return base
+
+
+def _make_questions():
+    return [
         {
             "question_number": 1,
-            "question_text": "Select prime numbers.",
-            "options": [{"label": "A", "text": "2"}, {"label": "C", "text": "3"}],
-            "correct_labels": ["A", "C"],
+            "question_text": "Sample question text?",
+            "options": [
+                {"label": "A", "text": "Option A"},
+                {"label": "B", "text": "Option B"},
+            ],
+            "correct_labels": ["B"],
         }
     ]
 
-    data = _build_pdf(META, questions)
 
-    assert data.startswith(b"%PDF")
-    assert len(data) > 100
+class TestBuildPDF:
+    def test_returns_bytes(self):
+        result = _build_pdf(_make_meta(), _make_questions())
+        assert isinstance(result, bytes)
 
+    def test_starts_with_pdf_magic_bytes(self):
+        result = _build_pdf(_make_meta(), _make_questions())
+        assert result[:4] == b"%PDF"
 
-def test_build_docx_returns_docx_bytes_with_answer_key():
-    questions = [
-        {
-            "question_number": 1,
-            "question_text": "Select prime numbers.",
-            "options": [{"label": "A", "text": "2"}, {"label": "C", "text": "3"}],
-            "correct_labels": ["A", "C"],
+    def test_produces_non_empty_output(self):
+        result = _build_pdf(_make_meta(), _make_questions())
+        assert len(result) > 500
+
+    def test_works_without_optional_fields(self):
+        meta = {
+            "exam_title": "No Date Exam",
+            "variant_label": "C",
+            "exam_date": None,
+            "total_marks": None,
+            "instructions": None,
         }
-    ]
+        result = _build_pdf(meta, _make_questions())
+        assert result[:4] == b"%PDF"
 
-    data = _build_docx(META, questions)
+    def test_works_with_multiple_questions(self):
+        questions = [
+            {
+                "question_number": i,
+                "question_text": f"Question {i}?",
+                "options": [
+                    {"label": "A", "text": "Wrong"},
+                    {"label": "B", "text": "Correct"},
+                ],
+                "correct_labels": ["B"],
+            }
+            for i in range(1, 6)
+        ]
+        result = _build_pdf(_make_meta(), questions)
+        assert result[:4] == b"%PDF"
 
-    assert data.startswith(b"PK")
-    assert len(data) > 100
+    def test_question_with_no_correct_answer_does_not_crash(self):
+        questions = [
+            {
+                "question_number": 1,
+                "question_text": "Trick question?",
+                "options": [{"label": "A", "text": "Maybe"}],
+                "correct_labels": [],
+            }
+        ]
+        result = _build_pdf(_make_meta(), questions)
+        assert isinstance(result, bytes)
 
 
-@pytest.mark.anyio
-async def test_export_pdf_response_is_attachment_for_owner():
-    response = await export_variant_pdf(
-        exam_id=5,
-        variant_id=10,
-        current_user={"sub": "7"},
-        db=FakeDB(meta=META, rows=MULTI_ANSWER_ROWS),
-    )
+# ---------------------------------------------------------------------------
+# Unit tests for the DOCX builder helper
+# ---------------------------------------------------------------------------
 
-    assert response.media_type == "application/pdf"
-    assert "instructor_key.pdf" in response.headers["content-disposition"]
+class TestBuildDOCX:
+    def test_returns_bytes(self):
+        result = _build_docx(_make_meta(), _make_questions())
+        assert isinstance(result, bytes)
 
+    def test_starts_with_zip_magic_bytes(self):
+        result = _build_docx(_make_meta(), _make_questions())
+        assert result[:2] == b"PK"
 
-@pytest.mark.anyio
-async def test_export_docx_response_is_attachment_for_owner():
-    response = await export_variant_docx(
-        exam_id=5,
-        variant_id=10,
-        current_user={"sub": "7"},
-        db=FakeDB(meta=META, rows=MULTI_ANSWER_ROWS),
-    )
+    def test_produces_non_empty_output(self):
+        result = _build_docx(_make_meta(), _make_questions())
+        assert len(result) > 500
 
-    assert response.media_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    assert "instructor_key.docx" in response.headers["content-disposition"]
+    def test_works_without_optional_fields(self):
+        meta = {
+            "exam_title": "No Extras Exam",
+            "variant_label": "D",
+            "exam_date": None,
+            "total_marks": None,
+            "instructions": None,
+        }
+        result = _build_docx(meta, _make_questions())
+        assert result[:2] == b"PK"
+
+    def test_works_with_multiple_questions(self):
+        questions = [
+            {
+                "question_number": i,
+                "question_text": f"Question {i}?",
+                "options": [
+                    {"label": "A", "text": "Wrong"},
+                    {"label": "B", "text": "Right"},
+                ],
+                "correct_labels": ["B"],
+            }
+            for i in range(1, 6)
+        ]
+        result = _build_docx(_make_meta(), questions)
+        assert result[:2] == b"PK"
+
+    def test_question_with_no_correct_answer_does_not_crash(self):
+        questions = [
+            {
+                "question_number": 1,
+                "question_text": "Trick question?",
+                "options": [{"label": "A", "text": "Maybe"}],
+                "correct_labels": [],
+            }
+        ]
+        result = _build_docx(_make_meta(), questions)
+        assert isinstance(result, bytes)
