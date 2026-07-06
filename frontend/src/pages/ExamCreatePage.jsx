@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   createExam,
   fetchExamById,
-  fetchExams,
   updateExam,
 } from '../api/client'
+import {
+  fetchCourseOfferings,
+  fetchCourses,
+} from '../api/courses'
 import styles from './ExamListView.module.css'
 
 function getErrorMessage (error) {
@@ -53,7 +56,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
   const metadataExamId = isEditMode ? examId : null
   const tomorrowDate = getTomorrowDateString()
 
-  const [exams, setExams] = useState([])
+  const [offeringOptions, setOfferingOptions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -66,15 +69,18 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     total_marks: '0',
   })
 
-  const offeringIds = useMemo(() => {
-    const ids = [
-      ...new Set([
-        ...exams.map(exam => exam.offering_id).filter(Boolean),
-        form.offering_id ? Number(form.offering_id) : null,
-      ].filter(Boolean)),
-    ]
-    return ids.sort((left, right) => Number(right) - Number(left))
-  }, [exams, form.offering_id])
+  function formatOfferingLabel (offering) {
+    const courseLabel = offering.course_code || offering.course_name || `Course #${offering.course_id}`
+    const parts = [
+      courseLabel,
+      offering.term,
+      offering.year,
+      offering.section ? `Section ${offering.section}` : null,
+    ].filter(Boolean)
+
+    return `${parts.join(' · ')} — Offering #${offering.offering_id}`
+  }
+
 
   useEffect(() => {
     let active = true
@@ -84,19 +90,47 @@ export default function ExamCreatePage ({ mode = 'create' }) {
       setError('')
 
       try {
-        const [examsResponse, examResponse] = await Promise.all([
-          fetchExams(),
+        const [coursesResponse, examResponse] = await Promise.all([
+          fetchCourses(),
           isEditMode ? fetchExamById(metadataExamId) : Promise.resolve(null),
         ])
 
+        const courses = coursesResponse.data || []
+        const offeringResponses = await Promise.all(
+          courses.map(course => fetchCourseOfferings(course.course_id))
+        )
+
         if (!active) return
 
-        const rows = examsResponse.data || []
-        setExams(rows)
+        const ownedOfferings = offeringResponses.flatMap((response, index) => {
+          const course = courses[index]
+          return (response.data || []).map(offering => ({
+            ...offering,
+            course_code: course.course_code,
+            course_name: course.course_name,
+          }))
+        })
+
+        let nextOfferingOptions = ownedOfferings
 
         if (isEditMode && examResponse?.data) {
           const exam = examResponse.data
+          const currentOfferingId = Number(exam.offering_id)
 
+          if (
+            currentOfferingId &&
+            !nextOfferingOptions.some(offering => Number(offering.offering_id) === currentOfferingId)
+          ) {
+            nextOfferingOptions = [
+              ...nextOfferingOptions,
+              {
+                offering_id: currentOfferingId,
+                course_id: exam.course_id,
+              },
+            ]
+          }
+
+          setOfferingOptions(nextOfferingOptions)
           setForm({
             offering_id: String(exam.offering_id || ''),
             exam_title: exam.exam_title || '',
@@ -107,13 +141,12 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           return
         }
 
-        const latestOfferingId = [...new Set(rows.map(exam => exam.offering_id).filter(Boolean))]
-          .sort((left, right) => Number(right) - Number(left))[0]
+        setOfferingOptions(nextOfferingOptions)
 
-        if (latestOfferingId) {
+        if (nextOfferingOptions.length > 0) {
           setForm(current => ({
             ...current,
-            offering_id: String(latestOfferingId),
+            offering_id: String(nextOfferingOptions[0].offering_id),
           }))
         }
       } catch (requestError) {
@@ -128,7 +161,8 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     return () => {
       active = false
     }
-  }, [metadataExamId, isEditMode])
+  }, [metadataExamId, isEditMode, tomorrowDate])
+
 
   function updateField (field, value) {
     setForm(current => ({
@@ -270,9 +304,12 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 disabled={isEditMode}
               >
                 <option value="">Select an offering</option>
-                {offeringIds.map(offeringId => (
-                  <option key={offeringId} value={String(offeringId)}>
-                    Offering #{offeringId}
+                {offeringOptions.map(offering => (
+                  <option
+                    key={offering.offering_id}
+                    value={String(offering.offering_id)}
+                  >
+                    {formatOfferingLabel(offering)}
                   </option>
                 ))}
               </select>

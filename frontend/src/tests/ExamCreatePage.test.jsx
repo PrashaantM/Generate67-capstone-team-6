@@ -10,13 +10,53 @@ vi.mock('../api/client', () => ({
   updateExam: vi.fn(),
 }))
 
+vi.mock('../api/courses', () => ({
+  fetchCourses: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
+}))
+
 import {
   createExam,
   fetchExamById,
   fetchExams,
   updateExam,
 } from '../api/client'
+import {
+  fetchCourseOfferings,
+  fetchCourses,
+} from '../api/courses'
 import ExamCreatePage from '../pages/ExamCreatePage'
+
+const courses = [
+  {
+    course_id: 7,
+    course_code: 'COSC 499',
+    course_name: 'Capstone',
+  },
+]
+
+const offerings = [
+  {
+    offering_id: 33,
+    course_id: 7,
+    section: '001',
+    term: 'Summer',
+    year: 2026,
+    start_date: '2026-07-01',
+    end_date: '2026-08-31',
+    status: 'active',
+  },
+  {
+    offering_id: 32,
+    course_id: 7,
+    section: '002',
+    term: 'Summer',
+    year: 2026,
+    start_date: '2026-07-01',
+    end_date: '2026-08-31',
+    status: 'active',
+  },
+]
 
 const exams = [
   {
@@ -53,6 +93,8 @@ function renderPage (initialPath = '/exams/new') {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchExams.mockResolvedValue({ data: exams })
+  fetchCourses.mockResolvedValue({ data: courses })
+  fetchCourseOfferings.mockResolvedValue({ data: offerings })
   fetchExamById.mockResolvedValue({ data: exams[0] })
   updateExam.mockResolvedValue({ data: exams[0] })
   createExam.mockResolvedValue({
@@ -73,6 +115,34 @@ it('renders create exam metadata form with latest offering prefilled', async () 
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
   expect(screen.getByLabelText(/Offering ID/)).toHaveValue('33')
   expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
+})
+
+
+it('creates first exam when instructor has no existing exams', async () => {
+  fetchExams.mockResolvedValue({ data: [] })
+
+  renderPage()
+
+  expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
+  expect(fetchCourses).toHaveBeenCalled()
+  expect(fetchCourseOfferings).toHaveBeenCalledWith(7)
+  expect(screen.getByLabelText(/Offering ID/)).toHaveValue('33')
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'First Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  await waitFor(() => {
+    expect(createExam).toHaveBeenCalledWith(expect.objectContaining({
+      offering_id: 33,
+      exam_title: 'First Exam',
+    }))
+  })
 })
 
 it('creates draft exam from metadata and navigates to builder', async () => {
