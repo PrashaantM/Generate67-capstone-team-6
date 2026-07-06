@@ -1,0 +1,238 @@
+"""
+Tests for student variant assignment API (Feature 5 / Feature 13 — Issue #278).
+
+Endpoints under test:
+    GET    /api/v1/exams/{exam_id}/variant-assignments
+    PUT    /api/v1/exams/{exam_id}/variant-assignments/{student_id}
+    DELETE /api/v1/exams/{exam_id}/variant-assignments/{student_id}
+"""
+
+import os
+from contextlib import contextmanager
+from unittest.mock import AsyncMock
+
+import pytest
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from jose import jwt
+
+from app.database import get_db
+from app.routers.variant_assignments import router as variant_assignments_router
+
+load_dotenv()
+
+SECRET_KEY = os.environ["JWT_SECRET_KEY"]
+
+test_app = FastAPI()
+test_app.include_router(variant_assignments_router, prefix="/api/v1")
+
+OWNED_EXAM = {
+    "exam_id": 10,
+    "offering_id": 2,
+    "created_by_user_id": 2,
+}
+
+ASSIGNMENT_ROW = {
+    "assignment_id": 1,
+    "exam_id": 10,
+    "student_id": 5,
+    "student_number": "12345678",
+    "first_name": "Ada",
+    "last_name": "Lovelace",
+    "variant_id": 3,
+    "variant_label": "A",
+    "assigned_at": "2026-06-18T12:00:00",
+}
+
+
+def make_instructor_token(user_id: int = 2) -> str:
+    return jwt.encode({"sub": str(user_id), "role": "instructor"}, SECRET_KEY, algorithm="HS256")
+
+
+INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(2)}"}
+OTHER_INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(99)}"}
+
+
+@contextmanager
+def db_override(mock_db):
+    async def _override():
+        yield mock_db
+
+    prev = test_app.dependency_overrides.get(get_db)
+    test_app.dependency_overrides[get_db] = _override
+    try:
+        yield mock_db
+    finally:
+        if prev is not None:
+            test_app.dependency_overrides[get_db] = prev
+        else:
+            test_app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def client():
+    with TestClient(test_app, raise_server_exceptions=False) as c:
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def _default_db():
+    with db_override(AsyncMock()):
+        yield
+
+
+def _owner_side_effect(owner_id=2):
+    async def side(query, *args):
+        if "FROM exam_variant" in query:
+            return {"variant_id": args[0] if args else 3}
+        if "FROM exam" in query and "created_by_user_id" in query:
+            return {**OWNED_EXAM, "created_by_user_id": owner_id}
+        if "FROM offering_roster" in query:
+            return {"offering_roster_id": 1}
+        if "INSERT INTO student_variant_assignment" in query:
+            return {"assignment_id": 1}
+        if "FROM student_variant_assignment" in query:
+            return ASSIGNMENT_ROW
+        return None
+
+    return side
+
+
+class TestListVariantAssignments:
+    def test_instructor_lists_assignments(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        mock_db.fetch.return_value = [ASSIGNMENT_ROW]
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/variant-assignments", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["variant_label"] == "A"
+        assert body[0]["student_number"] == "12345678"
+
+    def test_other_instructor_forbidden(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/variant-assignments", headers=OTHER_INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 403
+
+    def test_exam_not_found(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/999/variant-assignments", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 404
+
+
+class TestUpsertVariantAssignment:
+    def test_assigns_variant_to_roster_student(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.put(
+                "/api/v1/exams/10/variant-assignments/5",
+                headers=INSTRUCTOR_HEADERS,
+                json={"variant_id": 3},
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["student_id"] == 5
+        assert body["variant_id"] == 3
+
+    def test_rejects_student_not_on_roster(self, client):
+        async def side(query, *args):
+            if "FROM exam_variant" in query:
+                return {"variant_id": 3}
+            if "FROM exam" in query and "created_by_user_id" in query:
+                return OWNED_EXAM
+            if "FROM offering_roster" in query:
+                return None
+            return None
+
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = side
+
+        with db_override(mock_db):
+            response = client.put(
+                "/api/v1/exams/10/variant-assignments/99",
+                headers=INSTRUCTOR_HEADERS,
+                json={"variant_id": 3},
+            )
+
+        assert response.status_code == 404
+        assert "roster" in response.json()["detail"].lower()
+
+    def test_rejects_variant_not_for_exam(self, client):
+        async def side(query, *args):
+            if "FROM exam_variant" in query:
+                return None
+            if "FROM exam" in query and "created_by_user_id" in query:
+                return OWNED_EXAM
+            if "FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            return None
+
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = side
+
+        with db_override(mock_db):
+            response = client.put(
+                "/api/v1/exams/10/variant-assignments/5",
+                headers=INSTRUCTOR_HEADERS,
+                json={"variant_id": 999},
+            )
+
+        assert response.status_code == 404
+        assert "variant" in response.json()["detail"].lower()
+
+    def test_rejects_invalid_variant_id(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.put(
+                "/api/v1/exams/10/variant-assignments/5",
+                headers=INSTRUCTOR_HEADERS,
+                json={"variant_id": 0},
+            )
+
+        assert response.status_code == 422
+
+
+class TestDeleteVariantAssignment:
+    def test_deletes_assignment(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        mock_db.execute.return_value = "DELETE 1"
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/exams/10/variant-assignments/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 204
+
+    def test_delete_not_found(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        mock_db.execute.return_value = "DELETE 0"
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/exams/10/variant-assignments/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
