@@ -115,7 +115,7 @@ it('loads workspace links for a course offering detail page', async () => {
 
   expect(screen.getByRole('link', { name: /student roster/i })).toHaveAttribute(
     'href',
-    '/offerings/10/roster'
+    '/offerings/10/roster?courseId=1'
   )
 
   expect(screen.getByRole('link', { name: /question banks/i })).toHaveAttribute(
