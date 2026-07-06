@@ -28,7 +28,9 @@ class ExamResponse(BaseModel):
 # and only the provided fields will be updated.
 
 class ExamUpdate(BaseModel):
-    exam_title: Optional[str] = None
-    total_marks: Optional[int] = None
+    offering_id: Optional[int] = Field(default=None, gt=0)
+    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    exam_date: Optional[date] = None
+    total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
     status: Optional[str] = None

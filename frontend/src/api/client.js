@@ -49,6 +49,30 @@ export function archiveQuestion (bankId, questionId) {
   return client.delete(`/banks/${bankId}/questions/${questionId}`)
 }
 
+export function fetchAvailableExamQuestions (examId) {
+  return client.get(`/exams/${examId}/available-questions`)
+}
+
+export function fetchExamQuestions (examId) {
+  return client.get(`/exams/${examId}/questions`)
+}
+
+export function bulkAttachExamQuestions (examId, payload) {
+  return client.post(`/exams/${examId}/questions/bulk`, payload)
+}
+
+export function updateExamQuestion (examId, examQuestionId, payload) {
+  return client.patch(`/exams/${examId}/questions/${examQuestionId}`, payload)
+}
+
+export function deleteExamQuestion (examId, examQuestionId) {
+  return client.delete(`/exams/${examId}/questions/${examQuestionId}`)
+}
+
+export function reorderExamQuestions (examId, payload) {
+  return client.patch(`/exams/${examId}/questions/reorder`, payload)
+}
+
 export function importQuestionsCsv (bankId, file) {
   const form = new FormData()
   form.append('file', file)

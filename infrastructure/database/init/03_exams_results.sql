@@ -17,8 +17,20 @@ CREATE TABLE IF NOT EXISTS exam_question (
     question_id INTEGER NOT NULL REFERENCES question(question_id) ON DELETE CASCADE,
     question_number INTEGER NOT NULL,
     marks NUMERIC(6,2) NOT NULL DEFAULT 1,
+    is_mandatory BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (exam_id, question_number),
     UNIQUE (exam_id, question_id)
+);
+
+
+CREATE TABLE IF NOT EXISTS exam_construction_config (
+    exam_id INTEGER PRIMARY KEY REFERENCES exam(exam_id) ON DELETE CASCADE,
+    number_of_versions INTEGER NOT NULL DEFAULT 1 CHECK (number_of_versions > 0),
+    questions_per_exam INTEGER NOT NULL DEFAULT 0 CHECK (questions_per_exam >= 0),
+    shuffle_questions BOOLEAN NOT NULL DEFAULT TRUE,
+    shuffle_answers BOOLEAN NOT NULL DEFAULT TRUE,
+    difficulty_distribution JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS exam_variant (

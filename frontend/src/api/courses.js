@@ -8,3 +8,7 @@ export function fetchCourses() {
 export function createCourse(data) {
   return client.post('/courses', data)
 }
+
+export function fetchCourseOfferings(courseId) {
+  return client.get(`/courses/${courseId}/offerings`)
+}
