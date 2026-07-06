@@ -5,7 +5,9 @@ from app.database import get_db
 from app.schemas.exam_questions import (
     AvailableQuestionResponse,
     ExamQuestionBulkCreate,
+    ExamQuestionReorder,
     ExamQuestionResponse,
+    ExamQuestionUpdate,
 )
 
 
@@ -332,6 +334,238 @@ async def bulk_add_exam_questions(
         instructor_id,
         exam_question_ids=created_ids,
     )
+
+
+
+@router.patch(
+    "/{exam_id}/questions/reorder",
+    response_model=list[ExamQuestionResponse],
+)
+async def reorder_exam_questions(
+    exam_id: int,
+    payload: ExamQuestionReorder,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Reorder attached questions for a draft exam.
+
+    This endpoint only updates question_number values for existing
+    exam_question rows. It does not attach new questions, remove questions,
+    change marks, edit question text, or generate variants.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    exam_question_ids = [
+        question.exam_question_id for question in payload.questions
+    ]
+    question_numbers = [
+        question.question_number for question in payload.questions
+    ]
+
+    if len(set(exam_question_ids)) != len(exam_question_ids):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Duplicate exam_question_id values are not allowed",
+        )
+
+    if len(set(question_numbers)) != len(question_numbers):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Duplicate question_number values are not allowed",
+        )
+
+    existing_rows = await db.fetch(
+        """
+        SELECT eq.exam_question_id
+        FROM exam_question eq
+        JOIN exam e
+          ON e.exam_id = eq.exam_id
+        WHERE eq.exam_id = $1
+          AND e.created_by_user_id = $2
+          AND eq.exam_question_id = ANY($3::int[])
+        """,
+        exam_id,
+        instructor_id,
+        exam_question_ids,
+    )
+
+    existing_ids = {row["exam_question_id"] for row in existing_rows}
+    if existing_ids != set(exam_question_ids):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="One or more exam questions were not found",
+        )
+
+    conflicting_rows = await db.fetch(
+        """
+        SELECT exam_question_id
+        FROM exam_question
+        WHERE exam_id = $1
+          AND question_number = ANY($2::int[])
+          AND exam_question_id <> ALL($3::int[])
+        """,
+        exam_id,
+        question_numbers,
+        exam_question_ids,
+    )
+
+    if conflicting_rows:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="One or more question numbers are already used in this exam",
+        )
+
+    temporary_case_clauses = []
+    final_case_clauses = []
+    args = [exam_id, instructor_id]
+
+    for question in payload.questions:
+        exam_question_id_index = len(args) + 1
+        temporary_number_index = len(args) + 2
+        final_number_index = len(args) + 3
+
+        # Move touched rows out of the positive question_number space first.
+        # This avoids transient UNIQUE (exam_id, question_number) conflicts in
+        # Postgres when swapping existing positions, e.g. 1 -> 2 and 2 -> 1.
+        args.extend([
+            question.exam_question_id,
+            -question.exam_question_id,
+            question.question_number,
+        ])
+
+        temporary_case_clauses.append(
+            f"WHEN ${exam_question_id_index} THEN ${temporary_number_index}"
+        )
+        final_case_clauses.append(
+            f"WHEN ${exam_question_id_index} THEN ${final_number_index}"
+        )
+
+    ids_index = len(args) + 1
+    args.append(exam_question_ids)
+
+    async with db.transaction():
+        await db.fetch(
+            f"""
+            UPDATE exam_question eq
+            SET question_number = CASE eq.exam_question_id
+                {' '.join(temporary_case_clauses)}
+                ELSE eq.question_number
+            END
+            FROM exam e
+            WHERE eq.exam_id = e.exam_id
+              AND eq.exam_id = $1
+              AND e.created_by_user_id = $2
+              AND eq.exam_question_id = ANY(${ids_index}::int[])
+            RETURNING eq.exam_question_id
+            """,
+            *args,
+        )
+
+        await db.fetch(
+            f"""
+            UPDATE exam_question eq
+            SET question_number = CASE eq.exam_question_id
+                {' '.join(final_case_clauses)}
+                ELSE eq.question_number
+            END
+            FROM exam e
+            WHERE eq.exam_id = e.exam_id
+              AND eq.exam_id = $1
+              AND e.created_by_user_id = $2
+              AND eq.exam_question_id = ANY(${ids_index}::int[])
+            RETURNING eq.exam_question_id
+            """,
+            *args,
+        )
+
+    return await _fetch_exam_question_rows(db, exam_id, instructor_id)
+
+
+@router.patch(
+    "/{exam_id}/questions/{exam_question_id}",
+    response_model=ExamQuestionResponse,
+)
+async def update_exam_question(
+    exam_id: int,
+    exam_question_id: int,
+    payload: ExamQuestionUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Update marks and/or order for one attached question in a draft exam.
+
+    This endpoint only updates the exam_question join row. It does not edit
+    the underlying question bank question, answer options, exam shell metadata,
+    status lifecycle, variants, or answer keys.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    if payload.question_number is None and payload.marks is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="At least one of question_number or marks is required",
+        )
+
+    if payload.question_number is not None:
+        conflicting_row = await db.fetchrow(
+            """
+            SELECT exam_question_id
+            FROM exam_question
+            WHERE exam_id = $1
+              AND question_number = $2
+              AND exam_question_id <> $3
+            """,
+            exam_id,
+            payload.question_number,
+            exam_question_id,
+        )
+
+        if conflicting_row:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Question number is already used in this exam",
+            )
+
+    row = await db.fetchrow(
+        """
+        UPDATE exam_question eq
+        SET
+            question_number = COALESCE($4, eq.question_number),
+            marks = COALESCE($5, eq.marks)
+        FROM exam e
+        WHERE eq.exam_id = e.exam_id
+          AND eq.exam_id = $1
+          AND eq.exam_question_id = $2
+          AND e.created_by_user_id = $3
+        RETURNING eq.exam_question_id
+        """,
+        exam_id,
+        exam_question_id,
+        instructor_id,
+        payload.question_number,
+        payload.marks,
+    )
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam question not found",
+        )
+
+    rows = await _fetch_exam_question_rows(
+        db,
+        exam_id,
+        instructor_id,
+        exam_question_ids=[exam_question_id],
+    )
+
+    return rows[0]
 
 
 

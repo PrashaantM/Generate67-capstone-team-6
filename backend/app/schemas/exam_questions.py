@@ -30,6 +30,21 @@ class ExamQuestionCreate(BaseModel):
 class ExamQuestionBulkCreate(BaseModel):
     questions: list[ExamQuestionCreate] = Field(..., min_length=1)
 
+
+class ExamQuestionUpdate(BaseModel):
+    question_number: int | None = Field(default=None, gt=0)
+    marks: float | None = Field(default=None, gt=0)
+
+
+class ExamQuestionReorderItem(BaseModel):
+    exam_question_id: int = Field(..., gt=0)
+    question_number: int = Field(..., gt=0)
+
+
+class ExamQuestionReorder(BaseModel):
+    questions: list[ExamQuestionReorderItem] = Field(..., min_length=1)
+
+
 class ExamQuestionResponse(BaseModel):
     exam_question_id: int
     exam_id: int
