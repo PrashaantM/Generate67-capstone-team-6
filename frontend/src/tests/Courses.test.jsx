@@ -12,6 +12,7 @@ import {
   createCourse,
   fetchCourse,
   fetchCourses,
+  fetchCourseOfferings,
   unarchiveCourse,
   updateCourse,
 } from '../api/courses'
@@ -19,6 +20,7 @@ import {
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
   fetchCourse: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
   createCourse: vi.fn(),
   updateCourse: vi.fn(),
   archiveCourse: vi.fn(),
@@ -53,6 +55,7 @@ function renderCourses() {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchCourses.mockResolvedValue({ data: courses })
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
 })
 
 it('loads active and archived courses', async () => {
@@ -72,9 +75,7 @@ it('creates a course from the modal', async () => {
 
   await user.click(await screen.findByRole('button', { name: /\+ create course/i }))
 
-  const dialog = screen
-    .getByRole('heading', { name: 'Create Course' })
-    .closest('div')
+  const dialog = screen.getByRole('heading', { name: 'Create Course' }).closest('div')
 
   await user.type(within(dialog).getByLabelText(/course code/i), 'COSC101')
   await user.type(within(dialog).getByLabelText(/course name/i), 'Intro CS')
@@ -119,9 +120,7 @@ it('edits an active course', async () => {
 
 it('archives an active course', async () => {
   const user = userEvent.setup()
-  archiveCourse.mockResolvedValue({
-    data: { ...courses[0], status: 'archived' },
-  })
+  archiveCourse.mockResolvedValue({ data: { ...courses[0], status: 'archived' } })
 
   renderCourses()
 
@@ -135,9 +134,7 @@ it('archives an active course', async () => {
 
 it('unarchives an archived course', async () => {
   const user = userEvent.setup()
-  unarchiveCourse.mockResolvedValue({
-    data: { ...courses[1], status: 'active' },
-  })
+  unarchiveCourse.mockResolvedValue({ data: { ...courses[1], status: 'active' } })
 
   renderCourses()
 
@@ -151,6 +148,7 @@ it('unarchives an archived course', async () => {
 
 it('loads a single course detail page', async () => {
   fetchCourse.mockResolvedValue({ data: courses[0] })
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
 
   render(
     <MemoryRouter initialEntries={['/courses/1']}>
@@ -160,9 +158,7 @@ it('loads a single course detail page', async () => {
     </MemoryRouter>
   )
 
-  expect(
-    await screen.findByRole('heading', { name: 'Capstone Project' })
-  ).toBeInTheDocument()
-
+  expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
   expect(fetchCourse).toHaveBeenCalledWith('1')
+  expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
 })
