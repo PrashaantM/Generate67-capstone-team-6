@@ -166,7 +166,7 @@ export default function QuestionBanks() {
                 {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
                 <div className={styles.cardFooter}>
                   <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
-                    {bank.status.charAt(0).toUpperCase() + bank.status.slice(1)}
+                    {(bank.status || 'active').charAt(0).toUpperCase() + (bank.status || 'active').slice(1)}
                   </span>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <button className={styles.secondaryBtn} onClick={e => handleEdit(e, bank)}>Edit</button>
