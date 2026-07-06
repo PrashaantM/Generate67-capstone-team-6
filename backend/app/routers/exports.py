@@ -100,14 +100,14 @@ async def _load_variant_data(
                 "question_number": row["question_number"],
                 "question_text": row["question_text"],
                 "options": [],
-                "correct_label": None,
+                "correct_labels": [],
             }
             questions.append(current_q)
         current_q["options"].append(
             {"label": row["option_label"], "text": row["option_text"]}
         )
         if row["is_correct"]:
-            current_q["correct_label"] = row["option_label"]
+            current_q["correct_labels"].append(row["option_label"])
 
     return dict(meta_row), questions
 
@@ -203,7 +203,7 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     # --- Answer Key ---
     story.append(Paragraph("Answer Key", answer_key_header_style))
     ak_data = [["Q#", "Answer"]] + [
-        [str(q["question_number"]), q["correct_label"] or "—"]
+        [str(q["question_number"]), ", ".join(q["correct_labels"]) or "—"]
         for q in questions
     ]
     ak_table = Table(ak_data, colWidths=[0.6 * inch, 0.8 * inch])
@@ -296,7 +296,7 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     for q in questions:
         row = table.add_row().cells
         row[0].text = str(q["question_number"])
-        row[1].text = q["correct_label"] or "—"
+        row[1].text = ", ".join(q["correct_labels"]) or "—"
         for cell in row:
             cell.paragraphs[0].runs[0].font.size = Pt(10)
 
@@ -316,12 +316,12 @@ async def export_variant_pdf(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Download a print-ready PDF for one exam variant (UR2.11)."""
+    """Download an instructor PDF copy for one exam variant, including answer key."""
     user_id = int(current_user["sub"])
     meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
 
     pdf_bytes = _build_pdf(meta, questions)
-    filename = f"exam_{exam_id}_variant_{meta['variant_label']}.pdf"
+    filename = f"exam_{exam_id}_variant_{meta['variant_label']}_instructor_key.pdf"
 
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
@@ -337,12 +337,12 @@ async def export_variant_docx(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Download a print-ready DOCX for one exam variant (UR2.11)."""
+    """Download an instructor DOCX copy for one exam variant, including answer key."""
     user_id = int(current_user["sub"])
     meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
 
     docx_bytes = _build_docx(meta, questions)
-    filename = f"exam_{exam_id}_variant_{meta['variant_label']}.docx"
+    filename = f"exam_{exam_id}_variant_{meta['variant_label']}_instructor_key.docx"
 
     return StreamingResponse(
         io.BytesIO(docx_bytes),

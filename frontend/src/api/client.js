@@ -137,7 +137,7 @@ export async function downloadExport (examId, variantId, format) {
   const url = URL.createObjectURL(new Blob([response.data], { type: mimeType }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `exam_${examId}_variant_${variantId}.${format}`
+  a.download = `exam_${examId}_variant_${variantId}_instructor_key.${format}`
   a.click()
   URL.revokeObjectURL(url)
 }

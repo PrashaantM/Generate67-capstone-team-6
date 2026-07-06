@@ -86,7 +86,7 @@ export default function ExportsPage() {
           <p className={styles.eyebrow}>UR2.11</p>
           <h1 className={styles.title}>Export Exam</h1>
           <p className={styles.description}>
-            Download a print-ready PDF or DOCX for any generated exam variant.
+            Download an instructor copy of any generated exam variant. Exports include an answer key appendix.
           </p>
         </div>
       </header>
@@ -170,14 +170,14 @@ export default function ExportsPage() {
             disabled={!selectedVariantId || downloading !== null}
             onClick={() => handleDownload('pdf')}
           >
-            {downloading === 'pdf' ? 'Generating PDF…' : 'Download PDF'}
+            {downloading === 'pdf' ? 'Generating PDF…' : 'Download Instructor PDF with Answer Key'}
           </button>
           <button
             className={styles.btnDocx}
             disabled={!selectedVariantId || downloading !== null}
             onClick={() => handleDownload('docx')}
           >
-            {downloading === 'docx' ? 'Generating DOCX…' : 'Download DOCX'}
+            {downloading === 'docx' ? 'Generating DOCX…' : 'Download Instructor DOCX with Answer Key'}
           </button>
         </div>
       </div>
