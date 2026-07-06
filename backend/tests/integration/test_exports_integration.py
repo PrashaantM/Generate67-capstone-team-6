@@ -130,7 +130,7 @@ def test_export_pdf_content_disposition(api_client, db_connection, instructor_us
     )
     disposition = response.headers["content-disposition"]
     assert "attachment" in disposition
-    assert f"exam_{exam_id}_variant_{variant['variant_label']}.pdf" in disposition
+    assert f"exam_{exam_id}_variant_{variant['variant_label']}_instructor_key.pdf" in disposition
 
 
 def test_export_pdf_body_is_valid_pdf(api_client, db_connection, instructor_user, offering_id):
@@ -188,7 +188,7 @@ def test_export_docx_content_disposition(api_client, db_connection, instructor_u
     )
     disposition = response.headers["content-disposition"]
     assert "attachment" in disposition
-    assert f"exam_{exam_id}_variant_{variant['variant_label']}.docx" in disposition
+    assert f"exam_{exam_id}_variant_{variant['variant_label']}_instructor_key.docx" in disposition
 
 
 def test_export_docx_body_is_valid_zip(api_client, db_connection, instructor_user, offering_id):

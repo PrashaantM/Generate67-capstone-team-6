@@ -210,7 +210,7 @@ it('downloadExport calls the pdf endpoint with blob responseType', () => {
       '/exports/10/variants/1/pdf',
       { responseType: 'blob' }
     )
-    expect(a.download).toBe('exam_10_variant_1.pdf')
+    expect(a.download).toBe('exam_10_variant_1_instructor_key.pdf')
     expect(a.click).toHaveBeenCalled()
     spy.mockRestore()
   })
@@ -235,7 +235,7 @@ it('downloadExport calls the docx endpoint with blob responseType', () => {
       '/exports/10/variants/1/docx',
       { responseType: 'blob' }
     )
-    expect(a.download).toBe('exam_10_variant_1.docx')
+    expect(a.download).toBe('exam_10_variant_1_instructor_key.docx')
     expect(a.click).toHaveBeenCalled()
     spy.mockRestore()
   })

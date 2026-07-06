@@ -221,7 +221,7 @@ class TestExportPDF:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_A.pdf" in disposition
+        assert "exam_10_variant_A_instructor_key.pdf" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -269,7 +269,7 @@ class TestExportDOCX:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_A.docx" in disposition
+        assert "exam_10_variant_A_instructor_key.docx" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -314,7 +314,7 @@ def _make_questions():
                 {"label": "A", "text": "Option A"},
                 {"label": "B", "text": "Option B"},
             ],
-            "correct_label": "B",
+            "correct_labels": ["B"],
         }
     ]
 
@@ -352,7 +352,7 @@ class TestBuildPDF:
                     {"label": "A", "text": "Wrong"},
                     {"label": "B", "text": "Correct"},
                 ],
-                "correct_label": "B",
+                "correct_labels": ["B"],
             }
             for i in range(1, 6)
         ]
@@ -365,7 +365,7 @@ class TestBuildPDF:
                 "question_number": 1,
                 "question_text": "Trick question?",
                 "options": [{"label": "A", "text": "Maybe"}],
-                "correct_label": None,
+                "correct_labels": [],
             }
         ]
         result = _build_pdf(_make_meta(), questions)
@@ -409,7 +409,7 @@ class TestBuildDOCX:
                     {"label": "A", "text": "Wrong"},
                     {"label": "B", "text": "Right"},
                 ],
-                "correct_label": "B",
+                "correct_labels": ["B"],
             }
             for i in range(1, 6)
         ]
@@ -422,7 +422,7 @@ class TestBuildDOCX:
                 "question_number": 1,
                 "question_text": "Trick question?",
                 "options": [{"label": "A", "text": "Maybe"}],
-                "correct_label": None,
+                "correct_labels": [],
             }
         ]
         result = _build_docx(_make_meta(), questions)

@@ -65,7 +65,7 @@ describe('ExportsPage — rendering', () => {
 
   it('renders the description text', async () => {
     renderPage()
-    expect(await screen.findByText(/print-ready PDF or DOCX/i)).toBeInTheDocument()
+    expect(await screen.findByText(/exports include an answer key appendix/i)).toBeInTheDocument()
   })
 
   it('renders the exam selector label', async () => {
@@ -80,12 +80,12 @@ describe('ExportsPage — rendering', () => {
 
   it('renders the Download PDF button', async () => {
     renderPage()
-    expect(await screen.findByRole('button', { name: /download pdf/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /download instructor pdf with answer key/i })).toBeInTheDocument()
   })
 
   it('renders the Download DOCX button', async () => {
     renderPage()
-    expect(await screen.findByRole('button', { name: /download docx/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /download instructor docx with answer key/i })).toBeInTheDocument()
   })
 })
 
@@ -256,13 +256,13 @@ describe('ExportsPage — variant loading', () => {
 describe('ExportsPage — download buttons', () => {
   it('PDF button is disabled before a variant is selected', async () => {
     renderPage()
-    const btn = await screen.findByRole('button', { name: /download pdf/i })
+    const btn = await screen.findByRole('button', { name: /download instructor pdf with answer key/i })
     expect(btn).toBeDisabled()
   })
 
   it('DOCX button is disabled before a variant is selected', async () => {
     renderPage()
-    const btn = await screen.findByRole('button', { name: /download docx/i })
+    const btn = await screen.findByRole('button', { name: /download instructor docx with answer key/i })
     expect(btn).toBeDisabled()
   })
 
@@ -273,8 +273,8 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    expect(screen.getByRole('button', { name: /download pdf/i })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /download docx/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /download instructor pdf with answer key/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /download instructor docx with answer key/i })).toBeEnabled()
   })
 
   it('clicking Download PDF calls downloadExport with pdf format', async () => {
@@ -284,7 +284,7 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    fireEvent.click(screen.getByRole('button', { name: /download instructor pdf with answer key/i }))
     await waitFor(() =>
       expect(api.downloadExport).toHaveBeenCalledWith('10', '1', 'pdf')
     )
@@ -297,7 +297,7 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /download docx/i }))
+    fireEvent.click(screen.getByRole('button', { name: /download instructor docx with answer key/i }))
     await waitFor(() =>
       expect(api.downloadExport).toHaveBeenCalledWith('10', '1', 'docx')
     )
@@ -315,11 +315,11 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    fireEvent.click(screen.getByRole('button', { name: /download instructor pdf with answer key/i }))
     expect(await screen.findByRole('button', { name: /generating pdf/i })).toBeInTheDocument()
 
     resolvePdf()
-    expect(await screen.findByRole('button', { name: /download pdf/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /download instructor pdf with answer key/i })).toBeInTheDocument()
   })
 
   it('shows "Generating DOCX…" while DOCX download is in progress', async () => {
@@ -334,11 +334,11 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /download docx/i }))
+    fireEvent.click(screen.getByRole('button', { name: /download instructor docx with answer key/i }))
     expect(await screen.findByRole('button', { name: /generating docx/i })).toBeInTheDocument()
 
     resolveDocx()
-    expect(await screen.findByRole('button', { name: /download docx/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /download instructor docx with answer key/i })).toBeInTheDocument()
   })
 
   it('shows error when PDF download fails', async () => {
@@ -352,7 +352,7 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    fireEvent.click(screen.getByRole('button', { name: /download instructor pdf with answer key/i }))
     expect(await screen.findByText('Variant has no questions to export')).toBeInTheDocument()
   })
 
@@ -365,7 +365,7 @@ describe('ExportsPage — download buttons', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    fireEvent.click(screen.getByRole('button', { name: /download instructor pdf with answer key/i }))
     expect(await screen.findByText(/failed to download pdf/i)).toBeInTheDocument()
   })
 })
