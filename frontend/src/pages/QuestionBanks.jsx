@@ -1,16 +1,234 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
 import styles from './QuestionBanks.module.css'
 
-export default function QuestionBanks () {
+function getErrorMessage(error, fallback) {
+  const detail = error?.response?.data?.detail
+
+  if (typeof detail === 'string') {
+    return detail
+  }
+
+  if (Array.isArray(detail)) {
+    const message = detail.map(item => item.msg || item.message).filter(Boolean).join(' ')
+    if (message) return message
+  }
+
+  return fallback
+}
+
+export default function QuestionBanks() {
+  const { courseId } = useParams()
+  const navigate = useNavigate()
+  const [banks, setBanks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState({ bank_name: '', description: '' })
+  const [filter, setFilter] = useState('all')
+  const [confirmDelete, setConfirmDelete] = useState(null)
+  const [editingBank, setEditingBank] = useState(null)
+  const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
+  const [formError, setFormError] = useState('')
+  const [editFormError, setEditFormError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [busyBankId, setBusyBankId] = useState(null)
+
+  useEffect(() => {
+    setLoading(true)
+    fetchQuestionBanks(courseId)
+      .then(res => setBanks(res.data))
+      .catch(err => setError(getErrorMessage(err, 'Failed to load question banks.')))
+      .finally(() => setLoading(false))
+  }, [courseId])
+
+  function handleSubmit(e) {
+    e.preventDefault()
+    const trimmed = form.bank_name.trim()
+    if (!trimmed) { setFormError('Bank name cannot be blank.'); return }
+    setFormError('')
+    setCreating(true)
+    createQuestionBank({ course_id: Number(courseId), ...form, bank_name: trimmed })
+      .then(res => {
+        setBanks(prev => [...prev, res.data])
+        setShowForm(false)
+        setForm({ bank_name: '', description: '' })
+      })
+      .catch(err => setFormError(getErrorMessage(err, 'Failed to create question bank.')))
+      .finally(() => setCreating(false))
+  }
+
+  function handleEdit(e, bank) {
+    e.stopPropagation()
+    setEditingBank(bank.bank_id)
+    setEditForm({ bank_name: bank.bank_name, description: bank.description || '' })
+    setEditFormError('')
+  }
+
+  function handleEditSubmit(e, bank) {
+    e.preventDefault()
+    e.stopPropagation()
+    const trimmed = editForm.bank_name.trim()
+    if (!trimmed) { setEditFormError('Bank name cannot be blank.'); return }
+    setEditFormError('')
+    setSavingEdit(true)
+    updateQuestionBank(bank.bank_id, courseId, { ...editForm, bank_name: trimmed })
+      .then(res => {
+        setBanks(prev => prev.map(b => b.bank_id === bank.bank_id ? res.data : b))
+        setEditingBank(null)
+      })
+      .catch(err => setEditFormError(getErrorMessage(err, 'Failed to update question bank.')))
+      .finally(() => setSavingEdit(false))
+  }
+
+  function handleDelete(e, bank) {
+    e.stopPropagation()
+    setConfirmDelete(bank)
+  }
+
+  function confirmDeleteBank() {
+    setDeleting(true)
+    deleteQuestionBank(confirmDelete.bank_id, courseId)
+      .then(() => {
+        setBanks(prev => prev.filter(b => b.bank_id !== confirmDelete.bank_id))
+        setConfirmDelete(null)
+      })
+      .catch(err => setError(getErrorMessage(err, 'Failed to delete question bank.')))
+      .finally(() => setDeleting(false))
+  }
+
+  function handleStatusToggle(e, bank) {
+    e.stopPropagation()
+    const newStatus = bank.status === 'active' ? 'archived' : 'active'
+    setBusyBankId(bank.bank_id)
+    updateBankStatus(bank.bank_id, courseId, newStatus)
+      .then(() => setBanks(prev => prev.map(b => b.bank_id === bank.bank_id ? { ...b, status: newStatus } : b)))
+      .catch(err => setError(getErrorMessage(err, 'Failed to update status.')))
+      .finally(() => setBusyBankId(null))
+  }
+
+  if (loading) return <p>Loading...</p>
+  if (error) return <p>{error}</p>
+
+  const filtered = filter === 'all' ? banks : banks.filter(b => b.status === filter)
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <h1>Question Banks</h1>
+        <div className={styles.titleBlock}>
+          <button className={styles.backLink} onClick={() => navigate('/courses')}>← Courses</button>
+          <h1>Question Banks</h1>
+          <p>Manage question banks for this course</p>
+        </div>
+        <button className={styles.primaryBtn} onClick={() => setShowForm(prev => !prev)}>
+          + New Question Bank
+        </button>
       </div>
 
-      <p>
-        Open a question bank to view and manage its questions.
-      </p>
+      {showForm && (
+        <div className={styles.form}>
+          <form onSubmit={handleSubmit}>
+            <input
+              placeholder="Bank Name"
+              value={form.bank_name}
+              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
+              required
+            />
+            <input
+              placeholder="Description (optional)"
+              value={form.description}
+              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
+            />
+            {formError && <p className={styles.fieldError}>{formError}</p>}
+            <div className={styles.formActions}>
+              <button type="submit" className={styles.primaryBtn} disabled={creating}>
+                {creating ? 'Creating...' : 'Create'}
+              </button>
+              <button type="button" className={styles.secondaryBtn} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className={styles.filters}>
+        {['all', 'active', 'archived'].map(f => (
+          <button
+            key={f}
+            className={`${styles.filterBtn} ${filter === f ? styles.active : ''}`}
+            onClick={() => setFilter(f)}
+          >
+            {f.charAt(0).toUpperCase() + f.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 && <p className={styles.empty}>No question banks found.</p>}
+
+      <div className={styles.grid}>
+        {filtered.map(bank => (
+          <div key={bank.bank_id} className={styles.card} onClick={() => editingBank !== bank.bank_id && navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}>
+            {editingBank === bank.bank_id ? (
+              <form onSubmit={e => handleEditSubmit(e, bank)} onClick={e => e.stopPropagation()}>
+                <input
+                  className={styles.editInput}
+                  value={editForm.bank_name}
+                  onChange={e => setEditForm(prev => ({ ...prev, bank_name: e.target.value }))}
+                  required
+                />
+                <input
+                  className={styles.editInput}
+                  placeholder="Description (optional)"
+                  value={editForm.description}
+                  onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))}
+                />
+                {editFormError && <p className={styles.fieldError}>{editFormError}</p>}
+                <div className={styles.formActions} style={{ marginTop: '0.5rem' }}>
+                  <button type="submit" className={styles.primaryBtn} disabled={savingEdit}>
+                    {savingEdit ? 'Saving...' : 'Save'}
+                  </button>
+                  <button type="button" className={styles.secondaryBtn} disabled={savingEdit} onClick={e => { e.stopPropagation(); setEditingBank(null); setEditFormError('') }}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div className={styles.cardTitle}>{bank.bank_name}</div>
+                {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+                {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                <div className={styles.cardFooter}>
+                  <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
+                    {(bank.status || 'active').charAt(0).toUpperCase() + (bank.status || 'active').slice(1)}
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <button className={styles.secondaryBtn} disabled={busyBankId === bank.bank_id} onClick={e => handleEdit(e, bank)}>Edit</button>
+                    <button className={styles.secondaryBtn} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
+                      {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
+                    </button>
+                    <button className={styles.dangerBtn} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {confirmDelete && (
+        <div className={styles.overlay}>
+          <div className={styles.dialog}>
+            <h2>Delete Question Bank</h2>
+            <p>Are you sure you want to delete "{confirmDelete.bank_name}"? This action cannot be undone.</p>
+            <div className={styles.dialogActions}>
+              <button className={styles.secondaryBtn} disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</button>
+              <button className={styles.dangerBtn} disabled={deleting} onClick={confirmDeleteBank}>
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
