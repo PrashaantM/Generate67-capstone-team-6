@@ -4,6 +4,11 @@ import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
 import UpcomingExams from '../components/dashboard/UpcomingExams'
 import styles from './InstructorDashboard.module.css'
+import {
+  CourseSummaryCard,
+  QuestionBanksSummaryCard,
+  UpcomingExamsSummaryCard,
+} from './SummaryCards'
 
 
 // token helpers
@@ -203,8 +208,19 @@ export default function InstructorDashboard() {
         />
       </div>
 
+<<<<<<< HEAD
       {/* ── upcoming exams detail list ── */}
       <UpcomingExams />
+=======
+      {/* ── summary cards ── */}
+      {!loading && !error && (
+        <div className={styles.detailsGrid}>
+          <CourseSummaryCard courses={stats?.courses ?? []} />
+          <QuestionBanksSummaryCard banks={stats?.question_banks ?? []} />
+          <UpcomingExamsSummaryCard exams={stats?.upcoming_exams ?? []} />
+        </div>
+      )}
+>>>>>>> origin/sidebar-nav
 
       {/* ── getting started (first-time instructors only) ── */}
       {isFirstTime && (
