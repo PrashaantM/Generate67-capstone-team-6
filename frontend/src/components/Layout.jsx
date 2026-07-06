@@ -59,7 +59,9 @@ const ADMIN_NAV = [
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/courses': 'Courses',
+  '/question-banks': 'Question Banks',
   '/exams': 'Exam Management',
+  '/exports': 'Exports',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/permissions': 'Permissions',
 }
@@ -75,6 +77,14 @@ function getPageTitle(pathname) {
 
   if (pathname.startsWith('/exams/')) {
     return 'Exam Details'
+  }
+
+  if (pathname.startsWith('/courses/') && pathname.endsWith('/banks')) {
+    return 'Question Banks'
+  }
+
+  if (pathname.startsWith('/courses/') && pathname.endsWith('/banks')) {
+    return 'Question Banks'
   }
   return PAGE_TITLES[pathname] ?? 'ExamForge'
 }

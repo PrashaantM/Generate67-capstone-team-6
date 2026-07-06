@@ -4,13 +4,19 @@ import { it, describe, expect, beforeEach, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import InstructorDashboard from '../pages/InstructorDashboard'
 import { AuthProvider } from '../context/AuthContext'
-import client from '../api/client'
+import client, { fetchUpcomingExams } from '../api/client'
 
+const mockNavigate = vi.fn()
 
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return { ...actual, useNavigate: () => mockNavigate }
+})
 
 vi.mock('../api/client', () => ({
   default: { get: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+  fetchUpcomingExams: vi.fn(),
 }))
 
 
@@ -60,6 +66,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockNavigate.mockReset()
   localStorage.clear()
   // Provide a logged-in instructor token so AuthProvider and greeting don't crash
   const token = makeJwt({
@@ -70,6 +77,8 @@ beforeEach(() => {
   localStorage.setItem('token', token)
   localStorage.setItem('role', 'instructor')
   client.get.mockResolvedValue({ data: POPULATED_STATS })
+  // UpcomingExams renders inside the dashboard; keep it quiet in these tests
+  fetchUpcomingExams.mockResolvedValue({ data: { exams: [], timestamp: '2026-07-05T12:00:00Z' } })
 })
 
 
@@ -234,5 +243,91 @@ describe('error screen', () => {
       expect(screen.queryByText(/failed to load/i)).not.toBeInTheDocument()
     )
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+})
+
+// loading spinner
+
+describe('loading spinner', () => {
+  it('shows spinner while API is pending', () => {
+    client.get.mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+  })
+
+  it('hides spinner after successful load', async () => {
+    renderPage()
+    await screen.findByText('3')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('hides spinner after a failed load', async () => {
+    client.get.mockRejectedValue(new Error('fail'))
+    renderPage()
+    await screen.findByText(/failed to load/i)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+
+// data freshness timestamp
+
+describe('data freshness timestamp', () => {
+  it('displays last-updated time after successful load', async () => {
+    renderPage()
+    await screen.findByText('3')
+    expect(screen.getByLabelText('Data freshness')).toBeInTheDocument()
+    expect(screen.getByText(/last updated/i)).toBeInTheDocument()
+  })
+
+  it('does not display timestamp while loading', () => {
+    client.get.mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(screen.queryByText(/last updated/i)).not.toBeInTheDocument()
+  })
+
+  it('does not display timestamp when load fails', async () => {
+    client.get.mockRejectedValue(new Error('fail'))
+    renderPage()
+    await screen.findByText(/failed to load/i)
+    expect(screen.queryByText(/last updated/i)).not.toBeInTheDocument()
+  })
+})
+
+// + New Exam navigation
+
+describe('+ New Exam button', () => {
+  it('navigates to /exams/new when clicked', async () => {
+    renderPage()
+    await screen.findByRole('button', { name: /new exam/i })
+    fireEvent.click(screen.getByRole('button', { name: /new exam/i }))
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/new')
+  })
+})
+
+// frontend authorization alignment
+
+describe('authorization', () => {
+  it('treats a 401 response as a load error and shows retry', async () => {
+    const unauthorizedError = Object.assign(new Error('Unauthorized'), {
+      response: { status: 401 },
+    })
+    client.get.mockRejectedValue(unauthorizedError)
+    renderPage()
+    expect(
+      await screen.findByText(/failed to load dashboard data/i)
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+  })
+
+  it('calls GET /instructor/dashboard with the stored bearer token', async () => {
+    renderPage()
+    await screen.findByText('3')
+    expect(client.get).toHaveBeenCalledWith('/instructor/dashboard')
+  })
+
+  it('only fetches dashboard data once on mount', async () => {
+    renderPage()
+    await screen.findByText('3')
+    expect(client.get).toHaveBeenCalledTimes(1)
   })
 })

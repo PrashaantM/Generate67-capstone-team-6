@@ -127,16 +127,6 @@ it('loads workspace links for a course offering detail page', async () => {
     'href',
     '/exams?courseId=1&offeringId=10'
   )
-
-  expect(screen.getByRole('link', { name: /analytics/i })).toHaveAttribute(
-    'href',
-    '/analysis?courseId=1&offeringId=10'
-  )
-
-  expect(screen.getByRole('link', { name: /results/i })).toHaveAttribute(
-    'href',
-    '/results?courseId=1&offeringId=10'
-  )
 })
 
 it('keeps edit button from opening the offering workspace', async () => {

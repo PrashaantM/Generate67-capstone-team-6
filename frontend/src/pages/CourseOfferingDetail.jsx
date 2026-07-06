@@ -62,16 +62,6 @@ export default function CourseOfferingDetail() {
       description: 'Create and manage exams for this offering.',
       to: `/exams?courseId=${courseId}&offeringId=${offeringId}`,
     },
-    {
-      title: 'Analytics',
-      description: 'Review exam and variant analysis for this offering.',
-      to: `/analysis?courseId=${courseId}&offeringId=${offeringId}`,
-    },
-    {
-      title: 'Results',
-      description: 'Upload and review student results for this offering.',
-      to: `/results?courseId=${courseId}&offeringId=${offeringId}`,
-    },
   ]
 
   return (
