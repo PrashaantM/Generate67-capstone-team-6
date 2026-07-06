@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   duplicateExam,
   fetchExams,
@@ -48,6 +48,9 @@ function getStatusClass (status) {
 export default function ExamListView () {
   const navigate = useNavigate()
 
+  const [searchParams] = useSearchParams()
+  const courseId = searchParams.get('courseId')
+  const offeringId = searchParams.get('offeringId')
   const [exams, setExams] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -159,6 +162,15 @@ export default function ExamListView () {
 
   return (
     <div className={styles.page}>
+      {courseId && offeringId && (
+        <button
+          type="button"
+          className={styles.backLink}
+          onClick={() => navigate(`/courses/${courseId}/offerings/${offeringId}`)}
+        >
+          Back to Course Offering
+        </button>
+      )}
       <div className={styles.header}>
         <div>
           <p className={styles.eyebrow}>Exam Management</p>

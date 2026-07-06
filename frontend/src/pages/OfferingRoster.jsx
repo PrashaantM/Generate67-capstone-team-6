@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   addRosterStudent,
   fetchRoster,
   importRosterCsv,
   removeRosterStudent,
 } from '../api/roster'
+import { fetchCourseOfferings } from '../api/courses'
 import styles from './OfferingRoster.module.css'
 
 const EMPTY_FORM = {
@@ -27,7 +28,12 @@ function validateForm(form) {
 
 export default function OfferingRoster() {
   const { offeringId } = useParams()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const courseId = searchParams.get('courseId')
+
   const [students, setStudents] = useState([])
+  const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -45,6 +51,17 @@ export default function OfferingRoster() {
     try {
       const data = await fetchRoster(offeringId)
       setStudents(data)
+
+      if (courseId) {
+        const offeringsResponse = await fetchCourseOfferings(courseId)
+        const selectedOffering = offeringsResponse.data.find(
+          (offering) => String(offering.offering_id) === String(offeringId)
+        )
+
+        if (selectedOffering) {
+          setOfferingLabel(`${selectedOffering.term} ${selectedOffering.year}`)
+        }
+      }
     } catch (err) {
       const detail = err.response?.data?.detail
       setLoadError(typeof detail === 'string' ? detail : 'Failed to load roster')
@@ -52,7 +69,7 @@ export default function OfferingRoster() {
     } finally {
       setLoading(false)
     }
-  }, [offeringId])
+  }, [courseId, offeringId])
 
   useEffect(() => {
     loadRoster()
@@ -145,10 +162,20 @@ export default function OfferingRoster() {
 
   return (
     <div className={styles.page}>
+      {courseId && (
+        <button
+          type="button"
+          className={styles.backLink}
+          onClick={() => navigate(`/courses/${courseId}/offerings/${offeringId}`)}
+        >
+          Back to Course Offering
+        </button>
+      )}
+
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Student Roster</h1>
-          <p className={styles.subtitle}>Offering #{offeringId}</p>
+          <p className={styles.subtitle}>{offeringLabel}</p>
         </div>
       </div>
 

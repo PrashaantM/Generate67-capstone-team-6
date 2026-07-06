@@ -213,3 +213,17 @@
   color: var(--text-2);
   font-size: 14px;
 }
+
+.backLink {
+  width: fit-content;
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}

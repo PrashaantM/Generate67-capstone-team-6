@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
 import styles from './QuestionBanks.module.css'
 
@@ -21,6 +21,8 @@ function getErrorMessage(error, fallback) {
 export default function QuestionBanks() {
   const { courseId } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const offeringId = searchParams.get('offeringId')
   const [banks, setBanks] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -119,7 +121,18 @@ export default function QuestionBanks() {
     <div className={styles.page}>
       <div className={styles.header}>
         <div className={styles.titleBlock}>
-          <button className={styles.backLink} onClick={() => navigate('/courses')}>← Courses</button>
+          <button
+            className={styles.backLink}
+            onClick={() => {
+              if (offeringId) {
+                navigate(`/courses/${courseId}/offerings/${offeringId}`)
+              } else {
+                navigate('/courses')
+              }
+            }}
+          >
+            Back to Course Offering
+          </button>
           <h1>Question Banks</h1>
           <p>Manage question banks for this course</p>
         </div>
