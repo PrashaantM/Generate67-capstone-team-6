@@ -345,6 +345,7 @@ class FakeExamQuestionMutationDB:
             "question_id": question_id,
             "question_number": row["question_number"],
             "marks": float(row["marks"]),
+            "is_mandatory": bool(row.get("is_mandatory", False)),
             **metadata,
         }
 
@@ -388,6 +389,7 @@ class FakeExamQuestionMutationDB:
             exam_question_id = args[1]
             question_number = args[3]
             marks = args[4]
+            is_mandatory = args[5] if len(args) > 5 else None
 
             for row in self.exam_questions:
                 if (
@@ -398,6 +400,8 @@ class FakeExamQuestionMutationDB:
                         row["question_number"] = question_number
                     if marks is not None:
                         row["marks"] = marks
+                    if is_mandatory is not None:
+                        row["is_mandatory"] = is_mandatory
                     return {"exam_question_id": exam_question_id}
 
             return None
@@ -409,6 +413,7 @@ class FakeExamQuestionMutationDB:
                 "question_id": args[1],
                 "question_number": args[2],
                 "marks": args[3],
+                "is_mandatory": args[4] if len(args) > 4 else False,
             }
             self.next_exam_question_id += 1
             self.exam_questions.append(row)
@@ -578,6 +583,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "question_id": 12,
             "question_number": 1,
             "marks": 2.0,
+            "is_mandatory": False,
             "question_text": "What is a loop?",
             "difficulty": "easy",
             "topic": "loops",
@@ -770,6 +776,88 @@ def test_cannot_use_zero_or_negative_marks():
     assert response.status_code == 422
 
 
+
+
+def test_bulk_add_can_mark_question_as_mandatory():
+    db = FakeExamQuestionMutationDB(eligible_question_ids={12})
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {
+                    "question_id": 12,
+                    "question_number": 1,
+                    "marks": 2,
+                    "is_mandatory": True,
+                },
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()[0]["is_mandatory"] is True
+    assert db.exam_questions[0]["is_mandatory"] is True
+
+
+def test_instructor_can_update_exam_question_mandatory_status():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+                "is_mandatory": False,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"is_mandatory": True},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["exam_question_id"] == 10
+    assert response.json()["is_mandatory"] is True
+    assert response.json()["marks"] == 2.0
+    assert response.json()["question_number"] == 1
+    assert db.exam_questions[0]["is_mandatory"] is True
+
+
+def test_instructor_can_update_marks_number_and_mandatory_status():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+                "is_mandatory": False,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"question_number": 3, "marks": 5, "is_mandatory": True},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["question_number"] == 3
+    assert response.json()["marks"] == 5.0
+    assert response.json()["is_mandatory"] is True
+
+
 def test_cannot_modify_another_instructors_exam():
     client = build_test_client(FakeExamQuestionMutationDB(exam_owner_id=2))
 
@@ -904,7 +992,7 @@ def test_cannot_update_exam_question_with_empty_payload():
     )
 
     assert response.status_code == 422
-    assert response.json()["detail"] == "At least one of question_number or marks is required"
+    assert response.json()["detail"] == "At least one of question_number, marks, or is_mandatory is required"
 
 
 def test_cannot_update_exam_question_to_duplicate_number():

@@ -26,6 +26,7 @@ class ExamQuestionCreate(BaseModel):
     question_id: int = Field(..., gt=0)
     question_number: int = Field(..., gt=0)
     marks: float = Field(..., gt=0)
+    is_mandatory: bool = False
 
 
 class ExamQuestionBulkCreate(BaseModel):
@@ -35,6 +36,7 @@ class ExamQuestionBulkCreate(BaseModel):
 class ExamQuestionUpdate(BaseModel):
     question_number: int | None = Field(default=None, gt=0)
     marks: float | None = Field(default=None, gt=0)
+    is_mandatory: bool | None = None
 
 
 class ExamQuestionReorderItem(BaseModel):
@@ -52,6 +54,7 @@ class ExamQuestionResponse(BaseModel):
     question_id: int
     question_number: int
     marks: float
+    is_mandatory: bool
     question_text: str
     difficulty: Literal["easy", "medium", "hard"] | None = None
     topic: str | None = None
