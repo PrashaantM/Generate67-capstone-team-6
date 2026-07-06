@@ -1,5 +1,6 @@
 import React from 'react'
 import CourseOfferingCard from './CourseOfferingCard'
+import styles from '../../pages/CourseDetail.module.css'
 
 export default function CourseOfferingList({
   title,
@@ -7,6 +8,7 @@ export default function CourseOfferingList({
   offerings,
   archived = false,
   saving = false,
+  onEdit,
   onArchive,
   onUnarchive,
 }) {
@@ -15,15 +17,16 @@ export default function CourseOfferingList({
       <h2>{title}</h2>
 
       {offerings.length === 0 ? (
-        <p className="empty-text">{emptyMessage}</p>
+        <p className={styles.empty}>{emptyMessage}</p>
       ) : (
-        <div className="offering-grid">
+        <div className={styles.offeringGrid}>
           {offerings.map((offering) => (
             <CourseOfferingCard
               key={offering.offering_id}
               offering={offering}
               archived={archived}
               saving={saving}
+              onEdit={onEdit}
               onArchive={onArchive}
               onUnarchive={onUnarchive}
             />
