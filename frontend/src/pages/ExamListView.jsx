@@ -328,6 +328,20 @@ export default function ExamListView () {
                                 </button>
                               </>
                             )}
+                            {(exam.status === 'finalized' || exam.status === 'published') && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.menuItem}
+                                aria-label={`View variants for ${exam.exam_title}`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleViewVariants(exam.exam_id)
+                                }}
+                              >
+                                View Variants
+                              </button>
+                            )}
                             <button
                               type="button"
                               role="menuitem"
