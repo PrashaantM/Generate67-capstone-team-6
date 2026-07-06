@@ -19,3 +19,7 @@ export function archiveCourse(courseId) {
 export function unarchiveCourse(courseId) {
   return client.patch(`/courses/${courseId}/unarchive`)
 }
+
+export function fetchCourse(courseId) {
+  return client.get(`/courses/${courseId}`)
+}

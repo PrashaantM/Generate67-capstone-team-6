@@ -1,0 +1,48 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.backButton {
+  width: fit-content;
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.card,
+.nextSteps {
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background: white;
+  padding: 1.5rem;
+}
+
+.code {
+  color: #2563eb;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.card h1 {
+  margin: 0.35rem 0;
+}
+
+.card p,
+.nextSteps p {
+  color: #64748b;
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: capitalize;
+}

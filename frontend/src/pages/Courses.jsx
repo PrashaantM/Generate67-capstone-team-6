@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   archiveCourse,
   createCourse,
@@ -6,6 +7,7 @@ import {
   unarchiveCourse,
   updateCourse,
 } from '../api/courses'
+import styles from './Courses.module.css'
 
 const emptyForm = {
   course_name: '',
@@ -14,9 +16,11 @@ const emptyForm = {
 }
 
 export default function Courses() {
+  const navigate = useNavigate()
   const [courses, setCourses] = useState([])
   const [form, setForm] = useState(emptyForm)
-  const [editingId, setEditingId] = useState(null)
+  const [editingCourse, setEditingCourse] = useState(null)
+  const [showModal, setShowModal] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -39,27 +43,32 @@ export default function Courses() {
     loadCourses()
   }, [])
 
-  function updateForm(field, value) {
-    setForm((current) => ({
-      ...current,
-      [field]: value,
-    }))
-  }
-
-  function startCreate() {
-    setEditingId(null)
+  function openCreateModal() {
+    setEditingCourse(null)
     setForm(emptyForm)
     setError('')
+    setShowModal(true)
   }
 
-  function startEdit(course) {
-    setEditingId(course.course_id)
+  function openEditModal(course) {
+    setEditingCourse(course)
     setForm({
       course_name: course.course_name,
       course_code: course.course_code,
       course_description: course.course_description || '',
     })
     setError('')
+    setShowModal(true)
+  }
+
+  function closeModal() {
+    setShowModal(false)
+    setEditingCourse(null)
+    setForm(emptyForm)
+  }
+
+  function updateForm(field, value) {
+    setForm((current) => ({ ...current, [field]: value }))
   }
 
   async function handleSubmit(event) {
@@ -74,23 +83,23 @@ export default function Courses() {
     }
 
     try {
-      if (editingId) {
-        await updateCourse(editingId, payload)
+      if (editingCourse) {
+        await updateCourse(editingCourse.course_id, payload)
       } else {
         await createCourse(payload)
       }
 
-      setEditingId(null)
-      setForm(emptyForm)
+      closeModal()
       await loadCourses()
     } catch {
-      setError(editingId ? 'Failed to update course.' : 'Failed to create course.')
+      setError(editingCourse ? 'Failed to update course.' : 'Failed to create course.')
     } finally {
       setSaving(false)
     }
   }
 
-  async function handleArchive(courseId) {
+  async function handleArchive(event, courseId) {
+    event.stopPropagation()
     setSaving(true)
     setError('')
 
@@ -104,7 +113,8 @@ export default function Courses() {
     }
   }
 
-  async function handleUnarchive(courseId) {
+  async function handleUnarchive(event, courseId) {
+    event.stopPropagation()
     setSaving(true)
     setError('')
 
@@ -121,113 +131,164 @@ export default function Courses() {
   const activeCourses = courses.filter((course) => course.status === 'active')
   const archivedCourses = courses.filter((course) => course.status === 'archived')
 
-  return (
-    <div>
-      <h1>Courses</h1>
-      <p>Create and manage instructor-owned courses.</p>
+  function renderCourseCard(course, archived = false) {
+    return (
+      <article
+        key={course.course_id}
+        className={`${styles.card} ${archived ? styles.archivedCard : ''}`}
+        onClick={() => navigate(`/courses/${course.course_id}`)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') navigate(`/courses/${course.course_id}`)
+        }}
+      >
+        <div>
+          <div className={styles.cardCode}>{course.course_code}</div>
+          <h3>{course.course_name}</h3>
+          <p>{course.course_description || 'No description added.'}</p>
+        </div>
 
-      {error && <p role="alert">{error}</p>}
+        <div className={styles.cardFooter}>
+          <span className={archived ? styles.archivedBadge : styles.activeBadge}>
+            {course.status}
+          </span>
 
-      <section aria-labelledby="course-form-title">
-        <h2 id="course-form-title">
-          {editingId ? 'Edit Course' : 'Create Course'}
-        </h2>
+          <div className={styles.actions}>
+            {!archived && (
+              <>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    openEditModal(course)
+                  }}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => handleArchive(event, course.course_id)}
+                  disabled={saving}
+                >
+                  Archive
+                </button>
+              </>
+            )}
 
-        <form onSubmit={handleSubmit}>
-          <label>
-            Course code
-            <input
-              value={form.course_code}
-              onChange={(event) => updateForm('course_code', event.target.value)}
-              required
-            />
-          </label>
-
-          <label>
-            Course name
-            <input
-              value={form.course_name}
-              onChange={(event) => updateForm('course_name', event.target.value)}
-              required
-            />
-          </label>
-
-          <label>
-            Description
-            <textarea
-              value={form.course_description}
-              onChange={(event) =>
-                updateForm('course_description', event.target.value)
-              }
-            />
-          </label>
-
-          <button type="submit" disabled={saving}>
-            {editingId ? 'Save Course' : 'Create Course'}
-          </button>
-
-          {editingId && (
-            <button type="button" onClick={startCreate} disabled={saving}>
-              Cancel
-            </button>
-          )}
-        </form>
-      </section>
-
-      <section aria-labelledby="active-courses-title">
-        <h2 id="active-courses-title">Active Courses</h2>
-
-        {loading ? (
-          <p>Loading courses...</p>
-        ) : activeCourses.length === 0 ? (
-          <p>No active courses yet.</p>
-        ) : (
-          activeCourses.map((course) => (
-            <article key={course.course_id}>
-              <h3>{course.course_code}</h3>
-              <p>{course.course_name}</p>
-              {course.course_description && <p>{course.course_description}</p>}
-
-              <button type="button" onClick={() => startEdit(course)}>
-                Edit
-              </button>
+            {archived && (
               <button
                 type="button"
-                onClick={() => handleArchive(course.course_id)}
-                disabled={saving}
-              >
-                Archive
-              </button>
-            </article>
-          ))
-        )}
-      </section>
-
-      <section aria-labelledby="archived-courses-title">
-        <h2 id="archived-courses-title">Archived Courses</h2>
-
-        {loading ? (
-          <p>Loading archived courses...</p>
-        ) : archivedCourses.length === 0 ? (
-          <p>No archived courses.</p>
-        ) : (
-          archivedCourses.map((course) => (
-            <article key={course.course_id}>
-              <h3>{course.course_code}</h3>
-              <p>{course.course_name}</p>
-              {course.course_description && <p>{course.course_description}</p>}
-
-              <button
-                type="button"
-                onClick={() => handleUnarchive(course.course_id)}
+                onClick={(event) => handleUnarchive(event, course.course_id)}
                 disabled={saving}
               >
                 Unarchive
               </button>
-            </article>
-          ))
+            )}
+          </div>
+        </div>
+      </article>
+    )
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div>
+          <h1>Courses</h1>
+          <p>Create and manage instructor-owned courses.</p>
+        </div>
+
+        <button className={styles.primaryButton} onClick={openCreateModal}>
+          + Create Course
+        </button>
+      </div>
+
+      {error && <p className={styles.error} role="alert">{error}</p>}
+
+      <section>
+        <h2>Active Courses</h2>
+
+        {loading ? (
+          <p className={styles.empty}>Loading courses...</p>
+        ) : activeCourses.length === 0 ? (
+          <p className={styles.empty}>No active courses yet.</p>
+        ) : (
+          <div className={styles.grid}>
+            {activeCourses.map((course) => renderCourseCard(course))}
+          </div>
         )}
       </section>
+
+      <section>
+        <h2>Archived Courses</h2>
+
+        {loading ? (
+          <p className={styles.empty}>Loading archived courses...</p>
+        ) : archivedCourses.length === 0 ? (
+          <p className={styles.empty}>No archived courses.</p>
+        ) : (
+          <div className={styles.grid}>
+            {archivedCourses.map((course) => renderCourseCard(course, true))}
+          </div>
+        )}
+      </section>
+
+      {showModal && (
+        <div className={styles.overlay}>
+          <div className={styles.modal}>
+            <h2>{editingCourse ? 'Edit Course' : 'Create Course'}</h2>
+
+            <form onSubmit={handleSubmit} className={styles.form}>
+              <label>
+                Course code
+                <input
+                  value={form.course_code}
+                  onChange={(event) => updateForm('course_code', event.target.value)}
+                  required
+                />
+              </label>
+
+              <label>
+                Course name
+                <input
+                  value={form.course_name}
+                  onChange={(event) => updateForm('course_name', event.target.value)}
+                  required
+                />
+              </label>
+
+              <label>
+                Description
+                <textarea
+                  value={form.course_description}
+                  onChange={(event) =>
+                    updateForm('course_description', event.target.value)
+                  }
+                />
+              </label>
+
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={closeModal}
+                  disabled={saving}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className={styles.primaryButton} disabled={saving}>
+                  {saving
+                    ? 'Saving...'
+                    : editingCourse
+                      ? 'Save Course'
+                      : 'Create Course'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
