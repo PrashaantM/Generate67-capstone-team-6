@@ -6,6 +6,7 @@ import {
   fetchCourse,
   fetchCourseOfferings,
   unarchiveCourseOffering,
+  updateCourseOffering,
 } from '../api/courses'
 import CourseOfferingList from '../components/courseOffering/CourseOfferingList'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
@@ -16,6 +17,7 @@ export default function CourseDetail() {
   const navigate = useNavigate()
   const [course, setCourse] = useState(null)
   const [offerings, setOfferings] = useState([])
+  const [editingOffering, setEditingOffering] = useState(null)
   const [showOfferingModal, setShowOfferingModal] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -44,16 +46,36 @@ export default function CourseDetail() {
     loadCourseWorkspace()
   }, [courseId])
 
-  async function handleCreateOffering(payload) {
+  function openCreateOfferingModal() {
+    setEditingOffering(null)
+    setShowOfferingModal(true)
+  }
+
+  function openEditOfferingModal(offering) {
+    setEditingOffering(offering)
+    setShowOfferingModal(true)
+  }
+
+  function closeOfferingModal() {
+    setEditingOffering(null)
+    setShowOfferingModal(false)
+  }
+
+  async function handleSaveOffering(payload) {
     setSaving(true)
     setError('')
 
     try {
-      await createCourseOffering(courseId, payload)
-      setShowOfferingModal(false)
+      if (editingOffering) {
+        await updateCourseOffering(courseId, editingOffering.offering_id, payload)
+      } else {
+        await createCourseOffering(courseId, payload)
+      }
+
+      closeOfferingModal()
       await loadCourseWorkspace()
     } catch {
-      setError('Failed to create course offering.')
+      setError(editingOffering ? 'Failed to update course offering.' : 'Failed to create course offering.')
     } finally {
       setSaving(false)
     }
@@ -135,12 +157,11 @@ export default function CourseDetail() {
           <button
             type="button"
             className={styles.primaryButton}
-            onClick={() => setShowOfferingModal(true)}
+            onClick={openCreateOfferingModal}
           >
             + Create Offering
           </button>
         )}
-
       </section>
 
       <CourseOfferingList
@@ -148,6 +169,7 @@ export default function CourseDetail() {
         emptyMessage="No active offerings yet."
         offerings={activeOfferings}
         saving={saving}
+        onEdit={openEditOfferingModal}
         onArchive={handleArchiveOffering}
         onUnarchive={handleUnarchiveOffering}
       />
@@ -158,6 +180,7 @@ export default function CourseDetail() {
         offerings={archivedOfferings}
         archived
         saving={saving}
+        onEdit={openEditOfferingModal}
         onArchive={handleArchiveOffering}
         onUnarchive={handleUnarchiveOffering}
       />
@@ -165,9 +188,10 @@ export default function CourseDetail() {
       {showOfferingModal && (
         <CourseOfferingModal
           courseId={courseId}
+          offering={editingOffering}
           saving={saving}
-          onClose={() => setShowOfferingModal(false)}
-          onSubmit={handleCreateOffering}
+          onClose={closeOfferingModal}
+          onSubmit={handleSaveOffering}
         />
       )}
     </div>

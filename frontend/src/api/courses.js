@@ -39,3 +39,7 @@ export function archiveCourseOffering(courseId, offeringId) {
 export function unarchiveCourseOffering(courseId, offeringId) {
   return client.patch(`/courses/${courseId}/offerings/${offeringId}/unarchive`)
 }
+
+export function updateCourseOffering(courseId, offeringId, data) {
+  return client.patch(`/courses/${courseId}/offerings/${offeringId}`, data)
+}
