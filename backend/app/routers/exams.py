@@ -49,6 +49,27 @@ _VARIANT_SELECT = """
 """
 
 
+
+async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
+    row = await db.fetchrow(
+        """
+        SELECT co.offering_id
+        FROM course_offering co
+        JOIN course c ON c.course_id = co.course_id
+        WHERE co.offering_id = $1
+          AND c.created_by_user_id = $2
+        """,
+        offering_id,
+        user_id,
+    )
+
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
     if row is None:
@@ -139,6 +160,7 @@ async def create_exam(
     Create a new exam with draft status.
     """
     user_id = int(current_user["sub"])
+    await _require_owned_offering(db, exam.offering_id, user_id)
 
     row = await db.fetchrow(
         """

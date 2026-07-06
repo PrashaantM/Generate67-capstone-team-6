@@ -1,0 +1,266 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  createExam,
+  fetchExams,
+} from '../api/client'
+import styles from './ExamListView.module.css'
+
+function getErrorMessage (error) {
+  const detail = error.response?.data?.detail
+
+  if (typeof detail === 'string') return detail
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map(item => item.msg || item.message)
+      .filter(Boolean)
+      .join(' ')
+  }
+
+  return error.message || 'Unable to complete the request. Please try again.'
+}
+
+export default function ExamCreatePage () {
+  const navigate = useNavigate()
+
+  const [exams, setExams] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const [form, setForm] = useState({
+    offering_id: '',
+    exam_title: '',
+    exam_date: '',
+    instructions: '',
+    total_marks: '0',
+  })
+
+  const offeringIds = useMemo(() => {
+    const ids = [...new Set(exams.map(exam => exam.offering_id).filter(Boolean))]
+    return ids.sort((left, right) => Number(right) - Number(left))
+  }, [exams])
+
+  useEffect(() => {
+    let active = true
+
+    async function loadExistingExams () {
+      setLoading(true)
+      setError('')
+
+      try {
+        const response = await fetchExams()
+        const rows = response.data || []
+
+        if (!active) return
+
+        setExams(rows)
+
+        const latestOfferingId = [...new Set(rows.map(exam => exam.offering_id).filter(Boolean))]
+          .sort((left, right) => Number(right) - Number(left))[0]
+
+        if (latestOfferingId) {
+          setForm(current => ({
+            ...current,
+            offering_id: String(latestOfferingId),
+          }))
+        }
+      } catch (requestError) {
+        if (active) setError(getErrorMessage(requestError))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadExistingExams()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  function updateField (field, value) {
+    setForm(current => ({
+      ...current,
+      [field]: value,
+    }))
+  }
+
+  async function handleSubmit (event) {
+    event.preventDefault()
+
+    if (saving) return
+
+    const offeringId = Number(form.offering_id)
+    const totalMarks = Number(form.total_marks || 0)
+    const title = form.exam_title.trim()
+
+    if (!offeringId || Number.isNaN(offeringId)) {
+      setError('Offering ID is required.')
+      return
+    }
+
+    if (!title) {
+      setError('Exam title is required.')
+      return
+    }
+
+    if (Number.isNaN(totalMarks) || totalMarks < 0) {
+      setError('Total marks cannot be negative.')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+
+    try {
+      const response = await createExam({
+        offering_id: offeringId,
+        exam_title: title,
+        exam_date: form.exam_date || null,
+        instructions: form.instructions.trim() || null,
+        total_marks: totalMarks,
+      })
+
+      navigate(`/exams/${response.data.exam_id}/build`)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div>
+          <p className={styles.eyebrow}>Exam Management</p>
+          <h1>Create New Exam</h1>
+          <p className={styles.description}>
+            Set exam metadata first, then continue into the builder to select questions.
+          </p>
+        </div>
+
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => navigate('/exams')}
+          >
+            Back to Exams
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      <section className={styles.panel} aria-labelledby="create-exam-heading">
+        <div className={styles.toolbar}>
+          <div>
+            <h2 id="create-exam-heading">Exam Details</h2>
+            <p className={styles.muted}>
+              Draft details can be adjusted before building exam questions.
+            </p>
+          </div>
+        </div>
+
+        {loading ? (
+          <p className={styles.muted}>Loading exam context...</p>
+        ) : (
+          <form className={styles.form} onSubmit={handleSubmit}>
+            <label className={styles.field} htmlFor="exam-title">
+              Exam Title
+              <input
+                id="exam-title"
+                className={styles.input}
+                value={form.exam_title}
+                onChange={event => updateField('exam_title', event.target.value)}
+                placeholder="Example: COSC 499 Midterm Draft"
+              />
+            </label>
+
+            <label className={styles.field} htmlFor="offering-id">
+              Offering ID
+              <input
+                id="offering-id"
+                className={styles.input}
+                list="offering-options"
+                type="number"
+                min="1"
+                value={form.offering_id}
+                onChange={event => updateField('offering_id', event.target.value)}
+                placeholder="Example: 32"
+              />
+              <datalist id="offering-options">
+                {offeringIds.map(offeringId => (
+                  <option key={offeringId} value={offeringId}>
+                    Offering #{offeringId}
+                  </option>
+                ))}
+              </datalist>
+            </label>
+
+            <label className={styles.field} htmlFor="exam-date">
+              Exam Date
+              <input
+                id="exam-date"
+                className={styles.input}
+                type="date"
+                value={form.exam_date}
+                onChange={event => updateField('exam_date', event.target.value)}
+              />
+            </label>
+
+            <label className={styles.field} htmlFor="total-marks">
+              Initial Total Marks
+              <input
+                id="total-marks"
+                className={styles.input}
+                type="number"
+                min="0"
+                step="0.5"
+                value={form.total_marks}
+                onChange={event => updateField('total_marks', event.target.value)}
+              />
+            </label>
+
+            <label className={styles.field} htmlFor="instructions">
+              Instructions
+              <textarea
+                id="instructions"
+                className={styles.textarea}
+                value={form.instructions}
+                onChange={event => updateField('instructions', event.target.value)}
+                placeholder="Optional exam instructions for students."
+                rows={5}
+              />
+            </label>
+
+            <div className={styles.formActions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => navigate('/exams')}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className={styles.primary}
+                disabled={saving}
+              >
+                {saving ? 'Creating...' : 'Create Draft and Build'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+    </div>
+  )
+}

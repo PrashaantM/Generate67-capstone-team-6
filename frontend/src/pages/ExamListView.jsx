@@ -172,8 +172,8 @@ export default function ExamListView () {
           <button
             type="button"
             className={styles.primary}
-            disabled
-            title="Create exams from a course or offering page once offering selection is available."
+            onClick={() => navigate('/exams/new')}
+            disabled={saving}
           >
             + Create New Exam
           </button>

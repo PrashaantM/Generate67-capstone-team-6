@@ -1,0 +1,112 @@
+import React from 'react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('../api/client', () => ({
+  createExam: vi.fn(),
+  fetchExams: vi.fn(),
+}))
+
+import {
+  createExam,
+  fetchExams,
+} from '../api/client'
+import ExamCreatePage from '../pages/ExamCreatePage'
+
+const exams = [
+  {
+    exam_id: 36,
+    offering_id: 32,
+    exam_title: 'Feature 11 Demo Exam',
+    exam_date: '2026-07-05',
+    total_marks: 0,
+    status: 'draft',
+  },
+  {
+    exam_id: 37,
+    offering_id: 33,
+    exam_title: 'Archived Exam',
+    exam_date: '2026-10-15',
+    total_marks: 100,
+    status: 'archived',
+  },
+]
+
+function renderPage () {
+  return render(
+    <MemoryRouter initialEntries={['/exams/new']}>
+      <Routes>
+        <Route path="/exams/new" element={<ExamCreatePage />} />
+        <Route path="/exams/:examId/build" element={<h1>Builder opened</h1>} />
+        <Route path="/exams" element={<h1>Exam list opened</h1>} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchExams.mockResolvedValue({ data: exams })
+  createExam.mockResolvedValue({
+    data: {
+      exam_id: 99,
+      offering_id: 33,
+      exam_title: 'Created Exam',
+      exam_date: '2026-07-20',
+      total_marks: 10,
+      status: 'draft',
+    },
+  })
+})
+
+it('renders create exam metadata form with latest offering prefilled', async () => {
+  renderPage()
+
+  expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
+  expect(screen.getByLabelText(/Offering ID/)).toHaveValue(33)
+  expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
+})
+
+it('creates draft exam from metadata and navigates to builder', async () => {
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'COSC 499 Final Draft' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+  fireEvent.change(screen.getByLabelText(/Initial Total Marks/), {
+    target: { value: '10' },
+  })
+  fireEvent.change(screen.getByLabelText(/Instructions/), {
+    target: { value: 'Answer all questions.' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  await waitFor(() => {
+    expect(createExam).toHaveBeenCalledWith({
+      offering_id: 33,
+      exam_title: 'COSC 499 Final Draft',
+      exam_date: '2026-07-20',
+      instructions: 'Answer all questions.',
+      total_marks: 10,
+    })
+  })
+
+  expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
+})
+
+it('requires an exam title before creating', async () => {
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Exam title is required.')
+  expect(createExam).not.toHaveBeenCalled()
+})

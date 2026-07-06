@@ -178,6 +178,15 @@ describe('ExamListView Component', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/build')
   })
 
+  it('opens the create exam metadata flow', async () => {
+    renderWithRouter(<ExamListView />)
+
+    await screen.findByText('Math Final')
+    fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
+
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/new')
+  })
+
 
   it('navigates to edit when Edit is clicked', async () => {
     renderWithRouter(<ExamListView />)
