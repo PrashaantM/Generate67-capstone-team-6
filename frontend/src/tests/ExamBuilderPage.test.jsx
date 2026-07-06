@@ -7,12 +7,16 @@ vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamQuestions: vi.fn(),
   bulkAttachExamQuestions: vi.fn(),
+  reorderExamQuestions: vi.fn(),
+  updateExamQuestion: vi.fn(),
 }))
 
 import {
   bulkAttachExamQuestions,
   fetchAvailableExamQuestions,
   fetchExamQuestions,
+  reorderExamQuestions,
+  updateExamQuestion,
 } from '../api/client'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
@@ -24,6 +28,36 @@ function renderBuilder(path = '/exams/5/build') {
       </Routes>
     </MemoryRouter>
   )
+}
+
+const attachedQuestion = {
+  exam_question_id: 10,
+  exam_id: 5,
+  question_id: 7,
+  question_number: 1,
+  marks: 2,
+  question_text: 'Existing question',
+  difficulty: 'easy',
+  topic: 'basics',
+  learning_outcome: 'Review basics',
+  status: 'active',
+  bank_id: 3,
+  bank_name: 'COSC 121 Midterm Bank',
+}
+
+const secondAttachedQuestion = {
+  exam_question_id: 11,
+  exam_id: 5,
+  question_id: 8,
+  question_number: 2,
+  marks: 3,
+  question_text: 'Second existing question',
+  difficulty: 'medium',
+  topic: 'recursion',
+  learning_outcome: 'Review recursion',
+  status: 'active',
+  bank_id: 3,
+  bank_name: 'COSC 121 Midterm Bank',
 }
 
 beforeEach(() => {
@@ -55,27 +89,12 @@ beforeEach(() => {
     ],
   })
   fetchExamQuestions.mockResolvedValue({
-    data: [
-      {
-        exam_question_id: 10,
-        exam_id: 5,
-        question_id: 7,
-        question_number: 1,
-        marks: 2,
-        question_text: 'Existing question',
-        difficulty: 'easy',
-        topic: 'basics',
-        learning_outcome: 'Review basics',
-        status: 'active',
-        bank_id: 3,
-        bank_name: 'COSC 121 Midterm Bank',
-      },
-    ],
+    data: [attachedQuestion],
   })
   bulkAttachExamQuestions.mockResolvedValue({
     data: [
       {
-        exam_question_id: 11,
+        exam_question_id: 12,
         exam_id: 5,
         question_id: 12,
         question_number: 2,
@@ -90,14 +109,23 @@ beforeEach(() => {
       },
     ],
   })
+  reorderExamQuestions.mockResolvedValue({ data: [] })
+  updateExamQuestion.mockImplementation((examId, examQuestionId, payload) =>
+    Promise.resolve({
+      data: {
+        ...attachedQuestion,
+        exam_question_id: examQuestionId,
+        marks: payload.marks,
+      },
+    })
+  )
 })
 
 it('loads available and attached exam questions', async () => {
   renderBuilder()
 
-
   expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
-  expect(screen.getByText('Existing question')).toBeInTheDocument()
+  expect(screen.getByText(/Existing question/)).toBeInTheDocument()
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
 })
@@ -125,6 +153,97 @@ it('bulk attaches selected questions with generated question number and default 
   })
 
   expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
+})
+
+it('saves updated marks for the draft', async () => {
+  renderBuilder()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+  await waitFor(() => {
+    expect(reorderExamQuestions).toHaveBeenCalledWith('5', {
+      questions: [
+        {
+          exam_question_id: 10,
+          question_number: 1,
+        },
+      ],
+    })
+  })
+
+  expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, { marks: 4 })
+  expect(await screen.findByText('Exam draft saved.')).toBeInTheDocument()
+})
+
+it('keeps unsaved draft changes dirty after attaching selected questions', async () => {
+  renderBuilder()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  const checkbox = await screen.findByRole('checkbox', {
+    name: /What is a loop?/,
+  })
+
+  fireEvent.click(checkbox)
+  fireEvent.click(screen.getByRole('button', { name: 'Add selected (1)' }))
+
+  expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).not.toBeDisabled()
+})
+
+it('moves questions and saves reordered draft', async () => {
+  fetchExamQuestions.mockResolvedValueOnce({
+    data: [attachedQuestion, secondAttachedQuestion],
+  })
+  updateExamQuestion.mockImplementation((examId, examQuestionId, payload) =>
+    Promise.resolve({
+      data: {
+        ...(examQuestionId === 10 ? attachedQuestion : secondAttachedQuestion),
+        exam_question_id: examQuestionId,
+        marks: payload.marks,
+      },
+    })
+  )
+
+  renderBuilder()
+
+  const moveUpButtons = await screen.findAllByRole('button', { name: 'Move up' })
+  fireEvent.click(moveUpButtons[1])
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+  await waitFor(() => {
+    expect(reorderExamQuestions).toHaveBeenCalledWith('5', {
+      questions: [
+        {
+          exam_question_id: 11,
+          question_number: 1,
+        },
+        {
+          exam_question_id: 10,
+          question_number: 2,
+        },
+      ],
+    })
+  })
+})
+
+it('does not save when marks are invalid', async () => {
+  renderBuilder()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '0' } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Marks must be greater than zero.'
+  )
+  expect(reorderExamQuestions).not.toHaveBeenCalled()
+  expect(updateExamQuestion).not.toHaveBeenCalled()
 })
 
 it('shows invalid exam id message', async () => {
