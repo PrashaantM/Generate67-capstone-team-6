@@ -263,7 +263,18 @@ def test_available_questions_query_is_limited_to_owned_exam_and_banks():
     assert args == (1, 1)
 
 
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+
 class FakeExamQuestionMutationDB:
+    def transaction(self):
+        return _FakeTransaction()
+
     def __init__(
         self,
         *,

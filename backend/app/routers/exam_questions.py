@@ -446,39 +446,40 @@ async def reorder_exam_questions(
     ids_index = len(args) + 1
     args.append(exam_question_ids)
 
-    await db.fetch(
-        f"""
-        UPDATE exam_question eq
-        SET question_number = CASE eq.exam_question_id
-            {' '.join(temporary_case_clauses)}
-            ELSE eq.question_number
-        END
-        FROM exam e
-        WHERE eq.exam_id = e.exam_id
-          AND eq.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND eq.exam_question_id = ANY(${ids_index}::int[])
-        RETURNING eq.exam_question_id
-        """,
-        *args,
-    )
+    async with db.transaction():
+        await db.fetch(
+            f"""
+            UPDATE exam_question eq
+            SET question_number = CASE eq.exam_question_id
+                {' '.join(temporary_case_clauses)}
+                ELSE eq.question_number
+            END
+            FROM exam e
+            WHERE eq.exam_id = e.exam_id
+              AND eq.exam_id = $1
+              AND e.created_by_user_id = $2
+              AND eq.exam_question_id = ANY(${ids_index}::int[])
+            RETURNING eq.exam_question_id
+            """,
+            *args,
+        )
 
-    await db.fetch(
-        f"""
-        UPDATE exam_question eq
-        SET question_number = CASE eq.exam_question_id
-            {' '.join(final_case_clauses)}
-            ELSE eq.question_number
-        END
-        FROM exam e
-        WHERE eq.exam_id = e.exam_id
-          AND eq.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND eq.exam_question_id = ANY(${ids_index}::int[])
-        RETURNING eq.exam_question_id
-        """,
-        *args,
-    )
+        await db.fetch(
+            f"""
+            UPDATE exam_question eq
+            SET question_number = CASE eq.exam_question_id
+                {' '.join(final_case_clauses)}
+                ELSE eq.question_number
+            END
+            FROM exam e
+            WHERE eq.exam_id = e.exam_id
+              AND eq.exam_id = $1
+              AND e.created_by_user_id = $2
+              AND eq.exam_question_id = ANY(${ids_index}::int[])
+            RETURNING eq.exam_question_id
+            """,
+            *args,
+        )
 
     return await _fetch_exam_question_rows(db, exam_id, instructor_id)
 
