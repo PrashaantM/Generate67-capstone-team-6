@@ -25,6 +25,28 @@ class VariantResponse(BaseModel):
     generated_at: datetime
 
 
+class VariantAnswerOptionDetail(BaseModel):
+    option_label: str
+    option_text: str
+
+
+class VariantQuestionDetail(BaseModel):
+    question_number: int
+    question_text: str
+    answer_options: list[VariantAnswerOptionDetail]
+
+
+class VariantDetailResponse(BaseModel):
+    variant_id: int
+    exam_id: int
+    variant_label: str
+    status: VariantStatus
+    generated_at: datetime
+    exam_title: str
+    instructions: str | None = None
+    questions: list[VariantQuestionDetail]
+
+
 class GenerateVariantsResponse(BaseModel):
     exam_id: int
     count: int
