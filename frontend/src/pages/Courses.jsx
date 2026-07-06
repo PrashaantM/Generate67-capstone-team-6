@@ -1,7 +1,7 @@
 // This file is created for implementing Question Bank UI
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fetchCourses, createCourse } from '../api/courses'
+import { fetchCourses, createCourse, fetchCourseOfferings } from '../api/courses'
 
 export default function Courses() {
   const [courses, setCourses] = useState([])
@@ -9,7 +9,20 @@ export default function Courses() {
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ course_name: '', course_code: '', course_description: '' })
+  const [offeringsByCourse, setOfferingsByCourse] = useState({})
   const navigate = useNavigate()
+
+  function loadOfferings(courseId) {
+    if (offeringsByCourse[courseId]) return
+    fetchCourseOfferings(courseId)
+      .then(res => setOfferingsByCourse(prev => ({ ...prev, [courseId]: res.data })))
+      .catch(() => setOfferingsByCourse(prev => ({ ...prev, [courseId]: [] })))
+  }
+
+  function offeringLabel(offering) {
+    const parts = [offering.term, offering.year, offering.section].filter(Boolean)
+    return parts.length ? parts.join(' ') : `Offering #${offering.offering_id}`
+  }
 
   useEffect(() => {
     fetchCourses()
@@ -69,6 +82,26 @@ export default function Courses() {
           <button onClick={() => navigate(`/courses/${course.course_id}/banks`)}>
             Question Banks
           </button>
+          <button onClick={() => loadOfferings(course.course_id)}>
+            View Offerings
+          </button>
+
+          {offeringsByCourse[course.course_id] && (
+            offeringsByCourse[course.course_id].length === 0 ? (
+              <p>No offerings yet.</p>
+            ) : (
+              offeringsByCourse[course.course_id].map(offering => (
+                <div key={offering.offering_id}>
+                  <span>{offeringLabel(offering)}</span>
+                  <button
+                    onClick={() => navigate(`/offerings/${offering.offering_id}/roster`)}
+                  >
+                    Manage Roster
+                  </button>
+                </div>
+              ))
+            )
+          )}
         </div>
       ))}
     </div>
