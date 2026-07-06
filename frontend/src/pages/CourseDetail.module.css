@@ -14,6 +14,7 @@
 }
 
 .card,
+.nextSteps,
 .workspaceHeader {
   border: 1px solid #e2e8f0;
   border-radius: 1rem;
@@ -32,6 +33,7 @@
 }
 
 .card p,
+.nextSteps p,
 .workspaceHeader p {
   color: #64748b;
 }
@@ -56,6 +58,42 @@
   background: #e2e8f0;
   color: #475569;
 }
+
+/* Question Bank workspace card */
+
+.workspaceCard {
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.workspaceCard:hover {
+  border-color: #2563eb;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
+  transform: translateY(-2px);
+}
+
+.workspaceCard:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.workspaceCard h3 {
+  margin: 0 0 0.5rem;
+  color: #1e293b;
+  font-size: 1.1rem;
+}
+
+.workspaceCard p {
+  margin: 0;
+  color: #64748b;
+}
+
+/* Course Offerings */
 
 .workspaceHeader {
   display: flex;
@@ -245,4 +283,21 @@
 .offeringActions {
   display: flex;
   gap: 0.5rem;
+}
+
+.clickableOfferingCard {
+  cursor: pointer;
+}
+
+.clickableOfferingCard:hover,
+.clickableOfferingCard:focus {
+  border-color: #2563eb;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.offeringActions,
+.offeringActions button {
+  cursor: pointer;
 }

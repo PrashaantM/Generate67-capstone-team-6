@@ -23,6 +23,7 @@ import ExportsPage from './pages/ExportsPage'
 import CourseDetail from './pages/CourseDetail'
 import CourseOfferingDetail from './pages/CourseOfferingDetail'
 import ExamAnalysisPage from "./pages/ExamAnalysisPage";
+import ResultsUploadPage from "./pages/ResultsUploadPage";
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -104,6 +105,7 @@ export function AppRoutes() {
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
           <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />
+          <Route path="/results/upload" element={<ResultsUploadPage />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />

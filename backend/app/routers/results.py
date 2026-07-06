@@ -1,20 +1,300 @@
-"""
-Exam results and analytics routes.
+import csv
+from io import StringIO
+from typing import Any
 
-POST /api/v1/exams/{id}/results/upload  — upload a CSV of student results
-GET  /api/v1/exams/{id}/results         — list all results for an exam
-GET  /api/v1/exams/{id}/analytics       — return aggregated score statistics
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-Implementation notes:
-- CSV upload uses python-multipart; validate columns before inserting
-- Score is computed server-side by comparing answers against the variant's answer_key
-- Analytics are pre-computed by the worker; this route reads the cache table
-"""
-from fastapi import APIRouter
-
-router = APIRouter(prefix="/exams", tags=["results"])
+from app.auth_utils import require_instructor
+from app.database import get_db
+from app.schemas.results import ResultImportResponse
 
 
-# TODO: implement CSV upload endpoint
-# TODO: implement results listing endpoint
-# TODO: implement analytics endpoint
+router = APIRouter(prefix="/results", tags=["results"])
+
+
+REQUIRED_COLUMNS = {
+    "student_number",
+    "first_name",
+    "last_name",
+    "email",
+    "variant_label",
+}
+
+
+def _question_number(column_name: str) -> int:
+    return int(column_name.lower().replace("q", ""))
+
+
+def _read_csv_rows(file_contents: bytes) -> tuple[list[dict[str, str]], list[str]]:
+    decoded = file_contents.decode("utf-8-sig")
+    reader = csv.DictReader(StringIO(decoded))
+
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV is missing headers.")
+
+    missing = REQUIRED_COLUMNS - set(reader.fieldnames)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"CSV missing required columns: {', '.join(sorted(missing))}",
+        )
+
+    question_columns = [
+        column
+        for column in reader.fieldnames
+        if column.lower().startswith("q") and column[1:].isdigit()
+    ]
+
+    if not question_columns:
+        raise HTTPException(
+            status_code=400,
+            detail="CSV must include question columns such as q1, q2, q3.",
+        )
+
+    question_columns.sort(key=_question_number)
+    return list(reader), question_columns
+
+
+async def _verify_exam_owner(db: Any, exam_id: int, instructor_id: int) -> None:
+    exam = await db.fetchrow(
+        """
+        SELECT exam_id
+        FROM exam
+        WHERE exam_id = $1
+          AND created_by_user_id = $2
+          AND status != 'archived'
+        """,
+        exam_id,
+        instructor_id,
+    )
+
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found.")
+
+
+async def _find_variant(db: Any, exam_id: int, variant_label: str):
+    return await db.fetchrow(
+        """
+        SELECT variant_id
+        FROM exam_variant
+        WHERE exam_id = $1
+          AND variant_label = $2
+        """,
+        exam_id,
+        variant_label,
+    )
+
+
+async def _find_selected_answer(
+    db: Any,
+    variant_id: int,
+    question_number: int,
+    selected_label: str,
+):
+    return await db.fetchrow(
+        """
+        SELECT
+            vq.variant_question_id,
+            vao.variant_answer_option_id,
+            ao.is_correct,
+            eq.marks
+        FROM variant_question vq
+        JOIN exam_question eq
+            ON eq.exam_question_id = vq.exam_question_id
+        LEFT JOIN variant_answer_option vao
+            ON vao.variant_question_id = vq.variant_question_id
+           AND vao.option_label = $3
+        LEFT JOIN answer_option ao
+            ON ao.answer_option_id = vao.answer_option_id
+        WHERE vq.variant_id = $1
+          AND vq.question_number = $2
+        """,
+        variant_id,
+        question_number,
+        selected_label,
+    )
+
+
+@router.post(
+    "/exams/{exam_id}/upload",
+    response_model=ResultImportResponse,
+)
+async def upload_exam_results(
+    exam_id: int,
+    file: UploadFile = File(...),
+    current_user: dict = Depends(require_instructor),
+    db: Any = Depends(get_db),
+):
+    if not file.filename or not file.filename.endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Only CSV files are supported.")
+
+    await _verify_exam_owner(db, exam_id, int(current_user["sub"]))
+
+    file_contents = await file.read()
+    rows, question_columns = _read_csv_rows(file_contents)
+
+    upload = await db.fetchrow(
+        """
+        INSERT INTO result_upload (
+            exam_id,
+            uploaded_by_user_id,
+            file_name,
+            status
+        )
+        VALUES ($1, $2, $3, 'uploaded')
+        RETURNING upload_id, status
+        """,
+        exam_id,
+        int(current_user["sub"]),
+        file.filename,
+    )
+
+    students_imported = 0
+    responses_imported = 0
+
+    for row in rows:
+        variant_label = row["variant_label"].strip()
+
+        if not variant_label.isdigit():
+            raise HTTPException(
+                status_code=400,
+                detail="Variant label must be a number.",
+            )
+
+        variant = await _find_variant(db, exam_id, variant_label)
+
+        if not variant:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Variant {variant_label} does not exist for this exam.",
+            )
+
+        student = await db.fetchrow(
+            """
+            INSERT INTO student (
+                student_number,
+                first_name,
+                last_name,
+                email
+            )
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (student_number)
+            DO UPDATE SET
+                first_name = EXCLUDED.first_name,
+                last_name = EXCLUDED.last_name,
+                email = EXCLUDED.email
+            RETURNING student_id
+            """,
+            row["student_number"].strip(),
+            row["first_name"].strip(),
+            row["last_name"].strip(),
+            row["email"].strip(),
+        )
+
+        result = await db.fetchrow(
+            """
+            INSERT INTO student_exam_result (
+                upload_id,
+                student_id,
+                variant_id,
+                total_score,
+                percentage
+            )
+            VALUES ($1, $2, $3, 0, 0)
+            RETURNING student_exam_result_id
+            """,
+            upload["upload_id"],
+            student["student_id"],
+            variant["variant_id"],
+        )
+
+        total_score = 0.0
+
+        for column in question_columns:
+            selected_label = row.get(column, "").strip()
+            question_number = _question_number(column)
+
+            selected_answer = await _find_selected_answer(
+                db,
+                variant["variant_id"],
+                question_number,
+                selected_label,
+            )
+
+            if not selected_answer:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Question {column} does not exist for variant {variant_label}.",
+                )
+
+            is_correct = bool(selected_answer["is_correct"])
+            marks_awarded = float(selected_answer["marks"]) if is_correct else 0.0
+            total_score += marks_awarded
+
+            await db.fetchrow(
+                """
+                INSERT INTO student_question_response (
+                    student_exam_result_id,
+                    variant_question_id,
+                    selected_variant_answer_option_id,
+                    is_correct,
+                    marks_awarded
+                )
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING student_question_response_id
+                """,
+                result["student_exam_result_id"],
+                selected_answer["variant_question_id"],
+                selected_answer["variant_answer_option_id"],
+                is_correct,
+                marks_awarded,
+            )
+
+            responses_imported += 1
+
+        exam_total = await db.fetchrow(
+            """
+            SELECT total_marks
+            FROM exam
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+
+        total_marks = float(exam_total["total_marks"] or 0)
+        percentage = round((total_score / total_marks) * 100, 2) if total_marks else 0
+
+        await db.fetchrow(
+            """
+            UPDATE student_exam_result
+            SET total_score = $1,
+                percentage = $2
+            WHERE student_exam_result_id = $3
+            RETURNING student_exam_result_id
+            """,
+            total_score,
+            percentage,
+            result["student_exam_result_id"],
+        )
+
+        students_imported += 1
+
+    processed_upload = await db.fetchrow(
+        """
+        UPDATE result_upload
+        SET status = 'processed'
+        WHERE upload_id = $1
+        RETURNING status
+        """,
+        upload["upload_id"],
+    )
+
+    return ResultImportResponse(
+        exam_id=exam_id,
+        upload_id=upload["upload_id"],
+        file_name=file.filename,
+        status=processed_upload["status"],
+        students_imported=students_imported,
+        responses_imported=responses_imported,
+        analyze_url=f"/exams/{exam_id}/analysis",
+    )

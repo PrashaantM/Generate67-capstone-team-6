@@ -33,14 +33,9 @@ const INSTRUCTOR_NAV = [
     section: 'Teaching',
     items: [
       { label: 'Courses', to: '/courses', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
-      { label: 'Question Banks', to: '/question-banks', icon: 'M9 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M15 3l2 2-8 8H7v-2l8-8z' },
-      { label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
-    ],
-  },
-  {
-    section: 'Data',
-    items: [
-      { label: 'Exports', to: '/exports', icon: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4' },
+      // NEW EXAM LINK
+      {label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'},
+      { label: 'Results Upload', to: '/results/upload', icon: 'M4 4h12v12H4zM7 8h6M7 11h6M7 14h3' },
     ],
   },
 ]
@@ -88,9 +83,6 @@ function getPageTitle(pathname) {
     return 'Question Banks'
   }
 
-  if (pathname.startsWith('/courses/') && pathname.endsWith('/banks')) {
-    return 'Question Banks'
-  }
   return PAGE_TITLES[pathname] ?? 'ExamForge'
 }
 
