@@ -2,11 +2,19 @@ import React, { useEffect, useState } from 'react'
 import { downloadExport, fetchExams, fetchVariants } from '../api/client'
 import styles from './ExportsPage.module.css'
 
+const STATUS_FILTERS = [
+  { label: 'All', value: 'all' },
+  { label: 'Finalized', value: 'finalized' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'Archived', value: 'archived' },
+]
+
 export default function ExportsPage() {
   const [exams, setExams] = useState([])
   const [variants, setVariants] = useState([])
   const [selectedExamId, setSelectedExamId] = useState('')
   const [selectedVariantId, setSelectedVariantId] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [examsLoading, setExamsLoading] = useState(true)
   const [variantsLoading, setVariantsLoading] = useState(false)
   const [downloading, setDownloading] = useState(null)
@@ -54,6 +62,21 @@ export default function ExportsPage() {
     }
   }
 
+  const filteredExams = statusFilter === 'all'
+    ? exams
+    : exams.filter(e => e.status === statusFilter)
+
+  function handleFilterChange(value) {
+    setStatusFilter(value)
+    const nextFiltered = value === 'all' ? exams : exams.filter(e => e.status === value)
+    if (!nextFiltered.some(e => String(e.exam_id) === selectedExamId)) {
+      setSelectedExamId('')
+      setSelectedVariantId('')
+      setVariants([])
+      setError('')
+    }
+  }
+
   const selectedVariant = variants.find(v => String(v.variant_id) === String(selectedVariantId))
 
   return (
@@ -75,6 +98,17 @@ export default function ExportsPage() {
           <label className={styles.label} htmlFor="exam-select">
             Exam
           </label>
+          <div className={styles.filterRow}>
+            {STATUS_FILTERS.map(f => (
+              <button
+                key={f.value}
+                className={`${styles.filterPill} ${statusFilter === f.value ? styles.filterPillActive : ''}`}
+                onClick={() => handleFilterChange(f.value)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
           {examsLoading ? (
             <p className={styles.muted}>Loading exams…</p>
           ) : (
@@ -85,7 +119,7 @@ export default function ExportsPage() {
               onChange={handleExamChange}
             >
               <option value="">— Select an exam —</option>
-              {exams.map(exam => (
+              {filteredExams.map(exam => (
                 <option key={exam.exam_id} value={exam.exam_id}>
                   {exam.exam_title}{' '}
                   {exam.status !== 'finalized' ? `(${exam.status})` : ''}
