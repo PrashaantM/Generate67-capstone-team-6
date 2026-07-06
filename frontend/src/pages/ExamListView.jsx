@@ -34,6 +34,10 @@ export default function ExamListView() {
     navigate(`/exams/${examId}/edit`);
   };
 
+  const handleViewVariants = (examId) => {
+    navigate(`/exams/${examId}`);
+  };
+
   const handleDuplicate = async (examId) => {
     try {
       const response = await duplicateExam(examId);
@@ -140,6 +144,16 @@ export default function ExamListView() {
                       >
                         Duplicate
                       </button>
+                      {exam.status === 'finalized' && (
+                        <button
+                          type="button"
+                          aria-label={`View variants for ${exam.exam_title}`}
+                          onClick={() => handleViewVariants(exam.exam_id)}
+                          className="text-green-700 hover:underline text-sm"
+                        >
+                          Variants
+                        </button>
+                      )}
                       {exam.status !== 'archived' && (
                         <button
                           type="button"
