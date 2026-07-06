@@ -108,8 +108,13 @@ describe('ExamAnalysisPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Exam Similarity Analysis' })).toBeInTheDocument()
     expect(screen.getByText(/Compares correctness rates/)).toBeInTheDocument()
-    expect(screen.getByText(/"exam_id": 10/)).toBeInTheDocument()
-    expect(screen.getByText(/"overall_similarity_score": 0.85/)).toBeInTheDocument()
+    expect(screen.getByText('Overall Similarity')).toBeInTheDocument()
+    expect(screen.getByText('85%')).toBeInTheDocument()
+    expect(screen.getByText('Variants Compared')).toBeInTheDocument()
+    expect(screen.getByText('Questions Analyzed')).toBeInTheDocument()
+    expect(screen.getAllByText('2')).toHaveLength(2)
+    expect(screen.getByText('Question-Level Similarity')).toBeInTheDocument()
+    expect(screen.getByText('90%')).toBeInTheDocument()
   })
 
   it('loads similarity for the exam id from the route', async () => {
