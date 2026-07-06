@@ -17,7 +17,6 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
-  createExam: vi.fn(),
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),
 }))
@@ -60,16 +59,6 @@ describe('ExamListView Component', () => {
     vi.clearAllMocks()
     mockNavigate.mockReset()
     api.fetchExams.mockResolvedValue({ data: [EXAM] })
-    api.createExam.mockResolvedValue({
-      data: {
-        exam_id: 99,
-        offering_id: 32,
-        exam_title: 'Created Exam',
-        exam_date: null,
-        total_marks: 0,
-        status: 'draft',
-      },
-    })
     api.updateExam.mockResolvedValue({ data: { ...EXAM, status: 'archived' } })
     api.duplicateExam.mockResolvedValue({
       data: { ...EXAM, exam_id: 202, exam_title: 'Math Final (Copy)' },
@@ -86,7 +75,7 @@ describe('ExamListView Component', () => {
     expect(examTitle).toBeInTheDocument()
     expect(screen.getByText('2026-12-15')).toBeInTheDocument()
     expect(screen.getByText('100')).toBeInTheDocument()
-    expect(screen.getByText('Draft')).toBeInTheDocument()
+    expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
     expect(screen.getByTestId('exam-table')).toBeInTheDocument()
   })
 
@@ -186,29 +175,9 @@ describe('ExamListView Component', () => {
     await screen.findByText('Math Final')
     fireEvent.click(screen.getByRole('button', { name: 'Build Exam' }))
 
-    expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/101/build')
   })
 
-  it('creates a default draft exam and navigates to builder', async () => {
-    api.fetchExams.mockResolvedValue({ data: [EXAM, ARCHIVED_EXAM] })
-
-    renderPageWithRealRoutes()
-
-    await screen.findByText('Math Final')
-    fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
-
-    await waitFor(() => {
-      expect(api.createExam).toHaveBeenCalledWith(
-        expect.objectContaining({
-          offering_id: 33,
-          exam_title: 'New Draft Exam',
-          total_marks: 0,
-        })
-      )
-    })
-
-    expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
-  })
 
   it('navigates to edit when Edit is clicked', async () => {
     renderWithRouter(<ExamListView />)

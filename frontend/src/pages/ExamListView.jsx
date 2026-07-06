@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  createExam,
   duplicateExam,
   fetchExams,
   updateExam,
@@ -111,36 +110,6 @@ export default function ExamListView () {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function handleCreateExam () {
-    if (saving) return
-
-    const offeringId = Number(offeringIds[0])
-    if (!offeringId || Number.isNaN(offeringId)) {
-      setError('Cannot create an exam yet because no offering ID is available.')
-      return
-    }
-
-    setSaving(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      const response = await createExam({
-        offering_id: offeringId,
-        exam_title: 'New Draft Exam',
-        exam_date: null,
-        instructions: null,
-        total_marks: 0,
-      })
-
-      navigate(`/exams/${response.data.exam_id}/build`)
-    } catch (requestError) {
-      setError(getErrorMessage(requestError))
-    } finally {
-      setSaving(false)
-    }
-  }
-
   function handleEdit (examId) {
     navigate(`/exams/${examId}/edit`)
   }
@@ -195,7 +164,7 @@ export default function ExamListView () {
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>Manage Exams</h1>
           <p className={styles.description}>
-            Create draft exams, open the builder for drafts, and manage existing exams.
+            Open the builder for draft exams and manage existing exams.
           </p>
         </div>
 
@@ -203,10 +172,10 @@ export default function ExamListView () {
           <button
             type="button"
             className={styles.primary}
-            onClick={handleCreateExam}
-            disabled={saving}
+            disabled
+            title="Create exams from a course or offering page once offering selection is available."
           >
-            {saving ? 'Creating...' : '+ Create New Exam'}
+            + Create New Exam
           </button>
         </div>
       </div>
