@@ -1,67 +1,168 @@
-// This file is created for implementing Question Bank UI
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import '@testing-library/jest-dom/vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { beforeEach, expect, it, vi } from 'vitest'
 
-import { fetchCourses, createCourse, fetchCourseOfferings } from '../api/courses'
 import Courses from '../pages/Courses'
+import CourseDetail from '../pages/CourseDetail'
+import {
+  archiveCourse,
+  createCourse,
+  fetchCourse,
+  fetchCourses,
+  unarchiveCourse,
+  updateCourse,
+} from '../api/courses'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
+  fetchCourse: vi.fn(),
   createCourse: vi.fn(),
-  fetchCourseOfferings: vi.fn(),
+  updateCourse: vi.fn(),
+  archiveCourse: vi.fn(),
+  unarchiveCourse: vi.fn(),
 }))
 
-function renderPage() {
+const courses = [
+  {
+    course_id: 1,
+    course_code: 'COSC499',
+    course_name: 'Capstone Project',
+    course_description: 'ExamForge course',
+    status: 'active',
+  },
+  {
+    course_id: 2,
+    course_code: 'COSC310',
+    course_name: 'Software Engineering',
+    course_description: null,
+    status: 'archived',
+  },
+]
+
+function renderCourses() {
   return render(
-    <MemoryRouter initialEntries={['/courses']}>
-      <Routes>
-        <Route path="/courses" element={<Courses />} />
-        <Route path="/courses/:courseId/banks" element={<div>Question Banks Page</div>} />
-        <Route path="/offerings/:offeringId/roster" element={<div>Offering Roster Page</div>} />
-      </Routes>
+    <MemoryRouter>
+      <Courses />
     </MemoryRouter>
   )
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchCourses.mockResolvedValue({ data: courses })
+})
 
-describe('Courses page', () => {
-  it('renders course list after loading', async () => {
-    fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_name: 'Intro to Computing', course_code: 'COSC 101' }] })
-    renderPage()
-    expect(await screen.findByText('COSC 101 — Intro to Computing')).toBeInTheDocument()
+it('loads active and archived courses', async () => {
+  renderCourses()
+
+  expect(await screen.findByText('COSC499')).toBeInTheDocument()
+  expect(screen.getByText('Capstone Project')).toBeInTheDocument()
+  expect(screen.getByText('COSC310')).toBeInTheDocument()
+  expect(screen.getByText('Software Engineering')).toBeInTheDocument()
+})
+
+it('creates a course from the modal', async () => {
+  const user = userEvent.setup()
+  createCourse.mockResolvedValue({ data: courses[0] })
+
+  renderCourses()
+
+  await user.click(await screen.findByRole('button', { name: /\+ create course/i }))
+
+  const dialog = screen
+    .getByRole('heading', { name: 'Create Course' })
+    .closest('div')
+
+  await user.type(within(dialog).getByLabelText(/course code/i), 'COSC101')
+  await user.type(within(dialog).getByLabelText(/course name/i), 'Intro CS')
+  await user.type(within(dialog).getByLabelText(/description/i), 'Basics')
+
+  await user.click(within(dialog).getByRole('button', { name: /^create course$/i }))
+
+  await waitFor(() => {
+    expect(createCourse).toHaveBeenCalledWith({
+      course_code: 'COSC101',
+      course_name: 'Intro CS',
+      course_description: 'Basics',
+    })
   })
 
-  it('navigates to question banks page on button click', async () => {
-    fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_name: 'Intro to Computing', course_code: 'COSC 101' }] })
-    renderPage()
-    await screen.findByText('COSC 101 — Intro to Computing')
-    fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
-    expect(await screen.findByText('Question Banks Page')).toBeInTheDocument()
+  expect(fetchCourses).toHaveBeenCalledTimes(2)
+})
+
+it('edits an active course', async () => {
+  const user = userEvent.setup()
+  updateCourse.mockResolvedValue({ data: courses[0] })
+
+  renderCourses()
+
+  await screen.findByText('COSC499')
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+  const nameInput = screen.getByLabelText(/course name/i)
+  await user.clear(nameInput)
+  await user.type(nameInput, 'Updated Capstone')
+
+  await user.click(screen.getByRole('button', { name: /save course/i }))
+
+  await waitFor(() => {
+    expect(updateCourse).toHaveBeenCalledWith(1, {
+      course_code: 'COSC499',
+      course_name: 'Updated Capstone',
+      course_description: 'ExamForge course',
+    })
+  })
+})
+
+it('archives an active course', async () => {
+  const user = userEvent.setup()
+  archiveCourse.mockResolvedValue({
+    data: { ...courses[0], status: 'archived' },
   })
 
-  it('shows offerings and navigates to roster on Manage Roster click', async () => {
-    fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_name: 'Intro to Computing', course_code: 'COSC 101' }] })
-    fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 5, term: 'Fall', year: 2026, section: '001' }] })
-    renderPage()
-    await screen.findByText('COSC 101 — Intro to Computing')
-    fireEvent.click(screen.getByRole('button', { name: 'View Offerings' }))
-    await screen.findByText('Fall 2026 001')
-    fireEvent.click(screen.getByRole('button', { name: 'Manage Roster' }))
-    expect(await screen.findByText('Offering Roster Page')).toBeInTheDocument()
+  renderCourses()
+
+  await screen.findByText('COSC499')
+  await user.click(screen.getByRole('button', { name: 'Archive' }))
+
+  await waitFor(() => {
+    expect(archiveCourse).toHaveBeenCalledWith(1)
+  })
+})
+
+it('unarchives an archived course', async () => {
+  const user = userEvent.setup()
+  unarchiveCourse.mockResolvedValue({
+    data: { ...courses[1], status: 'active' },
   })
 
-  it('creates a course and adds it to the list', async () => {
-    fetchCourses.mockResolvedValue({ data: [] })
-    createCourse.mockResolvedValue({ data: { course_id: 1, course_name: 'Data Structures', course_code: 'COSC 221' } })
-    renderPage()
-    await screen.findByText('No courses yet.')
-    fireEvent.click(screen.getByRole('button', { name: '+ New Course' }))
-    fireEvent.change(screen.getByPlaceholderText('Course Name'), { target: { value: 'Data Structures' } })
-    fireEvent.change(screen.getByPlaceholderText('Course Code'), { target: { value: 'COSC 221' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-    expect(await screen.findByText('COSC 221 — Data Structures')).toBeInTheDocument()
+  renderCourses()
+
+  await screen.findByText('COSC310')
+  await user.click(screen.getByRole('button', { name: 'Unarchive' }))
+
+  await waitFor(() => {
+    expect(unarchiveCourse).toHaveBeenCalledWith(2)
   })
+})
+
+it('loads a single course detail page', async () => {
+  fetchCourse.mockResolvedValue({ data: courses[0] })
+
+  render(
+    <MemoryRouter initialEntries={['/courses/1']}>
+      <Routes>
+        <Route path="/courses/:courseId" element={<CourseDetail />} />
+      </Routes>
+    </MemoryRouter>
+  )
+
+  expect(
+    await screen.findByRole('heading', { name: 'Capstone Project' })
+  ).toBeInTheDocument()
+
+  expect(fetchCourse).toHaveBeenCalledWith('1')
 })
