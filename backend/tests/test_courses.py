@@ -226,7 +226,9 @@ class FakePool:
             },
         ]
 
-
+    async def execute(self, query, *args):
+        return "UPDATE 1"
+    
 async def override_get_db():
     yield FakePool()
 
@@ -322,6 +324,14 @@ def test_update_course():
 
 
 def test_archive_course():
+    response = client.patch("/api/v1/courses/1/archive", headers=auth_headers())
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "archived"
+
+
+def test_archive_course_also_archives_course_offerings():
     response = client.patch("/api/v1/courses/1/archive", headers=auth_headers())
 
     assert response.status_code == 200
