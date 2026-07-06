@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
+import UpcomingExams from '../components/dashboard/UpcomingExams'
 import styles from './InstructorDashboard.module.css'
 
 
@@ -201,6 +202,9 @@ export default function InstructorDashboard() {
           subGreen={stats?.question_bank_count > 0}
         />
       </div>
+
+      {/* ── upcoming exams detail list ── */}
+      <UpcomingExams />
 
       {/* ── getting started (first-time instructors only) ── */}
       {isFirstTime && (
