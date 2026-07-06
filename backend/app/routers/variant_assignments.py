@@ -1,0 +1,192 @@
+"""
+Feature 5 / Feature 13: Student variant assignment endpoints.
+
+UR2.13 — Track which student receives which variant.
+UR2.16 — Track which students receive which version for scoring alignment.
+FR13.5 — Support assigning variants for students where roster data exists.
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.auth_utils import require_instructor
+from app.database import get_db
+from app.schemas.variant_assignments import (
+    VariantAssignmentResponse,
+    VariantAssignmentUpsert,
+)
+
+router = APIRouter(prefix="/exams", tags=["variant-assignments"])
+
+_EXAM_OWNER_SELECT = """
+    SELECT
+        exam_id,
+        offering_id,
+        created_by_user_id
+    FROM exam
+    WHERE exam_id = $1
+"""
+
+_ASSIGNMENT_SELECT = """
+    SELECT
+        sva.assignment_id,
+        sva.exam_id,
+        sva.student_id,
+        s.student_number,
+        s.first_name,
+        s.last_name,
+        sva.variant_id,
+        ev.variant_label,
+        sva.assigned_at
+    FROM student_variant_assignment sva
+    JOIN student s ON s.student_id = sva.student_id
+    JOIN exam_variant ev ON ev.variant_id = sva.variant_id
+"""
+
+
+async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
+    row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam not found",
+        )
+
+    if int(current_user["sub"]) != row["created_by_user_id"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to manage this exam",
+        )
+
+    return dict(row)
+
+
+async def _require_roster_student(db, offering_id: int, student_id: int) -> None:
+    row = await db.fetchrow(
+        """
+        SELECT offering_roster_id
+        FROM offering_roster
+        WHERE offering_id = $1
+          AND student_id = $2
+        """,
+        offering_id,
+        student_id,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found on offering roster",
+        )
+
+
+async def _require_exam_variant(db, exam_id: int, variant_id: int) -> None:
+    row = await db.fetchrow(
+        """
+        SELECT variant_id
+        FROM exam_variant
+        WHERE variant_id = $1
+          AND exam_id = $2
+        """,
+        variant_id,
+        exam_id,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Variant not found for this exam",
+        )
+
+
+async def _fetch_assignment(db, assignment_id: int) -> dict:
+    row = await db.fetchrow(
+        f"{_ASSIGNMENT_SELECT} WHERE sva.assignment_id = $1",
+        assignment_id,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Assignment could not be loaded",
+        )
+    return dict(row)
+
+
+@router.get(
+    "/{exam_id}/variant-assignments",
+    response_model=list[VariantAssignmentResponse],
+)
+async def list_variant_assignments(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """List variant assignments for an owned exam."""
+    await _require_owned_exam(db, exam_id, current_user)
+
+    rows = await db.fetch(
+        f"{_ASSIGNMENT_SELECT} WHERE sva.exam_id = $1 "
+        "ORDER BY s.last_name, s.first_name, s.student_number",
+        exam_id,
+    )
+    return [dict(row) for row in rows]
+
+
+@router.put(
+    "/{exam_id}/variant-assignments/{student_id}",
+    response_model=VariantAssignmentResponse,
+)
+async def upsert_variant_assignment(
+    exam_id: int,
+    student_id: int,
+    payload: VariantAssignmentUpsert,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Assign or update which variant a roster student receives."""
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    await _require_roster_student(db, exam["offering_id"], student_id)
+    await _require_exam_variant(db, exam_id, payload.variant_id)
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO student_variant_assignment (exam_id, student_id, variant_id)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (exam_id, student_id) DO UPDATE SET
+            variant_id = EXCLUDED.variant_id,
+            assigned_at = CURRENT_TIMESTAMP
+        RETURNING assignment_id
+        """,
+        exam_id,
+        student_id,
+        payload.variant_id,
+    )
+
+    return await _fetch_assignment(db, row["assignment_id"])
+
+
+@router.delete(
+    "/{exam_id}/variant-assignments/{student_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_variant_assignment(
+    exam_id: int,
+    student_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Remove a student's variant assignment for an exam."""
+    await _require_owned_exam(db, exam_id, current_user)
+
+    result = await db.execute(
+        """
+        DELETE FROM student_variant_assignment
+        WHERE exam_id = $1
+          AND student_id = $2
+        """,
+        exam_id,
+        student_id,
+    )
+
+    if result == "DELETE 0":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found",
+        )

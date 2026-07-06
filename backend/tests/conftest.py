@@ -56,6 +56,8 @@ SCHEMA_FILES = (
     "03_exams_results.sql",
     "04_question_bank.sql",
     "05_offering_roster.sql",
+    "06_exam_question_pools.sql",
+    "07_student_variant_assignment.sql",
 )
 
 
