@@ -150,6 +150,7 @@ export default function CourseDetail() {
       <CourseOfferingList
         title="Active Offerings"
         emptyMessage="No active offerings yet."
+        courseId={courseId}
         offerings={activeOfferings}
         saving={saving}
         onEdit={openEditOfferingModal}
@@ -160,6 +161,7 @@ export default function CourseDetail() {
       <CourseOfferingList
         title="Archived Offerings"
         emptyMessage="No archived offerings."
+        courseId={courseId}
         offerings={archivedOfferings}
         archived
         saving={saving}
