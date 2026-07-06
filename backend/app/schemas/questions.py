@@ -168,3 +168,13 @@ class QuestionResponse(BaseModel):
     learning_outcome: Optional[str] = None
     status: QuestionStatus
     answer_options: list[AnswerOptionResponse]
+
+
+class QuestionImportRowError(BaseModel):
+    row: int
+    message: str
+
+
+class QuestionImportResponse(BaseModel):
+    added: int
+    errors: list[QuestionImportRowError]
