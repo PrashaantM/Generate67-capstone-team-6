@@ -246,7 +246,7 @@ describe('QuestionBanks page', () => {
     await screen.findByText('Easy Bank')
     expect(screen.getByText('Hard Bank')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hard' }))
+    fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'hard' } })
 
     expect(screen.queryByText('Easy Bank')).not.toBeInTheDocument()
     expect(screen.getByText('Hard Bank')).toBeInTheDocument()

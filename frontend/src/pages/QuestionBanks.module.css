@@ -6,18 +6,28 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #4b5563;
 }
 
 .titleBlock h1 {
   font-size: 1.75rem;
   font-weight: 700;
-  margin: 0 0 0.25rem;
+  margin: 0;
 }
 
-.titleBlock p {
-  color: #6b7280;
-  margin: 0;
+.description {
+  color: #4b5563;
+  margin: 0.5rem 0 0;
   font-size: 0.9rem;
 }
 
@@ -26,7 +36,7 @@
   border: none;
   padding: 0;
   color: #2563eb;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   font-size: 0.875rem;
   margin-bottom: 0.5rem;
@@ -36,23 +46,76 @@
   text-decoration: underline;
 }
 
-.primaryBtn {
-  padding: 0.55rem 1rem;
-  background: #2563eb;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  font-weight: 600;
+.primary,
+.secondary,
+.danger {
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
+  padding: 0.65rem 1rem;
   white-space: nowrap;
 }
 
-.primaryBtn:hover {
+.primary {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.primary:hover {
   background: #1d4ed8;
+}
+
+.secondary {
+  border: 1px solid #9ca3af;
+  background: #fff;
+  color: #111827;
+}
+
+.danger {
+  border: 1px solid #dc2626;
+  background: #fff;
+  color: #991b1b;
+}
+
+.danger:hover {
+  background: #fef2f2;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.success,
+.error {
+  border-radius: 4px;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.success {
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.error {
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.message {
+  color: #4b5563;
 }
 
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.5rem;
 }
@@ -64,6 +127,7 @@
   background: #fff;
   cursor: pointer;
   font-size: 0.875rem;
+  font-weight: 700;
   color: #374151;
 }
 
@@ -85,7 +149,7 @@
 
 .card {
   background: #fff;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #d1d5db;
   border-radius: 8px;
   padding: 1.25rem;
   cursor: pointer;
@@ -122,26 +186,26 @@
 }
 
 .badge {
-  display: inline-block;
-  padding: 0.2rem 0.6rem;
+  display: inline-flex;
+  padding: 0.25rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 
 .badgeActive {
-  background: #d1fae5;
-  color: #065f46;
+  background: #f0fdf4;
+  color: #166534;
 }
 
 .badgeArchived {
-  background: #e5e7eb;
-  color: #6b7280;
+  background: #fef2f2;
+  color: #991b1b;
 }
 
 .form {
   background: #fff;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #d1d5db;
   border-radius: 8px;
   padding: 1.25rem;
   margin-bottom: 1.5rem;
@@ -159,8 +223,8 @@
 
 .form input {
   padding: 0.5rem 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
   font-size: 0.875rem;
   width: 100%;
   box-sizing: border-box;
@@ -168,21 +232,11 @@
 
 .formActions {
   display: flex;
-  gap: 0.5rem;
-}
-
-.secondaryBtn {
-  padding: 0.45rem 0.9rem;
-  background: #fff;
-  color: #374151;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.875rem;
+  gap: 0.75rem;
 }
 
 .fieldError {
-  color: #dc2626;
+  color: #991b1b;
   font-size: 0.8rem;
   margin: 0;
 }
@@ -192,15 +246,18 @@
   width: 100%;
   box-sizing: border-box;
   padding: 0.4rem 0.6rem;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
   font-size: 0.875rem;
   margin-bottom: 0.5rem;
 }
 
 .empty {
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  padding: 2rem;
+  text-align: center;
   color: #6b7280;
-  margin-top: 2rem;
 }
 
 .overlay {
@@ -236,20 +293,16 @@
 .dialogActions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 
-.dangerBtn {
-  padding: 0.45rem 0.9rem;
-  background: #dc2626;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
 
-.dangerBtn:hover {
-  background: #b91c1c;
+  .header {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
