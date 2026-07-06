@@ -111,3 +111,29 @@ export function updateExam (examId, payload) {
 export function duplicateExam (examId) {
   return client.post(`/exams/${examId}/duplicate`)
 }
+
+export function fetchVariants (examId) {
+  return client.get(`/exams/${examId}/variants`)
+}
+
+export function getExportUrl (examId, variantId, format) {
+  const base = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  const token = localStorage.getItem('token')
+  return `${base}/api/v1/exports/${examId}/variants/${variantId}/${format}?token=${token}`
+}
+
+export async function downloadExport (examId, variantId, format) {
+  const response = await client.get(
+    `/exports/${examId}/variants/${variantId}/${format}`,
+    { responseType: 'blob' }
+  )
+  const mimeType = format === 'pdf'
+    ? 'application/pdf'
+    : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const url = URL.createObjectURL(new Blob([response.data], { type: mimeType }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `exam_${examId}_variant_${variantId}.${format}`
+  a.click()
+  URL.revokeObjectURL(url)
+}
