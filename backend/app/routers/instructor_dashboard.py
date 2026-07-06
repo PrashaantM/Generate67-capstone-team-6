@@ -47,9 +47,10 @@ SELECT
 """
 
 _COURSES_QUERY = """
-SELECT course_id, course_name, course_code
+SELECT course_id, course_name, course_code, status
 FROM course
 WHERE created_by_user_id = $1
+  AND status = 'active'
 ORDER BY course_name ASC
 LIMIT 5
 """

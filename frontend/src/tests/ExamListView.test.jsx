@@ -285,8 +285,9 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Math Final' }))
     expect(
-      screen.queryByRole('button', { name: 'View variants for Math Final' })
+      screen.queryByRole('menuitem', { name: 'View variants for Math Final' })
     ).not.toBeInTheDocument()
   })
 
