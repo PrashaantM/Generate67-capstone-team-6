@@ -26,6 +26,7 @@ export default function CourseOfferingCard({
   }
 
   function stopCardNavigation(event) {
+    event.preventDefault()
     event.stopPropagation()
   }
 
@@ -42,11 +43,13 @@ export default function CourseOfferingCard({
         <div className={styles.offeringTitle}>
           {offering.term} {offering.year}
         </div>
+
         <p>Section {offering.section}</p>
+
         <p>
           {offering.start_date || 'No start date'} - {offering.end_date || 'No end date'}
         </p>
-        <p className={styles.cardHint}>Open offering workspace</p>
+
       </div>
 
       <div className={styles.offeringFooter}>
@@ -54,20 +57,42 @@ export default function CourseOfferingCard({
           {offering.status}
         </span>
 
-        <div className={styles.offeringActions} onClick={stopCardNavigation}>
+        <div className={styles.offeringActions}>
           {!archived && (
             <>
-              <button type="button" onClick={() => onEdit(offering)} disabled={saving}>
+              <button
+                type="button"
+                onClick={(event) => {
+                  stopCardNavigation(event)
+                  onEdit(offering)
+                }}
+                disabled={saving}
+              >
                 Edit
               </button>
-              <button type="button" onClick={() => onArchive(offering.offering_id)} disabled={saving}>
+
+              <button
+                type="button"
+                onClick={(event) => {
+                  stopCardNavigation(event)
+                  onArchive(offering.offering_id)
+                }}
+                disabled={saving}
+              >
                 Archive
               </button>
             </>
           )}
 
           {archived && (
-            <button type="button" onClick={() => onUnarchive(offering.offering_id)} disabled={saving}>
+            <button
+              type="button"
+              onClick={(event) => {
+                stopCardNavigation(event)
+                onUnarchive(offering.offering_id)
+              }}
+              disabled={saving}
+            >
               Unarchive
             </button>
           )}
