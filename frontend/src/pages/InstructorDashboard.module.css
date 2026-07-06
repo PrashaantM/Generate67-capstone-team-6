@@ -213,6 +213,41 @@
   line-height: 1.5;
 }
 
+/* ── loading indicator ── */
+.loadingRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loadingText {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ── data freshness timestamp ── */
+.freshness {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 /* ── details grid (summary cards) ── */
 .detailsGrid {
   display: grid;

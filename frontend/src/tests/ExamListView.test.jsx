@@ -290,4 +290,5 @@ describe('ExamListView Component', () => {
       screen.queryByRole('menuitem', { name: 'View variants for Math Final' })
     ).not.toBeInTheDocument()
   })
+
 })
