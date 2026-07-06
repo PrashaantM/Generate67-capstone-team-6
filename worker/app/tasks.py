@@ -28,13 +28,21 @@ async def generate_exam_variants_for_exam(
     strategy: str,
 ) -> list[dict]:
     """
-    FR13.6 worker entry point for a single exam variant generation request.
-
-    M1 scaffold — PR #166 will implement Fisher–Yates shuffle and persist rows to
-    exam_variant, variant_question, and variant_answer_option per design.md.
+    Worker entry point for single-exam variant generation (FR13.1).
     """
-    _ = (conn, exam_id, count, strategy)
-    return []
+    try:
+        from app.services.variant_generation import generate_variants_for_exam
+    except ImportError:
+        return []
+
+    variants = await generate_variants_for_exam(
+        conn,
+        exam_id,
+        count,
+        strategy,
+        replace_existing=False,
+    )
+    return [variant.model_dump() for variant in variants]
 
 
 async def generate_answer_keys(conn: asyncpg.Connection) -> None:

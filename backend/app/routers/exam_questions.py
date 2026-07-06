@@ -418,36 +418,68 @@ async def reorder_exam_questions(
             detail="One or more question numbers are already used in this exam",
         )
 
-    case_clauses = []
+    temporary_case_clauses = []
+    final_case_clauses = []
     args = [exam_id, instructor_id]
 
     for question in payload.questions:
         exam_question_id_index = len(args) + 1
-        question_number_index = len(args) + 2
-        args.extend([question.exam_question_id, question.question_number])
-        case_clauses.append(
-            f"WHEN ${exam_question_id_index} THEN ${question_number_index}"
+        temporary_number_index = len(args) + 2
+        final_number_index = len(args) + 3
+
+        # Move touched rows out of the positive question_number space first.
+        # This avoids transient UNIQUE (exam_id, question_number) conflicts in
+        # Postgres when swapping existing positions, e.g. 1 -> 2 and 2 -> 1.
+        args.extend([
+            question.exam_question_id,
+            -question.exam_question_id,
+            question.question_number,
+        ])
+
+        temporary_case_clauses.append(
+            f"WHEN ${exam_question_id_index} THEN ${temporary_number_index}"
+        )
+        final_case_clauses.append(
+            f"WHEN ${exam_question_id_index} THEN ${final_number_index}"
         )
 
     ids_index = len(args) + 1
     args.append(exam_question_ids)
 
-    await db.fetch(
-        f"""
-        UPDATE exam_question eq
-        SET question_number = CASE eq.exam_question_id
-            {' '.join(case_clauses)}
-            ELSE eq.question_number
-        END
-        FROM exam e
-        WHERE eq.exam_id = e.exam_id
-          AND eq.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND eq.exam_question_id = ANY(${ids_index}::int[])
-        RETURNING eq.exam_question_id
-        """,
-        *args,
-    )
+    async with db.transaction():
+        await db.fetch(
+            f"""
+            UPDATE exam_question eq
+            SET question_number = CASE eq.exam_question_id
+                {' '.join(temporary_case_clauses)}
+                ELSE eq.question_number
+            END
+            FROM exam e
+            WHERE eq.exam_id = e.exam_id
+              AND eq.exam_id = $1
+              AND e.created_by_user_id = $2
+              AND eq.exam_question_id = ANY(${ids_index}::int[])
+            RETURNING eq.exam_question_id
+            """,
+            *args,
+        )
+
+        await db.fetch(
+            f"""
+            UPDATE exam_question eq
+            SET question_number = CASE eq.exam_question_id
+                {' '.join(final_case_clauses)}
+                ELSE eq.question_number
+            END
+            FROM exam e
+            WHERE eq.exam_id = e.exam_id
+              AND eq.exam_id = $1
+              AND e.created_by_user_id = $2
+              AND eq.exam_question_id = ANY(${ids_index}::int[])
+            RETURNING eq.exam_question_id
+            """,
+            *args,
+        )
 
     return await _fetch_exam_question_rows(db, exam_id, instructor_id)
 
