@@ -10,6 +10,7 @@ from app.schemas.variants import (
     GenerateVariantsResponse,
     RegenerateVariantsRequest,
     RegenerateVariantsResponse,
+    VariantDetailResponse,
     VariantResponse,
 )
 from app.services.variant_generation import (
@@ -46,6 +47,32 @@ _VARIANT_SELECT = """
     FROM exam_variant
     WHERE exam_id = $1
     ORDER BY variant_label
+"""
+
+_VARIANT_DETAIL_SELECT = """
+    SELECT
+        variant_id,
+        exam_id,
+        variant_label,
+        status,
+        generated_at
+    FROM exam_variant
+    WHERE variant_id = $1 AND exam_id = $2
+"""
+
+_VARIANT_DETAIL_ROWS_SELECT = """
+    SELECT
+        vq.question_number AS question_number,
+        q.question_text AS question_text,
+        vao.option_label AS option_label,
+        ao.option_text AS option_text
+    FROM variant_question vq
+    JOIN exam_question eq ON eq.exam_question_id = vq.exam_question_id
+    JOIN question q ON q.question_id = eq.question_id
+    JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
+    JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
+    WHERE vq.variant_id = $1
+    ORDER BY vq.question_number, vao.option_label
 """
 
 
@@ -305,6 +332,65 @@ async def list_exam_variants(
     await _require_owned_exam(db, exam_id, current_user)
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
     return [dict(row) for row in rows]
+
+
+@router.get(
+    "/{exam_id}/variants/{variant_id}",
+    response_model=VariantDetailResponse,
+)
+async def get_exam_variant_detail(
+    exam_id: int,
+    variant_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    Return one variant's student-facing paper for preview (FR13.7).
+
+    Questions are ordered by the variant's shuffled question order and answer
+    options carry the variant's shuffled labels. Correct answers are not
+    included so this preview matches the student copy.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+
+    variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
+    if variant_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Variant not found",
+        )
+
+    rows = await db.fetch(_VARIANT_DETAIL_ROWS_SELECT, variant_id)
+
+    questions: list[dict] = []
+    by_number: dict[int, dict] = {}
+    for row in rows:
+        question = by_number.get(row["question_number"])
+        if question is None:
+            question = {
+                "question_number": row["question_number"],
+                "question_text": row["question_text"],
+                "answer_options": [],
+            }
+            by_number[row["question_number"]] = question
+            questions.append(question)
+        question["answer_options"].append(
+            {
+                "option_label": row["option_label"],
+                "option_text": row["option_text"],
+            }
+        )
+
+    return VariantDetailResponse(
+        variant_id=variant_row["variant_id"],
+        exam_id=variant_row["exam_id"],
+        variant_label=variant_row["variant_label"],
+        status=variant_row["status"],
+        generated_at=variant_row["generated_at"],
+        exam_title=exam["exam_title"],
+        instructions=exam.get("instructions"),
+        questions=questions,
+    )
 
 
 @router.patch(
