@@ -137,7 +137,7 @@ it('Pair 2 placeholder route renders', () => {
 
 it('unknown /banks route redirects authenticated users to dashboard', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('exam management route renders for authenticated instructors', async () => {
