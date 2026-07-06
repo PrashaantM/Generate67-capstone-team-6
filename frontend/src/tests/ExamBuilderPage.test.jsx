@@ -73,6 +73,7 @@ const secondAttachedQuestion = {
 }
 
 beforeEach(() => {
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
   fetchAvailableExamQuestions.mockResolvedValue({
     data: [
@@ -293,6 +294,35 @@ it('removes an attached question from the draft', async () => {
   })
 
   expect(await screen.findByText('Question removed from the exam draft.')).toBeInTheDocument()
+})
+
+it('warns before removing a question when unsaved draft edits would be lost', async () => {
+  fetchExamQuestions.mockResolvedValueOnce({
+    data: [attachedQuestion, secondAttachedQuestion],
+  })
+
+  const confirmMock = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirmMock)
+
+  renderBuilder()
+  await openReviewStep()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  const secondQuestion = await screen.findByText(/Second existing question/)
+  const secondQuestionRow = secondQuestion.closest('li')
+
+  fireEvent.click(
+    within(secondQuestionRow).getByRole('button', { name: 'Remove' })
+  )
+
+  expect(confirmMock).toHaveBeenCalledWith(
+    'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
+  )
+  expect(deleteExamQuestion).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).not.toBeDisabled()
+  expect(screen.getByLabelText('Marks for Existing question')).toHaveValue(4)
 })
 
 it('does not save when marks are invalid', async () => {
