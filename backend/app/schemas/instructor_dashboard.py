@@ -8,7 +8,7 @@ class CourseSummary(BaseModel):
     course_id: int
     course_name: str
     course_code: str
-    status: Literal["active", "archived"]
+    status: Literal["active", "archived"] = "active"
 
 
 class BankSummary(BaseModel):
