@@ -132,6 +132,10 @@ export default function ExamListView () {
     navigate(`/exams/${examId}/build`)
   }
 
+  function handleViewVariants (examId) {
+    navigate(`/exams/${examId}`)
+  }
+
   async function handleDuplicate (examId) {
     if (saving) return
 
