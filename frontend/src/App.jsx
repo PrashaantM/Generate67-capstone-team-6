@@ -12,6 +12,7 @@ import Permissions from './pages/Permissions'
 import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
+import QuestionBanksOverview from './pages/QuestionBanksOverview'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamBuilderPage from './pages/ExamBuilderPage'
 import ExamCreatePage from './pages/ExamCreatePage'
@@ -66,9 +67,6 @@ function Pair2() {
   return <h1>Pair 2</h1>
 }
 
-function QuestionBanksOverview() {
-  return <h1>Question Banks</h1>
-}
 
 function Exports() {
   return <h1>Exports</h1>
