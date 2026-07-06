@@ -9,6 +9,11 @@ vi.mock('../api/client', () => ({
     post: vi.fn(),
   },
   setUnauthorizedHandler: vi.fn(),
+  fetchAvailableExamQuestions: vi.fn(() => new Promise(() => {})),
+  fetchExamQuestions: vi.fn(() => new Promise(() => {})),
+  bulkAttachExamQuestions: vi.fn(),
+  updateExamQuestion: vi.fn(),
+  reorderExamQuestions: vi.fn(),
   fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
   fetchExamById: vi.fn(),
   createExam: vi.fn(),
@@ -161,6 +166,19 @@ it('offering roster route renders for authenticated instructors', async () => {
 
 it('unauthenticated access to offering roster redirects to login', () => {
   renderAt('/offerings/5/roster')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('exam builder route renders for authenticated instructors', () => {
+  renderAt('/exams/5/build', {
+    token: makeJwt({ sub: '1' }),
+    role: 'instructor',
+  })
+  expect(screen.getByRole('heading', { name: 'Build Exam 5' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to exam builder redirects to login', () => {
+  renderAt('/exams/5/build')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 

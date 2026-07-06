@@ -85,7 +85,15 @@ export default function ExamBuilderPage () {
         fetchExamQuestions(examId),
       ])
 
-      setAvailableQuestions(availableResponse.data)
+      const attachedQuestionIds = new Set(
+        attachedResponse.data.map(question => question.question_id)
+      )
+
+      setAvailableQuestions(
+        availableResponse.data.filter(
+          question => !attachedQuestionIds.has(question.question_id)
+        )
+      )
       setAttachedQuestions(sortByQuestionNumber(attachedResponse.data))
       setSelectedQuestionIds([])
       setDraftDirty(false)
