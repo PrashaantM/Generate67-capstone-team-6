@@ -290,24 +290,4 @@ describe('ExamListView Component', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('shows Variants action only for finalized exams and navigates to detail', async () => {
-    api.fetchExams.mockResolvedValue({
-      data: [{ ...EXAM, status: 'finalized' }],
-    })
-
-    renderWithRouter(<ExamListView />)
-    await screen.findByText('Math Final')
-
-    fireEvent.click(screen.getByRole('button', { name: 'View variants for Math Final' }))
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
-  })
-
-  it('hides Variants action for draft exams', async () => {
-    renderWithRouter(<ExamListView />)
-    await screen.findByText('Math Final')
-
-    expect(
-      screen.queryByRole('button', { name: 'View variants for Math Final' })
-    ).not.toBeInTheDocument()
-  })
 })

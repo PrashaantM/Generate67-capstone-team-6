@@ -254,12 +254,6 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 24px;
 }
-/* ── details grid (summary cards) ── */
-.detailsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-}
 
 /* ── responsive ── */
 @media (max-width: 1100px) {
