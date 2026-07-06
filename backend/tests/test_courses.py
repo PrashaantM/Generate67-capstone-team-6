@@ -228,7 +228,8 @@ class FakePool:
 
     async def execute(self, query, *args):
         return "UPDATE 1"
-    
+
+
 async def override_get_db():
     yield FakePool()
 
