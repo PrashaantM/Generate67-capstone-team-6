@@ -38,10 +38,19 @@ export default function CourseDetail() {
 
       <section className={styles.nextSteps}>
         <h2>Course workspace</h2>
-        <p>
-          Course offerings, terms, sections, rosters, and question banks can be
-          connected from this course in later PRs.
-        </p>
+
+        <div
+          className={styles.workspaceCard}
+          onClick={() => navigate(`/courses/${courseId}/banks`)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') navigate(`/courses/${courseId}/banks`)
+          }}
+        >
+          <h3>Question Banks</h3>
+          <p>Create, edit, archive, and manage question banks for this course.</p>
+        </div>
       </section>
     </div>
   )
