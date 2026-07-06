@@ -31,11 +31,13 @@ function renderLayout (path = '/', { token, role } = {}) {
 
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/dashboard" element={<CurrentPath />} />
-            <Route path="/courses"   element={<h1>Courses</h1>} />
-            <Route path="/pair2"    element={<h1>Pair 2</h1>} />
-            <Route path="/banks"    element={<h1>Question Banks</h1>} />
-            <Route path="/exams/:examId" element={<h1>Exam page</h1>} />
+            <Route path="/dashboard"      element={<CurrentPath />} />
+            <Route path="/courses"        element={<h1>Courses</h1>} />
+            <Route path="/question-banks" element={<h1>Question Banks</h1>} />
+            <Route path="/exams"          element={<h1>Exams</h1>} />
+            <Route path="/exports"        element={<h1>Exports</h1>} />
+            <Route path="/pair2"          element={<h1>Pair 2</h1>} />
+            <Route path="/exams/:examId"  element={<h1>Exam page</h1>} />
           </Route>
           <Route path="/login" element={<div>Login</div>} />
         </Routes>
@@ -115,5 +117,58 @@ it('logout action clears session and redirects', () => {
   renderLayout('/dashboard', { token: 't', role: 'instructor' })
   fireEvent.click(screen.getAllByRole('button', { name: 'Log out' })[0])
   expect(localStorage.getItem('token')).toBeNull()
+})
 
+// --- link presence ---
+
+it('renders Dashboard nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+it('renders Courses nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+})
+
+it('renders Question Banks nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Question Banks' })).toBeInTheDocument()
+})
+
+it('renders Exams nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+})
+
+it('renders Exports nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exports' })).toBeInTheDocument()
+})
+
+// --- href attributes ---
+
+it('Dashboard link has correct href', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
+})
+
+it('Courses link has correct href', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+})
+
+it('Question Banks link has correct href', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
+})
+
+it('Exams link has correct href', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
+})
+
+it('Exports link has correct href', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exports' })).toHaveAttribute('href', '/exports')
 })

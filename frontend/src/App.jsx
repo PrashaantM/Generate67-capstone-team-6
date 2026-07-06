@@ -66,8 +66,12 @@ function Pair2() {
   return <h1>Pair 2</h1>
 }
 
-function Pair3() {
-  return <h1>Pair 3</h1>
+function QuestionBanksOverview() {
+  return <h1>Question Banks</h1>
+}
+
+function Exports() {
+  return <h1>Exports</h1>
 }
 /* ------------------------------------------------------------------ */
 /*                             routes                                 */
@@ -83,6 +87,8 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/pair2" element={<Pair2 />} />
+          <Route path="/question-banks" element={<QuestionBanksOverview />} />
+          <Route path="/exports" element={<Exports />} />
 
           <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
