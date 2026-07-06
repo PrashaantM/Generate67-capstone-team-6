@@ -111,3 +111,7 @@ export function updateExam (examId, payload) {
 export function duplicateExam (examId) {
   return client.post(`/exams/${examId}/duplicate`)
 }
+
+export function fetchUpcomingExams () {
+  return client.get('/instructor/exams/upcoming')
+}

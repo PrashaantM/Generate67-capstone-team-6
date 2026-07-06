@@ -4,7 +4,7 @@ import { it, describe, expect, beforeEach, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import InstructorDashboard from '../pages/InstructorDashboard'
 import { AuthProvider } from '../context/AuthContext'
-import client from '../api/client'
+import client, { fetchUpcomingExams } from '../api/client'
 
 const mockNavigate = vi.fn()
 
@@ -16,6 +16,7 @@ vi.mock('react-router-dom', async () => {
 vi.mock('../api/client', () => ({
   default: { get: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+  fetchUpcomingExams: vi.fn(),
 }))
 
 
@@ -76,6 +77,8 @@ beforeEach(() => {
   localStorage.setItem('token', token)
   localStorage.setItem('role', 'instructor')
   client.get.mockResolvedValue({ data: POPULATED_STATS })
+  // UpcomingExams renders inside the dashboard; keep it quiet in these tests
+  fetchUpcomingExams.mockResolvedValue({ data: { exams: [], timestamp: '2026-07-05T12:00:00Z' } })
 })
 
 
