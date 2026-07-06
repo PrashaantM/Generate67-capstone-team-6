@@ -1,0 +1,280 @@
+from contextlib import contextmanager
+import os
+from unittest.mock import AsyncMock
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from jose import jwt
+import pytest
+
+from app.database import get_db
+from app.routers.analysis import router
+
+
+SECRET_KEY = os.environ["JWT_SECRET_KEY"]
+SIMILARITY_URL = "/api/v1/analysis/exams/1/similarity"
+
+analysis_app = FastAPI()
+analysis_app.include_router(router, prefix="/api/v1")
+
+
+@pytest.fixture
+def client():
+    with TestClient(analysis_app, raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+def create_test_token(role: str = "instructor"):
+    return jwt.encode(
+        {
+            "sub": "1",
+            "firstName": "Khushi",
+            "lastName": "Kishan",
+            "role": role,
+        },
+        SECRET_KEY,
+        algorithm="HS256",
+    )
+
+
+def auth_headers(role: str = "instructor"):
+    return {"Authorization": f"Bearer {create_test_token(role)}"}
+
+
+def make_analysis_row(
+    *,
+    variant_id: int,
+    variant_label: str,
+    exam_question_id: int = 10,
+    question_number: int = 1,
+    response_count: int,
+    correct_count: int,
+):
+    return {
+        "variant_id": variant_id,
+        "variant_label": variant_label,
+        "exam_question_id": exam_question_id,
+        "original_question_number": question_number,
+        "response_count": response_count,
+        "correct_count": correct_count,
+    }
+
+
+def make_variant_pair(
+    *,
+    first_correct_count: int,
+    second_correct_count: int,
+    response_count: int = 10,
+    exam_question_id: int = 10,
+    question_number: int = 1,
+):
+    return [
+        make_analysis_row(
+            variant_id=1,
+            variant_label="A",
+            exam_question_id=exam_question_id,
+            question_number=question_number,
+            response_count=response_count,
+            correct_count=first_correct_count,
+        ),
+        make_analysis_row(
+            variant_id=2,
+            variant_label="B",
+            exam_question_id=exam_question_id,
+            question_number=question_number,
+            response_count=response_count,
+            correct_count=second_correct_count,
+        ),
+    ]
+
+
+def make_mock_db(fetch_return=None, fetchrow_return=None):
+    db = AsyncMock()
+    db.fetch.return_value = fetch_return if fetch_return is not None else []
+    db.fetchrow.return_value = fetchrow_return
+    return db
+
+
+@contextmanager
+def db_override(mock_db):
+    async def _override():
+        yield mock_db
+
+    previous_override = analysis_app.dependency_overrides.get(get_db)
+    analysis_app.dependency_overrides[get_db] = _override
+
+    try:
+        yield mock_db
+    finally:
+        if previous_override is not None:
+            analysis_app.dependency_overrides[get_db] = previous_override
+        else:
+            analysis_app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def default_db_override():
+    with db_override(make_mock_db()):
+        yield
+
+
+def get_similarity(
+    client,
+    rows=None,
+    exam_row={"exam_id": 1},
+    role: str = "instructor",
+):
+    mock_db = make_mock_db(
+        fetchrow_return=exam_row,
+        fetch_return=rows if rows is not None else [],
+    )
+
+    with db_override(mock_db):
+        response = client.get(
+            SIMILARITY_URL,
+            headers=auth_headers(role=role),
+        )
+
+    return response
+
+
+def test_similarity_returns_empty_result_when_exam_has_no_variant_data(client):
+    response = get_similarity(client, rows=[])
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["exam_id"] == 1
+    assert data["variant_count"] == 0
+    assert data["question_count"] == 0
+    assert data["overall_similarity_score"] == 0.0
+    assert data["questions"] == []
+
+
+def test_similarity_returns_404_when_exam_not_owned_by_instructor(client):
+    response = get_similarity(client, rows=[], exam_row=None)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Exam not found"
+
+
+def test_similarity_rejects_admin_user(client):
+    response = client.get(
+        SIMILARITY_URL,
+        headers=auth_headers(role="admin"),
+    )
+
+    assert response.status_code == 403
+
+
+def test_identical_variant_correct_rates_return_full_similarity(client):
+    rows = make_variant_pair(
+        first_correct_count=8,
+        second_correct_count=8,
+    )
+
+    response = get_similarity(client, rows=rows)
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["variant_count"] == 2
+    assert data["question_count"] == 1
+    assert data["overall_similarity_score"] == 1.0
+    assert data["questions"][0]["similarity_score"] == 1.0
+
+
+def test_different_variant_correct_rates_return_lower_similarity(client):
+    rows = make_variant_pair(
+        first_correct_count=9,
+        second_correct_count=4,
+    )
+
+    response = get_similarity(client, rows=rows)
+
+    assert response.status_code == 200
+
+    data = response.json()
+    first_question = data["questions"][0]
+
+    assert first_question["variant_stats"][0]["correct_rate"] == 0.9
+    assert first_question["variant_stats"][1]["correct_rate"] == 0.4
+    assert first_question["similarity_score"] == 0.5
+    assert data["overall_similarity_score"] == 0.5
+
+
+def test_similarity_handles_multiple_questions(client):
+    rows = []
+
+    rows.extend(
+        make_variant_pair(
+            first_correct_count=8,
+            second_correct_count=8,
+            exam_question_id=10,
+            question_number=1,
+        )
+    )
+
+    rows.extend(
+        make_variant_pair(
+            first_correct_count=9,
+            second_correct_count=6,
+            exam_question_id=20,
+            question_number=2,
+        )
+    )
+
+    response = get_similarity(client, rows=rows)
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["variant_count"] == 2
+    assert data["question_count"] == 2
+    assert data["questions"][0]["similarity_score"] == 1.0
+    assert data["questions"][1]["similarity_score"] == 0.7
+    assert data["overall_similarity_score"] == 0.85
+
+
+def test_similarity_handles_zero_responses_without_dividing_by_zero(client):
+    rows = make_variant_pair(
+        first_correct_count=0,
+        second_correct_count=0,
+        response_count=0,
+    )
+
+    response = get_similarity(client, rows=rows)
+
+    assert response.status_code == 200
+
+    data = response.json()
+    first_question = data["questions"][0]
+
+    assert first_question["variant_stats"][0]["correct_rate"] == 0.0
+    assert first_question["variant_stats"][1]["correct_rate"] == 0.0
+    assert first_question["similarity_score"] == 1.0
+
+
+def test_similarity_with_only_one_variant_returns_zero_similarity(client):
+    rows = [
+        make_analysis_row(
+            variant_id=1,
+            variant_label="A",
+            response_count=10,
+            correct_count=8,
+        )
+    ]
+
+    response = get_similarity(client, rows=rows)
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["variant_count"] == 1
+    assert data["question_count"] == 1
+    assert data["questions"][0]["similarity_score"] == 0.0
+    assert data["overall_similarity_score"] == 0.0

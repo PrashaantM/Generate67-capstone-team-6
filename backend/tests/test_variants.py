@@ -1,5 +1,5 @@
 """
-Tests for exam variant generation API scaffold (Feature 13 — Issue #171).
+Tests for exam variant generation API (Feature 13 — Issues #171, #166).
 
 Endpoints under test:
     POST   /api/v1/exams/{exam_id}/generate-variants
@@ -130,42 +130,7 @@ class TestGenerateVariantsValidation:
         assert response.status_code == 422
 
 
-class TestGenerateVariantsScaffold:
-    def test_returns_stub_variants_for_valid_request(self, client):
-        mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = _owner_side_effect(2)
-
-        with db_override(mock_db):
-            response = client.post(
-                "/api/v1/exams/10/generate-variants",
-                headers=INSTRUCTOR_HEADERS,
-                json=VALID_PAYLOAD,
-            )
-
-        assert response.status_code == 201
-        body = response.json()
-        assert body["exam_id"] == 10
-        assert body["count"] == 3
-        assert body["strategy"] == "both"
-        assert body["stub"] is True
-        assert len(body["variants"]) == 3
-        assert [v["variant_label"] for v in body["variants"]] == ["A", "B", "C"]
-        assert all(v["status"] == "generated" for v in body["variants"])
-
-    def test_accepts_all_valid_strategies(self, client):
-        mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = _owner_side_effect(2)
-
-        for strategy in ("questions", "answers", "both"):
-            with db_override(mock_db):
-                response = client.post(
-                    "/api/v1/exams/10/generate-variants",
-                    headers=INSTRUCTOR_HEADERS,
-                    json={"count": 1, "strategy": strategy},
-                )
-            assert response.status_code == 201
-            assert response.json()["strategy"] == strategy
-
+class TestGenerateVariantsAuth:
     def test_other_instructor_gets_404(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
@@ -208,7 +173,7 @@ class TestGenerateVariantsScaffold:
         assert response.status_code == 403
 
 
-class TestListVariantsScaffold:
+class TestListVariants:
     def test_returns_variant_list_from_database(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
@@ -242,7 +207,7 @@ class TestListVariantsScaffold:
         assert response.json() == []
 
 
-class TestRegenerateVariantsScaffold:
+class TestRegenerateVariantsValidation:
     def test_rejects_invalid_count(self, client):
         response = client.patch(
             "/api/v1/exams/10/variants",
@@ -251,26 +216,8 @@ class TestRegenerateVariantsScaffold:
         )
         assert response.status_code == 422
 
-    def test_returns_stub_variants_for_valid_request(self, client):
-        mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = _owner_side_effect(2)
 
-        with db_override(mock_db):
-            response = client.patch(
-                "/api/v1/exams/10/variants",
-                headers=INSTRUCTOR_HEADERS,
-                json={"count": 2, "strategy": "answers"},
-            )
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["count"] == 2
-        assert body["strategy"] == "answers"
-        assert body["stub"] is True
-        assert [v["variant_label"] for v in body["variants"]] == ["A", "B"]
-
-
-class TestWorkerStub:
+class TestWorkerEntryPoint:
     def test_generate_exam_variants_for_exam_defined_in_worker_tasks(self):
         repo_root = Path(__file__).resolve().parents[2]
         tasks_file = repo_root / "worker" / "app" / "tasks.py"
@@ -278,3 +225,4 @@ class TestWorkerStub:
             pytest.skip("worker source is not mounted in the backend test container")
         source = tasks_file.read_text(encoding="utf-8")
         assert "async def generate_exam_variants_for_exam" in source
+        assert "generate_variants_for_exam" in source
