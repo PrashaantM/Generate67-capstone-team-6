@@ -6,6 +6,7 @@ import {
   fetchVariants,
   generateVariants,
   regenerateVariants,
+  fetchVariantDetail,
 } from '../api/variants'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 
@@ -13,6 +14,7 @@ vi.mock('../api/variants', () => ({
   fetchVariants: vi.fn(),
   generateVariants: vi.fn(),
   regenerateVariants: vi.fn(),
+  fetchVariantDetail: vi.fn(),
 }))
 
 const VARIANT_A = {
@@ -36,6 +38,25 @@ beforeEach(() => {
   fetchVariants.mockResolvedValue([])
   generateVariants.mockResolvedValue({ variants: [VARIANT_A] })
   regenerateVariants.mockResolvedValue({ variants: [VARIANT_A] })
+  fetchVariantDetail.mockResolvedValue({
+    variant_id: 1,
+    exam_id: 5,
+    variant_label: 'A',
+    status: 'generated',
+    generated_at: '2026-07-01T00:00:00Z',
+    exam_title: 'Midterm',
+    instructions: 'Answer all.',
+    questions: [
+      {
+        question_number: 1,
+        question_text: 'What is a loop?',
+        answer_options: [
+          { option_label: 'A', option_text: 'A control structure' },
+          { option_label: 'B', option_text: 'A variable' },
+        ],
+      },
+    ],
+  })
 })
 
 describe('ExamVariantPanel', () => {
@@ -151,5 +172,32 @@ describe('ExamVariantPanel', () => {
     })
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
+  })
+
+  it('opens variant preview with shuffled questions and options', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('A')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+
+    await waitFor(() => {
+      expect(fetchVariantDetail).toHaveBeenCalledWith('5', 1)
+    })
+    expect(await screen.findByText('Midterm — Version A')).toBeInTheDocument()
+    expect(screen.getByText('What is a loop?')).toBeInTheDocument()
+    expect(screen.getByText('A. A control structure')).toBeInTheDocument()
+  })
+
+  it('shows preview error when detail fetch fails', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    fetchVariantDetail.mockRejectedValueOnce({
+      response: { data: { detail: 'Variant not found' } },
+    })
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('A')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByText('Variant not found')).toBeInTheDocument()
   })
 })
