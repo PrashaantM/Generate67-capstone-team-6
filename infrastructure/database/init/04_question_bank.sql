@@ -7,7 +7,10 @@ CREATE TABLE IF NOT EXISTS question_bank (
     status             VARCHAR(20) NOT NULL DEFAULT 'active'
                             CHECK (status IN ('active', 'archived')),
     archived_at        TIMESTAMP,
-    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    difficulty         VARCHAR(20) CHECK (difficulty IN ('easy', 'medium', 'hard')),
+    topics             TEXT[],
+    learning_outcomes  TEXT[]
 );
 
 CREATE TABLE IF NOT EXISTS question_bank_question (
