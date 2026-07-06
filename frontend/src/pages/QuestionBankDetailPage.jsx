@@ -231,7 +231,7 @@ export default function QuestionBankDetailPage () {
       <div className={styles.header}>
         <div>
           <button className={styles.backLink} onClick={() => navigate(-1)}>
-            Back to Question Banks
+            ← Back to Question Banks
           </button>
           <h1>{bankName}</h1>
         </div>

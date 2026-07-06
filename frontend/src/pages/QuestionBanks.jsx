@@ -29,6 +29,9 @@ export default function QuestionBanks() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ bank_name: '', description: '' })
   const [filter, setFilter] = useState('all')
+  const [difficultyFilter, setDifficultyFilter] = useState('all')
+  const [topicFilter, setTopicFilter] = useState('all')
+  const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [editingBank, setEditingBank] = useState(null)
   const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
@@ -112,10 +115,16 @@ export default function QuestionBanks() {
       .finally(() => setBusyBankId(null))
   }
 
-  if (loading) return <p>Loading...</p>
-  if (error) return <p>{error}</p>
+  const topicOptions = Array.from(new Set(banks.flatMap(b => b.topics || []))).sort()
+  const outcomeOptions = Array.from(new Set(banks.flatMap(b => b.learning_outcomes || []))).sort()
 
-  const filtered = filter === 'all' ? banks : banks.filter(b => b.status === filter)
+  const filtered = banks.filter(bank => {
+    if (filter !== 'all' && bank.status !== filter) return false
+    if (difficultyFilter !== 'all' && bank.difficulty !== difficultyFilter) return false
+    if (topicFilter !== 'all' && !(bank.topics || []).includes(topicFilter)) return false
+    if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
+    return true
+  })
 
   return (
     <div className={styles.page}>
@@ -134,14 +143,24 @@ export default function QuestionBanks() {
             Back to Course Offering
           </button>
           <h1>Question Banks</h1>
-          <p>Manage question banks for this course</p>
+          <p className={styles.description}>Manage question banks for this course</p>
         </div>
-        <button className={styles.primaryBtn} onClick={() => setShowForm(prev => !prev)}>
+        <button className={styles.primary} onClick={() => setShowForm(prev => !prev)}>
           + New Question Bank
         </button>
       </div>
 
-      {showForm && (
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      {loading && (
+        <p className={styles.message}>Loading...</p>
+      )}
+
+      {!loading && showForm && (
         <div className={styles.form}>
           <form onSubmit={handleSubmit}>
             <input
@@ -157,15 +176,17 @@ export default function QuestionBanks() {
             />
             {formError && <p className={styles.fieldError}>{formError}</p>}
             <div className={styles.formActions}>
-              <button type="submit" className={styles.primaryBtn} disabled={creating}>
+              <button type="submit" className={styles.primary} disabled={creating}>
                 {creating ? 'Creating...' : 'Create'}
               </button>
-              <button type="button" className={styles.secondaryBtn} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
+              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
             </div>
           </form>
         </div>
       )}
 
+      {!loading && (
+        <>
       <div className={styles.filters}>
         {['all', 'active', 'archived'].map(f => (
           <button
@@ -178,7 +199,53 @@ export default function QuestionBanks() {
         ))}
       </div>
 
-      {filtered.length === 0 && <p className={styles.empty}>No question banks found.</p>}
+      <div className={styles.filters}>
+        <select
+          aria-label="Difficulty"
+          className={styles.filterBtn}
+          value={difficultyFilter}
+          onChange={e => setDifficultyFilter(e.target.value)}
+        >
+          <option value="all">All difficulties</option>
+          {['easy', 'medium', 'hard'].map(d => (
+            <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
+          ))}
+        </select>
+
+        {topicOptions.length > 0 && (
+          <select
+            aria-label="Topic"
+            className={styles.filterBtn}
+            value={topicFilter}
+            onChange={e => setTopicFilter(e.target.value)}
+          >
+            <option value="all">All topics</option>
+            {topicOptions.map(topic => (
+              <option key={topic} value={topic}>{topic}</option>
+            ))}
+          </select>
+        )}
+
+        {outcomeOptions.length > 0 && (
+          <select
+            aria-label="Learning outcome"
+            className={styles.filterBtn}
+            value={outcomeFilter}
+            onChange={e => setOutcomeFilter(e.target.value)}
+          >
+            <option value="all">All learning outcomes</option>
+            {outcomeOptions.map(outcome => (
+              <option key={outcome} value={outcome}>{outcome}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {filtered.length === 0 && (
+        <div className={styles.empty}>
+          <p>No question banks found.</p>
+        </div>
+      )}
 
       <div className={styles.grid}>
         {filtered.map(bank => (
@@ -199,10 +266,10 @@ export default function QuestionBanks() {
                 />
                 {editFormError && <p className={styles.fieldError}>{editFormError}</p>}
                 <div className={styles.formActions} style={{ marginTop: '0.5rem' }}>
-                  <button type="submit" className={styles.primaryBtn} disabled={savingEdit}>
+                  <button type="submit" className={styles.primary} disabled={savingEdit}>
                     {savingEdit ? 'Saving...' : 'Save'}
                   </button>
-                  <button type="button" className={styles.secondaryBtn} disabled={savingEdit} onClick={e => { e.stopPropagation(); setEditingBank(null); setEditFormError('') }}>Cancel</button>
+                  <button type="button" className={styles.secondary} disabled={savingEdit} onClick={e => { e.stopPropagation(); setEditingBank(null); setEditFormError('') }}>Cancel</button>
                 </div>
               </form>
             ) : (
@@ -210,16 +277,22 @@ export default function QuestionBanks() {
                 <div className={styles.cardTitle}>{bank.bank_name}</div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
                 {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                {bank.topics?.length > 0 && (
+                  <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
+                )}
+                {bank.learning_outcomes?.length > 0 && (
+                  <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
+                )}
                 <div className={styles.cardFooter}>
                   <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
                     {(bank.status || 'active').charAt(0).toUpperCase() + (bank.status || 'active').slice(1)}
                   </span>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className={styles.secondaryBtn} disabled={busyBankId === bank.bank_id} onClick={e => handleEdit(e, bank)}>Edit</button>
-                    <button className={styles.secondaryBtn} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
+                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleEdit(e, bank)}>Edit</button>
+                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
                       {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
                     </button>
-                    <button className={styles.dangerBtn} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                    <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
                   </div>
                 </div>
               </>
@@ -227,6 +300,8 @@ export default function QuestionBanks() {
           </div>
         ))}
       </div>
+        </>
+      )}
 
       {confirmDelete && (
         <div className={styles.overlay}>
@@ -234,8 +309,8 @@ export default function QuestionBanks() {
             <h2>Delete Question Bank</h2>
             <p>Are you sure you want to delete "{confirmDelete.bank_name}"? This action cannot be undone.</p>
             <div className={styles.dialogActions}>
-              <button className={styles.secondaryBtn} disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</button>
-              <button className={styles.dangerBtn} disabled={deleting} onClick={confirmDeleteBank}>
+              <button className={styles.secondary} disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</button>
+              <button className={styles.danger} disabled={deleting} onClick={confirmDeleteBank}>
                 {deleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>

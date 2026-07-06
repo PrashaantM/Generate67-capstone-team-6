@@ -220,4 +220,63 @@ describe('QuestionBanks page', () => {
 
     expect(await screen.findByText('Cannot delete bank with questions')).toBeInTheDocument()
   })
+
+  it('shows aggregated difficulty, topics, and learning outcomes on the card', async () => {
+    const bank = {
+      ...BANK,
+      difficulty: 'medium',
+      topics: ['Loops', 'Recursion'],
+      learning_outcomes: ['Analyze algorithms'],
+    }
+    fetchQuestionBanks.mockResolvedValue({ data: [bank] })
+    renderPage()
+
+    await screen.findByText('Midterm Bank')
+    expect(screen.getByText('Difficulty: medium')).toBeInTheDocument()
+    expect(screen.getByText('Topics: Loops, Recursion')).toBeInTheDocument()
+    expect(screen.getByText('Learning outcomes: Analyze algorithms')).toBeInTheDocument()
+  })
+
+  it('filters banks by difficulty', async () => {
+    const easyBank = { bank_id: 1, bank_name: 'Easy Bank', course_id: 1, status: 'active', difficulty: 'easy' }
+    const hardBank = { bank_id: 2, bank_name: 'Hard Bank', course_id: 1, status: 'active', difficulty: 'hard' }
+    fetchQuestionBanks.mockResolvedValue({ data: [easyBank, hardBank] })
+    renderPage()
+
+    await screen.findByText('Easy Bank')
+    expect(screen.getByText('Hard Bank')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'hard' } })
+
+    expect(screen.queryByText('Easy Bank')).not.toBeInTheDocument()
+    expect(screen.getByText('Hard Bank')).toBeInTheDocument()
+  })
+
+  it('filters banks by topic', async () => {
+    const loopsBank = { bank_id: 1, bank_name: 'Loops Bank', course_id: 1, status: 'active', topics: ['Loops'] }
+    const arraysBank = { bank_id: 2, bank_name: 'Arrays Bank', course_id: 1, status: 'active', topics: ['Arrays'] }
+    fetchQuestionBanks.mockResolvedValue({ data: [loopsBank, arraysBank] })
+    renderPage()
+
+    await screen.findByText('Loops Bank')
+
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'Arrays' } })
+
+    expect(screen.queryByText('Loops Bank')).not.toBeInTheDocument()
+    expect(screen.getByText('Arrays Bank')).toBeInTheDocument()
+  })
+
+  it('filters banks by learning outcome', async () => {
+    const analyzeBank = { bank_id: 1, bank_name: 'Analyze Bank', course_id: 1, status: 'active', learning_outcomes: ['Analyze algorithms'] }
+    const designBank = { bank_id: 2, bank_name: 'Design Bank', course_id: 1, status: 'active', learning_outcomes: ['Design data structures'] }
+    fetchQuestionBanks.mockResolvedValue({ data: [analyzeBank, designBank] })
+    renderPage()
+
+    await screen.findByText('Analyze Bank')
+
+    fireEvent.change(screen.getByLabelText('Learning outcome'), { target: { value: 'Design data structures' } })
+
+    expect(screen.queryByText('Analyze Bank')).not.toBeInTheDocument()
+    expect(screen.getByText('Design Bank')).toBeInTheDocument()
+  })
 })
