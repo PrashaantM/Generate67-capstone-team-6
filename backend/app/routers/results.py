@@ -2,7 +2,7 @@ import csv
 from io import StringIO
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -85,7 +85,12 @@ async def _find_variant(db: Any, exam_id: int, variant_label: str):
     )
 
 
-async def _find_selected_answer(db: Any, variant_id: int, question_number: int, selected_label: str):
+async def _find_selected_answer(
+    db: Any,
+    variant_id: int,
+    question_number: int,
+    selected_label: str,
+):
     return await db.fetchrow(
         """
         SELECT
@@ -148,12 +153,20 @@ async def upload_exam_results(
     responses_imported = 0
 
     for row in rows:
-        variant = await _find_variant(db, exam_id, row["variant_label"].strip())
+        variant_label = row["variant_label"].strip()
+
+        if not variant_label.isdigit():
+            raise HTTPException(
+                status_code=400,
+                detail="Variant label must be a number.",
+            )
+
+        variant = await _find_variant(db, exam_id, variant_label)
 
         if not variant:
             raise HTTPException(
                 status_code=400,
-                detail=f"Variant {row['variant_label']} does not exist for this exam.",
+                detail=f"Variant {variant_label} does not exist for this exam.",
             )
 
         student = await db.fetchrow(
@@ -211,7 +224,7 @@ async def upload_exam_results(
             if not selected_answer:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Question {column} does not exist for variant {row['variant_label']}.",
+                    detail=f"Question {column} does not exist for variant {variant_label}.",
                 )
 
             is_correct = bool(selected_answer["is_correct"])

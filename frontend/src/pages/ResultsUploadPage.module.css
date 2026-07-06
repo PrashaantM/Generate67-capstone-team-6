@@ -1,0 +1,211 @@
+.page {
+  padding: 2rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 1.8rem;
+}
+
+.header p {
+  margin-top: 0.35rem;
+  color: #64748b;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 1.5rem;
+}
+
+.uploadCard,
+.infoCard {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.uploadCard {
+  padding: 1.5rem;
+}
+
+.uploadCard h2,
+.infoCard h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form label:not(.fileDrop) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.form input[type='number'] {
+  padding: 0.9rem;
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-size: 1rem;
+}
+
+.fileDrop {
+  min-height: 170px;
+  border: 2px dashed #b9c7da;
+  border-radius: 14px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  text-align: center;
+}
+
+.fileDrop input {
+  display: none;
+}
+
+.folderIcon {
+  font-size: 2rem;
+}
+
+.fileDrop strong {
+  color: #1f2937;
+}
+
+.fileDrop small {
+  color: #64748b;
+}
+
+.selectedFile {
+  margin: 0;
+  color: #334155;
+  font-weight: 600;
+}
+
+.form button,
+.success button {
+  width: fit-content;
+  border: none;
+  border-radius: 10px;
+  padding: 0.8rem 1.2rem;
+  background: #1d4ed8;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.form button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.error {
+  margin: 0;
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.success {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.success h3 {
+  margin-top: 0;
+}
+
+.success p {
+  margin: 0.35rem 0;
+}
+
+.success button {
+  margin-top: 0.8rem;
+  background: #15803d;
+}
+
+.sidePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.infoCard {
+  overflow: hidden;
+}
+
+.infoCard h2 {
+  padding: 1rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.historyRow {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.9rem;
+}
+
+.badge,
+.failedBadge {
+  border-radius: 999px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.badge {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.failedBadge {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.infoCard pre {
+  margin: 1rem;
+  padding: 1rem;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.85rem;
+}
+
+.infoCard p {
+  margin: 0 1rem 1rem;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

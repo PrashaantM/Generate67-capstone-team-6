@@ -15,33 +15,26 @@ SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
 class FakePool:
     async def fetchrow(self, query, *args):
-        # exam ownership check
         if "SELECT exam_id" in query and "FROM exam" in query and "created_by_user_id" in query:
             if args[0] == 404:
                 return None
             return {"exam_id": args[0]}
 
-        # insert student exam result
-        # must be before INSERT INTO result_upload because student_exam_result contains result_upload text
         if "INSERT INTO student_exam_result" in query:
             return {"student_exam_result_id": 1}
 
-        # create result upload
         if "INSERT INTO result_upload" in query:
             return {"upload_id": 1, "status": "uploaded"}
 
-        # find exam variant
         if "FROM exam_variant" in query:
             variant_label = args[1]
-            if variant_label == "Z":
+            if variant_label == "999":
                 return None
-            return {"variant_id": 1 if variant_label == "A" else 2}
+            return {"variant_id": 1 if variant_label == "1" else 2}
 
-        # insert/update student
         if "INSERT INTO student" in query:
             return {"student_id": 1}
 
-        # find selected answer
         if "FROM variant_question" in query and "variant_answer_option" in query:
             selected_label = args[2]
             return {
@@ -51,19 +44,15 @@ class FakePool:
                 "marks": 1,
             }
 
-        # insert student question response
         if "INSERT INTO student_question_response" in query:
             return {"student_question_response_id": 1}
 
-        # exam total marks
         if "SELECT total_marks" in query and "FROM exam" in query:
             return {"total_marks": 2}
 
-        # update student exam result
         if "UPDATE student_exam_result" in query:
             return {"student_exam_result_id": 1}
 
-        # mark upload processed
         if "UPDATE result_upload" in query:
             return {"status": "processed"}
 
@@ -105,8 +94,8 @@ class TestResultUpload:
     def test_upload_results_processes_valid_csv(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1,q2\n"
-            "100001,Asha,Patel,asha@example.com,A,A,B\n"
-            "100002,Noah,Lee,noah@example.com,B,A,A\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+            "100002,Noah,Lee,noah@example.com,2,A,A\n"
         )
 
         response = self.client.post(
@@ -154,7 +143,7 @@ class TestResultUpload:
     def test_upload_results_returns_404_when_exam_not_owned(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,Asha,Patel,asha@example.com,A,A\n"
+            "100001,Asha,Patel,asha@example.com,1,A\n"
         )
 
         response = self.client.post(
@@ -169,7 +158,7 @@ class TestResultUpload:
     def test_upload_results_rejects_admin_user(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,Asha,Patel,asha@example.com,A,A\n"
+            "100001,Asha,Patel,asha@example.com,1,A\n"
         )
 
         response = self.client.post(
@@ -183,7 +172,7 @@ class TestResultUpload:
     def test_upload_results_rejects_unknown_variant(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,Asha,Patel,asha@example.com,Z,A\n"
+            "100001,Asha,Patel,asha@example.com,999,A\n"
         )
 
         response = self.client.post(
@@ -193,4 +182,19 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Variant Z does not exist for this exam."
+        assert response.json()["detail"] == "Variant 999 does not exist for this exam."
+
+    def test_upload_results_rejects_non_numeric_variant_label(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1\n"
+            "100001,Asha,Patel,asha@example.com,A,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Variant label must be a number."
