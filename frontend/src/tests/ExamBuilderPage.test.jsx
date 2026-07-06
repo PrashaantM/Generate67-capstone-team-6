@@ -178,6 +178,23 @@ it('saves updated marks for the draft', async () => {
   expect(await screen.findByText('Exam draft saved.')).toBeInTheDocument()
 })
 
+it('keeps unsaved draft changes dirty after attaching selected questions', async () => {
+  renderBuilder()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  const checkbox = await screen.findByRole('checkbox', {
+    name: /What is a loop?/,
+  })
+
+  fireEvent.click(checkbox)
+  fireEvent.click(screen.getByRole('button', { name: 'Add selected (1)' }))
+
+  expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save Draft' })).not.toBeDisabled()
+})
+
 it('moves questions and saves reordered draft', async () => {
   fetchExamQuestions.mockResolvedValueOnce({
     data: [attachedQuestion, secondAttachedQuestion],

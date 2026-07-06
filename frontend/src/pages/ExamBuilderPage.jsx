@@ -168,7 +168,6 @@ export default function ExamBuilderPage () {
         current.filter(question => !attachedIds.has(question.question_id))
       )
       setSelectedQuestionIds([])
-      setDraftDirty(false)
       setSuccess('Selected questions added to the exam draft.')
     } catch (requestError) {
       setError(getErrorMessage(requestError))
