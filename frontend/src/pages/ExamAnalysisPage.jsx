@@ -50,7 +50,8 @@ export default function ExamAnalysisPage() {
     return <p className={styles.error}>{errorMessage}</p>;
   }
 
-  const lowestQuestion = getLowestSimilarityQuestion(similarity?.questions ?? []);
+  const questions = similarity?.questions ?? [];
+  const lowestQuestion = getLowestSimilarityQuestion(questions);
 
   return (
     <main className={styles.page}>
@@ -62,7 +63,7 @@ export default function ExamAnalysisPage() {
         </p>
       </header>
 
-      {similarity?.questions.length === 0 ? (
+      {questions.length === 0 ? (
         <p className={styles.empty}>
           No variant similarity data is available for this exam yet.
         </p>
@@ -108,7 +109,7 @@ export default function ExamAnalysisPage() {
                 </tr>
               </thead>
               <tbody>
-                {similarity.questions.map((question) => (
+                {questions.map((question) => (
                   <tr key={question.exam_question_id}>
                     <td>Q{question.question_number}</td>
                     <td>{formatPercent(question.similarity_score)}</td>

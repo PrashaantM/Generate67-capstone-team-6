@@ -1,6 +1,4 @@
-// frontend/src/pages/ResultsUploadPage.jsx
-
-import { useState } from "react"
+import React, { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { uploadExamResults } from "../api/results"
 import styles from "./ResultsUploadPage.module.css"
