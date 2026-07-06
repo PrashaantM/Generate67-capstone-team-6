@@ -130,23 +130,6 @@ export default function CourseDetail() {
         <span className={styles.badge}>{course.status}</span>
       </section>
 
-      <section className={styles.nextSteps}>
-        <h2>Course workspace</h2>
-
-        <div
-          className={styles.workspaceCard}
-          onClick={() => navigate(`/courses/${courseId}/banks`)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') navigate(`/courses/${courseId}/banks`)
-          }}
-        >
-          <h3>Question Banks</h3>
-          <p>Create, edit, archive, and manage question banks for this course.</p>
-        </div>
-      </section>
-
       <section className={styles.workspaceHeader}>
         <div>
           <h2>Course Offerings</h2>
@@ -167,6 +150,7 @@ export default function CourseDetail() {
       <CourseOfferingList
         title="Active Offerings"
         emptyMessage="No active offerings yet."
+        courseId={courseId}
         offerings={activeOfferings}
         saving={saving}
         onEdit={openEditOfferingModal}
@@ -177,6 +161,7 @@ export default function CourseDetail() {
       <CourseOfferingList
         title="Archived Offerings"
         emptyMessage="No archived offerings."
+        courseId={courseId}
         offerings={archivedOfferings}
         archived
         saving={saving}

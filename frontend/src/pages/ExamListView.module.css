@@ -360,3 +360,18 @@
   gap: 0.75rem;
   padding-top: 0.5rem;
 }
+
+.backLink {
+  width: fit-content;
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 1rem;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}

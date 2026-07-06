@@ -6,6 +6,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
+import CourseOfferingDetail from '../pages/CourseOfferingDetail'
 import {
   archiveCourseOffering,
   createCourseOffering,
@@ -60,6 +61,17 @@ function renderCourseDetail() {
     <MemoryRouter initialEntries={['/courses/1']}>
       <Routes>
         <Route path="/courses/:courseId" element={<CourseDetail />} />
+        <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+function renderCourseOfferingDetail() {
+  return render(
+    <MemoryRouter initialEntries={['/courses/1/offerings/10']}>
+      <Routes>
+        <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
       </Routes>
     </MemoryRouter>
   )
@@ -79,6 +91,54 @@ it('loads course offerings for a course', async () => {
   expect(screen.getByText('Summer Term 1 2025')).toBeInTheDocument()
   expect(fetchCourse).toHaveBeenCalledWith('1')
   expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
+})
+
+it('opens an offering workspace when a course offering card is clicked', async () => {
+  const user = userEvent.setup()
+
+  renderCourseDetail()
+
+  const offeringCard = await screen.findByRole('link', {
+    name: /open winter term 1 2026 section 001 workspace/i,
+  })
+
+  await user.click(offeringCard)
+
+  expect(await screen.findByRole('heading', { name: 'Winter Term 1 2026' })).toBeInTheDocument()
+  expect(screen.getByText('Open tools and workflows scoped to this specific course offering.')).toBeInTheDocument()
+})
+
+it('loads workspace links for a course offering detail page', async () => {
+  renderCourseOfferingDetail()
+
+  expect(await screen.findByRole('heading', { name: 'Winter Term 1 2026' })).toBeInTheDocument()
+
+  expect(screen.getByRole('link', { name: /student roster/i })).toHaveAttribute(
+    'href',
+    '/offerings/10/roster?courseId=1'
+  )
+
+  expect(screen.getByRole('link', { name: /question banks/i })).toHaveAttribute(
+    'href',
+    '/courses/1/banks?offeringId=10'
+  )
+
+  expect(screen.getByRole('link', { name: /exams/i })).toHaveAttribute(
+    'href',
+    '/exams?courseId=1&offeringId=10'
+  )
+})
+
+it('keeps edit button from opening the offering workspace', async () => {
+  const user = userEvent.setup()
+  updateCourseOffering.mockResolvedValue({ data: offerings[0] })
+
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+  expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
 })
 
 it('creates a course offering', async () => {
