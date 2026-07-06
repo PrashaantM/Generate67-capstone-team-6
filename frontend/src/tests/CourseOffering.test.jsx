@@ -194,3 +194,50 @@ it('allows multiple terms to be selected for an offering', async () => {
     )
   })
 })
+
+it('shows workspace navigation links for active course offerings', async () => {
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+
+  expect(screen.getByRole('link', { name: 'Roster' })).toHaveAttribute(
+    'href',
+    '/offerings/10/roster'
+  )
+
+  expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+    'href',
+    '/courses/1/banks?offeringId=10'
+  )
+
+  expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute(
+    'href',
+    '/exams?courseId=1&offeringId=10'
+  )
+
+  expect(screen.getByRole('link', { name: 'Analytics' })).toHaveAttribute(
+    'href',
+    '/analysis?courseId=1&offeringId=10'
+  )
+
+  expect(screen.getByRole('link', { name: 'Results' })).toHaveAttribute(
+    'href',
+    '/results?courseId=1&offeringId=10'
+  )
+})
+
+it('does not show workspace navigation links for archived offerings', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [offerings[1]],
+  })
+
+  renderCourseDetail()
+
+  await screen.findByText('Summer Term 1 2025')
+
+  expect(screen.queryByRole('link', { name: 'Roster' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Question Banks' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Exams' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Analytics' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Results' })).not.toBeInTheDocument()
+})
