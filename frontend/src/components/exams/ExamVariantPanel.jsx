@@ -3,6 +3,7 @@ import {
   fetchVariants,
   generateVariants,
   regenerateVariants,
+  fetchVariantDetail,
 } from '../../api/variants'
 import styles from './ExamVariantPanel.module.css'
 
@@ -39,6 +40,11 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [regenerateStrategy, setRegenerateStrategy] = useState('both')
   const [lastStrategy, setLastStrategy] = useState('both')
   const [countError, setCountError] = useState(null)
+
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState(null)
+  const [previewVariant, setPreviewVariant] = useState(null)
 
   const loadVariants = useCallback(async () => {
     setLoading(true)
@@ -141,6 +147,28 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     }
   }
 
+  async function openPreview(variantId) {
+    setPreviewOpen(true)
+    setPreviewLoading(true)
+    setPreviewError(null)
+    setPreviewVariant(null)
+    try {
+      const detail = await fetchVariantDetail(examId, variantId)
+      setPreviewVariant(detail)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setPreviewError(typeof detail === 'string' ? detail : 'Failed to load variant preview.')
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  function closePreview() {
+    setPreviewOpen(false)
+    setPreviewVariant(null)
+    setPreviewError(null)
+  }
+
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -196,6 +224,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 <th>Variant</th>
                 <th>Status</th>
                 <th>Generated</th>
+                <th>Preview</th>
               </tr>
             </thead>
             <tbody>
@@ -206,6 +235,15 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   </td>
                   <td>{variant.status}</td>
                   <td>{new Date(variant.generated_at).toLocaleString()}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className={`${styles.btn} ${styles.btnSecondary}`}
+                      onClick={() => openPreview(variant.variant_id)}
+                    >
+                      Preview
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -360,6 +398,56 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {previewOpen && (
+        <div className={styles.modalBackdrop} role="presentation" onClick={closePreview}>
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="variant-preview-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {previewLoading ? (
+              <div className={styles.loading}>Loading preview…</div>
+            ) : previewError ? (
+              <div className={`${styles.alert} ${styles.alertError}`}>{previewError}</div>
+            ) : previewVariant ? (
+              <>
+                <h3 id="variant-preview-title" className={styles.modalTitle}>
+                  {previewVariant.exam_title} — Version {previewVariant.variant_label}
+                </h3>
+                {previewVariant.instructions && (
+                  <p className={styles.modalText}>{previewVariant.instructions}</p>
+                )}
+                <ol>
+                  {previewVariant.questions.map((question) => (
+                    <li key={question.question_number}>
+                      <p>{question.question_text}</p>
+                      <ul>
+                        {question.answer_options.map((option) => (
+                          <li key={option.option_label}>
+                            {option.option_label}. {option.option_text}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : null}
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSecondary}`}
+                onClick={closePreview}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
