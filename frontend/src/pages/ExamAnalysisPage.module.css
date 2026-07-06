@@ -1,0 +1,13 @@
+.page {
+  padding: 2rem;
+}
+
+.error {
+  color: #b00020;
+  font-weight: 600;
+}
+
+.empty {
+  margin-top: 1.5rem;
+  font-style: italic;
+}
