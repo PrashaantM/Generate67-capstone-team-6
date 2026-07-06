@@ -29,6 +29,9 @@ export default function QuestionBanks() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ bank_name: '', description: '' })
   const [filter, setFilter] = useState('all')
+  const [difficultyFilter, setDifficultyFilter] = useState('all')
+  const [topicFilter, setTopicFilter] = useState('all')
+  const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [editingBank, setEditingBank] = useState(null)
   const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
@@ -115,7 +118,16 @@ export default function QuestionBanks() {
   if (loading) return <p>Loading...</p>
   if (error) return <p>{error}</p>
 
-  const filtered = filter === 'all' ? banks : banks.filter(b => b.status === filter)
+  const topicOptions = Array.from(new Set(banks.flatMap(b => b.topics || []))).sort()
+  const outcomeOptions = Array.from(new Set(banks.flatMap(b => b.learning_outcomes || []))).sort()
+
+  const filtered = banks.filter(bank => {
+    if (filter !== 'all' && bank.status !== filter) return false
+    if (difficultyFilter !== 'all' && bank.difficulty !== difficultyFilter) return false
+    if (topicFilter !== 'all' && !(bank.topics || []).includes(topicFilter)) return false
+    if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
+    return true
+  })
 
   return (
     <div className={styles.page}>
@@ -178,6 +190,46 @@ export default function QuestionBanks() {
         ))}
       </div>
 
+      <div className={styles.filters}>
+        {['all', 'easy', 'medium', 'hard'].map(d => (
+          <button
+            key={d}
+            className={`${styles.filterBtn} ${difficultyFilter === d ? styles.active : ''}`}
+            onClick={() => setDifficultyFilter(d)}
+          >
+            {d === 'all' ? 'All difficulties' : d.charAt(0).toUpperCase() + d.slice(1)}
+          </button>
+        ))}
+
+        {topicOptions.length > 0 && (
+          <select
+            aria-label="Topic"
+            className={styles.filterBtn}
+            value={topicFilter}
+            onChange={e => setTopicFilter(e.target.value)}
+          >
+            <option value="all">All topics</option>
+            {topicOptions.map(topic => (
+              <option key={topic} value={topic}>{topic}</option>
+            ))}
+          </select>
+        )}
+
+        {outcomeOptions.length > 0 && (
+          <select
+            aria-label="Learning outcome"
+            className={styles.filterBtn}
+            value={outcomeFilter}
+            onChange={e => setOutcomeFilter(e.target.value)}
+          >
+            <option value="all">All learning outcomes</option>
+            {outcomeOptions.map(outcome => (
+              <option key={outcome} value={outcome}>{outcome}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
       {filtered.length === 0 && <p className={styles.empty}>No question banks found.</p>}
 
       <div className={styles.grid}>
@@ -210,6 +262,12 @@ export default function QuestionBanks() {
                 <div className={styles.cardTitle}>{bank.bank_name}</div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
                 {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                {bank.topics?.length > 0 && (
+                  <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
+                )}
+                {bank.learning_outcomes?.length > 0 && (
+                  <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
+                )}
                 <div className={styles.cardFooter}>
                   <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
                     {(bank.status || 'active').charAt(0).toUpperCase() + (bank.status || 'active').slice(1)}
