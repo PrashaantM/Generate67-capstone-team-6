@@ -10,7 +10,7 @@ export function createQuestionBank(questionBankCreate){
 }
 
 export function updateBankStatus(bankId, courseId, status) {
-  return client.patch(`/banks/${bankId}/archive?course_id=${courseId}`, { status })
+  return client.patch(`/banks/${bankId}/status?course_id=${courseId}`, { status })
 }
 
 export function deleteQuestionBank(bankId, courseId) {
