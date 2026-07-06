@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getExamSimilarity } from "../api/analysis";
 import styles from "./ExamAnalysisPage.module.css";
