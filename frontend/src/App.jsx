@@ -20,6 +20,7 @@ import ExamEditorView from './pages/ExamEditorView'
 import ExamDetailPage from './pages/ExamDetailPage'
 import CourseDetail from './pages/CourseDetail'
 import CourseOfferingDetail from './pages/CourseOfferingDetail'
+import ExamAnalysisPage from "./pages/ExamAnalysisPage";
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -101,6 +102,7 @@ export function AppRoutes() {
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
+          <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
