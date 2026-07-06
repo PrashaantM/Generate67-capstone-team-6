@@ -12,6 +12,7 @@ import {
   archiveQuestion,
   createQuestion,
   fetchQuestions,
+  importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
@@ -20,6 +21,7 @@ vi.mock('../api/client', () => ({
   archiveQuestion: vi.fn(),
   createQuestion: vi.fn(),
   fetchQuestions: vi.fn(),
+  importQuestionsCsv: vi.fn(),
   updateQuestion: vi.fn(),
 }))
 
@@ -111,6 +113,7 @@ beforeEach(() => {
   createQuestion.mockResolvedValue({ data: QUESTION })
   updateQuestion.mockResolvedValue({ data: QUESTION })
   archiveQuestion.mockResolvedValue({ data: null })
+  importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -272,5 +275,132 @@ describe('QuestionBankDetailPage', () => {
     expect(
       screen.getByRole('button', { name: 'Create Question' })
     ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Import Question' })
+    ).toBeDisabled()
+  })
+
+  it('places Import Question to the left of Create Question', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const importButton = screen.getByRole('button', { name: 'Import Question' })
+    const createButton = screen.getByRole('button', { name: 'Create Question' })
+    const buttons = screen.getAllByRole('button')
+    const headerButtons = buttons.filter(
+      (button) =>
+        button === importButton || button === createButton
+    )
+
+    expect(headerButtons[0]).toBe(importButton)
+    expect(headerButtons[1]).toBe(createButton)
+  })
+
+  it('does not import until a file is selected', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
+
+    expect(importQuestionsCsv).not.toHaveBeenCalled()
+  })
+
+  it('imports csv successfully and reloads questions', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const file = new File(
+      ['prompt,option_a,option_b,correct\nQ?,yes,no,A\n'],
+      'questions.csv',
+      { type: 'text/csv' }
+    )
+    fireEvent.change(screen.getByLabelText('CSV file'), {
+      target: { files: [file] },
+    })
+
+    await waitFor(() => {
+      expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
+    })
+
+    expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByText('Imported 2 question(s) from CSV.')
+    ).toBeInTheDocument()
+  })
+
+  it('shows single csv validation error with row number', async () => {
+    importQuestionsCsv.mockRejectedValueOnce({
+      response: {
+        data: {
+          added: 0,
+          errors: [{ row: 3, message: 'Missing required field: prompt' }],
+        },
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const file = new File(['bad'], 'questions.csv', { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText('CSV file'), {
+      target: { files: [file] },
+    })
+
+    expect(
+      await screen.findByText(/Row 3: Missing required field: prompt/)
+    ).toBeInTheDocument()
+  })
+
+  it('shows bank-not-found as page error not csv validation', async () => {
+    importQuestionsCsv.mockRejectedValueOnce({
+      response: {
+        status: 404,
+        data: { detail: 'Question bank not found' },
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const file = new File(['csv'], 'questions.csv', { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText('CSV file'), {
+      target: { files: [file] },
+    })
+
+    expect(
+      await screen.findByText(/Question bank not found/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('CSV validation failed:')
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows multiple csv validation errors', async () => {
+    importQuestionsCsv.mockRejectedValueOnce({
+      response: {
+        data: {
+          added: 0,
+          errors: [
+            { row: 2, message: 'Missing required field: prompt' },
+            { row: 3, message: 'Invalid correct answer: Z' },
+          ],
+        },
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const file = new File(['bad'], 'questions.csv', { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText('CSV file'), {
+      target: { files: [file] },
+    })
+
+    expect(
+      await screen.findByText(/Row 2: Missing required field: prompt/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Row 3: Invalid correct answer: Z/)
+    ).toBeInTheDocument()
   })
 })
