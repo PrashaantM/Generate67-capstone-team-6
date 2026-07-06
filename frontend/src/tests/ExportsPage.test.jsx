@@ -1,101 +1,389 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+
 import ExportsPage from '../pages/ExportsPage'
-import { downloadExport, fetchExams, fetchVariants } from '../api/client'
+import * as api from '../api/client'
 
 vi.mock('../api/client', () => ({
-  default: { get: vi.fn() },
-  setUnauthorizedHandler: vi.fn(),
   fetchExams: vi.fn(),
   fetchVariants: vi.fn(),
   downloadExport: vi.fn(),
 }))
 
-const EXAMS = [
-  { exam_id: 1, exam_title: 'Midterm', status: 'finalized' },
-  { exam_id: 2, exam_title: 'Draft Quiz', status: 'draft' },
-]
+const FINALIZED_EXAM = {
+  exam_id: 10,
+  exam_title: 'Midterm',
+  status: 'finalized',
+}
 
-const VARIANTS = [
-  { variant_id: 11, variant_label: 'A', status: 'generated' },
-  { variant_id: 12, variant_label: 'B', status: 'generated' },
-]
+const DRAFT_EXAM = {
+  exam_id: 11,
+  exam_title: 'Draft Quiz',
+  status: 'draft',
+}
+
+const ARCHIVED_EXAM = {
+  exam_id: 12,
+  exam_title: 'Old Final',
+  status: 'archived',
+}
+
+const VARIANT_A = { variant_id: 1, variant_label: 'A', status: 'generated' }
+const VARIANT_B = { variant_id: 2, variant_label: 'B', status: 'generated' }
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <ExportsPage />
+    </MemoryRouter>
+  )
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
-  fetchExams.mockResolvedValue({ data: EXAMS })
-  fetchVariants.mockResolvedValue({ data: VARIANTS })
-  downloadExport.mockResolvedValue({})
+  api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM] })
+  api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
+  api.downloadExport.mockResolvedValue(undefined)
 })
 
-describe('ExportsPage', () => {
-  it('loads exams and shows answer-key warning copy', async () => {
-    render(<ExportsPage />)
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
 
-    expect(await screen.findByText('Midterm')).toBeInTheDocument()
-    expect(screen.getByText(/exports include an answer key appendix/i)).toBeInTheDocument()
+describe('ExportsPage — rendering', () => {
+  it('renders the page heading', async () => {
+    renderPage()
+    expect(await screen.findByRole('heading', { name: /export exam/i })).toBeInTheDocument()
   })
 
-  it('filters exams by status', async () => {
-    render(<ExportsPage />)
-
-    await screen.findByText('Midterm')
-    fireEvent.click(screen.getByRole('button', { name: 'Draft' }))
-
-    expect(screen.queryByText('Midterm')).not.toBeInTheDocument()
-    expect(screen.getByText(/Draft Quiz/i)).toBeInTheDocument()
+  it('renders the UR2.11 eyebrow label', async () => {
+    renderPage()
+    expect(await screen.findByText('UR2.11')).toBeInTheDocument()
   })
 
-  it('loads variants after selecting an exam', async () => {
-    render(<ExportsPage />)
-
-    const examSelect = await screen.findByLabelText('Exam')
-    fireEvent.change(examSelect, { target: { value: '1' } })
-
-    await waitFor(() => expect(fetchVariants).toHaveBeenCalledWith('1'))
-    expect(await screen.findByText('Variant A')).toBeInTheDocument()
+  it('renders the description text', async () => {
+    renderPage()
+    expect(await screen.findByText(/print-ready PDF or DOCX/i)).toBeInTheDocument()
   })
 
-  it('downloads selected PDF instructor copy with answer key', async () => {
-    render(<ExportsPage />)
-
-    fireEvent.change(await screen.findByLabelText('Exam'), { target: { value: '1' } })
-    fireEvent.change(await screen.findByLabelText('Variant'), { target: { value: '11' } })
-
-    fireEvent.click(screen.getByRole('button', { name: /download instructor pdf with answer key/i }))
-
-    await waitFor(() => expect(downloadExport).toHaveBeenCalledWith('1', '11', 'pdf'))
+  it('renders the exam selector label', async () => {
+    renderPage()
+    expect(await screen.findByLabelText(/exam/i)).toBeInTheDocument()
   })
 
-  it('downloads selected DOCX instructor copy with answer key', async () => {
-    render(<ExportsPage />)
-
-    fireEvent.change(await screen.findByLabelText('Exam'), { target: { value: '1' } })
-    fireEvent.change(await screen.findByLabelText('Variant'), { target: { value: '12' } })
-
-    fireEvent.click(screen.getByRole('button', { name: /download instructor docx with answer key/i }))
-
-    await waitFor(() => expect(downloadExport).toHaveBeenCalledWith('1', '12', 'docx'))
+  it('renders the variant selector label', async () => {
+    renderPage()
+    expect(await screen.findByLabelText(/variant/i)).toBeInTheDocument()
   })
 
-  it('shows an error when an exam has no generated variants', async () => {
-    fetchVariants.mockResolvedValueOnce({ data: [] })
-    render(<ExportsPage />)
+  it('renders the Download PDF button', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: /download pdf/i })).toBeInTheDocument()
+  })
 
-    fireEvent.change(await screen.findByLabelText('Exam'), { target: { value: '1' } })
+  it('renders the Download DOCX button', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: /download docx/i })).toBeInTheDocument()
+  })
+})
 
+// ---------------------------------------------------------------------------
+// Filter pills
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — filter pills', () => {
+  it('renders all four filter pills', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'All' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Finalized' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Draft' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Archived' })).toBeInTheDocument()
+  })
+
+  it('shows all exams when "All" filter active', async () => {
+    renderPage()
+    await screen.findByRole('button', { name: 'All' })
+    const select = screen.getByLabelText(/exam/i)
+    expect(select).toHaveTextContent('Midterm')
+    expect(select).toHaveTextContent('Draft Quiz')
+    expect(select).toHaveTextContent('Old Final')
+  })
+
+  it('filters to finalized exams when "Finalized" is clicked', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Finalized' }))
+    const select = screen.getByLabelText(/exam/i)
+    expect(select).toHaveTextContent('Midterm')
+    expect(select).not.toHaveTextContent('Draft Quiz')
+    expect(select).not.toHaveTextContent('Old Final')
+  })
+
+  it('filters to draft exams when "Draft" is clicked', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Draft' }))
+    const select = screen.getByLabelText(/exam/i)
+    expect(select).toHaveTextContent('Draft Quiz')
+    expect(select).not.toHaveTextContent('Midterm')
+  })
+
+  it('filters to archived exams when "Archived" is clicked', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Archived' }))
+    const select = screen.getByLabelText(/exam/i)
+    expect(select).toHaveTextContent('Old Final')
+    expect(select).not.toHaveTextContent('Midterm')
+    expect(select).not.toHaveTextContent('Draft Quiz')
+  })
+
+  it('resets exam and variant selection when filter hides the selected exam', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+
+    // Select the draft exam
+    fireEvent.change(examSelect, { target: { value: '11' } })
+    await screen.findByLabelText(/variant/i)
+
+    // Switch to Finalized filter — draft exam is no longer visible
+    fireEvent.click(screen.getByRole('button', { name: 'Finalized' }))
+
+    // Exam selection should be reset
+    expect(examSelect.value).toBe('')
+  })
+
+  it('keeps selection when filter still includes the selected exam', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+
+    // Select a finalized exam
+    fireEvent.change(examSelect, { target: { value: '10' } })
+
+    // Switch to Finalized filter — selected exam is still visible
+    fireEvent.click(screen.getByRole('button', { name: 'Finalized' }))
+
+    expect(examSelect.value).toBe('10')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Exam loading
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — exam loading', () => {
+  it('populates exam dropdown after successful fetch', async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/exam/i)
+    expect(select).toHaveTextContent('Midterm')
+    expect(select).toHaveTextContent('Draft Quiz')
+  })
+
+  it('shows error when exam fetch fails', async () => {
+    api.fetchExams.mockRejectedValueOnce(new Error('Network error'))
+    renderPage()
+    expect(await screen.findByText(/failed to load exams/i)).toBeInTheDocument()
+  })
+
+  it('calls fetchExams once on mount', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    expect(api.fetchExams).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Variant loading
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — variant loading', () => {
+  it('calls fetchVariants when an exam is selected', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    await waitFor(() => expect(api.fetchVariants).toHaveBeenCalledWith('10'))
+  })
+
+  it('populates variant dropdown after exam selection', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    expect(variantSelect).toHaveTextContent('Variant A')
+    expect(variantSelect).toHaveTextContent('Variant B')
+  })
+
+  it('shows error when exam has no variants', async () => {
+    api.fetchVariants.mockResolvedValueOnce({ data: [] })
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
     expect(await screen.findByText(/no generated variants/i)).toBeInTheDocument()
   })
 
-  it('shows download errors returned by the API', async () => {
-    downloadExport.mockRejectedValueOnce({ response: { data: { detail: 'Variant has no questions to export' } } })
-    render(<ExportsPage />)
+  it('shows error when variant fetch fails', async () => {
+    api.fetchVariants.mockRejectedValueOnce(new Error('oops'))
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    expect(await screen.findByText(/failed to load variants/i)).toBeInTheDocument()
+  })
 
-    fireEvent.change(await screen.findByLabelText('Exam'), { target: { value: '1' } })
-    fireEvent.change(await screen.findByLabelText('Variant'), { target: { value: '11' } })
-    fireEvent.click(screen.getByRole('button', { name: /download instructor pdf with answer key/i }))
+  it('resets variant selection when a different exam is chosen', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
 
+    // Select first exam and pick a variant
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    // Select a different exam
+    api.fetchVariants.mockResolvedValueOnce({ data: [] })
+    fireEvent.change(examSelect, { target: { value: '11' } })
+
+    expect(variantSelect.value).toBe('')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Download buttons
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — download buttons', () => {
+  it('PDF button is disabled before a variant is selected', async () => {
+    renderPage()
+    const btn = await screen.findByRole('button', { name: /download pdf/i })
+    expect(btn).toBeDisabled()
+  })
+
+  it('DOCX button is disabled before a variant is selected', async () => {
+    renderPage()
+    const btn = await screen.findByRole('button', { name: /download docx/i })
+    expect(btn).toBeDisabled()
+  })
+
+  it('both buttons are enabled after exam and variant are selected', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    expect(screen.getByRole('button', { name: /download pdf/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /download docx/i })).toBeEnabled()
+  })
+
+  it('clicking Download PDF calls downloadExport with pdf format', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    await waitFor(() =>
+      expect(api.downloadExport).toHaveBeenCalledWith('10', '1', 'pdf')
+    )
+  })
+
+  it('clicking Download DOCX calls downloadExport with docx format', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /download docx/i }))
+    await waitFor(() =>
+      expect(api.downloadExport).toHaveBeenCalledWith('10', '1', 'docx')
+    )
+  })
+
+  it('shows "Generating PDF…" while PDF download is in progress', async () => {
+    let resolvePdf
+    api.downloadExport.mockImplementationOnce(
+      () => new Promise(resolve => { resolvePdf = resolve })
+    )
+
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    expect(await screen.findByRole('button', { name: /generating pdf/i })).toBeInTheDocument()
+
+    resolvePdf()
+    expect(await screen.findByRole('button', { name: /download pdf/i })).toBeInTheDocument()
+  })
+
+  it('shows "Generating DOCX…" while DOCX download is in progress', async () => {
+    let resolveDocx
+    api.downloadExport.mockImplementationOnce(
+      () => new Promise(resolve => { resolveDocx = resolve })
+    )
+
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /download docx/i }))
+    expect(await screen.findByRole('button', { name: /generating docx/i })).toBeInTheDocument()
+
+    resolveDocx()
+    expect(await screen.findByRole('button', { name: /download docx/i })).toBeInTheDocument()
+  })
+
+  it('shows error when PDF download fails', async () => {
+    api.downloadExport.mockRejectedValueOnce({
+      response: { data: { detail: 'Variant has no questions to export' } },
+    })
+
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
     expect(await screen.findByText('Variant has no questions to export')).toBeInTheDocument()
+  })
+
+  it('shows generic error when download error has no detail string', async () => {
+    api.downloadExport.mockRejectedValueOnce(new Error('Network failure'))
+
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /download pdf/i }))
+    expect(await screen.findByText(/failed to download pdf/i)).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Variant metadata badge
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — variant badge', () => {
+  it('shows variant label badge after selecting a variant', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    const variantSelect = await screen.findByLabelText(/variant/i)
+    fireEvent.change(variantSelect, { target: { value: '1' } })
+
+    expect(await screen.findByText('Variant A')).toBeInTheDocument()
+  })
+
+  it('does not show the variant badge before a variant is selected', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    expect(screen.queryByText(/^Variant [A-Z]$/)).not.toBeInTheDocument()
   })
 })

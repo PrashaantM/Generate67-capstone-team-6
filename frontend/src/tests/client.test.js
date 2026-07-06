@@ -178,3 +178,65 @@ it('deleteExamQuestion deletes an attached exam question', () => {
     spy.mockRestore()
   })
 })
+
+// --- export API helpers ---
+
+it('fetchVariants calls the variant list endpoint', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
+
+  return import('../api/client').then(({ fetchVariants }) => {
+    fetchVariants(7)
+    expect(spy).toHaveBeenCalledWith('/exams/7/variants')
+    spy.mockRestore()
+  })
+})
+
+it('downloadExport calls the pdf endpoint with blob responseType', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['%PDF'], { type: 'application/pdf' }),
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadExport }) => {
+    await downloadExport(10, 1, 'pdf')
+    expect(spy).toHaveBeenCalledWith(
+      '/exports/10/variants/1/pdf',
+      { responseType: 'blob' }
+    )
+    expect(a.download).toBe('exam_10_variant_1.pdf')
+    expect(a.click).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+})
+
+it('downloadExport calls the docx endpoint with blob responseType', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['PK'], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadExport }) => {
+    await downloadExport(10, 1, 'docx')
+    expect(spy).toHaveBeenCalledWith(
+      '/exports/10/variants/1/docx',
+      { responseType: 'blob' }
+    )
+    expect(a.download).toBe('exam_10_variant_1.docx')
+    expect(a.click).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+})
