@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   archiveQuestion,
   createQuestion,
   fetchQuestions,
+  importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
 import QuestionForm from '../components/questions/QuestionForm'
@@ -59,6 +60,9 @@ function toFormValues (question) {
 
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  const bankName = state?.bankName ?? `Question Bank ${bankId}`
   const [questions, setQuestions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -66,6 +70,9 @@ export default function QuestionBankDetailPage () {
   const [editingQuestion, setEditingQuestion] = useState(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importErrors, setImportErrors] = useState([])
+  const fileInputRef = useRef(null)
 
   const validBankId = /^\d+$/.test(bankId || '')
 
@@ -97,6 +104,7 @@ export default function QuestionBankDetailPage () {
     setEditingQuestion(null)
     setError('')
     setSuccess('')
+    setImportErrors([])
     setFormOpen(true)
   }
 
@@ -104,6 +112,7 @@ export default function QuestionBankDetailPage () {
     setEditingQuestion(question)
     setError('')
     setSuccess('')
+    setImportErrors([])
     setFormOpen(true)
   }
 
@@ -155,6 +164,7 @@ export default function QuestionBankDetailPage () {
 
     setError('')
     setSuccess('')
+    setImportErrors([])
 
     try {
       await archiveQuestion(bankId, question.question_id)
@@ -165,25 +175,95 @@ export default function QuestionBankDetailPage () {
     }
   }
 
+  function openImportPicker () {
+    setImportErrors([])
+    setError('')
+    setSuccess('')
+    fileInputRef.current?.click()
+  }
+
+  async function handleFileSelected (event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+
+    if (!file) {
+      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
+      return
+    }
+
+    setImporting(true)
+    setImportErrors([])
+    setError('')
+    setSuccess('')
+
+    try {
+      const result = await importQuestionsCsv(bankId, file)
+      setSuccess(`Imported ${result.added} question(s) from CSV.`)
+      await loadQuestions()
+    } catch (requestError) {
+      const data = requestError.response?.data
+      const detail = data?.detail
+      const status = requestError.response?.status
+
+      if (status === 404 && detail === 'Question bank not found') {
+        setError(
+          'Question bank not found. Use a valid bank ID (for example /banks/1 after seed data exists).'
+        )
+        return
+      }
+
+      if (data?.errors?.length) {
+        setImportErrors(data.errors)
+      } else if (detail?.errors?.length) {
+        setImportErrors(detail.errors)
+      } else if (typeof detail === 'string') {
+        setImportErrors([{ row: 0, message: detail }])
+      } else {
+        setImportErrors([{ row: 0, message: 'CSV import failed.' }])
+      }
+    } finally {
+      setImporting(false)
+    }
+  }
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
-          <Link className={styles.backLink} to="/banks">
+          <button className={styles.backLink} onClick={() => navigate(-1)}>
             Back to Question Banks
-          </Link>
-          <h1>Question Bank {bankId}</h1>
+          </button>
+          <h1>{bankName}</h1>
         </div>
 
         {!formOpen && (
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={openCreateForm}
-            disabled={!validBankId || saving}
-          >
-            Create Question
-          </button>
+          <div className={styles.headerActions}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="CSV file"
+              className={styles.hiddenFileInput}
+              disabled={!validBankId || importing}
+              onChange={handleFileSelected}
+            />
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={openImportPicker}
+              disabled={!validBankId || importing || saving}
+            >
+              {importing ? 'Importing…' : 'Import Question'}
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={openCreateForm}
+              disabled={!validBankId || saving || importing}
+            >
+              Create Question
+            </button>
+          </div>
         )}
       </div>
 
@@ -197,6 +277,20 @@ export default function QuestionBankDetailPage () {
         <p className={styles.error} role="alert">
           {error}
         </p>
+      )}
+
+      {!formOpen && importErrors.length > 0 && (
+        <div className={styles.importError} role="alert">
+          <strong>CSV validation failed:</strong>
+          <ul className={styles.errorList}>
+            {importErrors.map((importError) => (
+              <li key={`${importError.row}-${importError.message}`}>
+                {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                {importError.message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {formOpen && (
@@ -231,7 +325,7 @@ export default function QuestionBankDetailPage () {
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
           <h2>No questions yet</h2>
-          <p>Create the first question in this bank.</p>
+          <p>Create a question or import questions from a CSV file.</p>
         </div>
       )}
 
