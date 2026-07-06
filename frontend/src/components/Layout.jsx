@@ -79,6 +79,10 @@ function getPageTitle(pathname) {
   if (pathname.startsWith('/courses/') && pathname.endsWith('/banks')) {
     return 'Question Banks'
   }
+
+  if (pathname.startsWith('/courses/') && pathname.endsWith('/banks')) {
+    return 'Question Banks'
+  }
   return PAGE_TITLES[pathname] ?? 'ExamForge'
 }
 
