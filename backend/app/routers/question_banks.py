@@ -14,6 +14,7 @@ from app.schemas.question_banks import (
     QuestionBankUpdateStatus,
 )
 from app.database import get_db
+from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
@@ -158,6 +159,15 @@ async def delete_question_bank(
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
+    await write_audit_log(
+        db,
+        action="question_bank.delete",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=bank_id,
+    )
+
 # Update Question Bank Status (archive / unarchive)
 @router.patch("/{bank_id}/status", status_code=200)
 async def update_question_bank_status(
@@ -183,4 +193,15 @@ async def update_question_bank_status(
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
+
+    if status.status == "archived":
+        await write_audit_log(
+            db,
+            action="question_bank.archive",
+            success=True,
+            actor_user_id=user_id,
+            target_type="question_bank",
+            target_id=row["bank_id"],
+        )
+
     return dict(row)

@@ -10,7 +10,9 @@ from app.schemas.admin import (
     InstructorResponse,
     UpdateInstructorRequest,
 )
+from app.schemas.audit_log import AuditLogListResponse, AuditLogResponse
 from app.security.passwords import hash_password
+from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -55,6 +57,16 @@ async def create_instructor(
         payload.is_active,
         payload.department,
         admin_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="admin.instructor.create",
+        success=True,
+        actor_user_id=admin_id,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=row["email"],
     )
 
     return dict(row)
@@ -109,6 +121,24 @@ async def update_instructor(
         user_id,
         *updates.values(),
     )
+
+    action = "admin.instructor.update"
+    if updates.get("is_active") is False:
+        action = "admin.instructor.deactivate"
+    elif updates.get("is_active") is True:
+        action = "admin.instructor.activate"
+
+    await write_audit_log(
+        db,
+        action=action,
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=row["email"],
+        details=",".join(sorted(updates.keys())),
+    )
+
     return dict(row)
 
 
@@ -124,6 +154,15 @@ async def delete_instructor(
     )
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Instructor not found")
+
+    await write_audit_log(
+        db,
+        action="admin.instructor.delete",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="user",
+        target_id=user_id,
+    )
 
     await db.execute('DELETE FROM "user" WHERE user_id = $1', user_id)
 
@@ -145,3 +184,64 @@ async def get_admin_stats(
         """
     )
     return dict(row)
+
+
+@router.get("/audit-logs", response_model=AuditLogListResponse)
+async def list_audit_logs(
+    limit: int = 50,
+    action: str | None = None,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    """
+    Admin-only audit log viewer.
+
+    Audit records capture authentication events and privileged/destructive actions.
+    """
+    bounded_limit = max(1, min(limit, 200))
+
+    if action:
+        rows = await db.fetch(
+            """
+            SELECT
+                audit_id,
+                actor_user_id,
+                actor_email,
+                action,
+                target_type,
+                target_id,
+                target_label,
+                success,
+                details,
+                created_at
+            FROM audit_log
+            WHERE action = $1
+            ORDER BY created_at DESC, audit_id DESC
+            LIMIT $2
+            """,
+            action,
+            bounded_limit,
+        )
+    else:
+        rows = await db.fetch(
+            """
+            SELECT
+                audit_id,
+                actor_user_id,
+                actor_email,
+                action,
+                target_type,
+                target_id,
+                target_label,
+                success,
+                details,
+                created_at
+            FROM audit_log
+            ORDER BY created_at DESC, audit_id DESC
+            LIMIT $1
+            """,
+            bounded_limit,
+        )
+
+    logs = [AuditLogResponse(**dict(row)) for row in rows]
+    return {"logs": logs, "count": len(logs)}
