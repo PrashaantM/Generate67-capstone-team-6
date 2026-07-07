@@ -5,7 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.analysis import ExamSimilarityResponse
+from app.schemas.analysis import ExamSimilarityResponse, ExamSummaryResponse
+from app.services.exam_analytics import (
+    build_score_distribution,
+    percentage_from_row,
+    summarize_percentages,
+)
 
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -51,19 +56,7 @@ async def get_exam_similarity(
 
     user_id = int(current_user["sub"])
 
-    exam = await db.fetchrow(
-        """
-        SELECT exam_id
-        FROM exam
-        WHERE exam_id = $1
-        AND created_by_user_id = $2
-        """,
-        exam_id,
-        user_id,
-    )
-
-    if not exam:
-        raise HTTPException(status_code=404, detail="Exam not found")
+    await _verify_owned_exam(db, exam_id, user_id)
 
     rows = await db.fetch(
         """
@@ -154,4 +147,133 @@ async def get_exam_similarity(
         "question_count": len(questions),
         "overall_similarity_score": overall_similarity_score,
         "questions": questions,
+    }
+
+
+async def _verify_owned_exam(db, exam_id: int, user_id: int):
+    exam = await db.fetchrow(
+        """
+        SELECT exam_id
+        FROM exam
+        WHERE exam_id = $1
+        AND created_by_user_id = $2
+        """,
+        exam_id,
+        user_id,
+    )
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    return exam
+
+
+@router.get(
+    "/exams/{exam_id}/summary",
+    response_model=ExamSummaryResponse,
+)
+async def get_exam_summary(
+    exam_id: int,
+    current_user: dict[str, Any] = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Return class-level result summary for an exam with uploaded results.
+
+    Includes average/median/min/max scores, score distribution,
+    per-question correctness rates, and per-variant performance.
+    """
+    user_id = int(current_user["sub"])
+    await _verify_owned_exam(db, exam_id, user_id)
+
+    score_rows = await db.fetch(
+        """
+        SELECT ser.percentage
+        FROM student_exam_result ser
+        JOIN result_upload ru ON ru.upload_id = ser.upload_id
+        WHERE ru.exam_id = $1
+        ORDER BY ser.percentage
+        """,
+        exam_id,
+    )
+
+    percentages = [percentage_from_row(row) for row in score_rows]
+    summary = summarize_percentages(percentages)
+
+    question_rows = await db.fetch(
+        """
+        SELECT
+            eq.exam_question_id,
+            eq.question_number,
+            COUNT(sqr.student_question_response_id) AS response_count,
+            COUNT(*) FILTER (WHERE sqr.is_correct = TRUE) AS correct_count
+        FROM student_question_response sqr
+        JOIN student_exam_result ser
+            ON ser.student_exam_result_id = sqr.student_exam_result_id
+        JOIN result_upload ru
+            ON ru.upload_id = ser.upload_id
+        JOIN variant_question vq
+            ON vq.variant_question_id = sqr.variant_question_id
+        JOIN exam_question eq
+            ON eq.exam_question_id = vq.exam_question_id
+        WHERE ru.exam_id = $1
+        GROUP BY eq.exam_question_id, eq.question_number
+        ORDER BY eq.question_number
+        """,
+        exam_id,
+    )
+
+    variant_rows = await db.fetch(
+        """
+        SELECT
+            ev.variant_id,
+            ev.variant_label,
+            COUNT(ser.student_exam_result_id) AS student_count,
+            ROUND(AVG(ser.percentage)::numeric, 2) AS average_percentage,
+            ROUND(MIN(ser.percentage)::numeric, 2) AS min_percentage,
+            ROUND(MAX(ser.percentage)::numeric, 2) AS max_percentage
+        FROM student_exam_result ser
+        JOIN result_upload ru ON ru.upload_id = ser.upload_id
+        JOIN exam_variant ev ON ev.variant_id = ser.variant_id
+        WHERE ru.exam_id = $1
+        GROUP BY ev.variant_id, ev.variant_label
+        ORDER BY ev.variant_label
+        """,
+        exam_id,
+    )
+
+    questions = []
+    for row in question_rows:
+        response_count = int(row["response_count"])
+        correct_count = int(row["correct_count"])
+        correct_rate = 0.0
+        if response_count > 0:
+            correct_rate = round(correct_count / response_count, 4)
+
+        questions.append(
+            {
+                "exam_question_id": row["exam_question_id"],
+                "question_number": row["question_number"],
+                "response_count": response_count,
+                "correct_count": correct_count,
+                "correct_rate": correct_rate,
+            }
+        )
+
+    variants = [
+        {
+            "variant_id": row["variant_id"],
+            "variant_label": row["variant_label"],
+            "student_count": int(row["student_count"]),
+            "average_percentage": float(row["average_percentage"] or 0),
+            "min_percentage": float(row["min_percentage"] or 0),
+            "max_percentage": float(row["max_percentage"] or 0),
+        }
+        for row in variant_rows
+    ]
+
+    return {
+        "exam_id": exam_id,
+        **summary,
+        "score_distribution": build_score_distribution(percentages),
+        "questions": questions,
+        "variants": variants,
     }

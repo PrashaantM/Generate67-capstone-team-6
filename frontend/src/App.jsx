@@ -4,6 +4,8 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
 import LoginPage from './pages/LoginPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorDashboard from './pages/InstructorDashboard'
@@ -80,6 +82,8 @@ export function AppRoutes() {
     <Routes>
       {/* public */}
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* protected */}
       <Route element={<ProtectedRoute />}>

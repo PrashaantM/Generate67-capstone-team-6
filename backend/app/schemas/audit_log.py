@@ -1,0 +1,31 @@
+"""
+Schemas for audit log records and admin audit queries.
+"""
+
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+class AuditLogResponse(BaseModel):
+    audit_id: int
+    actor_user_id: Optional[int] = None
+    actor_email: Optional[str] = None
+    action: str
+    target_type: Optional[str] = None
+    target_id: Optional[int] = None
+    target_label: Optional[str] = None
+    success: bool
+    details: Optional[str] = None
+    created_at: datetime
+
+
+class AuditLogListResponse(BaseModel):
+    logs: list[AuditLogResponse]
+    count: int
+
+
+class AuditLogQueryParams(BaseModel):
+    limit: int = Field(default=50, ge=1, le=200)
+    action: Optional[str] = None

@@ -121,7 +121,7 @@ async def get_upcoming_exams(
 ):
     user_id = int(current_user["sub"])
     rows = await db.fetch(_UPCOMING_EXAMS_QUERY, user_id)
-    today = date.today()
+    today = await db.fetchval("SELECT CURRENT_DATE")
     exams = [
         {**dict(r), "display_status": _derive_display_status(r["exam_date"], today)}
         for r in rows

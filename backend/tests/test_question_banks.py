@@ -47,6 +47,9 @@ class QuestionBankFakePool:
             }
         ]
 
+    async def execute(self, _query, *_args):
+        return "INSERT 1"
+
 
 app = FastAPI()
 fake_pool = QuestionBankFakePool()
@@ -271,14 +274,18 @@ class QuestionBankFakePoolStatusUpdate:
         self.last_args = None
 
     async def fetchrow(self, query, *args):
-        self.last_query = query
-        self.last_args = args
+        if "UPDATE question_bank" in query:
+            self.last_query = query
+            self.last_args = args
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
         return {
             "bank_id": args[1],
             "status": args[0],
         }
+
+    async def execute(self, _query, *_args):
+        return "INSERT 1"
 
 status_updateapp = FastAPI()
 status_update_pool = QuestionBankFakePoolStatusUpdate()
