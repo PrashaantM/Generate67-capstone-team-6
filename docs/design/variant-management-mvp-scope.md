@@ -1,8 +1,11 @@
 # Variant Management MVP Scope (UR2.7)
 
-**Issue:** #291  
-**Requirement:** UR2.7 — Instructor must be able to add/edit/manage exam variants from a course.  
-**Owners:** Thanmay Gopal, Ishaan Singh Yadav  
+**Issue:** #291
+
+**Requirement:** UR2.7 — Instructor must be able to add/edit/manage exam variants from a course.
+
+**Owners:** Thanmay Gopal, Ishaan Singh Yadav
+
 **Status:** Confirmed for Feature Set #1 MVP (July 7, 2026)
 
 ---
