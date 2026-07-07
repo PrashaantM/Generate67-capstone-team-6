@@ -8,6 +8,13 @@ import {
 } from '../../api/variantAssignments'
 import styles from './VariantAssignmentPanel.module.css'
 
+function upsertAssignmentRow(assignments, updatedRow) {
+  const withoutStudent = assignments.filter(
+    (assignment) => assignment.student_id !== updatedRow.student_id
+  )
+  return [...withoutStudent, updatedRow]
+}
+
 export default function VariantAssignmentPanel({ examId, offeringId, examStatus }) {
   const isFinalized = examStatus === 'finalized'
   const [students, setStudents] = useState([])
@@ -63,9 +70,11 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     setActionError(null)
     setSuccessMessage(null)
     try {
-      await upsertVariantAssignment(examId, studentId, { variant_id: variantId })
+      const updated = await upsertVariantAssignment(examId, studentId, {
+        variant_id: variantId,
+      })
+      setAssignments((current) => upsertAssignmentRow(current, updated))
       setSuccessMessage('Variant assigned successfully.')
-      await loadData()
     } catch (err) {
       const detail = err.response?.data?.detail
       if (err.response?.status === 403) {
@@ -86,8 +95,10 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     setSuccessMessage(null)
     try {
       await deleteVariantAssignment(examId, studentId)
+      setAssignments((current) =>
+        current.filter((assignment) => assignment.student_id !== studentId)
+      )
       setSuccessMessage('Variant assignment removed.')
-      await loadData()
     } catch (err) {
       const detail = err.response?.data?.detail
       if (err.response?.status === 404) {
@@ -95,6 +106,35 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
       } else {
         setActionError(typeof detail === 'string' ? detail : 'Failed to remove assignment.')
       }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleAutoAssignAll() {
+    if (submitting || students.length === 0 || variants.length === 0) return
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+
+    try {
+      let nextAssignments = [...assignments]
+
+      for (let index = 0; index < students.length; index += 1) {
+        const student = students[index]
+        const variant = variants[index % variants.length]
+        const updated = await upsertVariantAssignment(examId, student.student_id, {
+          variant_id: variant.variant_id,
+        })
+        nextAssignments = upsertAssignmentRow(nextAssignments, updated)
+      }
+
+      setAssignments(nextAssignments)
+      setSuccessMessage('All students auto-assigned to variants.')
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setActionError(typeof detail === 'string' ? detail : 'Failed to auto-assign variants.')
     } finally {
       setSubmitting(false)
     }
@@ -126,6 +166,16 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <h2 className={styles.panelTitle}>Variant Assignments</h2>
+        {students.length > 0 && variants.length > 0 && (
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnPrimary}`}
+            onClick={handleAutoAssignAll}
+            disabled={submitting}
+          >
+            {submitting ? 'Assigning...' : 'Auto-assign all'}
+          </button>
+        )}
       </div>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
@@ -157,7 +207,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
               {students.map((student) => {
                 const assignedVariantId = getAssignedVariant(student.student_id)
                 const assignedVariant = variants.find((v) => v.variant_id === assignedVariantId)
-                
+
                 return (
                   <tr key={student.student_id}>
                     <td>{student.student_number}</td>

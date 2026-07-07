@@ -53,13 +53,13 @@ const MOCK_STUDENTS = [
 const MOCK_VARIANTS = [
   {
     variant_id: 1,
-    variant_label: 'A',
+    variant_label: '1',
     status: 'generated',
     generated_at: '2026-07-01T10:00:00Z',
   },
   {
     variant_id: 2,
-    variant_label: 'B',
+    variant_label: '2',
     status: 'generated',
     generated_at: '2026-07-01T10:00:00Z',
   },
@@ -74,7 +74,7 @@ const MOCK_ASSIGNMENTS = [
     first_name: 'Alice',
     last_name: 'Smith',
     variant_id: 1,
-    variant_label: 'A',
+    variant_label: '1',
     assigned_at: '2026-07-01T10:00:00Z',
   },
 ]
@@ -114,8 +114,8 @@ describe('VariantAssignmentPanel', () => {
 
     expect(await screen.findByText('S001')).toBeInTheDocument()
     expect(screen.getByText('Alice Smith')).toBeInTheDocument()
-    const variantABadge = screen.getAllByText('Variant A')[0]
-    expect(variantABadge).toBeInTheDocument()
+    const variantOneBadge = screen.getAllByText('Variant 1')[0]
+    expect(variantOneBadge).toBeInTheDocument()
 
     expect(screen.getByText('S002')).toBeInTheDocument()
     expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
@@ -161,7 +161,7 @@ describe('VariantAssignmentPanel', () => {
       first_name: 'Bob',
       last_name: 'Johnson',
       variant_id: 2,
-      variant_label: 'B',
+      variant_label: '2',
       assigned_at: '2026-07-01T11:00:00Z',
     })
 
@@ -183,9 +183,64 @@ describe('VariantAssignmentPanel', () => {
     })
 
     expect(await screen.findByText('Variant assigned successfully.')).toBeInTheDocument()
+    expect(fetchVariantAssignments).toHaveBeenCalledTimes(1)
   })
 
-  it('removes a variant assignment', async () => {
+  it('auto-assigns all students without reloading assignments', async () => {
+    const user = userEvent.setup()
+    upsertVariantAssignment
+      .mockResolvedValueOnce({
+        assignment_id: 1,
+        exam_id: 10,
+        student_id: 101,
+        student_number: 'S001',
+        first_name: 'Alice',
+        last_name: 'Smith',
+        variant_id: 1,
+        variant_label: '1',
+        assigned_at: '2026-07-01T11:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        assignment_id: 2,
+        exam_id: 10,
+        student_id: 102,
+        student_number: 'S002',
+        first_name: 'Bob',
+        last_name: 'Johnson',
+        variant_id: 2,
+        variant_label: '2',
+        assigned_at: '2026-07-01T11:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        assignment_id: 3,
+        exam_id: 10,
+        student_id: 103,
+        student_number: 'S003',
+        first_name: 'Charlie',
+        last_name: 'Brown',
+        variant_id: 1,
+        variant_label: '1',
+        assigned_at: '2026-07-01T11:00:00Z',
+      })
+
+    render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Auto-assign all' }))
+
+    await waitFor(() => {
+      expect(upsertVariantAssignment).toHaveBeenCalledTimes(3)
+      expect(fetchVariantAssignments).toHaveBeenCalledTimes(1)
+    })
+
+    expect(await screen.findByText('All students auto-assigned to variants.')).toBeInTheDocument()
+    expect(await screen.findByText(/3 of 3 students assigned/i)).toBeInTheDocument()
+  })
+
+  it('removes a variant assignment without reloading assignments', async () => {
     const user = userEvent.setup()
     deleteVariantAssignment.mockResolvedValue({ status: 204 })
 
@@ -203,6 +258,7 @@ describe('VariantAssignmentPanel', () => {
     })
 
     expect(await screen.findByText('Variant assignment removed.')).toBeInTheDocument()
+    expect(fetchVariantAssignments).toHaveBeenCalledTimes(1)
   })
 
   it('shows error when assignment fails', async () => {
