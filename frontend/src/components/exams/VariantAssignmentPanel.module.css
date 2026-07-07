@@ -162,6 +162,57 @@
   font-style: italic;
 }
 
+.variantPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.variantChip {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.variantChip:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.variantChip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.variantChipSelected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.btnLink {
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 4px 2px;
+}
+
+.btnLink:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .emptyState,
 .loading {
   padding: 24px;

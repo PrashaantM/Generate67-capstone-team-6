@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -53,13 +53,13 @@ const MOCK_STUDENTS = [
 const MOCK_VARIANTS = [
   {
     variant_id: 1,
-    variant_label: 'A',
+    variant_label: '1',
     status: 'generated',
     generated_at: '2026-07-01T10:00:00Z',
   },
   {
     variant_id: 2,
-    variant_label: 'B',
+    variant_label: '2',
     status: 'generated',
     generated_at: '2026-07-01T10:00:00Z',
   },
@@ -74,7 +74,7 @@ const MOCK_ASSIGNMENTS = [
     first_name: 'Alice',
     last_name: 'Smith',
     variant_id: 1,
-    variant_label: 'A',
+    variant_label: '1',
     assigned_at: '2026-07-01T10:00:00Z',
   },
 ]
@@ -89,7 +89,7 @@ beforeEach(() => {
 describe('VariantAssignmentPanel', () => {
   it('shows hint when exam is not finalized', () => {
     render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="draft" />)
-    
+
     expect(
       screen.getByText(/Finalize this exam and generate variants before assigning them to students/i)
     ).toBeInTheDocument()
@@ -97,7 +97,7 @@ describe('VariantAssignmentPanel', () => {
 
   it('shows hint when exam has no offering', () => {
     render(<VariantAssignmentPanel examId={10} offeringId={null} examStatus="finalized" />)
-    
+
     expect(
       screen.getByText(/This exam is not associated with a course offering/i)
     ).toBeInTheDocument()
@@ -114,8 +114,7 @@ describe('VariantAssignmentPanel', () => {
 
     expect(await screen.findByText('S001')).toBeInTheDocument()
     expect(screen.getByText('Alice Smith')).toBeInTheDocument()
-    const variantABadge = screen.getAllByText('Variant A')[0]
-    expect(variantABadge).toBeInTheDocument()
+    expect(screen.getByText('Variant 1')).toBeInTheDocument()
 
     expect(screen.getByText('S002')).toBeInTheDocument()
     expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
@@ -135,7 +134,7 @@ describe('VariantAssignmentPanel', () => {
 
   it('shows empty state when no students on roster', async () => {
     fetchRoster.mockResolvedValue([])
-    
+
     render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
 
     expect(await screen.findByText(/No students on roster yet/i)).toBeInTheDocument()
@@ -143,7 +142,7 @@ describe('VariantAssignmentPanel', () => {
 
   it('shows message when no variants generated', async () => {
     fetchVariants.mockResolvedValue([])
-    
+
     render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
 
     expect(
@@ -151,7 +150,15 @@ describe('VariantAssignmentPanel', () => {
     ).toBeInTheDocument()
   })
 
-  it('assigns a variant to a student', async () => {
+  it('does not render a select dropdown for assigning variants', async () => {
+    render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
+
+    await screen.findByText('Bob Johnson')
+
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('assigns a variant to a student via the Change picker without a full reload', async () => {
     const user = userEvent.setup()
     upsertVariantAssignment.mockResolvedValue({
       assignment_id: 2,
@@ -161,7 +168,7 @@ describe('VariantAssignmentPanel', () => {
       first_name: 'Bob',
       last_name: 'Johnson',
       variant_id: 2,
-      variant_label: 'B',
+      variant_label: '2',
       assigned_at: '2026-07-01T11:00:00Z',
     })
 
@@ -171,21 +178,52 @@ describe('VariantAssignmentPanel', () => {
       expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
     })
 
-    const selects = screen.getAllByRole('combobox')
-    const bobSelect = selects.find(
-      (select) => select.getAttribute('aria-label') === 'Assign variant to Bob Johnson'
+    await user.click(
+      screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
-
-    await user.selectOptions(bobSelect, '2')
+    await user.click(
+      within(screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })).getByText('2')
+    )
 
     await waitFor(() => {
       expect(upsertVariantAssignment).toHaveBeenCalledWith(10, 102, { variant_id: 2 })
     })
 
     expect(await screen.findByText('Variant assigned successfully.')).toBeInTheDocument()
+
+    // The panel should patch local state instead of re-fetching everything.
+    expect(fetchRoster).toHaveBeenCalledTimes(1)
+    expect(fetchVariants).toHaveBeenCalledTimes(1)
+    expect(fetchVariantAssignments).toHaveBeenCalledTimes(1)
   })
 
-  it('removes a variant assignment', async () => {
+  it('closes the picker after a successful assignment', async () => {
+    const user = userEvent.setup()
+    upsertVariantAssignment.mockResolvedValue({
+      assignment_id: 2,
+      exam_id: 10,
+      student_id: 102,
+      variant_id: 2,
+      variant_label: '2',
+    })
+
+    render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
+    await screen.findByText('Bob Johnson')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
+    )
+    const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
+    await user.click(within(picker).getByText('2'))
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('group', { name: 'Choose variant for Bob Johnson' })
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('removes a variant assignment without a full reload', async () => {
     const user = userEvent.setup()
     deleteVariantAssignment.mockResolvedValue({ status: 204 })
 
@@ -203,6 +241,59 @@ describe('VariantAssignmentPanel', () => {
     })
 
     expect(await screen.findByText('Variant assignment removed.')).toBeInTheDocument()
+    expect(fetchRoster).toHaveBeenCalledTimes(1)
+    expect(fetchVariantAssignments).toHaveBeenCalledTimes(1)
+  })
+
+  it('auto-assigns variants to all students in one bulk action', async () => {
+    const user = userEvent.setup()
+    upsertVariantAssignment.mockImplementation((examId, studentId, payload) =>
+      Promise.resolve({
+        assignment_id: studentId,
+        exam_id: examId,
+        student_id: studentId,
+        variant_id: payload.variant_id,
+        variant_label: String(payload.variant_id),
+      })
+    )
+
+    render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
+    await screen.findByText('Charlie Brown')
+
+    await user.click(screen.getByRole('button', { name: 'Auto-assign All' }))
+
+    await waitFor(() => {
+      expect(upsertVariantAssignment).toHaveBeenCalledTimes(3)
+    })
+
+    expect(await screen.findByText('Auto-assigned variants to 3 student(s).')).toBeInTheDocument()
+    expect(screen.getByText(/3 of 3 students assigned/i)).toBeInTheDocument()
+    expect(fetchVariantAssignments).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports partial failures from bulk auto-assign without losing successes', async () => {
+    const user = userEvent.setup()
+    upsertVariantAssignment.mockImplementation((examId, studentId, payload) => {
+      if (studentId === 103) {
+        return Promise.reject({ response: { status: 404, data: { detail: 'not found' } } })
+      }
+      return Promise.resolve({
+        assignment_id: studentId,
+        exam_id: examId,
+        student_id: studentId,
+        variant_id: payload.variant_id,
+        variant_label: String(payload.variant_id),
+      })
+    })
+
+    render(<VariantAssignmentPanel examId={10} offeringId={1} examStatus="finalized" />)
+    await screen.findByText('Charlie Brown')
+
+    await user.click(screen.getByRole('button', { name: 'Auto-assign All' }))
+
+    expect(
+      await screen.findByText('Auto-assigned 2 student(s); 1 failed.')
+    ).toBeInTheDocument()
   })
 
   it('shows error when assignment fails', async () => {
@@ -220,12 +311,11 @@ describe('VariantAssignmentPanel', () => {
       expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
     })
 
-    const selects = screen.getAllByRole('combobox')
-    const bobSelect = selects.find(
-      (select) => select.getAttribute('aria-label') === 'Assign variant to Bob Johnson'
+    await user.click(
+      screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
-
-    await user.selectOptions(bobSelect, '2')
+    const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
+    await user.click(within(picker).getByText('2'))
 
     await waitFor(() => {
       expect(
@@ -249,12 +339,11 @@ describe('VariantAssignmentPanel', () => {
       expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
     })
 
-    const selects = screen.getAllByRole('combobox')
-    const bobSelect = selects.find(
-      (select) => select.getAttribute('aria-label') === 'Assign variant to Bob Johnson'
+    await user.click(
+      screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
-
-    await user.selectOptions(bobSelect, '2')
+    const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
+    await user.click(within(picker).getByText('2'))
 
     await waitFor(() => {
       expect(
@@ -290,15 +379,15 @@ describe('VariantAssignmentPanel', () => {
       expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
     })
 
-    const selects = screen.getAllByRole('combobox')
-    const bobSelect = selects.find(
-      (select) => select.getAttribute('aria-label') === 'Assign variant to Bob Johnson'
+    await user.click(
+      screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
-
-    await user.selectOptions(bobSelect, '2')
+    const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
+    const variantChip = within(picker).getByText('2')
+    await user.click(variantChip)
 
     await waitFor(() => {
-      expect(bobSelect).toBeDisabled()
+      expect(variantChip).toBeDisabled()
     })
 
     resolveAssignment({
@@ -306,10 +395,11 @@ describe('VariantAssignmentPanel', () => {
       exam_id: 10,
       student_id: 102,
       variant_id: 2,
+      variant_label: '2',
     })
 
     await waitFor(() => {
-      expect(bobSelect).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Auto-assign All' })).not.toBeDisabled()
     })
   })
 })

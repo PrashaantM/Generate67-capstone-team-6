@@ -8,6 +8,15 @@ import {
 } from '../../api/variantAssignments'
 import styles from './VariantAssignmentPanel.module.css'
 
+function shuffle(items) {
+  const shuffled = [...items]
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  return shuffled
+}
+
 export default function VariantAssignmentPanel({ examId, offeringId, examStatus }) {
   const isFinalized = examStatus === 'finalized'
   const [students, setStudents] = useState([])
@@ -18,6 +27,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
   const [actionError, setActionError] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [editingStudentId, setEditingStudentId] = useState(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -58,14 +68,22 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     return assignment ? assignment.variant_id : null
   }
 
+  function applyAssignment(assignment) {
+    setAssignments((current) => [
+      ...current.filter((a) => a.student_id !== assignment.student_id),
+      assignment,
+    ])
+  }
+
   async function handleAssignVariant(studentId, variantId) {
     setSubmitting(true)
     setActionError(null)
     setSuccessMessage(null)
     try {
-      await upsertVariantAssignment(examId, studentId, { variant_id: variantId })
+      const assignment = await upsertVariantAssignment(examId, studentId, { variant_id: variantId })
+      applyAssignment(assignment)
       setSuccessMessage('Variant assigned successfully.')
-      await loadData()
+      setEditingStudentId(null)
     } catch (err) {
       const detail = err.response?.data?.detail
       if (err.response?.status === 403) {
@@ -86,8 +104,8 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     setSuccessMessage(null)
     try {
       await deleteVariantAssignment(examId, studentId)
+      setAssignments((current) => current.filter((a) => a.student_id !== studentId))
       setSuccessMessage('Variant assignment removed.')
-      await loadData()
     } catch (err) {
       const detail = err.response?.data?.detail
       if (err.response?.status === 404) {
@@ -98,6 +116,45 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     } finally {
       setSubmitting(false)
     }
+  }
+
+  async function handleAutoAssignAll() {
+    if (submitting || variants.length === 0 || students.length === 0) return
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    setEditingStudentId(null)
+
+    const shuffledStudents = shuffle(students)
+
+    const results = await Promise.allSettled(
+      shuffledStudents.map((student, index) =>
+        upsertVariantAssignment(examId, student.student_id, {
+          variant_id: variants[index % variants.length].variant_id,
+        })
+      )
+    )
+
+    const succeeded = results
+      .filter((result) => result.status === 'fulfilled')
+      .map((result) => result.value)
+    const failedCount = results.length - succeeded.length
+
+    if (succeeded.length > 0) {
+      setAssignments((current) => {
+        const succeededIds = new Set(succeeded.map((a) => a.student_id))
+        return [...current.filter((a) => !succeededIds.has(a.student_id)), ...succeeded]
+      })
+    }
+
+    if (failedCount > 0) {
+      setActionError(`Auto-assigned ${succeeded.length} student(s); ${failedCount} failed.`)
+    } else {
+      setSuccessMessage(`Auto-assigned variants to ${succeeded.length} student(s).`)
+    }
+
+    setSubmitting(false)
   }
 
   if (!isFinalized) {
@@ -126,6 +183,18 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <h2 className={styles.panelTitle}>Variant Assignments</h2>
+        {!loading && students.length > 0 && variants.length > 0 && (
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnPrimary}`}
+              onClick={handleAutoAssignAll}
+              disabled={submitting}
+            >
+              {submitting ? 'Assigning…' : 'Auto-assign All'}
+            </button>
+          </div>
+        )}
       </div>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
@@ -157,15 +226,41 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
               {students.map((student) => {
                 const assignedVariantId = getAssignedVariant(student.student_id)
                 const assignedVariant = variants.find((v) => v.variant_id === assignedVariantId)
-                
+                const isEditing = editingStudentId === student.student_id
+                const studentName = `${student.first_name} ${student.last_name}`
+
                 return (
                   <tr key={student.student_id}>
                     <td>{student.student_number}</td>
+                    <td>{studentName}</td>
                     <td>
-                      {student.first_name} {student.last_name}
-                    </td>
-                    <td>
-                      {assignedVariant ? (
+                      {isEditing ? (
+                        <div className={styles.variantPicker} role="group" aria-label={`Choose variant for ${studentName}`}>
+                          {variants.map((variant) => (
+                            <button
+                              key={variant.variant_id}
+                              type="button"
+                              className={
+                                variant.variant_id === assignedVariantId
+                                  ? `${styles.variantChip} ${styles.variantChipSelected}`
+                                  : styles.variantChip
+                              }
+                              onClick={() => handleAssignVariant(student.student_id, variant.variant_id)}
+                              disabled={submitting}
+                            >
+                              {variant.variant_label}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className={styles.btnLink}
+                            onClick={() => setEditingStudentId(null)}
+                            disabled={submitting}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : assignedVariant ? (
                         <span className={styles.variantBadge}>
                           Variant {assignedVariant.variant_label}
                         </span>
@@ -175,32 +270,24 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
                     </td>
                     <td>
                       <div className={styles.actions}>
-                        <select
-                          className={styles.select}
-                          value={assignedVariantId || ''}
-                          onChange={(e) => {
-                            const variantId = Number(e.target.value)
-                            if (variantId) {
-                              handleAssignVariant(student.student_id, variantId)
-                            }
-                          }}
-                          disabled={submitting}
-                          aria-label={`Assign variant to ${student.first_name} ${student.last_name}`}
-                        >
-                          <option value="">Select variant...</option>
-                          {variants.map((variant) => (
-                            <option key={variant.variant_id} value={variant.variant_id}>
-                              Variant {variant.variant_label}
-                            </option>
-                          ))}
-                        </select>
-                        {assignedVariantId && (
+                        {!isEditing && (
+                          <button
+                            type="button"
+                            className={`${styles.btn} ${styles.btnSecondary}`}
+                            onClick={() => setEditingStudentId(student.student_id)}
+                            disabled={submitting}
+                            aria-label={`Change variant for ${studentName}`}
+                          >
+                            Change
+                          </button>
+                        )}
+                        {assignedVariantId && !isEditing && (
                           <button
                             type="button"
                             className={`${styles.btn} ${styles.btnDanger}`}
                             onClick={() => handleRemoveAssignment(student.student_id)}
                             disabled={submitting}
-                            aria-label={`Remove assignment for ${student.first_name} ${student.last_name}`}
+                            aria-label={`Remove assignment for ${studentName}`}
                           >
                             Remove
                           </button>
