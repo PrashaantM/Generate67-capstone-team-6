@@ -1,0 +1,10 @@
+# Generated CI evidence files.
+# These are produced during GitHub Actions runs and uploaded as artifacts.
+*.log
+*.json
+backend-ci-summary.md
+frontend-ci-summary.md
+
+# Keep the documentation and ignore rules committed.
+!README.md
+!.gitignore
