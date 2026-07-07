@@ -7,6 +7,7 @@ import {
   generateVariants,
   regenerateVariants,
   fetchVariantDetail,
+  fetchVariantAnswerKey,
 } from '../api/variants'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 
@@ -15,6 +16,7 @@ vi.mock('../api/variants', () => ({
   generateVariants: vi.fn(),
   regenerateVariants: vi.fn(),
   fetchVariantDetail: vi.fn(),
+  fetchVariantAnswerKey: vi.fn(),
 }))
 
 const VARIANT_A = {
@@ -54,6 +56,28 @@ beforeEach(() => {
           { option_label: 'A', option_text: 'A control structure' },
           { option_label: 'B', option_text: 'A variable' },
         ],
+      },
+    ],
+  })
+  fetchVariantAnswerKey.mockResolvedValue({
+    variant_id: 1,
+    exam_id: 5,
+    variant_label: 'A',
+    status: 'generated',
+    generated_at: '2026-07-01T00:00:00Z',
+    exam_title: 'Midterm',
+    is_valid: true,
+    issue_count: 0,
+    issues: [],
+    questions: [
+      {
+        question_number: 1,
+        question_text: 'What is a loop?',
+        correct_labels: ['A'],
+        correct_options: [
+          { option_label: 'A', option_text: 'A control structure' },
+        ],
+        is_valid: true,
       },
     ],
   })
@@ -200,4 +224,78 @@ describe('ExamVariantPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     expect(await screen.findByText('Variant not found')).toBeInTheDocument()
   })
+
+
+  it('opens answer key modal and shows valid validation state', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('A')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
+
+    await waitFor(() => {
+      expect(fetchVariantAnswerKey).toHaveBeenCalledWith('5', 1)
+    })
+    expect(await screen.findByText('Midterm — Version A')).toBeInTheDocument()
+    expect(screen.getByText('Answer key is valid.')).toBeInTheDocument()
+    expect(screen.getByText(/Correct label:/)).toBeInTheDocument()
+    expect(screen.getByText(/Selected label/)).toBeInTheDocument()
+    expect(screen.getByText(/Mapped option text:/)).toBeInTheDocument()
+    expect(screen.getByText(/A control structure/)).toBeInTheDocument()
+  })
+
+  it('shows answer key validation issues', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    fetchVariantAnswerKey.mockResolvedValueOnce({
+      variant_id: 1,
+      exam_id: 5,
+      variant_label: 'A',
+      status: 'generated',
+      generated_at: '2026-07-01T00:00:00Z',
+      exam_title: 'Midterm',
+      is_valid: false,
+      issue_count: 1,
+      issues: [
+        {
+          question_number: 1,
+          issue: 'No correct answer is mapped for this variant question.',
+        },
+      ],
+      questions: [
+        {
+          question_number: 1,
+          question_text: 'What is a loop?',
+          correct_labels: [],
+          correct_options: [],
+          is_valid: false,
+        },
+      ],
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('A')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
+
+    expect(await screen.findByText('Answer key has 1 issue(s).')).toBeInTheDocument()
+    expect(
+      screen.getByText('Q1: No correct answer is mapped for this variant question.')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Missing/)).toBeInTheDocument()
+  })
+
+  it('shows answer key load error when answer key fetch fails', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    fetchVariantAnswerKey.mockRejectedValueOnce({
+      response: { data: { detail: 'Variant has no questions' } },
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('A')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
+
+    expect(await screen.findByText('Variant has no questions')).toBeInTheDocument()
+  })
+
 })
