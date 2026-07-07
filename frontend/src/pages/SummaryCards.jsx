@@ -1,4 +1,5 @@
 import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import styles from './SummaryCards.module.css'
 
 function getStatusBadgeClass(status) {
@@ -16,6 +17,8 @@ function getStatusBadgeClass(status) {
 
 
 export function CourseSummaryCard({ courses = [] }) {
+  const navigate = useNavigate()
+
   return (
     <div className={styles.card}>
       <h3 className={styles.cardTitle}>Active Courses</h3>
@@ -24,7 +27,16 @@ export function CourseSummaryCard({ courses = [] }) {
       ) : (
         <ul className={styles.list}>
           {courses.map((course) => (
-            <li key={course.course_id} className={styles.listItem}>
+            <li
+              key={course.course_id}
+              className={styles.listItem}
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate(`/courses/${course.course_id}`)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') navigate(`/courses/${course.course_id}`)
+              }}
+            >
               <div>
                 <div className={styles.itemName}>{course.course_name}</div>
                 <div className={styles.itemSub}>{course.course_code}</div>
@@ -46,6 +58,8 @@ export function CourseSummaryCard({ courses = [] }) {
 // Questionbanks Summary Card
 
 export function QuestionBanksSummaryCard({ banks = [] }) {
+  const navigate = useNavigate()
+
   return (
     <div className={styles.card}>
       <h3 className={styles.cardTitle}>Question Banks</h3>
@@ -54,7 +68,16 @@ export function QuestionBanksSummaryCard({ banks = [] }) {
       ) : (
         <ul className={styles.list}>
           {banks.map((bank) => (
-            <li key={bank.bank_id} className={styles.listItem}>
+            <li
+              key={bank.bank_id}
+              className={styles.listItem}
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate(`/banks/${bank.bank_id}`)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') navigate(`/banks/${bank.bank_id}`)
+              }}
+            >
               <div className={styles.itemName}>{bank.bank_name}</div>
               <span className={styles.itemMetric}>{bank.question_count} questions</span>
             </li>

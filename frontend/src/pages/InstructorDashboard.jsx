@@ -4,11 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
 import UpcomingExams from '../components/dashboard/UpcomingExams'
 import styles from './InstructorDashboard.module.css'
-import {
-  CourseSummaryCard,
-  QuestionBanksSummaryCard,
-  UpcomingExamsSummaryCard,
-} from './SummaryCards'
+import { CourseSummaryCard, QuestionBanksSummaryCard } from './SummaryCards'
 
 
 // token helpers
@@ -213,7 +209,6 @@ export default function InstructorDashboard() {
         <div className={styles.detailsGrid}>
           <CourseSummaryCard courses={stats?.courses ?? []} />
           <QuestionBanksSummaryCard banks={stats?.question_banks ?? []} />
-          <UpcomingExamsSummaryCard exams={stats?.upcoming_exams ?? []} />
         </div>
       )}
 
