@@ -247,9 +247,9 @@ export default function ExamBuilderPage () {
     if (
       Number.isNaN(numberOfVersions) ||
       numberOfVersions < 1 ||
-      numberOfVersions > 26
+      numberOfVersions > 100
     ) {
-      setError('Number of versions must be between 1 and 26.')
+      setError('Number of versions must be between 1 and 100.')
       return false
     }
 
@@ -349,7 +349,7 @@ export default function ExamBuilderPage () {
       if (options.navigateAfter) {
         navigate(options.navigateAfter)
       } else {
-        setActiveStep(options.nextStep || 'config')
+        setActiveStep(options.nextStep || 'select')
       }
 
       return true
@@ -474,7 +474,7 @@ export default function ExamBuilderPage () {
       return
     }
 
-    if (activeStep === 'config') {
+    if (activeStep === 'select' && configDirty) {
       await handleSaveConfig({ navigateAfter: '/exams' })
       return
     }
@@ -490,28 +490,7 @@ export default function ExamBuilderPage () {
       return
     }
 
-    if (activeStep === 'config') {
-      await handleSaveConfig({ nextStep: 'select' })
-      return
-    }
-
     setActiveStep('select')
-  }
-
-  async function handleConfigStep () {
-    if (saving || activeStep === 'config') return
-
-    if (activeStep === 'select' && selectedQuestions.length > 0) {
-      await handleAttachSelected({ nextStep: 'config' })
-      return
-    }
-
-    if (activeStep === 'review') {
-      await handleSaveDraft({ nextStep: 'config' })
-      return
-    }
-
-    setActiveStep('config')
   }
 
   async function handleReviewStep () {
@@ -522,7 +501,7 @@ export default function ExamBuilderPage () {
       return
     }
 
-    if (activeStep === 'config') {
+    if (configDirty) {
       await handleSaveConfig({ nextStep: 'review' })
       return
     }
@@ -539,7 +518,7 @@ export default function ExamBuilderPage () {
           <p className={styles.eyebrow}>Exam Builder</p>
           <h1>Build Exam {examId}</h1>
           <p className={styles.description}>
-            Select questions first, configure exam settings, then review order, marks, and mandatory settings.
+            Select questions and configure exam settings, then review order, marks, and mandatory settings.
           </p>
         </div>
 
@@ -575,17 +554,7 @@ export default function ExamBuilderPage () {
           disabled={saving}
         >
           <span>1</span>
-          Select Questions
-        </button>
-
-        <button
-          type="button"
-          className={activeStep === 'config' ? styles.activeStep : styles.stepButton}
-          onClick={handleConfigStep}
-          disabled={saving}
-        >
-          <span>2</span>
-          Configure Exam
+          Select & Configure
         </button>
 
         <button
@@ -599,7 +568,7 @@ export default function ExamBuilderPage () {
               attachedQuestions.length === 0)
           }
         >
-          <span>3</span>
+          <span>2</span>
           Order, Marks & Mandatory
         </button>
       </div>
@@ -667,7 +636,7 @@ export default function ExamBuilderPage () {
         </section>
       )}
 
-      {!loading && activeStep === 'config' && (
+      {!loading && activeStep === 'select' && (
         <section className={styles.panel} aria-labelledby="config-heading">
           <div className={styles.panelHeader}>
             <div>
@@ -685,7 +654,7 @@ export default function ExamBuilderPage () {
               <input
                 type="number"
                 min="1"
-                max="26"
+                max="100"
                 value={constructionConfig.number_of_versions}
                 onChange={event =>
                   updateConfigField('number_of_versions', event.target.value)

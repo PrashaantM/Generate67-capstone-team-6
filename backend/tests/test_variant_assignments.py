@@ -41,7 +41,7 @@ ASSIGNMENT_ROW = {
     "first_name": "Ada",
     "last_name": "Lovelace",
     "variant_id": 3,
-    "variant_label": "A",
+    "variant_label": "1",
     "assigned_at": "2026-06-18T12:00:00",
 }
 
@@ -111,7 +111,7 @@ class TestListVariantAssignments:
         assert response.status_code == 200
         body = response.json()
         assert len(body) == 1
-        assert body[0]["variant_label"] == "A"
+        assert body[0]["variant_label"] == "1"
         assert body[0]["student_number"] == "12345678"
 
     def test_other_instructor_forbidden(self, client):

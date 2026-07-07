@@ -8,12 +8,12 @@ VariantStatus = Literal["generated", "finalized", "exported"]
 
 
 class GenerateVariantsRequest(BaseModel):
-    count: int = Field(..., ge=1, le=26)
+    count: int = Field(..., ge=1, le=100)
     strategy: VariantStrategy
 
 
 class RegenerateVariantsRequest(BaseModel):
-    count: int = Field(..., ge=1, le=26)
+    count: int = Field(..., ge=1, le=100)
     strategy: VariantStrategy
 
 

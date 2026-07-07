@@ -40,7 +40,7 @@ ADMIN_HEADERS = {"Authorization": f"Bearer {make_token(1, role='admin')}"}
 
 VARIANT_META = {
     "variant_id": 1,
-    "variant_label": "A",
+    "variant_label": "1",
     "exam_id": 10,
     "exam_title": "Midterm Exam",
     "instructions": "Answer all questions carefully.",
@@ -221,7 +221,7 @@ class TestExportPDF:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_A_instructor_key.pdf" in disposition
+        assert "exam_10_variant_1_instructor_key.pdf" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -269,7 +269,7 @@ class TestExportDOCX:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_A_instructor_key.docx" in disposition
+        assert "exam_10_variant_1_instructor_key.docx" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -296,7 +296,7 @@ class TestExportDOCX:
 def _make_meta(**overrides):
     base = {
         "exam_title": "Unit Test Exam",
-        "variant_label": "B",
+        "variant_label": "2",
         "exam_date": date(2026, 11, 1),
         "total_marks": Decimal("50.00"),
         "instructions": "Read each question carefully.",
@@ -335,7 +335,7 @@ class TestBuildPDF:
     def test_works_without_optional_fields(self):
         meta = {
             "exam_title": "No Date Exam",
-            "variant_label": "C",
+            "variant_label": "3",
             "exam_date": None,
             "total_marks": None,
             "instructions": None,
@@ -392,7 +392,7 @@ class TestBuildDOCX:
     def test_works_without_optional_fields(self):
         meta = {
             "exam_title": "No Extras Exam",
-            "variant_label": "D",
+            "variant_label": "4",
             "exam_date": None,
             "total_marks": None,
             "instructions": None,

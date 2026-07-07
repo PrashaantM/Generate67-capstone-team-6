@@ -9,7 +9,7 @@ import {
 import { fetchExamConstructionConfig } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
-const MAX_VARIANTS = 26
+const MAX_VARIANTS = 100
 
 const STRATEGIES = [
   { value: 'both', label: 'Shuffle questions and answers' },

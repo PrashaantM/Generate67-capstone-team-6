@@ -30,8 +30,8 @@ const ARCHIVED_EXAM = {
   status: 'archived',
 }
 
-const VARIANT_A = { variant_id: 1, variant_label: 'A', status: 'generated' }
-const VARIANT_B = { variant_id: 2, variant_label: 'B', status: 'generated' }
+const VARIANT_A = { variant_id: 1, variant_label: '1', status: 'generated' }
+const VARIANT_B = { variant_id: 2, variant_label: '2', status: 'generated' }
 
 function renderPage() {
   return render(
@@ -208,8 +208,8 @@ describe('ExportsPage — variant loading', () => {
     const examSelect = await screen.findByLabelText(/exam/i)
     fireEvent.change(examSelect, { target: { value: '10' } })
     const variantSelect = await screen.findByLabelText(/variant/i)
-    expect(variantSelect).toHaveTextContent('Variant A')
-    expect(variantSelect).toHaveTextContent('Variant B')
+    expect(variantSelect).toHaveTextContent('Variant 1')
+    expect(variantSelect).toHaveTextContent('Variant 2')
   })
 
   it('shows error when exam has no variants', async () => {
@@ -245,7 +245,7 @@ describe('ExportsPage — variant loading', () => {
     await waitFor(() =>
       expect(screen.getByLabelText(/variant/i)).toBeDisabled()
     )
-    expect(screen.queryByRole('option', { name: /Variant A/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Variant 1/i })).not.toBeInTheDocument()
   })
 })
 
@@ -382,7 +382,7 @@ describe('ExportsPage — variant badge', () => {
     const variantSelect = await screen.findByLabelText(/variant/i)
     fireEvent.change(variantSelect, { target: { value: '1' } })
 
-    expect(await screen.findByText('Variant A', { selector: 'span' })).toBeInTheDocument()
+    expect(await screen.findByText('Variant 1', { selector: 'span' })).toBeInTheDocument()
   })
 
   it('does not show the variant badge before a variant is selected', async () => {

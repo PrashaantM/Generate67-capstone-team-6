@@ -37,7 +37,7 @@ const SUMMARY_RESPONSE = {
   variants: [
     {
       variant_id: 1,
-      variant_label: 'A',
+      variant_label: '1',
       student_count: 2,
       average_percentage: 70,
       min_percentage: 60,
@@ -59,7 +59,7 @@ const SIMILARITY_RESPONSE = {
       variant_stats: [
         {
           variant_id: 1,
-          variant_label: 'A',
+          variant_label: '1',
           response_count: 10,
           correct_count: 9,
           correct_rate: 0.9,

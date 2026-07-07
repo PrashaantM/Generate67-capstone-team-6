@@ -38,12 +38,6 @@ function renderBuilder(path = '/exams/5/build') {
   )
 }
 
-async function openConfigStep () {
-  fireEvent.click(
-    await screen.findByRole('button', { name: /Configure Exam/ })
-  )
-}
-
 async function openReviewStep () {
   fireEvent.click(
     await screen.findByRole('button', { name: /Order, Marks & Mandatory/ })
@@ -193,7 +187,7 @@ it('loads available and attached exam questions', async () => {
 
 it('loads saved construction config fields', async () => {
   renderBuilder()
-  await openConfigStep()
+  await screen.findByLabelText('Number of Versions')
 
   expect(screen.getByLabelText('Number of Versions')).toHaveValue(2)
   expect(screen.getByLabelText('Questions per Exam')).toHaveValue(10)
@@ -206,7 +200,7 @@ it('loads saved construction config fields', async () => {
 
 it('saves construction config fields', async () => {
   renderBuilder()
-  await openConfigStep()
+  await screen.findByLabelText('Number of Versions')
 
   fireEvent.change(screen.getByLabelText('Number of Versions'), {
     target: { value: '3' },
@@ -246,23 +240,23 @@ it('saves construction config fields', async () => {
 
 it('does not save invalid construction config values', async () => {
   renderBuilder()
-  await openConfigStep()
+  await screen.findByLabelText('Number of Versions')
 
   fireEvent.change(screen.getByLabelText('Number of Versions'), {
-    target: { value: '30' },
+    target: { value: '150' },
   })
 
   fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Number of versions must be between 1 and 26.'
+    'Number of versions must be between 1 and 100.'
   )
   expect(saveExamConstructionConfig).not.toHaveBeenCalled()
 })
 
 it('does not save when difficulty total exceeds questions per exam', async () => {
   renderBuilder()
-  await openConfigStep()
+  await screen.findByLabelText('Questions per Exam')
 
   fireEvent.change(screen.getByLabelText('Questions per Exam'), {
     target: { value: '5' },
@@ -356,7 +350,7 @@ it('saves dirty review edits before returning to question selection', async () =
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
 
-  fireEvent.click(screen.getByRole('button', { name: /Select Questions/i }))
+  fireEvent.click(screen.getByRole('button', { name: /Select & Configure/i }))
 
   await waitFor(() => {
     expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {

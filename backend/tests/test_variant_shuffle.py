@@ -64,7 +64,7 @@ class TestBuildVariantPlans:
         ]
         plans = build_variant_plans(questions, 2, "questions", random.Random(5))
 
-        assert [plan.variant_label for plan in plans] == ["A", "B"]
+        assert [plan.variant_label for plan in plans] == ["1", "2"]
         orders = [tuple(q.exam_question_id for q in plan.questions) for plan in plans]
         assert orders[0] != orders[1]
         assert plans[0].questions[0].answer_options[0].option_label == "A"

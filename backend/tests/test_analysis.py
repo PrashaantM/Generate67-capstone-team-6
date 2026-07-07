@@ -72,7 +72,7 @@ def make_variant_pair(
     return [
         make_analysis_row(
             variant_id=1,
-            variant_label="A",
+            variant_label="1",
             exam_question_id=exam_question_id,
             question_number=question_number,
             response_count=response_count,
@@ -80,7 +80,7 @@ def make_variant_pair(
         ),
         make_analysis_row(
             variant_id=2,
-            variant_label="B",
+            variant_label="2",
             exam_question_id=exam_question_id,
             question_number=question_number,
             response_count=response_count,
@@ -263,7 +263,7 @@ def test_similarity_with_only_one_variant_returns_zero_similarity(client):
     rows = [
         make_analysis_row(
             variant_id=1,
-            variant_label="A",
+            variant_label="1",
             response_count=10,
             correct_count=8,
         )
@@ -352,7 +352,7 @@ def test_summary_calculates_class_statistics(client):
     variant_rows = [
         {
             "variant_id": 1,
-            "variant_label": "A",
+            "variant_label": "1",
             "student_count": 2,
             "average_percentage": 70.0,
             "min_percentage": 60.0,
@@ -360,7 +360,7 @@ def test_summary_calculates_class_statistics(client):
         },
         {
             "variant_id": 2,
-            "variant_label": "B",
+            "variant_label": "2",
             "student_count": 1,
             "average_percentage": 100.0,
             "min_percentage": 100.0,
@@ -383,7 +383,7 @@ def test_summary_calculates_class_statistics(client):
     assert data["min_percentage"] == 60.0
     assert data["max_percentage"] == 100.0
     assert data["questions"][0]["correct_rate"] == round(2 / 3, 4)
-    assert data["variants"][0]["variant_label"] == "A"
+    assert data["variants"][0]["variant_label"] == "1"
     assert data["variants"][1]["average_percentage"] == 100.0
     assert sum(bucket["count"] for bucket in data["score_distribution"]) == 3
 
