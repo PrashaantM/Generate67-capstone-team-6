@@ -519,21 +519,22 @@ async def get_variant_answer_key(
     The answer key is derived from the same variant_answer_option ->
     answer_option.is_correct mapping used by exports and result grading.
     """
-    exam = await _require_owned_exam(db, exam_id, current_user)
+    async with db.transaction():
+        exam = await _require_owned_exam(db, exam_id, current_user)
 
-    variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
-    if variant_row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Variant not found",
-        )
+        variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
+        if variant_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Variant not found",
+            )
 
-    rows = await db.fetch(_VARIANT_ANSWER_KEY_ROWS_SELECT, variant_id)
-    if not rows:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Variant has no questions",
-        )
+        rows = await db.fetch(_VARIANT_ANSWER_KEY_ROWS_SELECT, variant_id)
+        if not rows:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Variant has no questions",
+            )
 
     questions_by_number: dict[int, dict] = {}
     issues: list[dict] = []

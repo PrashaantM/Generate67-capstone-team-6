@@ -11,7 +11,20 @@ import os
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
+
+
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+def _mock_transaction(db):
+    db.transaction = MagicMock(return_value=_FakeTransaction())
+    return db
 
 import pytest
 from dotenv import load_dotenv
@@ -316,7 +329,7 @@ class TestVariantAnswerKey:
         return side
 
     def test_returns_valid_answer_key_for_owned_variant(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect()
         mock_db.fetch.return_value = [
             {
@@ -353,7 +366,7 @@ class TestVariantAnswerKey:
         assert body["questions"][0]["correct_options"][0]["option_text"] == "2"
 
     def test_reports_missing_correct_answer_mapping(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect()
         mock_db.fetch.return_value = [
             {
@@ -389,7 +402,7 @@ class TestVariantAnswerKey:
         assert "No correct answer" in body["issues"][0]["issue"]
 
     def test_reports_missing_answer_options_mapping(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect()
         mock_db.fetch.return_value = [
             {
@@ -416,7 +429,7 @@ class TestVariantAnswerKey:
         assert any("No correct answer" in issue["issue"] for issue in body["issues"])
 
     def test_answer_key_missing_variant_returns_404(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect(variant_exists=False)
 
         with db_override(mock_db):
@@ -428,7 +441,7 @@ class TestVariantAnswerKey:
         assert response.status_code == 404
 
     def test_answer_key_other_instructor_gets_404(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect(owner_id=2)
 
         with db_override(mock_db):
