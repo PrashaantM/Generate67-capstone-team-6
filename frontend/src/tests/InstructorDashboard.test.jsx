@@ -137,6 +137,10 @@ describe('populated screen', () => {
     expect(screen.queryByText('Getting Started')).not.toBeInTheDocument()
   })
 
+  it('renders the Generate Variants button', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: /generate variants/i })).toBeInTheDocument()
+  })
 })
 
 // empty screen
@@ -278,6 +282,17 @@ describe('data freshness timestamp', () => {
     renderPage()
     await screen.findByText(/failed to load/i)
     expect(screen.queryByText(/last updated/i)).not.toBeInTheDocument()
+  })
+})
+
+// Generate Variants navigation
+
+describe('Generate Variants button', () => {
+  it('navigates to /exams?status=finalized when clicked', async () => {
+    renderPage()
+    await screen.findByRole('button', { name: /generate variants/i })
+    fireEvent.click(screen.getByRole('button', { name: /generate variants/i }))
+    expect(mockNavigate).toHaveBeenCalledWith('/exams?status=finalized')
   })
 })
 
