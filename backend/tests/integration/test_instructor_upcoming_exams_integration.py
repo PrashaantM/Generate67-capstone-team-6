@@ -45,12 +45,13 @@ def instructor_with_exams(db_connection):
     - 1 archived upcoming exam (excluded by the endpoint)
     """
     suffix = uuid.uuid4().hex[:8]
-    today = datetime.date.today()
-    tomorrow = today + datetime.timedelta(days=1)
-    next_week = today + datetime.timedelta(days=7)
-    yesterday = today - datetime.timedelta(days=1)
-
     with db_connection.cursor() as cursor:
+        cursor.execute("SELECT CURRENT_DATE")
+        today = cursor.fetchone()[0]
+        tomorrow = today + datetime.timedelta(days=1)
+        next_week = today + datetime.timedelta(days=7)
+        yesterday = today - datetime.timedelta(days=1)
+
         cursor.execute(
             """
             INSERT INTO "user" (first_name, last_name, email, password_hash, role)
