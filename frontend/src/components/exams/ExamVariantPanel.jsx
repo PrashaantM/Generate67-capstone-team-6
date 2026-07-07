@@ -73,20 +73,27 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setLoading(true)
     setLoadError(null)
     try {
-      const [variantData, configResponse] = await Promise.all([
-        fetchVariants(examId),
-        fetchExamConstructionConfig(examId),
-      ])
-      const savedConfig = configResponse.data
-      const savedCount = String(savedConfig.number_of_versions || 1)
-      const savedStrategy = getStrategyFromConfig(savedConfig)
-
+      const variantData = await fetchVariants(examId)
       setVariants(variantData)
-      setCount(savedCount)
-      setRegenerateCount(savedCount)
-      setStrategy(savedStrategy)
-      setRegenerateStrategy(savedStrategy)
-      setLastStrategy(savedStrategy)
+
+      try {
+        const configResponse = await fetchExamConstructionConfig(examId)
+        const savedConfig = configResponse.data
+        const savedCount = String(savedConfig.number_of_versions || 1)
+        const savedStrategy = getStrategyFromConfig(savedConfig)
+
+        setCount(savedCount)
+        setRegenerateCount(savedCount)
+        setStrategy(savedStrategy)
+        setRegenerateStrategy(savedStrategy)
+        setLastStrategy(savedStrategy)
+      } catch {
+        setCount('1')
+        setRegenerateCount('1')
+        setStrategy('both')
+        setRegenerateStrategy('both')
+        setLastStrategy('both')
+      }
     } catch (err) {
       const detail = err.response?.data?.detail
       setLoadError(typeof detail === 'string' ? detail : 'Failed to load variants')

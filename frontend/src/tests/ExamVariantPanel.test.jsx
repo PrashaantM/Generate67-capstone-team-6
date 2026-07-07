@@ -142,6 +142,24 @@ describe('ExamVariantPanel', () => {
     })
   })
 
+  it('falls back to default generation settings if construction config fails to load', async () => {
+    fetchExamConstructionConfig.mockRejectedValueOnce(new Error('Config unavailable'))
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('No variants generated yet.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+
+    expect(screen.getByLabelText('Number of Variants')).toHaveValue(1)
+    expect(screen.getByRole('radio', { name: 'Shuffle questions and answers' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    await waitFor(() => {
+      expect(generateVariants).toHaveBeenCalledWith('5', { count: 1, strategy: 'both' })
+    })
+  })
+
   it('uses saved shuffle settings for generation strategy', async () => {
     fetchExamConstructionConfig.mockResolvedValueOnce({
       data: {
