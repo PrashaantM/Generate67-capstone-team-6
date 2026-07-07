@@ -157,6 +157,42 @@ export default function ExamListView () {
     }
   }
 
+  async function handleFinalize (examId) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'finalized' })
+      setSuccess('Exam finalized successfully.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleRevertToDraft (examId) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'draft' })
+      setSuccess('Exam reverted to draft.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function handleArchive (examId) {
     if (saving) return
     if (!window.confirm('Archive this exam?')) return
@@ -339,6 +375,18 @@ export default function ExamListView () {
                                 >
                                   Edit Metadata
                                 </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  aria-label={`Finalize ${exam.exam_title}`}
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    handleFinalize(exam.exam_id)
+                                  }}
+                                >
+                                  Finalize
+                                </button>
                               </>
                             )}
                             {(exam.status === 'finalized' || exam.status === 'published') && (
@@ -353,6 +401,20 @@ export default function ExamListView () {
                                 }}
                               >
                                 Generate Variants
+                              </button>
+                            )}
+                            {(exam.status === 'finalized' || exam.status === 'published') && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.menuItem}
+                                aria-label={`Revert to Draft ${exam.exam_title}`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleRevertToDraft(exam.exam_id)
+                                }}
+                              >
+                                Revert to Draft
                               </button>
                             )}
                             <button
