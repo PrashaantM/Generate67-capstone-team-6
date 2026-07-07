@@ -178,3 +178,33 @@
   color: var(--text-3);
   margin-top: 14px;
 }
+
+.loginHint a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.loginHint a:hover {
+  text-decoration: underline;
+}
+
+.successMessage {
+  background: #ecfdf5;
+  color: #047857;
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 16px;
+}
+
+.devResetLink {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 16px;
+  word-break: break-all;
+}
+
+.devResetLink a {
+  color: var(--primary);
+}
