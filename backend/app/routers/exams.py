@@ -20,6 +20,7 @@ from app.services.variant_generation import (
     VariantsAlreadyExistError,
     generate_variants_for_exam,
 )
+from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
@@ -356,6 +357,17 @@ async def update_exam(
 
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
+
+    if "status" in fields_set and exam_update.status == "archived":
+        await write_audit_log(
+            db,
+            action="exam.archive",
+            success=True,
+            actor_user_id=user_id,
+            target_type="exam",
+            target_id=row["exam_id"],
+            target_label=row["exam_title"],
+        )
 
     return dict(row)
 

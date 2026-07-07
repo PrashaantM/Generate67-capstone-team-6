@@ -16,6 +16,7 @@ from app.schemas.password_reset import (
 )
 from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
+from app.services.audit_log import write_audit_log
 from app.services.password_reset import (
     build_reset_url,
     generate_reset_token,
@@ -48,12 +49,31 @@ async def login(
     )
 
     if user is None:
+        await write_audit_log(
+            db,
+            action="auth.login.failure",
+            success=False,
+            actor_email=str(payload.email),
+            target_type="user",
+            details="unknown_email",
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
 
     if not user["is_active"]:
+        await write_audit_log(
+            db,
+            action="auth.login.failure",
+            success=False,
+            actor_user_id=user["user_id"],
+            actor_email=user["email"],
+            target_type="user",
+            target_id=user["user_id"],
+            target_label=user["email"],
+            details="inactive_account",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
@@ -63,6 +83,17 @@ async def login(
         payload.password,
         user["password_hash"],
     ):
+        await write_audit_log(
+            db,
+            action="auth.login.failure",
+            success=False,
+            actor_user_id=user["user_id"],
+            actor_email=user["email"],
+            target_type="user",
+            target_id=user["user_id"],
+            target_label=user["email"],
+            details="invalid_password",
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -71,6 +102,18 @@ async def login(
     await db.execute(
         'UPDATE "user" SET last_login = NOW() WHERE user_id = $1',
         user["user_id"],
+    )
+
+    await write_audit_log(
+        db,
+        action="auth.login.success",
+        success=True,
+        actor_user_id=user["user_id"],
+        actor_email=user["email"],
+        target_type="user",
+        target_id=user["user_id"],
+        target_label=user["email"],
+        details=user["role"],
     )
 
     access_token = create_token(

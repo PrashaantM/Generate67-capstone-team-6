@@ -22,6 +22,7 @@ from app.schemas.courses import (
     CourseResponse,
     CourseUpdate,
 )
+from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -269,6 +270,16 @@ async def archive_course(
         course_id,
     )
     
+    await write_audit_log(
+        db,
+        action="course.archive",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course",
+        target_id=row["course_id"],
+        target_label=row["course_code"],
+    )
+
     return dict(row)
 
 
@@ -563,6 +574,16 @@ async def archive_course_offering(
             status
         """,
         offering_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="course_offering.archive",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course_offering",
+        target_id=row["offering_id"],
+        target_label=f"{row['term']} {row['year']} {row['section']}",
     )
 
     return dict(row)

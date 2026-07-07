@@ -23,6 +23,7 @@ from app.schemas.questions import (
     QuestionResponse,
     QuestionUpdate,
 )
+from app.services.audit_log import write_audit_log
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -573,6 +574,16 @@ async def archive_question(
         WHERE question_id = $1
         """,
         question_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="question.archive",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=f"bank:{bank_id}",
     )
 
     await _recalculate_bank_stats(db, bank_id)
