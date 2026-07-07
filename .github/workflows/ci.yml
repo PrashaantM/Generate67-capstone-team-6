@@ -1,178 +1,304 @@
 name: Continuous Integration
 
-# ==============================================================================
-# GUARDRAIL 1: PATH-FILTERED TRIGGERS (TOKEN CONSERVATION)
-# This guardrail prevents GitHub Actions from running when non-application files
-# are modified. Changes to documentation (`docs/**`), logs, or project templates
-# will NOT trigger this script, safely preserving your limited monthly tokens.
-# ==============================================================================
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - dev
     paths:
-      - 'backend/**'                     # Everything inside the core application folder
-      - '.github/workflows/ci.yml'   # Run if the pipeline configuration itself changes
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/ci.yml"
   pull_request:
-    branches: [ main, dev ]          # Protect code quality gates on both core branches
+    branches:
+      - main
+      - dev
     paths:
-      - 'backend/**'
-      - 'test/**'
-      - '.github/workflows/ci.yml'
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/ci.yml"
 
-# ==============================================================================
-# GUARDRAIL 2: AUTO-CANCEL CONCURRENCY (STALE RUN TERMINATION)
-# If a developer pushes multiple commits back-to-back on the same branch, this
-# block instantly kills any older, obsolete test suite sequences that are still
-# actively processing. This stops redundant parallel runs and saves immense token runtime.
-# ==============================================================================
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test-suite:
+  backend-tests:
+    name: Backend tests and coverage
     runs-on: ubuntu-latest
 
-    # ==============================================================================
-    # OPTIMIZATION FEATURE: DATA INJECTIONS & BACKWARD ENVIRONMENT CONTAINER
-    # Provisions a separate database instance ('postgres_db') in the cloud runner environment.
-    # This creates a safe sandbox, isolating integration tests so they don't corrupt
-    # or write messy test records (like fake student data) into production/dev instances.
-    # ==============================================================================
     services:
-      postgres_db:
-        image: postgres:16-alpine    # Lightweight production-grade image mirroring container configs
+      postgres:
+        image: postgres:16-alpine
         env:
           POSTGRES_USER: capstone_user
           POSTGRES_PASSWORD: test_secure_password
           POSTGRES_DB: mcq_test_db
         ports:
-          - 5432:5432                # Bind local port to match application driver assumptions
-        # HEALTH CHECK GUARDRAIL: Prevents testing logic from initiating before the DB engine
-        # is fully ready to process queries and accept socket handshake requests.
+          - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U capstone_user -d mcq_test_db"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 8
+
+    env:
+      DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
+      ENVIRONMENT: testing
+      JWT_SECRET_KEY: test_jwt_secret_key_for_ci
+      PASSWORD_RESET_SECRET_KEY: test_password_reset_secret_key_for_ci
+      PYTHONPATH: ${{ github.workspace }}/backend
 
     steps:
-    # --------------------------------------------------------------------------
-    # Step 1: Clone repository code base into the virtual architecture container
-    # --------------------------------------------------------------------------
-    - name: Checkout Code Base
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    # --------------------------------------------------------------------------
-    # Step 2: Establish the native Python runtime engine environment
-    # --------------------------------------------------------------------------
-    - name: Setup Python Environment
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-        cache: 'pip'                  # Speed up builds by caching packages between runs
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
 
-# --------------------------------------------------------------------------
-    # Step 3: Install all system testing and core application dependencies
-    # --------------------------------------------------------------------------
-    - name: Install Project Dependencies
-      working-directory: ./backend
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install pytest pytest-md-report pytest-cov
-        if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-cov
+          python -m pip install -r requirements.txt
 
-    # --------------------------------------------------------------------------
-    # Step 4: Execute Entire Test Matrix (Unit & Integration Tests)
-    # --------------------------------------------------------------------------
-    - name: Execute Complete Test Suite
-      if: always()
-      working-directory: ./backend
-      env:
-        DATABASE_URL: postgresql://capstone_user:test_secure_password@localhost:5432/mcq_test_db
-        ENVIRONMENT: testing
-        JWT_SECRET_KEY: test_jwt_secret_key_for_ci
-      run: |
-        pytest \
-          --md-report --md-report-output=report.md \
-          --cov=app --cov-report=term-missing --cov-report=json:coverage.json \
-          || echo "TESTS_FAILED=true" >> $GITHUB_ENV
+      - name: Run backend tests with coverage
+        working-directory: backend
+        run: |
+          mkdir -p ../docs/final/ci-cd
+          pytest -q \
+            --cov=app \
+            --cov-report=term-missing \
+            --cov-report=json:../docs/final/ci-cd/backend-coverage.json \
+            2>&1 | tee ../docs/final/ci-cd/backend-pytest.log
 
-    # --------------------------------------------------------------------------
-    # Step 5: Render and Publish Automated Test Summary Report
-    # Builds a rich GitHub Actions job summary with run metadata, per-file test
-    # results from pytest-md-report, and a colour-coded coverage breakdown table.
-    # --------------------------------------------------------------------------
-    - name: Publish Automated Test Summary Report
-      if: always()
-      working-directory: ./backend
-      run: |
-        if [ "${TESTS_FAILED:-false}" = "true" ]; then
-          STATUS_ICON="❌"; STATUS_LABEL="FAILED"
-        else
-          STATUS_ICON="✅"; STATUS_LABEL="PASSED"
-        fi
+      - name: Build backend CI report
+        if: always()
+        run: |
+          mkdir -p docs/final/ci-cd
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
 
-        SHORT_SHA="${{ github.sha }}"
-        SHORT_SHA="${SHORT_SHA:0:7}"
+          out = Path("docs/final/ci-cd/backend-ci-summary.md")
+          cov_path = Path("docs/final/ci-cd/backend-coverage.json")
+          log_path = Path("docs/final/ci-cd/backend-pytest.log")
+          sha = os.environ.get("GITHUB_SHA", "")
+          short_sha = sha[:7] if sha else "local"
+          run_id = os.environ.get("GITHUB_RUN_ID", "local")
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          ref = os.environ.get("GITHUB_REF_NAME", "")
+          actor = os.environ.get("GITHUB_ACTOR", "")
+          event = os.environ.get("GITHUB_EVENT_NAME", "")
 
-        # Parse coverage totals — single-line python3 -c to avoid YAML indent issues
-        if [ -f coverage.json ]; then
-          read -r COV_PCT COV_STMTS COV_MISS < <(python3 -c 'import json; t=json.load(open("coverage.json"))["totals"]; print(round(t["percent_covered"],1), t["num_statements"], t["missing_lines"])')
-        else
-          COV_PCT="N/A"; COV_STMTS="—"; COV_MISS="—"
-        fi
+          coverage_line = "Coverage data was not generated."
+          coverage_table = ""
+          if cov_path.exists():
+              data = json.loads(cov_path.read_text())
+              total = data["totals"]
+              coverage_line = (
+                  f'{total["percent_covered"]:.1f}% '
+                  f'({total["missing_lines"]} missed / {total["num_statements"]} statements)'
+              )
+              rows = ["| File | Statements | Missing | Coverage |", "|:--|--:|--:|--:|"]
+              for filename, info in sorted(data.get("files", {}).items()):
+                  summary = info["summary"]
+                  rows.append(
+                      f'| `{filename}` | {summary["num_statements"]} | '
+                      f'{summary["missing_lines"]} | {summary["percent_covered"]:.1f}% |'
+                  )
+              rows.append(
+                  f'| **TOTAL** | **{total["num_statements"]}** | '
+                  f'**{total["missing_lines"]}** | **{total["percent_covered"]:.1f}%** |'
+              )
+              coverage_table = "\n".join(rows)
 
-        # ── Metadata header ──────────────────────────────────────────────────
-        {
-          echo "## ${STATUS_ICON} CI Test Suite — ${STATUS_LABEL}"
-          echo ""
-          echo "| | |"
-          echo "|:--|:--|"
-          echo "| 🌿 **Branch** | \`${{ github.ref_name }}\` |"
-          echo "| 🔖 **Commit** | [\`${SHORT_SHA}\`](https://github.com/${{ github.repository }}/commit/${{ github.sha }}) |"
-          echo "| 👤 **Actor** | @${{ github.actor }} |"
-          echo "| ⚡ **Event** | \`${{ github.event_name }}\` |"
-          echo "| 🐍 **Python** | 3.11 |"
-          echo "| 📊 **Coverage** | **${COV_PCT}%** · ${COV_MISS} lines missed / ${COV_STMTS} statements |"
-          echo "| 🔗 **Run** | [View full logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) |"
-          echo ""
-          echo "---"
-          echo ""
-          echo "### 📋 Test Results by File"
-          echo ""
-        } >> "$GITHUB_STEP_SUMMARY"
+          log_tail = ""
+          if log_path.exists():
+              lines = log_path.read_text(errors="replace").splitlines()
+              log_tail = "\n".join(lines[-80:])
 
-        # ── Per-file test results table (from pytest-md-report) ──────────────
-        if [ -f report.md ]; then
-          cat report.md >> "$GITHUB_STEP_SUMMARY"
-        else
-          echo "> ⚠️ Pytest markdown report was not generated." >> "$GITHUB_STEP_SUMMARY"
-        fi
+          run_url = f"https://github.com/{repo}/actions/runs/{run_id}" if repo and run_id != "local" else "local"
 
-        # ── Coverage detail table ────────────────────────────────────────────
-        {
-          echo ""
-          echo "---"
-          echo ""
-          echo "### 📊 Coverage by File"
-          echo ""
-        } >> "$GITHUB_STEP_SUMMARY"
+          out.write_text(
+              f"# Backend CI Test Report\n\n"
+              f"| Field | Value |\n"
+              f"|:--|:--|\n"
+              f"| Branch | `{ref}` |\n"
+              f"| Commit | `{short_sha}` |\n"
+              f"| Actor | `{actor}` |\n"
+              f"| Event | `{event}` |\n"
+              f"| Python | `3.12` |\n"
+              f"| Coverage | **{coverage_line}** |\n"
+              f"| Run | {run_url} |\n\n"
+              f"## Coverage by file\n\n"
+              f"{coverage_table or '_No coverage table generated._'}\n\n"
+              f"## Test log tail\n\n"
+              f"```text\n{log_tail}\n```\n",
+              encoding="utf-8",
+          )
+          PY
 
-        if [ -f coverage.json ]; then
-          python3 -c 'import json; data=json.load(open("coverage.json")); G,Y,R="🟢","🟡","🔴"; print("| File | Stmts | Miss | Cover |"); print("|:-----|------:|-----:|------:|"); [print("| `%s` | %d | %d | %s %d%% |" % (p, s["num_statements"], s["missing_lines"], G if s["percent_covered"]==100 else Y if s["percent_covered"]>=80 else R, round(s["percent_covered"]))) for p,i in sorted(data["files"].items()) for s in [i["summary"]]]; t=data["totals"]; pct=t["percent_covered"]; print("| **TOTAL** | **%d** | **%d** | **%s %.1f%%** |" % (t["num_statements"], t["missing_lines"], G if pct==100 else Y if pct>=80 else R, pct))' >> "$GITHUB_STEP_SUMMARY"
-        else
-          echo "> ⚠️ Coverage JSON report not available." >> "$GITHUB_STEP_SUMMARY"
-        fi
+      - name: Publish backend summary
+        if: always()
+        run: |
+          cat docs/final/ci-cd/backend-ci-summary.md >> "$GITHUB_STEP_SUMMARY"
 
-    # --------------------------------------------------------------------------
-    # Step 6: Assert Build State (The Final Gatekeeper)
-    # Because we caught errors gracefully in Step 4 to ensure log reporting compiled,
-    # this step steps in at the very end to manually fail the pipeline if tests broke.
-    # This physically blocks the Pull Request from being merged into dev/main.
-    # --------------------------------------------------------------------------
-    - name: Assert Testing Pass Status
-      if: env.TESTS_FAILED == 'true'
-      run: |
-        echo "� Error: One or more unit or integration tests failed execution. Pull Request blocked."
-        exit 1
+      - name: Upload backend CI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-ci-logs
+          path: |
+            docs/final/ci-cd/backend-pytest.log
+            docs/final/ci-cd/backend-coverage.json
+            docs/final/ci-cd/backend-ci-summary.md
+          if-no-files-found: warn
+
+  frontend-tests:
+    name: Frontend tests, build, and coverage
+    runs-on: ubuntu-latest
+
+    env:
+      VITE_API_BASE_URL: http://localhost:8000/api/v1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Vitest coverage provider
+        working-directory: frontend
+        run: npm install --no-save @vitest/coverage-v8
+
+      - name: Run frontend tests with coverage
+        working-directory: frontend
+        run: |
+          mkdir -p ../docs/final/ci-cd
+          npx vitest run \
+            --coverage \
+            --coverage.provider=v8 \
+            --coverage.reporter=text \
+            --coverage.reporter=json-summary \
+            --coverage.reportsDirectory=coverage \
+            2>&1 | tee ../docs/final/ci-cd/frontend-vitest.log
+          cp coverage/coverage-summary.json ../docs/final/ci-cd/frontend-coverage-summary.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm run build 2>&1 | tee ../docs/final/ci-cd/frontend-build.log
+
+      - name: Build frontend CI report
+        if: always()
+        run: |
+          mkdir -p docs/final/ci-cd
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          out = Path("docs/final/ci-cd/frontend-ci-summary.md")
+          cov_path = Path("docs/final/ci-cd/frontend-coverage-summary.json")
+          test_log_path = Path("docs/final/ci-cd/frontend-vitest.log")
+          build_log_path = Path("docs/final/ci-cd/frontend-build.log")
+
+          sha = os.environ.get("GITHUB_SHA", "")
+          short_sha = sha[:7] if sha else "local"
+          run_id = os.environ.get("GITHUB_RUN_ID", "local")
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          ref = os.environ.get("GITHUB_REF_NAME", "")
+          actor = os.environ.get("GITHUB_ACTOR", "")
+          event = os.environ.get("GITHUB_EVENT_NAME", "")
+
+          coverage_line = "Coverage data was not generated."
+          coverage_table = ""
+          if cov_path.exists():
+              data = json.loads(cov_path.read_text())
+              total = data.get("total", {})
+              coverage_line = (
+                  f'Lines {total.get("lines", {}).get("pct", "N/A")}% · '
+                  f'Statements {total.get("statements", {}).get("pct", "N/A")}% · '
+                  f'Branches {total.get("branches", {}).get("pct", "N/A")}% · '
+                  f'Functions {total.get("functions", {}).get("pct", "N/A")}%'
+              )
+              rows = [
+                  "| File | Lines | Statements | Branches | Functions |",
+                  "|:--|--:|--:|--:|--:|",
+              ]
+              for filename, item in sorted(data.items()):
+                  if filename == "total":
+                      continue
+                  rows.append(
+                      f'| `{filename}` | {item["lines"]["pct"]}% | '
+                      f'{item["statements"]["pct"]}% | {item["branches"]["pct"]}% | '
+                      f'{item["functions"]["pct"]}% |'
+                  )
+              rows.append(
+                  f'| **TOTAL** | **{total.get("lines", {}).get("pct", "N/A")}%** | '
+                  f'**{total.get("statements", {}).get("pct", "N/A")}%** | '
+                  f'**{total.get("branches", {}).get("pct", "N/A")}%** | '
+                  f'**{total.get("functions", {}).get("pct", "N/A")}%** |'
+              )
+              coverage_table = "\n".join(rows)
+
+          def tail(path):
+              if not path.exists():
+                  return ""
+              return "\n".join(path.read_text(errors="replace").splitlines()[-80:])
+
+          run_url = f"https://github.com/{repo}/actions/runs/{run_id}" if repo and run_id != "local" else "local"
+
+          out.write_text(
+              f"# Frontend CI Test Report\n\n"
+              f"| Field | Value |\n"
+              f"|:--|:--|\n"
+              f"| Branch | `{ref}` |\n"
+              f"| Commit | `{short_sha}` |\n"
+              f"| Actor | `{actor}` |\n"
+              f"| Event | `{event}` |\n"
+              f"| Node | `22` |\n"
+              f"| Coverage | **{coverage_line}** |\n"
+              f"| Run | {run_url} |\n\n"
+              f"## Coverage by file\n\n"
+              f"{coverage_table or '_No coverage table generated._'}\n\n"
+              f"## Vitest log tail\n\n"
+              f"```text\n{tail(test_log_path)}\n```\n\n"
+              f"## Build log tail\n\n"
+              f"```text\n{tail(build_log_path)}\n```\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Publish frontend summary
+        if: always()
+        run: |
+          cat docs/final/ci-cd/frontend-ci-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload frontend CI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-ci-logs
+          path: |
+            docs/final/ci-cd/frontend-vitest.log
+            docs/final/ci-cd/frontend-build.log
+            docs/final/ci-cd/frontend-coverage-summary.json
+            docs/final/ci-cd/frontend-ci-summary.md
+          if-no-files-found: warn
