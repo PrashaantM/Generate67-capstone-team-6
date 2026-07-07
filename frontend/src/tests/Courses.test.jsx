@@ -58,12 +58,17 @@ beforeEach(() => {
   fetchCourseOfferings.mockResolvedValue({ data: [] })
 })
 
-it('loads active and archived courses', async () => {
+it('loads active courses and reveals archived courses on expand', async () => {
+  const user = userEvent.setup()
   renderCourses()
 
   expect(await screen.findByText('COSC499')).toBeInTheDocument()
   expect(screen.getByText('Capstone Project')).toBeInTheDocument()
-  expect(screen.getByText('COSC310')).toBeInTheDocument()
+  expect(screen.queryByText('COSC310')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: /archived courses/i }))
+
+  expect(await screen.findByText('COSC310')).toBeInTheDocument()
   expect(screen.getByText('Software Engineering')).toBeInTheDocument()
 })
 
@@ -137,6 +142,9 @@ it('unarchives an archived course', async () => {
   unarchiveCourse.mockResolvedValue({ data: { ...courses[1], status: 'active' } })
 
   renderCourses()
+
+  await screen.findByText('COSC499')
+  await user.click(screen.getByRole('button', { name: /archived courses/i }))
 
   await screen.findByText('COSC310')
   await user.click(screen.getByRole('button', { name: 'Unarchive' }))
