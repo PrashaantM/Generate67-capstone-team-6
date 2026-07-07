@@ -11,8 +11,6 @@ vi.mock('../api/client', () => ({
   reorderExamQuestions: vi.fn(),
   updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
-  fetchExamConstructionConfig: vi.fn(),
-  saveExamConstructionConfig: vi.fn(),
 }))
 
 import {
@@ -23,8 +21,6 @@ import {
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
-  fetchExamConstructionConfig,
-  saveExamConstructionConfig,
 } from '../api/client'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
@@ -108,36 +104,6 @@ beforeEach(() => {
   fetchExamQuestions.mockResolvedValue({
     data: [attachedQuestion],
   })
-  fetchExamConstructionConfig.mockResolvedValue({
-    data: {
-      exam_id: 5,
-      number_of_versions: 2,
-      questions_per_exam: 10,
-      shuffle_questions: true,
-      shuffle_answers: true,
-      difficulty_distribution: {
-        easy: 3,
-        medium: 5,
-        hard: 2,
-      },
-      updated_at: '2026-07-05T10:00:00',
-    },
-  })
-  saveExamConstructionConfig.mockResolvedValue({
-    data: {
-      exam_id: 5,
-      number_of_versions: 3,
-      questions_per_exam: 12,
-      shuffle_questions: true,
-      shuffle_answers: false,
-      difficulty_distribution: {
-        easy: 4,
-        medium: 6,
-        hard: 2,
-      },
-      updated_at: '2026-07-05T10:00:00',
-    },
-  })
   bulkAttachExamQuestions.mockResolvedValue({
     data: [
       {
@@ -182,92 +148,6 @@ it('loads available and attached exam questions', async () => {
 
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
-  expect(fetchExamConstructionConfig).toHaveBeenCalledWith('5')
-})
-
-it('loads saved construction config fields', async () => {
-  renderBuilder()
-  await screen.findByLabelText('Number of Versions')
-
-  expect(screen.getByLabelText('Number of Versions')).toHaveValue(2)
-  expect(screen.getByLabelText('Questions per Exam')).toHaveValue(10)
-  expect(screen.getByLabelText('Easy')).toHaveValue(3)
-  expect(screen.getByLabelText('Medium')).toHaveValue(5)
-  expect(screen.getByLabelText('Hard')).toHaveValue(2)
-  expect(screen.getByLabelText('Shuffle questions')).toBeChecked()
-  expect(screen.getByLabelText('Shuffle answers')).toBeChecked()
-})
-
-it('saves construction config fields', async () => {
-  renderBuilder()
-  await screen.findByLabelText('Number of Versions')
-
-  fireEvent.change(screen.getByLabelText('Number of Versions'), {
-    target: { value: '3' },
-  })
-  fireEvent.change(screen.getByLabelText('Questions per Exam'), {
-    target: { value: '12' },
-  })
-  fireEvent.change(screen.getByLabelText('Easy'), {
-    target: { value: '4' },
-  })
-  fireEvent.change(screen.getByLabelText('Medium'), {
-    target: { value: '6' },
-  })
-  fireEvent.change(screen.getByLabelText('Hard'), {
-    target: { value: '2' },
-  })
-  fireEvent.click(screen.getByLabelText('Shuffle answers'))
-
-  fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }))
-
-  await waitFor(() => {
-    expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
-      number_of_versions: 3,
-      questions_per_exam: 12,
-      shuffle_questions: true,
-      shuffle_answers: false,
-      difficulty_distribution: {
-        easy: 4,
-        medium: 6,
-        hard: 2,
-      },
-    })
-  })
-
-  expect(await screen.findByText('Exam construction settings saved.')).toBeInTheDocument()
-})
-
-it('does not save invalid construction config values', async () => {
-  renderBuilder()
-  await screen.findByLabelText('Number of Versions')
-
-  fireEvent.change(screen.getByLabelText('Number of Versions'), {
-    target: { value: '150' },
-  })
-
-  fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Number of versions must be between 1 and 100.'
-  )
-  expect(saveExamConstructionConfig).not.toHaveBeenCalled()
-})
-
-it('does not save when difficulty total exceeds questions per exam', async () => {
-  renderBuilder()
-  await screen.findByLabelText('Questions per Exam')
-
-  fireEvent.change(screen.getByLabelText('Questions per Exam'), {
-    target: { value: '5' },
-  })
-
-  fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Difficulty distribution total cannot exceed questions per exam.'
-  )
-  expect(saveExamConstructionConfig).not.toHaveBeenCalled()
 })
 
 it('bulk attaches selected questions with generated question number and default marks', async () => {
@@ -350,7 +230,7 @@ it('saves dirty review edits before returning to question selection', async () =
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
 
-  fireEvent.click(screen.getByRole('button', { name: /Select & Configure/i }))
+  fireEvent.click(screen.getByRole('button', { name: /Select Questions/i }))
 
   await waitFor(() => {
     expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
@@ -367,7 +247,6 @@ it('saves dirty review edits before returning to question selection', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Add selected (1)' }))
 
   expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Save Settings' })).toBeDisabled()
 })
 
 it('moves questions and saves reordered draft', async () => {
