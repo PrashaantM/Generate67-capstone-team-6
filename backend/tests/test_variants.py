@@ -118,11 +118,11 @@ class TestGenerateVariantsValidation:
         )
         assert response.status_code == 422
 
-    def test_rejects_count_above_twenty_six(self, client):
+    def test_rejects_count_above_max(self, client):
         response = client.post(
             "/api/v1/exams/10/generate-variants",
             headers=INSTRUCTOR_HEADERS,
-            json={"count": 27, "strategy": "both"},
+            json={"count": 101, "strategy": "both"},
         )
         assert response.status_code == 422
 
@@ -194,7 +194,7 @@ class TestListVariants:
             {
                 "variant_id": 1,
                 "exam_id": 10,
-                "variant_label": "A",
+                "variant_label": "1",
                 "status": "generated",
                 "generated_at": datetime(2026, 6, 25, 12, 0, 0),
             }
@@ -206,7 +206,7 @@ class TestListVariants:
         assert response.status_code == 200
         body = response.json()
         assert len(body) == 1
-        assert body[0]["variant_label"] == "A"
+        assert body[0]["variant_label"] == "1"
 
     def test_returns_empty_list_when_no_variants(self, client):
         mock_db = AsyncMock()
@@ -241,7 +241,7 @@ class TestVariantDetail:
                 return {
                     "variant_id": 1,
                     "exam_id": 10,
-                    "variant_label": "A",
+                    "variant_label": "1",
                     "status": "generated",
                     "generated_at": datetime(2026, 6, 25, 12, 0, 0),
                 }
@@ -268,7 +268,7 @@ class TestVariantDetail:
 
         assert response.status_code == 200
         body = response.json()
-        assert body["variant_label"] == "A"
+        assert body["variant_label"] == "1"
         assert body["exam_title"] == "Midterm"
         assert len(body["questions"]) == 2
         assert body["questions"][0]["question_number"] == 1
@@ -320,7 +320,7 @@ class TestVariantAnswerKey:
                 return {
                     "variant_id": 1,
                     "exam_id": 10,
-                    "variant_label": "A",
+                    "variant_label": "1",
                     "status": "generated",
                     "generated_at": datetime(2026, 6, 25, 12, 0, 0),
                 }
@@ -358,7 +358,7 @@ class TestVariantAnswerKey:
 
         assert response.status_code == 200
         body = response.json()
-        assert body["variant_label"] == "A"
+        assert body["variant_label"] == "1"
         assert body["exam_title"] == "Midterm"
         assert body["is_valid"] is True
         assert body["issue_count"] == 0

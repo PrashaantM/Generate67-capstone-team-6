@@ -145,9 +145,9 @@ describe('populated screen', () => {
     expect(screen.queryByText('Getting Started')).not.toBeInTheDocument()
   })
 
-  it('renders the + New Exam button', async () => {
+  it('renders the Generate Variants button', async () => {
     renderPage()
-    expect(await screen.findByRole('button', { name: /new exam/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /generate variants/i })).toBeInTheDocument()
   })
 })
 
@@ -293,14 +293,14 @@ describe('data freshness timestamp', () => {
   })
 })
 
-// + New Exam navigation
+// Generate Variants navigation
 
-describe('+ New Exam button', () => {
-  it('navigates to /exams/new when clicked', async () => {
+describe('Generate Variants button', () => {
+  it('navigates to /exams?status=finalized when clicked', async () => {
     renderPage()
-    await screen.findByRole('button', { name: /new exam/i })
-    fireEvent.click(screen.getByRole('button', { name: /new exam/i }))
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/new')
+    await screen.findByRole('button', { name: /generate variants/i })
+    fireEvent.click(screen.getByRole('button', { name: /generate variants/i }))
+    expect(mockNavigate).toHaveBeenCalledWith('/exams?status=finalized')
   })
 })
 

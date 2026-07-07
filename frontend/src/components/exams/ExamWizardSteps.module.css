@@ -1,0 +1,58 @@
+.stepBar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #fff;
+  margin-bottom: 1rem;
+  padding: 0.5rem;
+}
+
+.stepButton,
+.activeStep {
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #4b5563;
+  padding: 0.6rem 0.9rem;
+}
+
+.stepButton:disabled,
+.activeStep:disabled {
+  cursor: default;
+}
+
+.activeStep {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.stepButton span,
+.activeStep span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background: #e5e7eb;
+  margin-right: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.activeStep span {
+  background: #2563eb;
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .stepBar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

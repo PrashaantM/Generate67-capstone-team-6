@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { fetchUpcomingExams } from '../../api/client'
 import styles from './UpcomingExams.module.css'
 
+const MAX_VISIBLE_EXAMS = 5
+
 const STATUS_LABEL = {
   scheduled: 'Scheduled',
   'in-progress': 'In Progress',
@@ -54,6 +56,8 @@ export default function UpcomingExams() {
     load()
   }, [load])
 
+  const visibleExams = exams.slice(0, MAX_VISIBLE_EXAMS)
+
   return (
     <section className={styles.section} aria-label="Upcoming exams">
       <h2 className={styles.heading}>Upcoming Exams</h2>
@@ -87,7 +91,7 @@ export default function UpcomingExams() {
             </tr>
           </thead>
           <tbody>
-            {exams.map((exam) => (
+            {visibleExams.map((exam) => (
               <tr
                 key={exam.exam_id}
                 className={styles.row}
@@ -106,6 +110,18 @@ export default function UpcomingExams() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {!loading && !error && exams.length > MAX_VISIBLE_EXAMS && (
+        <div className={styles.footer}>
+          <button
+            type="button"
+            className={styles.viewAllLink}
+            onClick={() => navigate('/exams')}
+          >
+            View all {exams.length} exams
+          </button>
+        </div>
       )}
     </section>
   )

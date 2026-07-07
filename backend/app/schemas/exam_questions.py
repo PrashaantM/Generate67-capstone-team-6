@@ -104,7 +104,7 @@ class ExamQuestionPoolResponse(BaseModel):
 
 
 class ExamConstructionConfigUpdate(BaseModel):
-    number_of_versions: int = Field(..., gt=0, le=26)
+    number_of_versions: int = Field(..., gt=0, le=100)
     questions_per_exam: int = Field(..., gt=0)
     shuffle_questions: bool = True
     shuffle_answers: bool = True

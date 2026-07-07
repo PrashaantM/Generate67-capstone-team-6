@@ -30,7 +30,7 @@ describe('variantAssignments API', () => {
           first_name: 'Alice',
           last_name: 'Smith',
           variant_id: 1,
-          variant_label: 'A',
+          variant_label: '1',
           assigned_at: '2026-07-01T10:00:00Z',
         },
         {
@@ -41,7 +41,7 @@ describe('variantAssignments API', () => {
           first_name: 'Bob',
           last_name: 'Johnson',
           variant_id: 2,
-          variant_label: 'B',
+          variant_label: '2',
           assigned_at: '2026-07-01T10:05:00Z',
         },
       ]
@@ -85,7 +85,7 @@ describe('variantAssignments API', () => {
         first_name: 'Alice',
         last_name: 'Smith',
         variant_id: 1,
-        variant_label: 'A',
+        variant_label: '1',
         assigned_at: '2026-07-01T10:00:00Z',
       }
 
@@ -109,7 +109,7 @@ describe('variantAssignments API', () => {
         first_name: 'Alice',
         last_name: 'Smith',
         variant_id: 2,
-        variant_label: 'B',
+        variant_label: '2',
         assigned_at: '2026-07-01T11:00:00Z',
       }
 

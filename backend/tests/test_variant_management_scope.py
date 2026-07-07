@@ -81,7 +81,7 @@ def _owner_side_effect(owner_id=2, variant_exists=True):
             return {
                 "variant_id": 1,
                 "exam_id": 10,
-                "variant_label": "A",
+                "variant_label": "1",
                 "status": "generated",
                 "generated_at": datetime(2026, 6, 25, 12, 0, 0),
             }

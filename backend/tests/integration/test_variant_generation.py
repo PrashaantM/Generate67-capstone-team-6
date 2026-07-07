@@ -90,7 +90,7 @@ def test_generate_variants_persists_rows(api_client, db_connection, instructor_u
   assert response.status_code == 201, response.text
   body = response.json()
   assert body["count"] == 2
-  assert [variant["variant_label"] for variant in body["variants"]] == ["A", "B"]
+  assert [variant["variant_label"] for variant in body["variants"]] == ["1", "2"]
   assert "stub" not in body
 
   list_response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)

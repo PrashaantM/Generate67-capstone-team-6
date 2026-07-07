@@ -16,7 +16,8 @@ from typing import Literal
 VariantStrategy = Literal["both", "questions", "answers"]
 
 _OPTION_LABELS = list(string.ascii_uppercase)
-_VARIANT_LABELS = string.ascii_uppercase[:26]
+_MAX_VARIANT_COUNT = 100
+_VARIANT_LABELS = [str(number) for number in range(1, _MAX_VARIANT_COUNT + 1)]
 
 
 @dataclass(frozen=True)
@@ -133,8 +134,8 @@ def build_variant_plans(
     strategy: VariantStrategy,
     rng: random.Random | None = None,
 ) -> list[GeneratedVariantPlan]:
-    if count < 1 or count > 26:
-        raise ValueError("Variant count must be between 1 and 26")
+    if count < 1 or count > _MAX_VARIANT_COUNT:
+        raise ValueError(f"Variant count must be between 1 and {_MAX_VARIANT_COUNT}")
 
     rng = rng or random.Random()
     ordered = sorted(exam_questions, key=lambda row: row.question_number)

@@ -277,7 +277,7 @@ describe('ExamListView Component', () => {
     await screen.findByText('Math Final')
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Math Final' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'View variants for Math Final' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Generate variants for Math Final' }))
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
   })
 
@@ -287,7 +287,7 @@ describe('ExamListView Component', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Math Final' }))
     expect(
-      screen.queryByRole('menuitem', { name: 'View variants for Math Final' })
+      screen.queryByRole('menuitem', { name: 'Generate variants for Math Final' })
     ).not.toBeInTheDocument()
   })
 

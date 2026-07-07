@@ -33,6 +33,7 @@ function renderLayout(path = '/', { token, role } = {}) {
             <Route path="/dashboard" element={<CurrentPath />} />
             <Route path="/courses" element={<h1>Courses</h1>} />
             <Route path="/exams" element={<h1>Exams</h1>} />
+            <Route path="/exports" element={<h1>Exports</h1>} />
             <Route path="/results/upload" element={<h1>Results Upload</h1>} />
             <Route path="/pair2" element={<h1>Pair 2</h1>} />
             <Route path="/exams/:examId" element={<h1>Exam page</h1>} />
@@ -152,6 +153,11 @@ it('renders Exams nav link', () => {
   expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
 })
 
+it('renders Exports nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exports' })).toBeInTheDocument()
+})
+
 it('renders Results Upload nav link', () => {
   renderLayout('/dashboard')
   expect(screen.getByRole('link', { name: 'Results Upload' })).toBeInTheDocument()
@@ -183,6 +189,15 @@ it('Exams link has correct href', () => {
   expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute(
     'href',
     '/exams'
+  )
+})
+
+it('Exports link has correct href', () => {
+  renderLayout('/dashboard')
+
+  expect(screen.getByRole('link', { name: 'Exports' })).toHaveAttribute(
+    'href',
+    '/exports'
   )
 })
 
