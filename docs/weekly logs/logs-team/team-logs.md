@@ -2,89 +2,187 @@
 
 **Project:** 499-capstone-team6
 
-Date Range:
-* June 18, 2026 - June 25, 2026
+## Date Range
+
+June 26th, 2026 - July 6th, 2026
+
+---
+
+## Features in the Project Plan Cycle
+
+This cycle focused on finishing the MVP implementation for Feature Set #1 and bringing the major ExamForge workflows together before the project demo. Most of the remaining work was not brand-new feature planning, but integration, bug fixing, PR review, test verification, and cleanup across features that were already close to completion.
+
+| Team Feature | Owner / Main Contributors | Official Feature Set #1 Category | Official Requirement Mapping |
+|---|---|---|---|
+| 1. Authentication & Roles | Prashaant Mudgala | Authentication & Roles | UR1.1, UR2.1, FR1.1, FR1.2, FR1.3, FR1.4 |
+| 2. Basic Dashboards | Prashaant Mudgala, Ishaan Singh Yadav | Basic Dashboards | UR2.3, UR2.5, FR10.1 |
+| 3. Export Functionality | Prashaant Mudgala | Export Functionality | UR2.11, UR2.23, FR4.2, FR4.3 |
+| 4. Course & Term Management | Khushi Lakshmi Kishan, Ishaan Singh Yadav | Course & Term Management | UR2.5, UR2.18, FR2.1, FR12.1 |
+| 5. Student Roster Management | Thanmay Gopal | Course & Term Management / Student Roster | UR2.8, UR2.13, UR2.16, FR2.1, FR6.2 |
+| 6. Question Banks & Tagging | Kohei Sawabe | Instructor Input / Question Bank Management | UR2.2, UR2.4, UR2.27, FR3.1, FR3.3, FR3.5, FR3.9 |
+| 7. Question Creation | Ishaan Singh Yadav | Question Creation | UR2.3, UR2.4, FR3.3, FR3.4, FR5.1 |
+| 8. Question Import | Gabriel Sofekun | Question Import | UR2.4, UR2.25, FR3.2, FR3.3, FR3.4, FR3.5 |
+| 9. Answer Key Management | Gabriel Sofekun / Ishaan Singh Yadav | Answer Key Management | UR2.14, FR4.2, FR5.1, FR6.2 |
+| 10. Exam Construction | Ishaan Singh Yadav | Exam Construction | UR2.6, UR2.9, FR4.1, FR4.2, FR5.1 |
+| 11. Exam Management | Gabriel Sofekun / Ishaan Singh Yadav | Exam Management | UR2.7, UR2.13, UR2.16, FR4.1, FR6.2 |
+| 12. Exam Variant Generation | Thanmay Gopal | Exam Variant Generation | UR2.10(a), UR2.10(b), UR2.13, UR2.16, FR4.1, FR4.2, FR6.2 |
+| 13. Analysis Tools and Results Upload | Khushi Lakshmi Kishan, Ishaan Singh Yadav | Analysis Tools | UR2.12, UR2.24, FR7.1, FR7.2, FR7.3 |
+
+---
+
+## Remaining Work / Next Steps
+
+The team is now very close to the MVP. There is not much core Feature Set #1 implementation left. The remaining work for the next few days is mainly bug fixing, integration cleanup, database/schema verification, and final demo readiness.
+
+| Area | Remaining Work | Assigned To |
+|---|---|---|
+| MVP cleanup | Fix small bugs found during final testing and PR review | All members |
+| Integration issues | Confirm that the merged features work together cleanly on `dev` | All members |
+| Database/schema setup | Verify SQL init scripts and make sure all required tables are created correctly in local, CI, and deployment environments | All members |
+| CI/test evidence | Re-run backend and frontend test suites after final merges | All members |
+| Dashboard / question bank cleanup | Finish dashboard navigation, question bank count, CSV-only import, and tag/history review cycle | Prashaant Mudgala, reviewed by Ishaan Singh Yadav |
+| Exam builder/export follow-up | Finish remaining exam builder export and variant-output cleanup | Assigned team member / reviewers |
+| Analysis/results workflow | Verify results upload, similarity analysis, and dashboard integration after final merges | Khushi Lakshmi Kishan, supported by Ishaan Singh Yadav |
+| PR review | Continue strict PR reviews so broken or incomplete changes do not enter `dev` before demo | All members |
+
+---
 
 ## Burn-up Chart (Velocity)
 
-![Burn-up Chart](./Burn_Up_Charts/burnup_chat_june25.JPG)
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-4.png)
 
-Features in the Project Plan Cycle:
-* Feature 4: Course & Term Managment
-* Feature 5: Student Roaster Management
-* Feature 6: Question Bank & Tagging
-* Feature 8: Question Creation
-* Feature 12: Exqam Management
-* Feature 13: Exam Variant Generation
-* Feature 14: Backend Analysis Tools
+---
 
-Associated Tasks from Project Board:
-
-| Task ID | Description | Feature | Assigned To | Status |
-| ------ | ------ | ------ | ------ | ------ |
-| #134 | Debugging `test_login.py` failures and local DB connections | Setup/Testing | Gabriel Sofekun | Completed |
-| N/A | Feature 8 integration, testing, and documentation | Feature 8 | Ishaan Singh Yadav | Completed |
-| N/A | Feature 4 backend implementation | Feature 4 | Khushi Lakshmi Kishan | Completed |
-| N/A | Feature 12 backend implementation | Feature 12 | Gabriel Sofekun | In Progress |
-| N/A | Feature 13 (1 sub-task remaining) | Feature 13 | Ishaan Singh Yadav | In Progress |
-| N/A | Feature 6 (2 original + 2 new sub-issues) | Feature 6 | Kohei Sawabe | In Progress |
-| N/A | Feature 14 backend | Feature 14 | Khushi Lakshmi Kishan | In Progress |
-| N/A | Feature 5 Student Master Management | Feature 5 | Thanmay Gopal | In Progress |
-
-Tasks for Next Cycle:
-
-| Task ID | Description | Estimated Time (hrs) | Assigned To |
-| ------ | ------ | ------ | ------ |
-| N/A | Complete Feature 12 backend and resolve CI blocks | TBD | Gabriel Sofekun |
-| N/A | Complete final sub-task for Feature 13 | TBD | Ishaan Singh Yadav |
-| N/A | Complete Feature 14 backend | TBD | Khushi Lakshmi Kishan |
-| N/A | Complete remaining sub-issues for Feature 6 | TBD | Kohei Sawabe |
-| N/A | Progress on Feature 5 Student Master Management | TBD | Thanmay Gopal |
-
-Burn-up Chart (Velocity):
-* N/A
-
-Times for Team/Individual:
+## Times for Team / Individual
 
 | Team Member | Logged Hours |
-| ------ | ------ |
-| Ishaan Singh Yadav | 19:36:09 |
-| Gabriel Sofekun | 18:34:00 |
-| Khushi Lakshmi Kishan | *See individual log* |
-| Kohei Sawabe | *See individual log* |
-| Thanmay Gopal | *See individual log* |
-| Prashaant Mudgala | *See individual log* |
+|---|---:|
+| Gabriel Sofekun | 33:58:00 |
+| Ishaan Singh Yadav | 36:38:36 |
+| Kohei Sawabe | 23:00:30 |
+| Prashaant Mudgala | 31:35:00 |
+| Khushi Lakshmi Kishan | 14:03:04 |
+| Thanmay Gopal | 24:27:37 |
+| **Total** | **163:42:47** |
 
-Completed Tasks:
+---
 
-| Task ID | Description | Completed By |
-| ------ | ------ | ------ |
-| N/A | Diagnosed `socket.gaierror`, implemented `_localhost_database_url()` in `conftest.py`, and verified host/Docker paths | Gabriel Sofekun |
-| N/A | Feature 8 sub-issues, testing, restacking, and final integration | Ishaan Singh Yadav |
-| N/A | Feature 4 Backend | Khushi Lakshmi Kishan |
+## Completed Tasks
 
-In Progress Tasks/ To do:
+| Task ID / PR | Description | Completed By |
+|---|---|---|
+| Feature 11 / #222 | Available questions for exam construction backend support | Ishaan Singh Yadav |
+| Feature 11 / #223 | Attach, list, and remove exam questions from exams | Ishaan Singh Yadav |
+| Feature 11 / #224 | Update marks and reorder exam questions | Ishaan Singh Yadav |
+| Feature 11 / #225 | Manual builder question selection workflow | Ishaan Singh Yadav |
+| Feature 11 / #226 | Order questions, assign marks, and save exam drafts | Ishaan Singh Yadav |
+| Feature 11 / #227 | Frontend/API integration and exam builder tests | Ishaan Singh Yadav |
+| Feature 11 / #238-#242 | Construction configuration, marking, question pools, and builder controls | Ishaan Singh Yadav |
+| #147 | Frontend course management including listing, create/edit/archive/unarchive, and course detail navigation | Khushi Lakshmi Kishan |
+| #148 | Frontend course offering management with reusable components and backend integration | Khushi Lakshmi Kishan |
+| #149 | Course offering workspace navigation for roster, question banks, exams, analytics, and results | Khushi Lakshmi Kishan |
+| #150 | Course archive cascade behavior and backend regression coverage | Khushi Lakshmi Kishan |
+| #206 | Analysis base page, CSV result upload, and exam similarity analysis flow | Khushi Lakshmi Kishan, supported/reviewed by Ishaan Singh Yadav |
+| #285 | Question import support and related cleanup during this cycle | Khushi Lakshmi Kishan / Gabriel Sofekun |
+| #290 | Exam construction configuration frontend and saved configuration defaults | Khushi Lakshmi Kishan, supported/reviewed by Ishaan Singh Yadav |
+| Feature 6 / #114, #118, #120, #181 | Question bank CRUD, archive/unarchive, stats, and filter backend work | Kohei Sawabe |
+| Feature 6 / #116, #250 | Question bank filter/stats UI and course-scoped bank navigation | Kohei Sawabe |
+| Feature 13 / PRs #230, #234, #261-#263, #279 | Exam variant generation pipeline, shuffle/persistence, and student variant assignment wiring | Thanmay Gopal |
+| PR #293 | Audit logging for authentication and privileged/destructive actions | Thanmay Gopal |
+| PR #299 | Documented UR2.7 variant management MVP scope and added related tests | Thanmay Gopal |
+| #288 / PR #298 | Answer key validation workflow, frontend modal, backend endpoint, and validation tests | Gabriel Sofekun |
+| #287 / #291 | Variant assignment frontend review/support and implementation support | Gabriel Sofekun |
+| N/A | Basic dashboard implementation for instructor/admin workflows | Prashaant Mudgala, reviewed/supported by Ishaan Singh Yadav |
+| N/A | Exam DOCX/PDF export and answer key export functionality | Prashaant Mudgala |
+| N/A | Authentication and role-based access-control implementation support | Prashaant Mudgala |
+| N/A | Cross-feature PR reviews, requested-change follow-ups, CI checks, and MVP readiness review | All members |
+| N/A | Reviewed teammates’ PRs and helped identify bugs, missing tests, integration gaps, and data integrity issues before merge | Ishaan Singh Yadav |
 
-| Task ID | Description | Assigned To |
-| ------ | ------ | ------ |
-| N/A | Feature 12 Backend (Paused/held back due to unresolved course CI issues) | Gabriel Sofekun |
-| N/A | Feature 13 (Final sub-task) | Ishaan Singh Yadav |
-| N/A | Feature 6 (Remaining 4 sub-issues) | Kohei Sawabe |
-| N/A | Feature 14 Backend | Khushi Lakshmi Kishan |
-| N/A | Feature 8 sub-tasks | Khushi Lakshmi Kishan |
-| N/A | Feature 5 Student Master Management | Thanmay Gopal |
+---
 
-Test Report / Testing Status:
-* Gabriel resolved host-side pytest failures. Confirmed Docker path still works (7/7 passed for `test_login.py`).
-* Ishaan completed testing and integration for Feature 8.
-* Current testing blocker: Gabriel is temporarily holding back on further Feature 12 backend pushes due to unresolved course CI issues.
+## In Progress Tasks / To Do
 
-Overview:
-During the June 18 - June 25 cycle, the team held two sync meetings (June 19 and June 23) to review feature progress and align on workflows. The team explicitly agreed to focus strictly on completing the official feature set before implementing any newly discovered subtasks.
+| Area | Description | Assigned To |
+|---|---|---|
+| Final MVP stabilization | Resolve remaining bugs and integration issues discovered during final testing | All members |
+| PR review and merge readiness | Continue reviewing open PRs carefully before approving them into `dev` | All members |
+| Dashboard/question bank cleanup | Finish review and bug-fix cycle for dashboard cards, question bank counts, CSV-only import, and tags/history | Prashaant Mudgala, reviewed by Ishaan Singh Yadav |
+| Analysis/results workflow | Verify analysis and result upload behavior after integration with other MVP features | Khushi Lakshmi Kishan, supported by Ishaan Singh Yadav |
+| Exam construction/export | Confirm exam builder, variant, answer key, and export flows work cleanly together | Ishaan Singh Yadav / Thanmay Gopal / Prashaant Mudgala |
+| Database setup | Confirm schema init scripts work from a clean setup | All members |
+| Demo readiness | Make sure the MVP can be demonstrated without broken navigation, missing data, or failing tests | All members |
 
-Significant progress was made across multiple features: Ishaan completed his portions of Feature 8 and is nearing completion of Feature 13. Khushi finished the Feature 4 backend and transitioned to Feature 14. Gabriel resolved major local database testing configurations (Issue #134) ensuring local host and Docker paths pass all tests, and is working on Feature 12. Kohei and Thanmay are making steady progress on Features 6 and 5, respectively.
+---
 
+## Test Report / Testing Status
 
+The team continued validating the MVP through backend, frontend, CI, and manual workflow checks.
+
+| Area | Evidence |
+|---|---|
+| Backend full-suite evidence | Full backend suites were repeatedly run during review and integration checks, with hundreds of backend tests passing on the latest reviewed states |
+| Backend coverage | Backend coverage remained around the mid-90% range during the final MVP review cycle |
+| Frontend full-suite evidence | Full frontend suites were repeatedly run during review, with all frontend test files passing on the latest reviewed states |
+| Frontend build evidence | Frontend production builds were also checked during PR review |
+| Manual workflow checks | Instructor dashboard/navigation, course and offering flows, question bank and question creation/import, exam builder navigation, exam construction settings, question pools, manual question selection, marks, reorder, draft saving, variant generation/assignment, exports, results upload, and analysis pages |
+| PR review checks | Multiple PRs were reviewed strictly for missing tests, broken integration, schema setup issues, stale assumptions, and incomplete edge-case handling |
+
+---
+
+## Overview
+
+This cycle was one of the most intense cycles of the project. The team was very close to the MVP deadline, so the work shifted from isolated feature development into integration, testing, bug fixing, and reviewing each other’s PRs under time pressure. A large amount of work happened in the final few days before the MVP, especially after earlier project planning turned out to be too optimistic and some dependencies became clearer only once features started being integrated.
+
+One challenge this cycle was that parts of the original project plan did not fully match the real implementation order. Several features depended on each other more than expected, so the team had to adjust quickly. Exam construction depended on question banks, question creation, exam management, answer keys, variants, and exports. Analysis depended on results upload, exams, variants, and working dashboard navigation. Because of these dependencies, some members had to help across feature boundaries instead of only working on their originally assigned features.
+
+Ishaan put in a particularly large amount of work this cycle. In addition to owning and implementing major parts of Feature 11 exam construction, he spent long hours reviewing teammate PRs, checking backend and frontend test evidence, reproducing issues locally, and helping identify missing edge cases before merge. He also supported work connected to Prashaant’s dashboard/export features and Khushi’s analysis/course-management-related workflows, especially where integration issues affected the overall MVP. This included reviewing dashboard behavior, question bank count cleanup, analysis/result workflow behavior, exam construction configuration, and cross-feature integration risks. A lot of this work was not just writing code in one feature, but making sure other implementations were safe to merge and would not break the MVP.
+
+Khushi completed a large amount of frontend integration and analysis work, including Course Management, Course Offering Management, offering workspace navigation, results upload, exam similarity analysis, and exam construction configuration support. These workflows were important for making the instructor-side application feel connected instead of like separate pages.
+
+Kohei completed the main Question Bank workflow, including CRUD, archive/unarchive, stats, filters, and question bank UI integration. This work became a core dependency for exam construction, question selection, imports, and dashboard counts.
+
+Thanmay completed major Feature 13 exam variant work, including variant generation, shuffle and persistence, variant UI work, and student variant assignment. Thanmay also added audit logging and clarified MVP scope for variant management.
+
+Gabriel completed and reviewed answer key validation, question import, analytics, and variant-assignment-related work. His reviews helped identify transaction safety, parser validation, performance, and error-handling concerns that improved reliability.
+
+Prashaant worked on dashboard, export, authentication, and role-management functionality. Dashboard and export were especially important near the MVP deadline because they affect the instructor’s main workflow and how completed work is presented during the demo.
+
+Overall, this cycle involved long hours, especially in the final two days before the MVP. The team had to compensate for planning gaps, unexpected integration complexity, and review bottlenecks. However, the major MVP workflows are now mostly complete. The remaining work is mainly bug fixing, schema/database verification, final integration cleanup, and making sure the demo path works cleanly from start to finish.
+
+---
+
+## Meeting Notes
+
+### Meeting 1 - July 6, 2026
+
+| | |
+|--|--|
+| **Date** | July 6, 2026 |
+| **Agenda** | MVP readiness, final Feature Set #1 verification, CI/test evidence, and team log collection |
+| **Duration** | Team sync / async check-ins |
+| **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
+
+**Notes:**
+- Reviewed the current MVP readiness of the main ExamForge workflows.
+- Confirmed that most Feature Set #1 areas were completed, merged, in final review, or being cleaned up.
+- Discussed how the final cycle became more integration-heavy than expected because earlier planning underestimated feature dependencies.
+- Reviewed the long final push before MVP, including bug fixing, PR reviews, test runs, and cross-feature support.
+- Reviewed backend and frontend test evidence for the current `dev` state.
+- Discussed remaining cleanup PRs around dashboard behavior, question bank counts, imports, tags, analysis, and exam builder/export flow.
+- Continued teammate PR reviews and requested-change follow-ups.
+- Collected individual log and Clockify evidence for the team log cycle.
+
+**Bug fix / follow-up items:**
+- Continue verifying schema/database initialization because new tables and setup scripts must be present in local, CI, and deployed database environments.
+- Continue strict review of dashboard/question bank cleanup and exam builder variant export follow-up PRs.
+- Fix remaining small bugs and integration issues found during final testing.
+- Keep test evidence current after each merge into `dev`.
+
+**Next Steps:**
+- Complete final MVP cleanup and PR reviews.
+- Re-run full backend and frontend suites after final merges.
+- Confirm database/schema setup before deployment/demo usage.
+- Verify that the core demo flow works cleanly end-to-end.
 ---
 ## Date Range
 
@@ -237,11 +335,11 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
 | **Duration** | 11:30 am - 1:17 pm |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - The group decided to use PostgreSQL with parameterized SQL via SQLAlchemy and a repository/DAO pattern for managing database access. This protects against SQL injection while keeping the database layer organized and maintainable.
 - Using AI to distribute the features. Make minimal dependencies for each feature per student.
 
-**Bug fix:**
+**Bug fix:** 
 - database testing bug: instructor accounts are hard-coded and the test cases depend on them, so deleting an instructor account makes the tests fail.
 
 **Next Steps:** (To be done by )
@@ -259,7 +357,7 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
 | **Duration** | 1:00 pm - 3:10 pm |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Decided to create issues based on the allocated features and user requirements, and break them down into sub-issues. Each team member is responsible for creating the sub-issues for their assigned feature, with each sub-issue corresponding to a PR.
 - Naming convention: Based on the document provided on Canvas, main issue titles will follow the format "Feature [number]: [description of the new functionality or major update]."
 - PR rule: PRs should be limited to at most 500 lines of code to keep them reviewable.
@@ -267,7 +365,7 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
 - Team deliberates on distributing the tasks to ensure teammates are not just busy during some milestones.
 - Whenever someone pushes a PR, they should also review another open PR.
 
-**Bug fix:**
+**Bug fix:** 
 
 
 **Next Steps:** (To be done by )
@@ -284,11 +382,11 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
 | **Duration** | 11:00 am - 11:56 am |
 | **Attendance** | Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Create individual log and push to personal branch by 5pm June 15th.
 - Discussed the questions for tomorrow's quiz.
 
-**Bug fix:**
+**Bug fix:** 
 
 **Next Steps:** (To be done by )
 
@@ -301,14 +399,14 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
 | **Duration** | 10:55 am - 11:45 am |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Naming convention for subissues. Concluded following:
   - Main issue: Feature [feature number] : functionality
   - Sub-issue: Feature [feature number] : functionality
     - Description: Include corresponding FR, UR from the requirements in Draft Plan tab + acceptance criteria
 - Remind creating main issues and sub-issues.
 
-**Bug fix:**
+**Bug fix:** 
 
 **Next Steps:** (To be done by )
 
@@ -321,7 +419,7 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
 | **Duration** | 3:00 pm - 4:00 pm |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Khushi Lakshmi Kishan |
 
-**Notes:**
+**Notes:** 
 - Implementation updates from team members:
   - Ishaan Singh Yadav: currently working on Feature 13, has one sub-task left to implement.
   - Kohei Sawabe: left with two sub-issues to complete Feature 6, and has added two additional sub-issues.
@@ -329,7 +427,7 @@ Implementation began toward the end of the cycle. Kohei merged the question bank
   - Khushi Lakshmi Kishan: currently working on Feature 8 subtasks.
 - Everyone should check the official feature set and make sure they focus on the subtasks in the feature set before implementing the rest of the subtasks the team came up with. The team agreed to focus on the official feature set first, then work on the document.
 
-**Bug fix:**
+**Bug fix:** 
 - N/A
 
 **Next Steps:** (To be done by )
@@ -372,9 +470,9 @@ June 5th, 2026 - June 11th, 2026
 |---------|-------------|-------------|
 | N/A | Create roadmap, milestones, and critical path for Feature Set #1 | All members |
 
-The team has already divided Feature Set #1 Tasks into 13 major features so that each individual member can own up one entire feature. For the Proof of Life demo, everyone contributed to working towards Feature 1 which was Login (Authentication and Authorization). For next cycle, we have decided to meet up after our presentation to create a roadmap with milestones and determine critical path for our project and plan in a way where each team member takes up 2 Features with all functional requirements under that feature to do entirely which will cover Backend, Frontend, and Database for that entire feature. This way, work will be divided equally among 6 members and with a milestone plan ahead, it will be much more neater to keep track of all issues and tasks in the future.
+The team has already divided Feature Set #1 Tasks into 13 major features so that each individual member can own up one entire feature. For the Proof of Life demo, everyone contributed to working towards Feature 1 which was Login (Authentication and Authorization). For next cycle, we have decided to meet up after our presentation to create a roadmap with milestones and determine critical path for our project and plan in a way where each team member takes up 2 Features with all functional requirements under that feature to do entirely which will cover Backend, Frontend, and Database for that entire feature. This way, work will be divided equally among 6 members and with a milestone plan ahead, it will be much more neater to keep track of all issues and tasks in the future. 
 
-As of now, we don't have allocated Task IDs for the tasks we will be working on, so that is kept blank until we discuss during the meeting and create all issues and take up responsibilities for the first set of tasks from Feature Set #1.
+As of now, we don't have allocated Task IDs for the tasks we will be working on, so that is kept blank until we discuss during the meeting and create all issues and take up responsibilities for the first set of tasks from Feature Set #1. 
 
 ---
 
@@ -458,7 +556,7 @@ By the end of the cycle, the main authentication pieces were completed separatel
 | **Duration** | 10:16 am - 11:43 am |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Discussed to not merge individual and team logs to dev branch and create a new branch called logs branch just for all logs.
 - Divide work into respective features and set internal deadlines to start development by the next meeting.
 - Prioritize Feature setup (choose which to do first) and create issues in order.
@@ -472,7 +570,7 @@ By the end of the cycle, the main authentication pieces were completed separatel
 - Complete feature list below - Thanmay
 - Automation agent to create log PR’s - Ishaan
 
-**Bug fix:**
+**Bug fix:** 
 - frontend port is doesn’t fetch data
 
 **Next Steps:** (To be done by 3:30 pm on 7th June, 2026)
@@ -517,7 +615,7 @@ By the end of the cycle, the main authentication pieces were completed separatel
 | **Duration** | 3:30 pm - 5:54 pm |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Discussed how to divide the feature set and proceed with the application - Iterative vs Incremental development.
 - Decided to create files inside the skeleton folder set as we need while developing.
 - Work on different branches at the same time.
@@ -527,7 +625,7 @@ By the end of the cycle, the main authentication pieces were completed separatel
   - Pair 3 - Khushi + Thanmay
 - Each pair has to deliver the deliverables in 3 pre-planned phases.
 
-**Bug fix:**
+**Bug fix:** 
 - N/A
 
 **Next Steps:** (To be done by )
@@ -567,7 +665,7 @@ By the end of the cycle, the main authentication pieces were completed separatel
 | **Duration** | 10:00 am - 12:31 pm |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Update the Kanban board and ClickUp based on the current progress.
 - Talk to the professor about whether we can re-design the design documents based on the feedback and rubric.
 - Auth Utils get_current_user done by Kohei needs to be modified and Exam and Result tests done by Khushi needs to reflect those changes once done.
@@ -578,11 +676,11 @@ By the end of the cycle, the main authentication pieces were completed separatel
 - Focus on thinking about the requirements and deliverables. Only user requirements are listed but there are more on the requirements list that we can refer to.
 - Make sure everyone owns a feature and not like there are half the people just doing backend and half just doing frontend.
 
-**Bug fix:**
+**Bug fix:** 
 - Fix requested review on PRs and re-request for review.
 - Delete the tests file that is inside the app folder and move it to the outside app.
 
-**Next Steps:**
+**Next Steps:** 
 - Work on the Proof of Life presentation until Friday from Tuesday onwards.
 - Re-design the design documents after Friday.
 - Test the schemas that we worked on as it is important to deploy.
@@ -600,11 +698,11 @@ By the end of the cycle, the main authentication pieces were completed separatel
 | **Duration** | 7:00 pm - 7:50 pm |
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Checked on everyone’s progress and set an internal deadline of 11:59 pm on June 10th, 2026 so that in the next meeting we can check up everyone’s workflow. This is for the Proof of Life presentation on Friday.
 - Review everyone’s PRs by 10 am on June 11th, 2026 and make all requested changes by 12 pm so that we can have a final walkthrough at 3:30 pm.
 
-**Bug fix:**
+**Bug fix:** 
 - N/A
 
 **Next Steps:**
@@ -621,13 +719,13 @@ By the end of the cycle, the main authentication pieces were completed separatel
 | **Duration** | 3:30 pm - 5:43|
 | **Attendance** | Ishaan Singh Yadav, Kohei Sawabe, Gabriel Sofekun, Prashaant Mudgala, Khushi Lakshmi Kishan, Thanmay Gopal |
 
-**Notes:**
+**Notes:** 
 - Discussed the changes made after changes were requested on backend PRs which were then made and merged accordingly.
 - Frontend was worked to integrate with the backend functionality and call the endpoints upon clicking the button.
 - Admin should be able to create instructor accounts after login. Right now, we only have functionality for logging in as an instructor/ admin but an admin should be able to create an account as well for the demo.
 - No forgot password option available for instructors right now. That should be available.
 
-**Bug fix:**
+**Bug fix:** 
 - Instructor and Admin have different login on the UI but the login with the right credentials work anywhere instead of just role specific login. Therefore, remove the option to click on the role in the UI.
 - Exams endpoint is not authenticated.
 
@@ -675,7 +773,7 @@ May 30th, 2026 - June 4th, 2026
 | Task ID | Description | Estimated Time (hrs) | Assigned To |
 |---------|-------------|----------------------|-------------|
 | # N/A | Cleaning and splitting up the Docker PR | 2 hours | Prashaant Mudgala |
-| #46 | Setting up the schemas | 2 - 3 hours | Ishan Singh Yadav, Khushi Lakshmi Kishan |
+| #46 | Setting up the schemas | 2 - 3 hours | Ishan Singh Yadav, Khushi Lakshmi Kishan | 
 
 
 ---
@@ -704,15 +802,15 @@ May 30th, 2026 - June 4th, 2026
 
 | Task ID | Description | Completed By |
 |---------|-------------|-------------|
-| #11 | Create ER Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav
-| #12 | Create UML Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav
-| #13 | Create System Architecture Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav
-| #7 | Create Data Flow Diagram Level 0 | Kohei Sawabe, Thanmay Gopal
+| #11 | Create ER Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav 
+| #12 | Create UML Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav 
+| #13 | Create System Architecture Diagram | Khushi Laskhmi Kishan, Ishan Singh Yadav 
+| #7 | Create Data Flow Diagram Level 0 | Kohei Sawabe, Thanmay Gopal 
 | #8 | Create Data Flow Diagram Level 1 | Kohei Sawabe, Thanmay Gopal
-| #10 | Create Use Case | Prashaant Mudgala, Gabriel Sofekun
-| #9 | Create Figma Prototype (Mock ups) | Prashaant Mudgala, Gabriel Sofekun
-| #29 | Design Documentation | All members
-| PR #34 | Docker Infrastructure setup | Prashaant Mudgala
+| #10 | Create Use Case | Prashaant Mudgala, Gabriel Sofekun 
+| #9 | Create Figma Prototype (Mock ups) | Prashaant Mudgala, Gabriel Sofekun 
+| #29 | Design Documentation | All members 
+| PR #34 | Docker Infrastructure setup | Prashaant Mudgala 
 
 ---
 
@@ -720,8 +818,8 @@ May 30th, 2026 - June 4th, 2026
 
 | Task ID | Description | Assigned To |
 |---------|-------------|-------------|
-| # N/A | Cleaning and splitting up the Docker PR | Prashaant Mudgala
-| #46 | Setting up the schemas | Ishan Singh Yadav, Khushi Lakshmi Kishan
+| # N/A | Cleaning and splitting up the Docker PR | Prashaant Mudgala 
+| #46 | Setting up the schemas | Ishan Singh Yadav, Khushi Lakshmi Kishan 
 
 ---
 
