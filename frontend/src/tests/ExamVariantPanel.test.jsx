@@ -116,6 +116,9 @@ describe('ExamVariantPanel', () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
     expect(screen.getByText('No variants generated yet.')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Manual editing of question order or answer labels is not supported in MVP/i)
+    ).toBeInTheDocument()
   })
 
   it('opens generate modal with saved count input and strategy radios', async () => {

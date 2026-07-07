@@ -6,7 +6,7 @@
 
 .panelHeader {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
@@ -16,6 +16,14 @@
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
+}
+
+.scopeHint {
+  margin: 6px 0 0;
+  max-width: 52rem;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted, #6b7280);
 }
 
 .actions {
