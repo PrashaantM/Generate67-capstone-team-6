@@ -129,25 +129,11 @@ export default function CourseDetail() {
 
       <section className={styles.card}>
         <div className={styles.code}>{course.course_code}</div>
-        <h1>{course.course_name}</h1>
-        <p>{course.course_description || 'No description added.'}</p>
-        <span className={styles.badge}>{course.status}</span>
-      </section>
-
-      <section className={styles.nextSteps}>
-        <h2>Course workspace</h2>
-        <div
-          className={styles.workspaceCard}
-          onClick={() => navigate(`/courses/${courseId}/banks`)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') navigate(`/courses/${courseId}/banks`)
-          }}
-        >
-          <h3>Question Banks</h3>
-          <p>Create, edit, archive, and manage question banks for this course.</p>
+        <div className={styles.titleRow}>
+          <h1>{course.course_name}</h1>
+          <span className={styles.badge}>{course.status}</span>
         </div>
+        <p>{course.course_description || 'No description added.'}</p>
       </section>
 
       <section className={styles.workspaceHeader}>
