@@ -79,15 +79,22 @@ async def list_question_banks(
     rows = await db.fetch(
         """
         SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
-               qb.status, qb.difficulty, qb.topics, qb.learning_outcomes
+               qb.status, qb.difficulty, qb.topics, qb.learning_outcomes,
+               COUNT(qbq.question_bank_question_id) FILTER (
+                   WHERE q.status != 'archived'
+               ) AS question_count
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
+            LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE c.course_id = $1
           AND c.created_by_user_id = $2
           AND ($3::text IS NULL OR qb.status = $3::text)
           AND ($4::text IS NULL OR qb.difficulty = $4::text)
           AND ($5::text IS NULL OR $5::text = ANY(qb.topics))
           AND ($6::text IS NULL OR $6::text = ANY(qb.learning_outcomes))
+        GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
+                 qb.status, qb.difficulty, qb.topics, qb.learning_outcomes
         """,
         course_id,
         user_id,

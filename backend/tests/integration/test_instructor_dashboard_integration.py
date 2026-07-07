@@ -197,6 +197,45 @@ def test_dashboard_isolation_between_instructors(api_client, fresh_instructor, i
     assert data["upcoming_exam_count"] == 0
 
 
+def test_dashboard_bank_question_count_excludes_archived(
+    api_client, db_connection, instructor_with_data
+):
+    """
+    A bank's question_count should exclude archived questions, matching the
+    dashboard's total_question_count behaviour.
+    """
+    user_id = instructor_with_data
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT bank_id FROM question_bank WHERE created_by_user_id = %s",
+            (user_id,),
+        )
+        bank_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question (question_text, status) VALUES (%s, 'archived') RETURNING question_id",
+            ("Archived dashboard question",),
+        )
+        archived_question_id = cursor.fetchone()[0]
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
+            (bank_id, archived_question_id),
+        )
+    db_connection.commit()
+
+    response = api_client.get(
+        "/api/v1/instructor/dashboard",
+        headers=auth_headers(user_id),
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total_question_count"] == 3
+    bank = next(b for b in data["question_banks"] if b["bank_id"] == bank_id)
+    assert bank["question_count"] == 3
+
+
 def test_dashboard_requires_instructor_auth(api_client):
     """No token → the HTTPBearer dependency raises 403."""
     response = api_client.get("/api/v1/instructor/dashboard")

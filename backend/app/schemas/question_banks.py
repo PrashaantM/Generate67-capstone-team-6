@@ -18,6 +18,7 @@ class QuestionBankResponse(BaseModel):
     difficulty: Literal["easy", "medium", "hard"] | None = None
     topics: list[str] | None = None
     learning_outcomes: list[str] | None = None
+    question_count: int = 0
 
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int
