@@ -9,6 +9,7 @@ FR5.4 — Instructors may only access rosters for their own offerings.
 
 import csv
 import io
+import re
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -16,6 +17,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.roster import (
+    STUDENT_NUMBER_PATTERN,
     RosterEntryCreate,
     RosterEntryResponse,
     RosterImportResponse,
@@ -102,6 +104,7 @@ def _parse_csv_rows(
     parsed_rows: list[tuple[int, dict[str, str]]] = []
     errors: list[RosterImportRowError] = []
     seen_numbers: set[str] = set()
+    seen_emails: set[str] = set()
 
     for row_number, raw_row in enumerate(reader, start=2):
         row = {
@@ -121,6 +124,16 @@ def _parse_csv_rows(
                     )
                 )
 
+        if row["student_number"] and not re.fullmatch(
+            STUDENT_NUMBER_PATTERN, row["student_number"]
+        ):
+            errors.append(
+                RosterImportRowError(
+                    row=row_number,
+                    message="student_number must be an 8-digit number",
+                )
+            )
+
         try:
             _EMAIL_VALIDATOR.validate_python(row["email"])
         except ValidationError:
@@ -131,6 +144,8 @@ def _parse_csv_rows(
                 )
             )
 
+        normalized_email = row["email"].lower()
+
         if row["student_number"] in seen_numbers:
             errors.append(
                 RosterImportRowError(
@@ -138,7 +153,15 @@ def _parse_csv_rows(
                     message="Duplicate student_number in CSV file",
                 )
             )
+        if normalized_email in seen_emails:
+            errors.append(
+                RosterImportRowError(
+                    row=row_number,
+                    message="Duplicate email in CSV file",
+                )
+            )
         seen_numbers.add(row["student_number"])
+        seen_emails.add(normalized_email)
         parsed_rows.append((row_number, row))
 
     if not parsed_rows and not errors:
@@ -155,11 +178,32 @@ async def _validate_enrollment(
     errors: list[RosterImportRowError] = []
 
     for csv_row_number, row in rows:
+        existing_email = await db.fetchrow(
+            'SELECT student_number FROM student WHERE lower(email) = lower($1)',
+            row["email"],
+        )
+        if existing_email and existing_email["student_number"] != row["student_number"]:
+            errors.append(
+                RosterImportRowError(
+                    row=csv_row_number,
+                    message="Email already in use by a different student",
+                )
+            )
+
         existing = await db.fetchrow(
-            'SELECT student_id FROM student WHERE student_number = $1',
+            'SELECT student_id, email FROM student WHERE student_number = $1',
             row["student_number"],
         )
         if existing is None:
+            continue
+
+        if existing["email"].lower() != row["email"].lower():
+            errors.append(
+                RosterImportRowError(
+                    row=csv_row_number,
+                    message="student_number already exists with a different email",
+                )
+            )
             continue
 
         already_enrolled = await db.fetchrow(
@@ -244,12 +288,27 @@ async def add_roster_entry(
 ):
     await _require_offering_owner(db, offering_id, current_user)
 
+    existing_email = await db.fetchrow(
+        'SELECT student_number FROM student WHERE lower(email) = lower($1)',
+        str(payload.email),
+    )
+    if existing_email and existing_email["student_number"] != payload.student_number:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already in use by a different student",
+        )
+
     existing = await db.fetchrow(
-        'SELECT student_id FROM student WHERE student_number = $1',
+        'SELECT student_id, email FROM student WHERE student_number = $1',
         payload.student_number,
     )
 
     if existing:
+        if existing["email"].lower() != str(payload.email).lower():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="student_number already exists with a different email",
+            )
         student_id = existing["student_id"]
     else:
         created = await db.fetchrow(

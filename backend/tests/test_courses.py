@@ -569,6 +569,21 @@ def test_create_course_offering_rejects_invalid_year():
     assert response.status_code == 422
 
 
+def test_create_course_offering_rejects_past_year():
+    response = client.post(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 1,
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2020,
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_create_course_offering_rejects_invalid_date_order():
     response = client.post(
         "/api/v1/courses/1/offerings",

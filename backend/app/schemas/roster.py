@@ -1,6 +1,9 @@
+import re
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+STUDENT_NUMBER_PATTERN = r"^\d{8}$"
 
 
 class RosterEntryCreate(BaseModel):
@@ -8,6 +11,16 @@ class RosterEntryCreate(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
     email: EmailStr
+
+    @field_validator("student_number")
+    @classmethod
+    def student_number_must_be_8_digits(cls, value: str) -> str:
+        """
+        Student numbers are institution-issued 8-digit identifiers.
+        """
+        if not re.fullmatch(STUDENT_NUMBER_PATTERN, value):
+            raise ValueError("student_number must be an 8-digit number")
+        return value
 
 
 class RosterEntryResponse(BaseModel):

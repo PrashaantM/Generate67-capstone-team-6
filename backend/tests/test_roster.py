@@ -181,7 +181,7 @@ class TestAddRosterEntry:
             if "created_by_user_id" in query:
                 return {"created_by_user_id": 2}
             if "FROM student WHERE student_number" in query:
-                return {"student_id": 5}
+                return {"student_id": 5, "email": NEW_STUDENT["email"]}
             if "offering_roster_id FROM offering_roster" in query:
                 return None
             if "FROM offering_roster r" in query:
@@ -208,6 +208,88 @@ class TestAddRosterEntry:
         )
         assert response.status_code == 422
 
+    def test_add_rejects_non_8_digit_student_number(self, client):
+        response = client.post(
+            "/api/v1/offerings/10/roster",
+            json={**NEW_STUDENT, "student_number": "123"},
+            headers=INSTRUCTOR_HEADERS,
+        )
+        assert response.status_code == 422
+
+    def test_add_rejects_email_used_by_different_student(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "lower(email)" in query:
+                return {"student_number": "11111111"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+
+    def test_add_rejects_existing_student_number_with_different_email(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "lower(email)" in query:
+                return None
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5, "email": "original@university.edu"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "different email" in response.json()["detail"]
+
+    def test_add_allows_existing_student_number_with_same_email_when_not_enrolled(
+        self, client
+    ):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "lower(email)" in query:
+                return {"student_number": NEW_STUDENT["student_number"]}
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5, "email": NEW_STUDENT["email"]}
+            if "offering_roster_id FROM offering_roster" in query:
+                return None
+            if "FROM offering_roster r" in query:
+                return ROSTER_ROW
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 201
+
     def test_duplicate_roster_entry_returns_409(self, client):
         mock_db = AsyncMock()
 
@@ -215,7 +297,7 @@ class TestAddRosterEntry:
             if "created_by_user_id" in query:
                 return {"created_by_user_id": 2}
             if "FROM student WHERE student_number" in query:
-                return {"student_id": 5}
+                return {"student_id": 5, "email": NEW_STUDENT["email"]}
             if "offering_roster_id FROM offering_roster" in query:
                 return {"offering_roster_id": 1}
             return None
@@ -451,6 +533,134 @@ class TestImportRosterCsv:
 
         assert response.status_code == 400
 
+    def test_import_rejects_duplicate_email_in_file(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        bad_csv = _csv_bytes(
+            "student_number,first_name,last_name,email\n"
+            "12345678,Ada,Lovelace,ada@university.edu\n"
+            "87654321,Grace,Hopper,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", bad_csv, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        errors = response.json()["detail"]["errors"]
+        assert any("email" in err["message"].lower() for err in errors)
+
+    def test_import_rejects_non_8_digit_student_number(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        bad_csv = _csv_bytes(
+            "student_number,first_name,last_name,email\n"
+            "123,Ada,Lovelace,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", bad_csv, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        errors = response.json()["detail"]["errors"]
+        assert any("8-digit" in err["message"] for err in errors)
+
+    def test_import_rejects_email_used_by_different_student(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "lower(email)" in query:
+                return {"student_number": "99999999"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+        csv_one = _csv_bytes(
+            "student_number,first_name,last_name,email\n"
+            "12345678,Ada,Lovelace,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", csv_one, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        errors = response.json()["detail"]["errors"]
+        assert any("email" in err["message"].lower() for err in errors)
+
+    def test_import_rejects_existing_student_number_with_different_email(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "lower(email)" in query:
+                return None
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5, "email": "original@university.edu"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+        csv_one = _csv_bytes(
+            "student_number,first_name,last_name,email\n"
+            "12345678,Ada,Lovelace,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", csv_one, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        errors = response.json()["detail"]["errors"]
+        assert any("different email" in err["message"] for err in errors)
+
+    def test_import_allows_existing_student_number_with_same_email_when_not_enrolled(
+        self, client
+    ):
+        mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2}
+            if "lower(email)" in query:
+                return {"student_number": "12345678"}
+            if "FROM student WHERE student_number" in query:
+                return {"student_id": 5, "email": "ada@university.edu"}
+            if "offering_roster_id FROM offering_roster" in query:
+                return None
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+        csv_one = _csv_bytes(
+            "student_number,first_name,last_name,email\n"
+            "12345678,Ada,Lovelace,ada@university.edu\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", csv_one, "text/csv")},
+            )
+
+        assert response.status_code == 201
+        assert response.json()["added"] == 1
+
     def test_import_rejects_already_enrolled_student(self, client):
         mock_db = AsyncMock()
 
@@ -458,7 +668,7 @@ class TestImportRosterCsv:
             if "created_by_user_id" in query:
                 return {"created_by_user_id": 2}
             if "FROM student WHERE student_number" in query:
-                return {"student_id": 5}
+                return {"student_id": 5, "email": "ada@university.edu"}
             if "offering_roster_id FROM offering_roster" in query:
                 return {"offering_roster_id": 1}
             return None
@@ -485,7 +695,7 @@ class TestImportRosterCsv:
             if "created_by_user_id" in query:
                 return {"created_by_user_id": 2}
             if "FROM student WHERE student_number" in query:
-                return {"student_id": 5}
+                return {"student_id": 5, "email": "ada@university.edu"}
             if "offering_roster_id FROM offering_roster" in query:
                 return {"offering_roster_id": 1}
             return None
@@ -519,7 +729,7 @@ class TestImportRosterCsv:
             if "created_by_user_id" in query:
                 return {"created_by_user_id": 2}
             if "FROM student WHERE student_number" in query:
-                return {"student_id": 5}
+                return {"student_id": 5, "email": "ada@university.edu"}
             if "offering_roster_id FROM offering_roster" in query:
                 return None
             return None

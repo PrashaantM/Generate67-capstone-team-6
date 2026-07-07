@@ -74,8 +74,12 @@ export default function CourseDetail() {
 
       closeOfferingModal()
       await loadCourseWorkspace()
-    } catch {
-      setError(editingOffering ? 'Failed to update course offering.' : 'Failed to create course offering.')
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      const fallback = editingOffering
+        ? 'Failed to update course offering.'
+        : 'Failed to create course offering.'
+      setError(typeof detail === 'string' ? detail : fallback)
     } finally {
       setSaving(false)
     }

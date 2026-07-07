@@ -19,6 +19,9 @@ const EMPTY_FORM = {
 function validateForm(form) {
   const errors = {}
   if (!form.student_number.trim()) errors.student_number = 'Required'
+  else if (!/^\d{8}$/.test(form.student_number.trim())) {
+    errors.student_number = 'Must be an 8-digit number'
+  }
   if (!form.first_name.trim()) errors.first_name = 'Required'
   if (!form.last_name.trim()) errors.last_name = 'Required'
   if (!form.email.trim()) errors.email = 'Required'
@@ -106,10 +109,12 @@ export default function OfferingRoster() {
       await loadRoster()
     } catch (err) {
       const detail = err.response?.data?.detail
-      if (err.response?.status === 409) {
+      if (typeof detail === 'string') {
+        setActionError(detail)
+      } else if (err.response?.status === 409) {
         setActionError('Student is already on this roster.')
       } else {
-        setActionError(typeof detail === 'string' ? detail : 'Failed to add student.')
+        setActionError('Failed to add student.')
       }
     } finally {
       setSubmitting(false)
