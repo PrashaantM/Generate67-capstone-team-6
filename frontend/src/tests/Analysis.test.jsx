@@ -13,16 +13,58 @@ vi.mock('../api/client', () => ({
   },
 }))
 
+const SUMMARY_RESPONSE = {
+  exam_id: 10,
+  student_count: 3,
+  average_percentage: 80,
+  median_percentage: 80,
+  min_percentage: 60,
+  max_percentage: 100,
+  score_distribution: [
+    { label: '60-69%', count: 1 },
+    { label: '80-89%', count: 1 },
+    { label: '90-100%', count: 1 },
+  ],
+  questions: [
+    {
+      exam_question_id: 1,
+      question_number: 1,
+      response_count: 3,
+      correct_count: 2,
+      correct_rate: 0.6667,
+    },
+  ],
+  variants: [
+    {
+      variant_id: 1,
+      variant_label: 'A',
+      student_count: 2,
+      average_percentage: 70,
+      min_percentage: 60,
+      max_percentage: 80,
+    },
+  ],
+}
+
 const SIMILARITY_RESPONSE = {
   exam_id: 10,
   variant_count: 2,
-  question_count: 2,
+  question_count: 1,
   overall_similarity_score: 0.85,
   questions: [
     {
+      exam_question_id: 1,
       question_number: 1,
       similarity_score: 0.9,
-      variants: [],
+      variant_stats: [
+        {
+          variant_id: 1,
+          variant_label: 'A',
+          response_count: 10,
+          correct_count: 9,
+          correct_rate: 0.9,
+        },
+      ],
     },
   ],
 }
@@ -44,85 +86,98 @@ beforeEach(() => {
 
 describe('analysis api', () => {
   it('fetches exam similarity results for an exam', async () => {
-    const mockResponse = {
-      exam_id: 1,
-      variant_count: 2,
-      question_count: 1,
-      overall_similarity_score: 1,
-      questions: [],
-    }
-
-    api.get.mockResolvedValueOnce({ data: mockResponse })
+    api.get.mockResolvedValueOnce({ data: SIMILARITY_RESPONSE })
 
     const result = await analysisApi.getExamSimilarity(1)
 
     expect(api.get).toHaveBeenCalledWith('/analysis/exams/1/similarity')
-    expect(result).toEqual(mockResponse)
+    expect(result).toEqual(SIMILARITY_RESPONSE)
+  })
+
+  it('fetches exam summary results for an exam', async () => {
+    api.get.mockResolvedValueOnce({ data: SUMMARY_RESPONSE })
+
+    const result = await analysisApi.getExamSummary(1)
+
+    expect(api.get).toHaveBeenCalledWith('/analysis/exams/1/summary')
+    expect(result).toEqual(SUMMARY_RESPONSE)
   })
 })
 
 describe('ExamAnalysisPage', () => {
   beforeEach(() => {
     vi.spyOn(analysisApi, 'getExamSimilarity')
+    vi.spyOn(analysisApi, 'getExamSummary')
   })
 
-  it('shows loading state while similarity data is fetched', () => {
+  it('shows loading state while analysis data is fetched', () => {
     analysisApi.getExamSimilarity.mockImplementation(() => new Promise(() => {}))
+    analysisApi.getExamSummary.mockImplementation(() => new Promise(() => {}))
 
     renderPage()
 
-    expect(screen.getByText('Loading exam similarity analysis...')).toBeInTheDocument()
+    expect(screen.getByText('Loading exam analysis...')).toBeInTheDocument()
   })
 
   it('shows error message when the API call fails', async () => {
     analysisApi.getExamSimilarity.mockRejectedValue(new Error('network error'))
+    analysisApi.getExamSummary.mockRejectedValue(new Error('network error'))
 
     renderPage()
 
-    expect(
-      await screen.findByText('Unable to load exam similarity analysis.')
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Unable to load exam analysis.')).toBeInTheDocument()
   })
 
-  it('shows empty state when no similarity questions are returned', async () => {
+  it('shows empty state when no uploaded results exist', async () => {
     analysisApi.getExamSimilarity.mockResolvedValue({
-      exam_id: 10,
-      variant_count: 2,
-      question_count: 0,
-      overall_similarity_score: 1,
+      ...SIMILARITY_RESPONSE,
       questions: [],
+      question_count: 0,
+    })
+    analysisApi.getExamSummary.mockResolvedValue({
+      ...SUMMARY_RESPONSE,
+      student_count: 0,
+      questions: [],
+      variants: [],
+      score_distribution: SUMMARY_RESPONSE.score_distribution.map((bucket) => ({
+        ...bucket,
+        count: 0,
+      })),
     })
 
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Exam Similarity Analysis' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Exam Analysis' })).toBeInTheDocument()
     expect(
-      screen.getByText('No variant similarity data is available for this exam yet.')
+      screen.getByText(/No uploaded results are available for this exam yet/i)
     ).toBeInTheDocument()
   })
 
-  it('renders similarity data when the API returns questions', async () => {
+  it('renders summary and similarity sections when data is available', async () => {
     analysisApi.getExamSimilarity.mockResolvedValue(SIMILARITY_RESPONSE)
+    analysisApi.getExamSummary.mockResolvedValue(SUMMARY_RESPONSE)
 
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Exam Similarity Analysis' })).toBeInTheDocument()
-    expect(screen.getByText(/Compares correctness rates/)).toBeInTheDocument()
-    expect(screen.getByText('Overall Similarity')).toBeInTheDocument()
-    expect(screen.getByText('85%')).toBeInTheDocument()
-    expect(screen.getByText('Variants Compared')).toBeInTheDocument()
-    expect(screen.getByText('Questions Analyzed')).toBeInTheDocument()
-    expect(screen.getAllByText('2')).toHaveLength(2)
+    expect(await screen.findByRole('heading', { name: 'Exam Analysis' })).toBeInTheDocument()
+    expect(screen.getByText('Average Score')).toBeInTheDocument()
+    expect(screen.getAllByText('80.0%').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Score Distribution')).toBeInTheDocument()
+    expect(screen.getByText('Question Performance')).toBeInTheDocument()
+    expect(screen.getByText('Variant Comparison')).toBeInTheDocument()
     expect(screen.getByText('Question-Level Similarity')).toBeInTheDocument()
+    expect(screen.getByText('67%')).toBeInTheDocument()
     expect(screen.getByText('90%')).toBeInTheDocument()
   })
 
-  it('loads similarity for the exam id from the route', async () => {
+  it('loads analysis for the exam id from the route', async () => {
     analysisApi.getExamSimilarity.mockResolvedValue(SIMILARITY_RESPONSE)
+    analysisApi.getExamSummary.mockResolvedValue(SUMMARY_RESPONSE)
 
     renderPage('42')
 
-    await screen.findByRole('heading', { name: 'Exam Similarity Analysis' })
+    await screen.findByRole('heading', { name: 'Exam Analysis' })
     expect(analysisApi.getExamSimilarity).toHaveBeenCalledWith(42)
+    expect(analysisApi.getExamSummary).toHaveBeenCalledWith(42)
   })
 })

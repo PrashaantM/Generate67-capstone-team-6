@@ -115,6 +115,47 @@
   border-radius: 14px;
   padding: 1.25rem;
   color: #64748b;
+  margin-bottom: 1.5rem;
+}
+
+.sectionEmpty {
+  padding: 1rem 1.25rem;
+  color: #64748b;
+}
+
+.distributionList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.distributionRow {
+  display: grid;
+  grid-template-columns: 72px 1fr 32px;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.distributionLabel,
+.distributionCount {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.distributionTrack {
+  height: 12px;
+  border-radius: 999px;
+  background: #eef2ff;
+  overflow: hidden;
+}
+
+.distributionBar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1a56db, #3b82f6);
+  min-width: 0;
 }
 
 @media (max-width: 1000px) {

@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { getExamSimilarity } from "../api/analysis";
+import { getExamSimilarity, getExamSummary } from "../api/analysis";
 import styles from "./ExamAnalysisPage.module.css";
 
 function formatPercent(score) {
   return `${Math.round(score * 100)}%`;
+}
+
+function formatScore(score) {
+  return `${Number(score).toFixed(1)}%`;
 }
 
 function getLowestSimilarityQuestion(questions) {
@@ -17,88 +21,215 @@ function getLowestSimilarityQuestion(questions) {
   );
 }
 
+function getMaxDistributionCount(buckets) {
+  if (!buckets?.length) {
+    return 0;
+  }
+  return Math.max(...buckets.map((bucket) => bucket.count));
+}
+
 export default function ExamAnalysisPage() {
   const { examId } = useParams();
 
   const [similarity, setSimilarity] = useState(null);
+  const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    async function loadSimilarity() {
+    async function loadAnalysis() {
       try {
         setIsLoading(true);
         setErrorMessage("");
 
-        const data = await getExamSimilarity(Number(examId));
-        setSimilarity(data);
+        const [similarityData, summaryData] = await Promise.all([
+          getExamSimilarity(Number(examId)),
+          getExamSummary(Number(examId)),
+        ]);
+
+        setSimilarity(similarityData);
+        setSummary(summaryData);
       } catch {
-        setErrorMessage("Unable to load exam similarity analysis.");
+        setErrorMessage("Unable to load exam analysis.");
       } finally {
         setIsLoading(false);
       }
     }
 
-    loadSimilarity();
+    loadAnalysis();
   }, [examId]);
 
   if (isLoading) {
-    return <p>Loading exam similarity analysis...</p>;
+    return <p>Loading exam analysis...</p>;
   }
 
   if (errorMessage) {
     return <p className={styles.error}>{errorMessage}</p>;
   }
 
-  const questions = similarity?.questions ?? [];
-  const lowestQuestion = getLowestSimilarityQuestion(questions);
+  const similarityQuestions = similarity?.questions ?? [];
+  const lowestQuestion = getLowestSimilarityQuestion(similarityQuestions);
+  const hasResults = (summary?.student_count ?? 0) > 0;
+  const maxDistributionCount = getMaxDistributionCount(summary?.score_distribution);
 
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1>Exam Similarity Analysis</h1>
+        <h1>Exam Analysis</h1>
         <p>
-          Compares correctness rates for the same original exam questions across
-          generated variants.
+          Review class performance, score distribution, question difficulty,
+          variant comparison, and cross-variant similarity.
         </p>
       </header>
 
-      {questions.length === 0 ? (
+      {!hasResults ? (
         <p className={styles.empty}>
-          No variant similarity data is available for this exam yet.
+          No uploaded results are available for this exam yet. Upload a results
+          CSV to view class performance statistics.
         </p>
       ) : (
         <>
           <section className={styles.summaryGrid}>
             <div className={styles.summaryCard}>
-              <span>Overall Similarity</span>
-              <strong>{formatPercent(similarity.overall_similarity_score)}</strong>
+              <span>Average Score</span>
+              <strong>{formatScore(summary.average_percentage)}</strong>
             </div>
 
             <div className={styles.summaryCard}>
-              <span>Variants Compared</span>
-              <strong>{similarity.variant_count}</strong>
+              <span>Median Score</span>
+              <strong>{formatScore(summary.median_percentage)}</strong>
             </div>
 
             <div className={styles.summaryCard}>
-              <span>Questions Analyzed</span>
-              <strong>{similarity.question_count}</strong>
+              <span>Lowest Score</span>
+              <strong>{formatScore(summary.min_percentage)}</strong>
             </div>
 
             <div className={styles.summaryCard}>
-              <span>Lowest Similarity Question</span>
-              <strong>
-                {lowestQuestion
-                  ? `Q${lowestQuestion.question_number} (${formatPercent(
-                      lowestQuestion.similarity_score
-                    )})`
-                  : "N/A"}
-              </strong>
+              <span>Highest Score</span>
+              <strong>{formatScore(summary.max_percentage)}</strong>
             </div>
           </section>
 
           <section className={styles.tableCard}>
-            <h2>Question-Level Similarity</h2>
+            <h2>Score Distribution</h2>
+            <div className={styles.distributionList}>
+              {(summary.score_distribution ?? []).map((bucket) => (
+                <div key={bucket.label} className={styles.distributionRow}>
+                  <span className={styles.distributionLabel}>{bucket.label}</span>
+                  <div className={styles.distributionTrack}>
+                    <div
+                      className={styles.distributionBar}
+                      style={{
+                        width:
+                          maxDistributionCount > 0
+                            ? `${(bucket.count / maxDistributionCount) * 100}%`
+                            : "0%",
+                      }}
+                    />
+                  </div>
+                  <span className={styles.distributionCount}>{bucket.count}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.tableCard}>
+            <h2>Question Performance</h2>
+            {(summary.questions ?? []).length === 0 ? (
+              <p className={styles.sectionEmpty}>No question-level responses found.</p>
+            ) : (
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Question</th>
+                    <th>Correct Rate</th>
+                    <th>Responses</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(summary.questions ?? []).map((question) => (
+                    <tr key={question.exam_question_id ?? question.question_number}>
+                      <td>Q{question.question_number}</td>
+                      <td>{formatPercent(question.correct_rate)}</td>
+                      <td>
+                        {question.correct_count}/{question.response_count}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className={styles.tableCard}>
+            <h2>Variant Comparison</h2>
+            {(summary.variants ?? []).length === 0 ? (
+              <p className={styles.sectionEmpty}>No variant performance data found.</p>
+            ) : (
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Variant</th>
+                    <th>Students</th>
+                    <th>Average</th>
+                    <th>Range</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(summary.variants ?? []).map((variant) => (
+                    <tr key={variant.variant_id}>
+                      <td>Variant {variant.variant_label}</td>
+                      <td>{variant.student_count}</td>
+                      <td>{formatScore(variant.average_percentage)}</td>
+                      <td>
+                        {formatScore(variant.min_percentage)} -{" "}
+                        {formatScore(variant.max_percentage)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </>
+      )}
+
+      <section className={styles.tableCard}>
+        <h2>Question-Level Similarity</h2>
+        {similarityQuestions.length === 0 ? (
+          <p className={styles.sectionEmpty}>
+            No variant similarity data is available for this exam yet.
+          </p>
+        ) : (
+          <>
+            <div className={styles.summaryGrid}>
+              <div className={styles.summaryCard}>
+                <span>Overall Similarity</span>
+                <strong>{formatPercent(similarity.overall_similarity_score)}</strong>
+              </div>
+
+              <div className={styles.summaryCard}>
+                <span>Variants Compared</span>
+                <strong>{similarity.variant_count}</strong>
+              </div>
+
+              <div className={styles.summaryCard}>
+                <span>Questions Analyzed</span>
+                <strong>{similarity.question_count}</strong>
+              </div>
+
+              <div className={styles.summaryCard}>
+                <span>Lowest Similarity Question</span>
+                <strong>
+                  {lowestQuestion
+                    ? `Q${lowestQuestion.question_number} (${formatPercent(
+                        lowestQuestion.similarity_score
+                      )})`
+                    : "N/A"}
+                </strong>
+              </div>
+            </div>
 
             <table className={styles.table}>
               <thead>
@@ -109,7 +240,7 @@ export default function ExamAnalysisPage() {
                 </tr>
               </thead>
               <tbody>
-                {questions.map((question) => (
+                {similarityQuestions.map((question) => (
                   <tr key={question.exam_question_id ?? question.question_number}>
                     <td>Q{question.question_number}</td>
                     <td>{formatPercent(question.similarity_score)}</td>
@@ -128,9 +259,9 @@ export default function ExamAnalysisPage() {
                 ))}
               </tbody>
             </table>
-          </section>
-        </>
-      )}
+          </>
+        )}
+      </section>
     </main>
   );
 }

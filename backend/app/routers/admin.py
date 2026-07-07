@@ -155,6 +155,8 @@ async def delete_instructor(
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Instructor not found")
 
+    await db.execute('DELETE FROM "user" WHERE user_id = $1', user_id)
+
     await write_audit_log(
         db,
         action="admin.instructor.delete",
@@ -163,8 +165,6 @@ async def delete_instructor(
         target_type="user",
         target_id=user_id,
     )
-
-    await db.execute('DELETE FROM "user" WHERE user_id = $1', user_id)
 
 
 @router.get("/stats", response_model=AdminStatsResponse)
