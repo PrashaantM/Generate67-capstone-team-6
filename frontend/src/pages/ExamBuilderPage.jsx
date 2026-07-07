@@ -8,6 +8,8 @@ import {
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
+  fetchExamConstructionConfig,
+  saveExamConstructionConfig,
 } from '../api/client'
 import styles from './ExamBuilderPage.module.css'
 
@@ -50,6 +52,18 @@ function renumberQuestions (questions) {
   }))
 }
 
+function normalizeConstructionConfig (config) {
+  return {
+    ...config,
+    questions_per_exam: Number(config.questions_per_exam || 1),
+    difficulty_distribution: {
+      easy: Number(config.difficulty_distribution?.easy || 0),
+      medium: Number(config.difficulty_distribution?.medium || 0),
+      hard: Number(config.difficulty_distribution?.hard || 0),
+    },
+  }
+}
+
 export default function ExamBuilderPage () {
   const navigate = useNavigate()
   const { examId } = useParams()
@@ -64,6 +78,18 @@ export default function ExamBuilderPage () {
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [constructionConfig, setConstructionConfig] = useState({
+    number_of_versions: 1,
+    questions_per_exam: 1,
+    shuffle_questions: true,
+    shuffle_answers: true,
+    difficulty_distribution: {
+      easy: 0,
+      medium: 0,
+      hard: 0,
+    },
+  })
+  const [configDirty, setConfigDirty] = useState(false)
 
   const totalMarks = useMemo(
     () =>
@@ -93,9 +119,10 @@ export default function ExamBuilderPage () {
     setError('')
 
     try {
-      const [availableResponse, attachedResponse] = await Promise.all([
+      const [availableResponse, attachedResponse, configResponse] = await Promise.all([
         fetchAvailableExamQuestions(examId),
         fetchExamQuestions(examId),
+        fetchExamConstructionConfig(examId),
       ])
 
       const attachedQuestionIds = new Set(
@@ -108,8 +135,10 @@ export default function ExamBuilderPage () {
         )
       )
       setAttachedQuestions(sortByQuestionNumber(attachedResponse.data))
+      setConstructionConfig(normalizeConstructionConfig(configResponse.data))
       setSelectedQuestionIds([])
       setDraftDirty(false)
+      setConfigDirty(false)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -177,6 +206,106 @@ export default function ExamBuilderPage () {
     setSuccess('')
   }
 
+  function updateConfigField (field, value) {
+    setConstructionConfig(current => ({
+      ...current,
+      [field]: value,
+    }))
+
+    setConfigDirty(true)
+    setSuccess('')
+  }
+
+  function updateDifficultyField (difficulty, value) {
+    setConstructionConfig(current => ({
+      ...current,
+      difficulty_distribution: {
+        ...current.difficulty_distribution,
+        [difficulty]: value,
+      },
+    }))
+
+    setConfigDirty(true)
+    setSuccess('')
+  }
+
+  async function handleSaveConfig (options = {}) {
+    if (saving) return false
+
+    if (!configDirty) {
+      if (options.nextStep) setActiveStep(options.nextStep)
+      if (options.navigateAfter) navigate(options.navigateAfter)
+      return true
+    }
+
+    const numberOfVersions = Number(constructionConfig.number_of_versions)
+    const questionsPerExam = Number(constructionConfig.questions_per_exam)
+    const easy = Number(constructionConfig.difficulty_distribution.easy || 0)
+    const medium = Number(constructionConfig.difficulty_distribution.medium || 0)
+    const hard = Number(constructionConfig.difficulty_distribution.hard || 0)
+
+    if (
+      Number.isNaN(numberOfVersions) ||
+      numberOfVersions < 1 ||
+      numberOfVersions > 26
+    ) {
+      setError('Number of versions must be between 1 and 26.')
+      return false
+    }
+
+    if (Number.isNaN(questionsPerExam) || questionsPerExam < 1) {
+      setError('Questions per exam must be greater than zero.')
+      return false
+    }
+
+    if ([easy, medium, hard].some(value => Number.isNaN(value) || value < 0)) {
+      setError('Difficulty counts must be zero or greater.')
+      return false
+    }
+
+    if (easy + medium + hard > questionsPerExam) {
+      setError('Difficulty distribution total cannot exceed questions per exam.')
+      return false
+    }
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await saveExamConstructionConfig(examId, {
+        number_of_versions: numberOfVersions,
+        questions_per_exam: questionsPerExam,
+        shuffle_questions: Boolean(constructionConfig.shuffle_questions),
+        shuffle_answers: Boolean(constructionConfig.shuffle_answers),
+        difficulty_distribution: {
+          easy,
+          medium,
+          hard,
+        },
+      })
+
+      setConstructionConfig(normalizeConstructionConfig(response.data))
+      setConfigDirty(false)
+      setSuccess('Exam construction settings saved.')
+
+      if (options.nextStep) {
+        setActiveStep(options.nextStep)
+      }
+
+      if (options.navigateAfter) {
+        navigate(options.navigateAfter)
+      }
+
+      return true
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function handleAttachSelected (options = {}) {
     if (saving || selectedQuestions.length === 0) return
 
@@ -220,7 +349,7 @@ export default function ExamBuilderPage () {
       if (options.navigateAfter) {
         navigate(options.navigateAfter)
       } else {
-        setActiveStep(options.nextStep || 'review')
+        setActiveStep(options.nextStep || 'config')
       }
 
       return true
@@ -345,6 +474,11 @@ export default function ExamBuilderPage () {
       return
     }
 
+    if (activeStep === 'config') {
+      await handleSaveConfig({ navigateAfter: '/exams' })
+      return
+    }
+
     await handleSaveDraft({ navigateAfter: '/exams' })
   }
 
@@ -356,7 +490,28 @@ export default function ExamBuilderPage () {
       return
     }
 
+    if (activeStep === 'config') {
+      await handleSaveConfig({ nextStep: 'select' })
+      return
+    }
+
     setActiveStep('select')
+  }
+
+  async function handleConfigStep () {
+    if (saving || activeStep === 'config') return
+
+    if (activeStep === 'select' && selectedQuestions.length > 0) {
+      await handleAttachSelected({ nextStep: 'config' })
+      return
+    }
+
+    if (activeStep === 'review') {
+      await handleSaveDraft({ nextStep: 'config' })
+      return
+    }
+
+    setActiveStep('config')
   }
 
   async function handleReviewStep () {
@@ -364,6 +519,11 @@ export default function ExamBuilderPage () {
 
     if (selectedQuestions.length > 0) {
       await handleAttachSelected({ nextStep: 'review' })
+      return
+    }
+
+    if (activeStep === 'config') {
+      await handleSaveConfig({ nextStep: 'review' })
       return
     }
 
@@ -379,7 +539,7 @@ export default function ExamBuilderPage () {
           <p className={styles.eyebrow}>Exam Builder</p>
           <h1>Build Exam {examId}</h1>
           <p className={styles.description}>
-            Select questions first, then review order, marks, and mandatory settings.
+            Select questions first, configure exam settings, then review order, marks, and mandatory settings.
           </p>
         </div>
 
@@ -420,6 +580,16 @@ export default function ExamBuilderPage () {
 
         <button
           type="button"
+          className={activeStep === 'config' ? styles.activeStep : styles.stepButton}
+          onClick={handleConfigStep}
+          disabled={saving}
+        >
+          <span>2</span>
+          Configure Exam
+        </button>
+
+        <button
+          type="button"
           className={activeStep === 'review' ? styles.activeStep : styles.stepButton}
           onClick={handleReviewStep}
           disabled={
@@ -429,7 +599,7 @@ export default function ExamBuilderPage () {
               attachedQuestions.length === 0)
           }
         >
-          <span>2</span>
+          <span>3</span>
           Order, Marks & Mandatory
         </button>
       </div>
@@ -494,6 +664,120 @@ export default function ExamBuilderPage () {
               ))}
             </div>
           )}
+        </section>
+      )}
+
+      {!loading && activeStep === 'config' && (
+        <section className={styles.panel} aria-labelledby="config-heading">
+          <div className={styles.panelHeader}>
+            <div>
+              <h2 id="config-heading">Exam Construction Settings</h2>
+              <p>Configure versions, question count, shuffling, and difficulty distribution.</p>
+            </div>
+            <span>
+              {configDirty ? 'Unsaved changes' : 'Saved'}
+            </span>
+          </div>
+
+          <div className={styles.configGrid}>
+            <label className={styles.configField}>
+              Number of Versions
+              <input
+                type="number"
+                min="1"
+                max="26"
+                value={constructionConfig.number_of_versions}
+                onChange={event =>
+                  updateConfigField('number_of_versions', event.target.value)
+                }
+              />
+            </label>
+
+            <label className={styles.configField}>
+              Questions per Exam
+              <input
+                type="number"
+                min="1"
+                value={constructionConfig.questions_per_exam}
+                onChange={event =>
+                  updateConfigField('questions_per_exam', event.target.value)
+                }
+              />
+            </label>
+
+            <label className={styles.checkboxField}>
+              <input
+                type="checkbox"
+                checked={Boolean(constructionConfig.shuffle_questions)}
+                onChange={event =>
+                  updateConfigField('shuffle_questions', event.target.checked)
+                }
+              />
+              Shuffle questions
+            </label>
+
+            <label className={styles.checkboxField}>
+              <input
+                type="checkbox"
+                checked={Boolean(constructionConfig.shuffle_answers)}
+                onChange={event =>
+                  updateConfigField('shuffle_answers', event.target.checked)
+                }
+              />
+              Shuffle answers
+            </label>
+          </div>
+
+          <h3 className={styles.subheading}>Difficulty Distribution</h3>
+
+          <div className={styles.configGrid}>
+            <label className={styles.configField}>
+              Easy
+              <input
+                type="number"
+                min="0"
+                value={constructionConfig.difficulty_distribution.easy}
+                onChange={event =>
+                  updateDifficultyField('easy', event.target.value)
+                }
+              />
+            </label>
+
+            <label className={styles.configField}>
+              Medium
+              <input
+                type="number"
+                min="0"
+                value={constructionConfig.difficulty_distribution.medium}
+                onChange={event =>
+                  updateDifficultyField('medium', event.target.value)
+                }
+              />
+            </label>
+
+            <label className={styles.configField}>
+              Hard
+              <input
+                type="number"
+                min="0"
+                value={constructionConfig.difficulty_distribution.hard}
+                onChange={event =>
+                  updateDifficultyField('hard', event.target.value)
+                }
+              />
+            </label>
+          </div>
+
+          <div className={styles.footerActions}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => handleSaveConfig()}
+              disabled={!validExamId || saving || !configDirty}
+            >
+              {saving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
         </section>
       )}
 

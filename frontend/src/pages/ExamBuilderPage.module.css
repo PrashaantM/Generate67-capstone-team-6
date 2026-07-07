@@ -207,6 +207,31 @@
   font-size: 0.9rem;
 }
 
+.configGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+.configField {
+  display: grid;
+  gap: 0.35rem;
+  color: #374151;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.configField input {
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+.subheading {
+  margin: 1.25rem 0 0.75rem;
+}
+
 .attachedList {
   display: grid;
   gap: 0.85rem;

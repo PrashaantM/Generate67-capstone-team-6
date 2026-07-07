@@ -141,3 +141,11 @@ export async function downloadExport (examId, variantId, format) {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+export function fetchExamConstructionConfig(examId) {
+  return client.get(`/exams/${examId}/construction-config`)
+}
+
+export function saveExamConstructionConfig(examId, payload) {
+  return client.put(`/exams/${examId}/construction-config`, payload)
+}
