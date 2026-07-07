@@ -20,9 +20,11 @@ from app.parsers.question_csv import parse_question_csv
 from app.schemas.questions import (
     QuestionCreate,
     QuestionImportResponse,
+    QuestionImportRowError,
     QuestionResponse,
     QuestionUpdate,
 )
+from app.parsers.question_aiken import parse_question_aiken
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -376,23 +378,41 @@ async def create_question(
     response_model=QuestionImportResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def import_questions_csv(
+async def import_questions(
     bank_id: int,
     file: UploadFile = File(...),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
-    Import MCQ questions from a CSV file into an instructor-owned question bank.
+    Import MCQ questions from supported external files.
 
-    Validates every row before inserting. On any error, nothing is imported.
+    Supported formats:
+    - CSV: .csv
+    - AIKEN: .txt, .aiken
+
+    Validates every row/question before inserting. On any error, nothing is imported.
     """
     instructor_id = int(current_user["sub"])
 
     await _get_active_owned_bank(db, bank_id, instructor_id)
 
     content = await file.read()
-    rows, errors = parse_question_csv(content)
+    filename = (file.filename or "").lower()
+
+    if filename.endswith(".csv"):
+        rows, errors = parse_question_csv(content)
+    elif filename.endswith(".txt") or filename.endswith(".aiken"):
+        rows, errors = parse_question_aiken(content)
+    else:
+        rows = []
+        errors = [
+            QuestionImportRowError(
+                row=1,
+                message="Unsupported import format. Upload a CSV, TXT, or AIKEN file.",
+            )
+        ]
+
     if errors:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
