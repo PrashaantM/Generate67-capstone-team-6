@@ -404,7 +404,7 @@ describe('QuestionBankDetailPage', () => {
     ).toBeInTheDocument()
   })
 
-    it('documents supported import formats in the UI', async () => {
+  it('documents supported import formats in the UI', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
@@ -434,11 +434,11 @@ describe('QuestionBankDetailPage', () => {
     })
 
     await waitFor(() => {
-  expect(fetchQuestions).toHaveBeenCalledTimes(2)
-  })
+      expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    })
 
-  expect(
-    await screen.findByText('Imported 2 question(s).')
-  ).toBeInTheDocument()
+    expect(
+      await screen.findByText('Imported 2 question(s).')
+    ).toBeInTheDocument()
   })
 })

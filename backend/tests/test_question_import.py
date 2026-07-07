@@ -490,5 +490,5 @@ class TestImportQuestionsAiken:
         assert len(bank_link_calls) == 1
         args = bank_link_calls[0].args
         assert args[1] == 5
-        assert args[3] == "AIKEN question starting line 1"
-        assert args[6] == "Imported from AIKEN file"
+        assert args[3] == "AIKEN"
+        assert args[6] == "Imported from AIKEN file. Question starts on line 1."

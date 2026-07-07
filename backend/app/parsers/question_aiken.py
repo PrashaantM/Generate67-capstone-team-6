@@ -73,10 +73,10 @@ def _build_question(
         return None, None, exc.errors()[0]["msg"]
 
     source_meta = {
-        "source_label": f"AIKEN question starting line {row_number}",
+        "source_label": "AIKEN",
         "source_exam_name": None,
         "source_year": None,
-        "notes": "Imported from AIKEN file",
+        "notes": f"Imported from AIKEN file. Question starts on line {row_number}.",
     }
 
     return payload, source_meta, None
