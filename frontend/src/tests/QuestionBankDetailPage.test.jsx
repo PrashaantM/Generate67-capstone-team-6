@@ -408,37 +408,6 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(
-      screen.getByText('Supports CSV and AIKEN (.txt/.aiken)')
-    ).toBeInTheDocument()
-  })
-
-  it('imports aiken successfully and reloads questions', async () => {
-    renderPage()
-    await screen.findByText('Existing question')
-
-    const file = new File(
-      [
-        'What is 2+2?\nA. 3\nB. 4\nC. 5\nD. 6\nANSWER: B\n',
-      ],
-      'questions.aiken',
-      { type: 'text/plain' }
-    )
-
-    fireEvent.change(screen.getByLabelText('question import file'), {
-      target: { files: [file] },
-    })
-
-    await waitFor(() => {
-      expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
-    })
-
-    await waitFor(() => {
-      expect(fetchQuestions).toHaveBeenCalledTimes(2)
-    })
-
-    expect(
-      await screen.findByText('Imported 2 question(s).')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Supports CSV')).toBeInTheDocument()
   })
 })

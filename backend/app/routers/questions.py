@@ -24,7 +24,6 @@ from app.schemas.questions import (
     QuestionResponse,
     QuestionUpdate,
 )
-from app.parsers.question_aiken import parse_question_aiken
 from app.services.audit_log import write_audit_log
 
 
@@ -386,11 +385,7 @@ async def import_questions(
     db=Depends(get_db),
 ):
     """
-    Import MCQ questions from supported external files.
-
-    Supported formats:
-    - CSV: .csv
-    - AIKEN: .txt, .aiken
+    Import MCQ questions from a CSV file.
 
     Validates every row/question before inserting. On any error, nothing is imported.
     """
@@ -403,14 +398,12 @@ async def import_questions(
 
     if filename.endswith(".csv"):
         rows, errors = parse_question_csv(content)
-    elif filename.endswith(".txt") or filename.endswith(".aiken"):
-        rows, errors = parse_question_aiken(content)
     else:
         rows = []
         errors = [
             QuestionImportRowError(
                 row=1,
-                message="Unsupported import format. Upload a CSV, TXT, or AIKEN file.",
+                message="Unsupported import format. Upload a CSV file.",
             )
         ]
 

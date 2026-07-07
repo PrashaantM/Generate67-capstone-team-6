@@ -44,6 +44,14 @@ describe('QuestionBanks page', () => {
     expect(fetchQuestionBanks).toHaveBeenCalledWith('1')
   })
 
+  it('renders the question count for each bank', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{ ...BANK, question_count: 4 }],
+    })
+    renderPage()
+    expect(await screen.findByText('4 questions')).toBeInTheDocument()
+  })
+
   it('refetches when the courseId route param changes', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     render(
