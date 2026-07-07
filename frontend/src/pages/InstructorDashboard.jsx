@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
 import UpcomingExams from '../components/dashboard/UpcomingExams'
@@ -76,7 +75,6 @@ function StatCard({ label, value, sub, accentColor, iconBg, icon, subGreen }) {
 
 export default function InstructorDashboard() {
   const { token } = useAuth()
-  const navigate = useNavigate()
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -148,12 +146,6 @@ export default function InstructorDashboard() {
             </p>
           )}
         </div>
-        <button
-          className={styles.actionButton}
-          onClick={() => navigate('/exams?status=finalized')}
-        >
-          Generate Variants
-        </button>
       </div>
 
       {/* ── error banner ── */}
