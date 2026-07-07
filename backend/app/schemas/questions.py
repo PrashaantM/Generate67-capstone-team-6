@@ -10,12 +10,14 @@ Design notes:
   back through answer_option_id even when variant labels are shuffled.
 """
 
+from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 QuestionStatus = Literal["draft", "active", "archived"]
+TagAction = Literal["added", "removed"]
 
 
 class AnswerOptionCreate(BaseModel):
@@ -168,6 +170,7 @@ class QuestionResponse(BaseModel):
     learning_outcome: Optional[str] = None
     status: QuestionStatus
     answer_options: list[AnswerOptionResponse]
+    tags: list[str] = []
 
 
 class QuestionImportRowError(BaseModel):
@@ -178,3 +181,22 @@ class QuestionImportRowError(BaseModel):
 class QuestionImportResponse(BaseModel):
     added: int
     errors: list[QuestionImportRowError]
+
+
+class QuestionTagCreate(BaseModel):
+    tag: str = Field(..., min_length=1, max_length=100)
+
+    @field_validator("tag")
+    @classmethod
+    def tag_not_blank(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("tag must not be blank")
+        return value
+
+
+class QuestionTagHistoryEntry(BaseModel):
+    tag: str
+    action: TagAction
+    changed_by_user_id: Optional[int] = None
+    changed_at: datetime
