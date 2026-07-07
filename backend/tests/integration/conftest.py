@@ -73,7 +73,12 @@ def other_instructor(db_connection):
         )
         user_id = cursor.fetchone()[0]
     db_connection.commit()
-    return user_id
+
+    yield user_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+    db_connection.commit()
 
 
 @pytest.fixture
@@ -99,4 +104,29 @@ def offering_id(db_connection, instructor_user):
         )
         offering_id = cursor.fetchone()[0]
     db_connection.commit()
-    return offering_id
+
+    yield offering_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT DISTINCT eq.question_id
+            FROM exam_question eq
+            JOIN exam e ON e.exam_id = eq.exam_id
+            WHERE e.offering_id = %s
+            """,
+            (offering_id,),
+        )
+        question_ids = [row[0] for row in cursor.fetchall()]
+
+        cursor.execute("DELETE FROM course_offering WHERE course_id = %s", (course_id,))
+        cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
+
+        if question_ids:
+            cursor.execute(
+                "DELETE FROM answer_option WHERE question_id = ANY(%s)", (question_ids,)
+            )
+            cursor.execute(
+                "DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,)
+            )
+    db_connection.commit()

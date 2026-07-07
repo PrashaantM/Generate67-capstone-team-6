@@ -61,7 +61,23 @@ def bank_with_mixed_questions(db_connection):
         )
 
     db_connection.commit()
-    return user_id, course_id, bank_id
+
+    yield user_id, course_id, bank_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT question_id FROM question_bank_question WHERE bank_id = %s",
+            (bank_id,),
+        )
+        question_ids = [row[0] for row in cursor.fetchall()]
+        cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
+        if question_ids:
+            cursor.execute(
+                "DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,)
+            )
+        cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
+        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+    db_connection.commit()
 
 
 def test_list_question_banks_question_count_excludes_archived(

@@ -32,7 +32,12 @@ def fresh_instructor(db_connection):
         )
         user_id = cursor.fetchone()[0]
     db_connection.commit()
-    return user_id
+
+    yield user_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+    db_connection.commit()
 
 
 @pytest.fixture
@@ -109,7 +114,18 @@ def instructor_with_exams(db_connection):
         )
 
     db_connection.commit()
-    return {"user_id": user_id, "today_exam_id": today_exam_id, "today": today}
+
+    yield {"user_id": user_id, "today_exam_id": today_exam_id, "today": today}
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM course_offering WHERE course_id IN "
+            "(SELECT course_id FROM course WHERE created_by_user_id = %s)",
+            (user_id,),
+        )
+        cursor.execute("DELETE FROM course WHERE created_by_user_id = %s", (user_id,))
+        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+    db_connection.commit()
 
 
 # ---------------------------------------------------------------------------
