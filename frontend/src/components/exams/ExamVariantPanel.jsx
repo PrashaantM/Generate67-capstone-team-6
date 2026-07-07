@@ -247,7 +247,14 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}>Exam Variants</h2>
+        <div>
+          <h2 className={styles.panelTitle}>Exam Variants</h2>
+          <p className={styles.scopeHint}>
+            Manage variants by generating, previewing, exporting, and assigning them to students.
+            Use Regenerate to replace the full variant set. Manual editing of question order or
+            answer labels is not supported in MVP.
+          </p>
+        </div>
         <div className={styles.actions}>
           <button
             type="button"
