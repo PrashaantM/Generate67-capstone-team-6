@@ -129,7 +129,7 @@ export default function InstructorDashboard() {
       {/* ── header row ── */}
       <div className={styles.headerRow}>
         <div className={styles.header}>
-          <h1 className={styles.title}>{greeting}, {displayName} 👋</h1>
+          <h1 className={styles.title}>{greeting}, {displayName}</h1>
           <p className={styles.subtitle}>Here's what's happening across your courses</p>
           {loading && (
             <div className={styles.loadingRow}>
@@ -172,7 +172,6 @@ export default function InstructorDashboard() {
           sub={courseSub}
           accentColor="var(--primary)"
           iconBg="var(--primary-light)"
-          icon="📚"
           subGreen={stats?.course_count > 0}
         />
         <StatCard
@@ -181,7 +180,6 @@ export default function InstructorDashboard() {
           sub={questionSub}
           accentColor="var(--green)"
           iconBg="var(--green-light)"
-          icon="✏️"
           subGreen={stats?.total_question_count > 0}
         />
         <StatCard
@@ -190,7 +188,6 @@ export default function InstructorDashboard() {
           sub={examSub}
           accentColor="var(--amber)"
           iconBg="var(--amber-light)"
-          icon="📋"
           subGreen={stats?.upcoming_exam_count > 0}
         />
         <StatCard
@@ -199,7 +196,6 @@ export default function InstructorDashboard() {
           sub={bankSub}
           accentColor="#6366f1"
           iconBg="#ede9fe"
-          icon="🗂️"
           subGreen={stats?.question_bank_count > 0}
         />
       </div>
