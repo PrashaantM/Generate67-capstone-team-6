@@ -32,6 +32,7 @@ export default function CourseOfferingModal({
 }) {
   const [form, setForm] = useState(() => buildInitialForm(offering))
   const isEditing = Boolean(offering)
+  const currentYear = new Date().getFullYear()
 
   function updateForm(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -83,7 +84,7 @@ export default function CourseOfferingModal({
             Year
             <input
               type="number"
-              min="2000"
+              min={isEditing ? '2000' : currentYear}
               max="2100"
               value={form.year}
               onChange={(event) => updateForm('year', event.target.value)}

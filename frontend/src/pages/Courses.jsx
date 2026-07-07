@@ -25,6 +25,8 @@ export default function Courses() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const [archivedOpen, setArchivedOpen] = useState(false)
+
   async function loadCourses() {
     setLoading(true)
     setError('')
@@ -37,18 +39,6 @@ export default function Courses() {
     } finally {
       setLoading(false)
     }
-  }
-
-  function loadOfferings(courseId) {
-    if (offeringsByCourse[courseId]) return
-    fetchCourseOfferings(courseId)
-      .then(res => setOfferingsByCourse(prev => ({ ...prev, [courseId]: res.data })))
-      .catch(() => setOfferingsByCourse(prev => ({ ...prev, [courseId]: [] })))
-  }
-
-  function offeringLabel(offering) {
-    const parts = [offering.term, offering.year, offering.section].filter(Boolean)
-    return parts.length ? parts.join(' ') : `Offering #${offering.offering_id}`
   }
 
   useEffect(() => {
@@ -231,16 +221,35 @@ export default function Courses() {
         )}
       </section>
 
-      <section>
-        <h2>Archived Courses</h2>
+      <section className={styles.accordion}>
+        <button
+          type="button"
+          className={styles.accordionHeader}
+          onClick={() => setArchivedOpen((open) => !open)}
+          aria-expanded={archivedOpen}
+        >
+          <span>Archived Courses ({archivedCourses.length})</span>
+          <svg
+            className={`${styles.accordionChevron} ${archivedOpen ? styles.open : ''}`}
+            viewBox="0 0 16 16"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
 
-        {loading ? (
-          <p className={styles.empty}>Loading archived courses...</p>
-        ) : archivedCourses.length === 0 ? (
-          <p className={styles.empty}>No archived courses.</p>
-        ) : (
-          <div className={styles.grid}>
-            {archivedCourses.map((course) => renderCourseCard(course, true))}
+        {archivedOpen && (
+          <div className={styles.accordionBody}>
+            {loading ? (
+              <p className={styles.empty}>Loading archived courses...</p>
+            ) : archivedCourses.length === 0 ? (
+              <p className={styles.empty}>No archived courses.</p>
+            ) : (
+              <div className={styles.grid}>
+                {archivedCourses.map((course) => renderCourseCard(course, true))}
+              </div>
+            )}
           </div>
         )}
       </section>

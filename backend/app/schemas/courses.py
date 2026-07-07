@@ -113,6 +113,17 @@ class CourseOfferingCreate(BaseModel):
 
         return value
 
+    @field_validator("year")
+    @classmethod
+    def year_must_not_be_in_the_past(cls, value: int) -> int:
+        """
+        Course offerings can only be created for the current year or later.
+        """
+        current_year = date.today().year
+        if value < current_year:
+            raise ValueError(f"year must be {current_year} or later")
+        return value
+
 
 class CourseOfferingUpdate(BaseModel):
     start_date: Optional[date] = None
