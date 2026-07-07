@@ -314,7 +314,7 @@ describe('QuestionBankDetailPage', () => {
       'questions.csv',
       { type: 'text/csv' }
     )
-    fireEvent.change(screen.getByLabelText('CSV file'), {
+    fireEvent.change(screen.getByLabelText('question import file'), {
       target: { files: [file] },
     })
 
@@ -324,7 +324,7 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
     expect(
-      await screen.findByText('Imported 2 question(s) from CSV.')
+      await screen.findByText('Imported 2 question(s).')
     ).toBeInTheDocument()
   })
 
@@ -342,7 +342,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     const file = new File(['bad'], 'questions.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV file'), {
+    fireEvent.change(screen.getByLabelText('question import file'), {
       target: { files: [file] },
     })
 
@@ -363,7 +363,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     const file = new File(['csv'], 'questions.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV file'), {
+    fireEvent.change(screen.getByLabelText('question import file'), {
       target: { files: [file] },
     })
 
@@ -371,7 +371,7 @@ describe('QuestionBankDetailPage', () => {
       await screen.findByText(/Question bank not found/i)
     ).toBeInTheDocument()
     expect(
-      screen.queryByText('CSV validation failed:')
+      screen.queryByText('Import validation failed:')
     ).not.toBeInTheDocument()
   })
 
@@ -392,7 +392,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     const file = new File(['bad'], 'questions.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV file'), {
+    fireEvent.change(screen.getByLabelText('question import file'), {
       target: { files: [file] },
     })
 
@@ -401,6 +401,44 @@ describe('QuestionBankDetailPage', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(/Row 3: Invalid correct answer: Z/)
+    ).toBeInTheDocument()
+  })
+
+  it('documents supported import formats in the UI', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(
+      screen.getByText('Supports CSV and AIKEN (.txt/.aiken)')
+    ).toBeInTheDocument()
+  })
+
+  it('imports aiken successfully and reloads questions', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    const file = new File(
+      [
+        'What is 2+2?\nA. 3\nB. 4\nC. 5\nD. 6\nANSWER: B\n',
+      ],
+      'questions.aiken',
+      { type: 'text/plain' }
+    )
+
+    fireEvent.change(screen.getByLabelText('question import file'), {
+      target: { files: [file] },
+    })
+
+    await waitFor(() => {
+      expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
+    })
+
+    await waitFor(() => {
+      expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    })
+
+    expect(
+      await screen.findByText('Imported 2 question(s).')
     ).toBeInTheDocument()
   })
 })

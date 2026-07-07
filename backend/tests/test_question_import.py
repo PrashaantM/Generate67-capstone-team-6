@@ -8,6 +8,7 @@ from jose import jwt
 from app.database import get_db
 from app.parsers.question_csv import parse_question_csv
 from app.routers.questions import router as questions_router
+from app.parsers.question_aiken import parse_question_aiken
 
 """
 Tests for Feature 9: Question Import (CSV).
@@ -50,6 +51,15 @@ VALID_CSV = _csv_bytes(
     '"Capital of France?",London,Paris,Berlin,Madrid,B,Geography,medium\n'
 )
 
+
+VALID_AIKEN = _csv_bytes(
+    "What is 2+2?\n"
+    "A. 3\n"
+    "B. 4\n"
+    "C. 5\n"
+    "D. 6\n"
+    "ANSWER: B\n"
+)
 
 @contextmanager
 def db_override(mock_db):
@@ -386,3 +396,99 @@ class TestImportQuestionsCsv:
 
         assert response.status_code == 400
         assert transaction_called is False
+
+class TestParseQuestionAiken:
+    def test_parses_valid_aiken(self):
+        rows, errors = parse_question_aiken(VALID_AIKEN)
+
+        assert errors == []
+        assert len(rows) == 1
+        assert rows[0][1].question_text == "What is 2+2?"
+        assert rows[0][1].correct_option_indices == [1]
+        assert rows[0][1].answer_options[1].option_text == "4"
+
+    def test_rejects_missing_answer_line(self):
+        aiken_content = _csv_bytes(
+            "What is 2+2?\n"
+            "A. 3\n"
+            "B. 4\n"
+        )
+
+        rows, errors = parse_question_aiken(aiken_content)
+
+        assert rows == []
+        assert "Missing ANSWER line" in errors[0].message
+
+    def test_rejects_answer_that_does_not_match_option(self):
+        aiken_content = _csv_bytes(
+            "What is 2+2?\n"
+            "A. 3\n"
+            "B. 4\n"
+            "ANSWER: C\n"
+        )
+
+        rows, errors = parse_question_aiken(aiken_content)
+
+        assert rows == []
+        assert "Correct answer C" in errors[0].message
+
+
+class TestImportQuestionsAiken:
+    def test_import_valid_aiken_returns_201_with_count(self, client):
+        mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
+        mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.aiken", VALID_AIKEN, "text/plain")},
+            )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["added"] == 1
+        assert body["errors"] == []
+
+    def test_import_rejects_unsupported_file_extension(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.docx", b"bad", "application/octet-stream")},
+            )
+
+        assert response.status_code == 400
+        body = response.json()
+        assert body["added"] == 0
+        assert "Unsupported import format" in body["errors"][0]["message"]
+
+    def test_import_preserves_aiken_source_metadata_in_bank_link(self, client):
+        mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
+        mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.txt", VALID_AIKEN, "text/plain")},
+            )
+
+        assert response.status_code == 201
+
+        bank_link_calls = [
+            call
+            for call in mock_db.execute.call_args_list
+            if call.args and "INSERT INTO question_bank_question" in call.args[0]
+        ]
+
+        assert len(bank_link_calls) == 1
+        args = bank_link_calls[0].args
+        assert args[1] == 5
+        assert args[3] == "AIKEN"
+        assert args[6] == "Imported from AIKEN file. Question starts on line 1."
