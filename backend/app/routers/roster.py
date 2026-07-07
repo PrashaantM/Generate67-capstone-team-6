@@ -191,10 +191,19 @@ async def _validate_enrollment(
             )
 
         existing = await db.fetchrow(
-            'SELECT student_id FROM student WHERE student_number = $1',
+            'SELECT student_id, email FROM student WHERE student_number = $1',
             row["student_number"],
         )
         if existing is None:
+            continue
+
+        if existing["email"].lower() != row["email"].lower():
+            errors.append(
+                RosterImportRowError(
+                    row=csv_row_number,
+                    message="student_number already exists with a different email",
+                )
+            )
             continue
 
         already_enrolled = await db.fetchrow(
@@ -290,11 +299,16 @@ async def add_roster_entry(
         )
 
     existing = await db.fetchrow(
-        'SELECT student_id FROM student WHERE student_number = $1',
+        'SELECT student_id, email FROM student WHERE student_number = $1',
         payload.student_number,
     )
 
     if existing:
+        if existing["email"].lower() != str(payload.email).lower():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="student_number already exists with a different email",
+            )
         student_id = existing["student_id"]
     else:
         created = await db.fetchrow(
