@@ -41,3 +41,43 @@ class ExamSimilarityResponse(BaseModel):
     question_count: int
     overall_similarity_score: float = Field(..., ge=0, le=1)
     questions: list[QuestionSimilarityStat]
+
+
+class ScoreDistributionBucket(BaseModel):
+    label: str
+    count: int
+
+
+class QuestionPerformanceStat(BaseModel):
+    exam_question_id: int
+    question_number: int
+    response_count: int
+    correct_count: int
+    correct_rate: float = Field(..., ge=0, le=1)
+
+
+class VariantPerformanceStat(BaseModel):
+    variant_id: int
+    variant_label: str
+    student_count: int
+    average_percentage: float
+    min_percentage: float
+    max_percentage: float
+
+
+class ExamSummaryResponse(BaseModel):
+    """
+    Class-level result summary for an uploaded exam.
+
+    Supports UR2.12 analytics beyond similarity-only views.
+    """
+
+    exam_id: int
+    student_count: int
+    average_percentage: float
+    median_percentage: float
+    min_percentage: float
+    max_percentage: float
+    score_distribution: list[ScoreDistributionBucket]
+    questions: list[QuestionPerformanceStat]
+    variants: list[VariantPerformanceStat]

@@ -13,6 +13,7 @@ from app.routers.analysis import router
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 SIMILARITY_URL = "/api/v1/analysis/exams/1/similarity"
+SUMMARY_URL = "/api/v1/analysis/exams/1/summary"
 
 analysis_app = FastAPI()
 analysis_app.include_router(router, prefix="/api/v1")
@@ -278,3 +279,118 @@ def test_similarity_with_only_one_variant_returns_zero_similarity(client):
     assert data["question_count"] == 1
     assert data["questions"][0]["similarity_score"] == 0.0
     assert data["overall_similarity_score"] == 0.0
+
+
+def get_summary(
+    client,
+    *,
+    exam_row={"exam_id": 1},
+    score_rows=None,
+    question_rows=None,
+    variant_rows=None,
+    role: str = "instructor",
+):
+    score_rows = score_rows if score_rows is not None else []
+    question_rows = question_rows if question_rows is not None else []
+    variant_rows = variant_rows if variant_rows is not None else []
+
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "COUNT(sqr.student_question_response_id)" in query:
+            return question_rows
+        if "ROUND(AVG(ser.percentage)" in query:
+            return variant_rows
+        if "SELECT ser.percentage" in query:
+            return score_rows
+        return []
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = exam_row
+
+    with db_override(mock_db):
+        return client.get(
+            SUMMARY_URL,
+            headers=auth_headers(role=role),
+        )
+
+
+def test_summary_returns_empty_state_when_no_results(client):
+    response = get_summary(client, score_rows=[], question_rows=[], variant_rows=[])
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["exam_id"] == 1
+    assert data["student_count"] == 0
+    assert data["average_percentage"] == 0.0
+    assert data["median_percentage"] == 0.0
+    assert data["score_distribution"][-1]["label"] == "90-100%"
+    assert data["questions"] == []
+    assert data["variants"] == []
+
+
+def test_summary_returns_404_when_exam_not_owned(client):
+    response = get_summary(client, exam_row=None)
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Exam not found"
+
+
+def test_summary_calculates_class_statistics(client):
+    score_rows = [
+        {"percentage": 60.0},
+        {"percentage": 80.0},
+        {"percentage": 100.0},
+    ]
+    question_rows = [
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "response_count": 3,
+            "correct_count": 2,
+        }
+    ]
+    variant_rows = [
+        {
+            "variant_id": 1,
+            "variant_label": "A",
+            "student_count": 2,
+            "average_percentage": 70.0,
+            "min_percentage": 60.0,
+            "max_percentage": 80.0,
+        },
+        {
+            "variant_id": 2,
+            "variant_label": "B",
+            "student_count": 1,
+            "average_percentage": 100.0,
+            "min_percentage": 100.0,
+            "max_percentage": 100.0,
+        },
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=score_rows,
+        question_rows=question_rows,
+        variant_rows=variant_rows,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["student_count"] == 3
+    assert data["average_percentage"] == 80.0
+    assert data["median_percentage"] == 80.0
+    assert data["min_percentage"] == 60.0
+    assert data["max_percentage"] == 100.0
+    assert data["questions"][0]["correct_rate"] == round(2 / 3, 4)
+    assert data["variants"][0]["variant_label"] == "A"
+    assert data["variants"][1]["average_percentage"] == 100.0
+    assert sum(bucket["count"] for bucket in data["score_distribution"]) == 3
+
+
+def test_summary_rejects_admin_user(client):
+    response = client.get(
+        SUMMARY_URL,
+        headers=auth_headers(role="admin"),
+    )
+    assert response.status_code == 403
