@@ -22,9 +22,10 @@ from app.schemas.questions import (
     QuestionImportResponse,
     QuestionImportRowError,
     QuestionResponse,
+    QuestionTagCreate,
+    QuestionTagHistoryEntry,
     QuestionUpdate,
 )
-from app.parsers.question_aiken import parse_question_aiken
 from app.services.audit_log import write_audit_log
 
 
@@ -163,6 +164,19 @@ async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
     return bank
 
 
+async def _get_question_tags(db, question_id: int) -> list[str]:
+    rows = await db.fetch(
+        """
+        SELECT tag
+        FROM question_tag
+        WHERE question_id = $1
+        ORDER BY tag
+        """,
+        question_id,
+    )
+    return [row["tag"] for row in rows]
+
+
 async def _persist_question(
     db,
     bank_id: int,
@@ -252,6 +266,7 @@ async def _persist_question(
         **dict(question_row),
         "bank_id": bank_id,
         "answer_options": answer_option_rows,
+        "tags": [],
     }
 
 
@@ -261,10 +276,14 @@ async def _persist_question(
 )
 async def list_questions(
     bank_id: int,
+    tag: str | None = None,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List non-archived questions in an instructor-owned question bank."""
+    """List non-archived questions in an instructor-owned question bank.
+
+    Optionally filter to questions carrying a specific tag.
+    """
 
     instructor_id = int(current_user["sub"])
 
@@ -285,6 +304,8 @@ async def list_questions(
             detail="Question bank not found",
         )
 
+    normalized_tag = tag.strip().lower() if tag else None
+
     question_rows = await db.fetch(
         """
         SELECT
@@ -299,9 +320,17 @@ async def list_questions(
           ON qbq.question_id = q.question_id
         WHERE qbq.bank_id = $1
           AND q.status != 'archived'
+          AND (
+              $2::text IS NULL
+              OR EXISTS (
+                  SELECT 1 FROM question_tag qt
+                  WHERE qt.question_id = q.question_id AND qt.tag = $2::text
+              )
+          )
         ORDER BY q.question_id
         """,
         bank_id,
+        normalized_tag,
     )
 
     questions = []
@@ -320,6 +349,7 @@ async def list_questions(
             """,
             question_row["question_id"],
         )
+        tags = await _get_question_tags(db, question_row["question_id"])
 
         questions.append(
             {
@@ -328,6 +358,7 @@ async def list_questions(
                 "answer_options": [
                     dict(row) for row in answer_option_rows
                 ],
+                "tags": tags,
             }
         )
 
@@ -386,11 +417,7 @@ async def import_questions(
     db=Depends(get_db),
 ):
     """
-    Import MCQ questions from supported external files.
-
-    Supported formats:
-    - CSV: .csv
-    - AIKEN: .txt, .aiken
+    Import MCQ questions from a CSV file.
 
     Validates every row/question before inserting. On any error, nothing is imported.
     """
@@ -403,14 +430,12 @@ async def import_questions(
 
     if filename.endswith(".csv"):
         rows, errors = parse_question_csv(content)
-    elif filename.endswith(".txt") or filename.endswith(".aiken"):
-        rows, errors = parse_question_aiken(content)
     else:
         rows = []
         errors = [
             QuestionImportRowError(
                 row=1,
-                message="Unsupported import format. Upload a CSV, TXT, or AIKEN file.",
+                message="Unsupported import format. Upload a CSV file.",
             )
         ]
 
@@ -559,10 +584,13 @@ async def update_question(
     ):
         await _recalculate_bank_stats(db, bank_id)
 
+    tags = await _get_question_tags(db, question_id)
+
     return {
         **dict(question_row),
         "bank_id": bank_id,
         "answer_options": [dict(row) for row in answer_option_rows],
+        "tags": tags,
     }
 
 
@@ -607,3 +635,126 @@ async def archive_question(
     )
 
     await _recalculate_bank_stats(db, bank_id)
+
+
+@router.post(
+    "/{bank_id}/questions/{question_id}/tags",
+    response_model=list[str],
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_question_tag(
+    bank_id: int,
+    question_id: int,
+    payload: QuestionTagCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Add a tag to a question, recording the change in the tag history."""
+
+    instructor_id = int(current_user["sub"])
+
+    await _get_owned_question(db, bank_id, question_id, instructor_id)
+
+    inserted = await db.fetchrow(
+        """
+        INSERT INTO question_tag (question_id, tag)
+        VALUES ($1, $2)
+        ON CONFLICT (question_id, tag) DO NOTHING
+        RETURNING question_tag_id
+        """,
+        question_id,
+        payload.tag,
+    )
+
+    if inserted is not None:
+        await db.execute(
+            """
+            INSERT INTO question_tag_history (
+                question_id, tag, action, changed_by_user_id
+            )
+            VALUES ($1, $2, 'added', $3)
+            """,
+            question_id,
+            payload.tag,
+            instructor_id,
+        )
+
+    return await _get_question_tags(db, question_id)
+
+
+@router.delete(
+    "/{bank_id}/questions/{question_id}/tags/{tag}",
+    response_model=list[str],
+)
+async def remove_question_tag(
+    bank_id: int,
+    question_id: int,
+    tag: str,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Remove a tag from a question, recording the change in the tag history."""
+
+    instructor_id = int(current_user["sub"])
+    normalized_tag = tag.strip().lower()
+
+    await _get_owned_question(db, bank_id, question_id, instructor_id)
+
+    deleted = await db.fetchrow(
+        """
+        DELETE FROM question_tag
+        WHERE question_id = $1 AND tag = $2
+        RETURNING question_tag_id
+        """,
+        question_id,
+        normalized_tag,
+    )
+
+    if deleted is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tag not found on this question",
+        )
+
+    await db.execute(
+        """
+        INSERT INTO question_tag_history (
+            question_id, tag, action, changed_by_user_id
+        )
+        VALUES ($1, $2, 'removed', $3)
+        """,
+        question_id,
+        normalized_tag,
+        instructor_id,
+    )
+
+    return await _get_question_tags(db, question_id)
+
+
+@router.get(
+    "/{bank_id}/questions/{question_id}/tags/history",
+    response_model=list[QuestionTagHistoryEntry],
+)
+async def get_question_tag_history(
+    bank_id: int,
+    question_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Return the full add/remove history for a question's tags, newest first."""
+
+    instructor_id = int(current_user["sub"])
+
+    await _get_owned_question(db, bank_id, question_id, instructor_id)
+
+    rows = await db.fetch(
+        """
+        SELECT tag, action, changed_by_user_id, changed_at
+        FROM question_tag_history
+        WHERE question_id = $1
+        ORDER BY changed_at DESC, question_tag_history_id DESC
+        """,
+        question_id,
+    )
+
+    return [dict(row) for row in rows]

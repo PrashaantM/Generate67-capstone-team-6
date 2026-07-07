@@ -23,6 +23,9 @@ vi.mock('../api/client', () => ({
   fetchQuestions: vi.fn(),
   importQuestionsCsv: vi.fn(),
   updateQuestion: vi.fn(),
+  addQuestionTag: vi.fn(),
+  removeQuestionTag: vi.fn(),
+  fetchQuestionTagHistory: vi.fn(),
 }))
 
 vi.mock('../components/questions/QuestionForm', async () => {
@@ -130,8 +133,25 @@ describe('QuestionBankDetailPage', () => {
     ).toBeInTheDocument()
 
     expect(fetchQuestions).toHaveBeenCalledWith('7')
-    expect(screen.getByText('Q10')).toBeInTheDocument()
+    expect(screen.getByText('Q1')).toBeInTheDocument()
     expect(screen.getByText('Four (correct)')).toBeInTheDocument()
+  })
+
+  it('numbers questions sequentially by position, not by database id', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        QUESTION,
+        { ...QUESTION, question_id: 838, question_text: 'Second question' },
+      ],
+    })
+
+    renderPage()
+
+    await screen.findByText('Existing question')
+
+    expect(screen.getByText('Q1')).toBeInTheDocument()
+    expect(screen.getByText('Q2')).toBeInTheDocument()
+    expect(screen.queryByText('Q838')).not.toBeInTheDocument()
   })
 
   it('creates a question with the backend payload and refreshes', async () => {
@@ -408,37 +428,6 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(
-      screen.getByText('Supports CSV and AIKEN (.txt/.aiken)')
-    ).toBeInTheDocument()
-  })
-
-  it('imports aiken successfully and reloads questions', async () => {
-    renderPage()
-    await screen.findByText('Existing question')
-
-    const file = new File(
-      [
-        'What is 2+2?\nA. 3\nB. 4\nC. 5\nD. 6\nANSWER: B\n',
-      ],
-      'questions.aiken',
-      { type: 'text/plain' }
-    )
-
-    fireEvent.change(screen.getByLabelText('question import file'), {
-      target: { files: [file] },
-    })
-
-    await waitFor(() => {
-      expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
-    })
-
-    await waitFor(() => {
-      expect(fetchQuestions).toHaveBeenCalledTimes(2)
-    })
-
-    expect(
-      await screen.findByText('Imported 2 question(s).')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Supports CSV')).toBeInTheDocument()
   })
 })

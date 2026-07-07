@@ -81,6 +81,24 @@ export function importQuestionsCsv (bankId, file) {
     .then((res) => res.data)
 }
 
+export function addQuestionTag (bankId, questionId, tag) {
+  return client
+    .post(`/banks/${bankId}/questions/${questionId}/tags`, { tag })
+    .then((res) => res.data)
+}
+
+export function removeQuestionTag (bankId, questionId, tag) {
+  return client
+    .delete(`/banks/${bankId}/questions/${questionId}/tags/${encodeURIComponent(tag)}`)
+    .then((res) => res.data)
+}
+
+export function fetchQuestionTagHistory (bankId, questionId) {
+  return client
+    .get(`/banks/${bankId}/questions/${questionId}/tags/history`)
+    .then((res) => res.data)
+}
+
 export default client
 
 

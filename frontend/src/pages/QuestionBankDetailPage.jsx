@@ -8,6 +8,7 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionForm from '../components/questions/QuestionForm'
+import QuestionTags from '../components/questions/QuestionTags'
 import styles from './QuestionBankDetailPage.module.css'
 
 function getErrorMessage (error) {
@@ -187,7 +188,7 @@ export default function QuestionBankDetailPage () {
     event.target.value = ''
 
     if (!file) {
-      setImportErrors([{ row: 0, message: 'Choose a CSV, TXT, or AIKEN file first.' }])
+      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
       return
     }
 
@@ -241,7 +242,7 @@ export default function QuestionBankDetailPage () {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.txt,.aiken,text/csv,text/plain"
+              accept=".csv,text/csv"
               aria-label="question import file"
               className={styles.hiddenFileInput}
               disabled={!validBankId || importing}
@@ -256,7 +257,7 @@ export default function QuestionBankDetailPage () {
               {importing ? 'Importing…' : 'Import Question'}
             </button>
             <span className={styles.importHint}>
-              Supports CSV and AIKEN (.txt/.aiken)
+              Supports CSV
             </span>
             <button
               type="button"
@@ -328,13 +329,13 @@ export default function QuestionBankDetailPage () {
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
           <h2>No questions yet</h2>
-          <p>Create a question or import questions from CSV or AIKEN files.</p>
+          <p>Create a question or import questions from a CSV file.</p>
         </div>
       )}
 
       {!formOpen && !loading && questions.length > 0 && (
         <div className={styles.questionList}>
-          {questions.map(question => (
+          {questions.map((question, index) => (
             <article
               key={question.question_id}
               className={styles.question}
@@ -376,7 +377,7 @@ export default function QuestionBankDetailPage () {
 
               <h2 className={styles.questionText}>
                 <span className={styles.questionNumber}>
-                  Q{question.question_id}
+                  Q{index + 1}
                 </span>
                 <span>{question.question_text}</span>
               </h2>
@@ -400,6 +401,21 @@ export default function QuestionBankDetailPage () {
                   Learning outcome: {question.learning_outcome}
                 </p>
               )}
+
+              <QuestionTags
+                bankId={bankId}
+                questionId={question.question_id}
+                tags={question.tags || []}
+                onTagsChange={newTags => {
+                  setQuestions(current =>
+                    current.map(q =>
+                      q.question_id === question.question_id
+                        ? { ...q, tags: newTags }
+                        : q
+                    )
+                  )
+                }}
+              />
             </article>
           ))}
         </div>

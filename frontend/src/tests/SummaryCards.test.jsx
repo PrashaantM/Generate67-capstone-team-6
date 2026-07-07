@@ -1,11 +1,16 @@
 import React from 'react'
 import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { it, describe, expect } from 'vitest'
 import {
   CourseSummaryCard,
   QuestionBanksSummaryCard,
   UpcomingExamsSummaryCard,
 } from '../pages/SummaryCards'
+
+function renderWithRouter(ui) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>)
+}
 
 const MOCK_COURSES = [
   { course_id: 1, course_name: 'Intro to CS', course_code: 'COSC101', status: 'active' },
@@ -27,59 +32,59 @@ const MOCK_EXAMS = [
 describe('CourseSummaryCard', () => {
   describe('populated state', () => {
     it('renders card title', () => {
-      render(<CourseSummaryCard courses={MOCK_COURSES} />)
+      renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       expect(screen.getByText('Active Courses')).toBeInTheDocument()
     })
 
     it('renders all course names', () => {
-      render(<CourseSummaryCard courses={MOCK_COURSES} />)
+      renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       expect(screen.getByText('Intro to CS')).toBeInTheDocument()
       expect(screen.getByText('Data Structures')).toBeInTheDocument()
     })
 
     it('renders course codes as sub text', () => {
-      render(<CourseSummaryCard courses={MOCK_COURSES} />)
+      renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       expect(screen.getByText('COSC101')).toBeInTheDocument()
       expect(screen.getByText('COSC221')).toBeInTheDocument()
     })
 
     it('renders active status badge', () => {
-      render(<CourseSummaryCard courses={MOCK_COURSES} />)
+      renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       const activeRow = screen.getByText('Intro to CS').closest('li')
       expect(within(activeRow).getByText('active')).toBeInTheDocument()
     })
 
     it('renders archived status badge', () => {
-      render(<CourseSummaryCard courses={MOCK_COURSES} />)
+      renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       const archivedRow = screen.getByText('Data Structures').closest('li')
       expect(within(archivedRow).getByText('archived')).toBeInTheDocument()
     })
 
     it('does not render the empty state message', () => {
-      render(<CourseSummaryCard courses={MOCK_COURSES} />)
+      renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       expect(screen.queryByText('No active courses available')).not.toBeInTheDocument()
     })
   })
 
   describe('empty state', () => {
     it('renders empty state message when courses is empty array', () => {
-      render(<CourseSummaryCard courses={[]} />)
+      renderWithRouter(<CourseSummaryCard courses={[]} />)
       expect(screen.getByText('No active courses available')).toBeInTheDocument()
     })
 
     it('does not render any list items when courses is empty', () => {
-      render(<CourseSummaryCard courses={[]} />)
+      renderWithRouter(<CourseSummaryCard courses={[]} />)
       expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
     })
   })
 
   describe('missing prop state', () => {
     it('renders without crashing when prop is omitted', () => {
-      expect(() => render(<CourseSummaryCard />)).not.toThrow()
+      expect(() => renderWithRouter(<CourseSummaryCard />)).not.toThrow()
     })
 
     it('shows empty state message when prop is omitted', () => {
-      render(<CourseSummaryCard />)
+      renderWithRouter(<CourseSummaryCard />)
       expect(screen.getByText('No active courses available')).toBeInTheDocument()
     })
   })
@@ -93,47 +98,47 @@ describe('CourseSummaryCard', () => {
 describe('QuestionBanksSummaryCard', () => {
   describe('populated state', () => {
     it('renders card title', () => {
-      render(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
+      renderWithRouter(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
       expect(screen.getByText('Question Banks')).toBeInTheDocument()
     })
 
     it('renders all bank names', () => {
-      render(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
+      renderWithRouter(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
       expect(screen.getByText('Algorithms Bank')).toBeInTheDocument()
       expect(screen.getByText('Arrays & Sorting')).toBeInTheDocument()
     })
 
     it('renders question count for each bank', () => {
-      render(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
+      renderWithRouter(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
       expect(screen.getByText('10 questions')).toBeInTheDocument()
       expect(screen.getByText('5 questions')).toBeInTheDocument()
     })
 
     it('does not render the empty state message', () => {
-      render(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
+      renderWithRouter(<QuestionBanksSummaryCard banks={MOCK_BANKS} />)
       expect(screen.queryByText('No question banks available')).not.toBeInTheDocument()
     })
   })
 
   describe('empty state', () => {
     it('renders empty state message when banks is empty array', () => {
-      render(<QuestionBanksSummaryCard banks={[]} />)
+      renderWithRouter(<QuestionBanksSummaryCard banks={[]} />)
       expect(screen.getByText('No question banks available')).toBeInTheDocument()
     })
 
     it('does not render any list items when banks is empty', () => {
-      render(<QuestionBanksSummaryCard banks={[]} />)
+      renderWithRouter(<QuestionBanksSummaryCard banks={[]} />)
       expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
     })
   })
 
   describe('missing prop state', () => {
     it('renders without crashing when prop is omitted', () => {
-      expect(() => render(<QuestionBanksSummaryCard />)).not.toThrow()
+      expect(() => renderWithRouter(<QuestionBanksSummaryCard />)).not.toThrow()
     })
 
     it('shows empty state message when prop is omitted', () => {
-      render(<QuestionBanksSummaryCard />)
+      renderWithRouter(<QuestionBanksSummaryCard />)
       expect(screen.getByText('No question banks available')).toBeInTheDocument()
     })
   })

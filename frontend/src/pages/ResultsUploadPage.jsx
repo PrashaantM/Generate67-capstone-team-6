@@ -65,7 +65,6 @@ export default function ResultsUploadPage() {
             </label>
 
             <label className={styles.fileDrop}>
-              <span className={styles.folderIcon}>📁</span>
               <strong>Drop CSV file here or click to browse</strong>
               <small>
                 q1...qN should contain selected answer labels, such as A, B, C,

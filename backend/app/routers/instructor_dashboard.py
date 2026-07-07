@@ -63,9 +63,12 @@ SELECT
     qb.bank_id,
     qb.bank_name,
     qb.status,
-    COUNT(qbq.question_bank_question_id) AS question_count
+    COUNT(qbq.question_bank_question_id) FILTER (
+        WHERE q.status != 'archived'
+    ) AS question_count
 FROM question_bank qb
 LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
+LEFT JOIN question q ON q.question_id = qbq.question_id
 WHERE qb.created_by_user_id = $1
   AND qb.status = 'active'
 GROUP BY qb.bank_id, qb.bank_name, qb.status
