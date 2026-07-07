@@ -133,8 +133,25 @@ describe('QuestionBankDetailPage', () => {
     ).toBeInTheDocument()
 
     expect(fetchQuestions).toHaveBeenCalledWith('7')
-    expect(screen.getByText('Q10')).toBeInTheDocument()
+    expect(screen.getByText('Q1')).toBeInTheDocument()
     expect(screen.getByText('Four (correct)')).toBeInTheDocument()
+  })
+
+  it('numbers questions sequentially by position, not by database id', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        QUESTION,
+        { ...QUESTION, question_id: 838, question_text: 'Second question' },
+      ],
+    })
+
+    renderPage()
+
+    await screen.findByText('Existing question')
+
+    expect(screen.getByText('Q1')).toBeInTheDocument()
+    expect(screen.getByText('Q2')).toBeInTheDocument()
+    expect(screen.queryByText('Q838')).not.toBeInTheDocument()
   })
 
   it('creates a question with the backend payload and refreshes', async () => {

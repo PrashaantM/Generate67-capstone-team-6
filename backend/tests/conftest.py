@@ -60,6 +60,7 @@ SCHEMA_FILES = (
     "07_student_variant_assignment.sql",
     "08_password_reset_token.sql",
     "09_audit_log.sql",
+    "10_question_tags.sql",
 )
 
 

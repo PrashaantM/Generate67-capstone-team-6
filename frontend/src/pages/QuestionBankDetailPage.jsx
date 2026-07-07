@@ -335,7 +335,7 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && questions.length > 0 && (
         <div className={styles.questionList}>
-          {questions.map(question => (
+          {questions.map((question, index) => (
             <article
               key={question.question_id}
               className={styles.question}
@@ -377,7 +377,7 @@ export default function QuestionBankDetailPage () {
 
               <h2 className={styles.questionText}>
                 <span className={styles.questionNumber}>
-                  Q{question.question_id}
+                  Q{index + 1}
                 </span>
                 <span>{question.question_text}</span>
               </h2>
