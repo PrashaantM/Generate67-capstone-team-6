@@ -1,5 +1,272 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Feature 11 Exam Construction, MVP Review, and CI/Test Evidence Cycle: June 26 - July 6, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-july6.png)
+
+Total tracked time: **36:38:36**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Fri, June 26 | Feature work / planning | Feature 11 exam construction planning and implementation setup | 02:57:00 |
+| Sat, June 27 | No tracked time | - | 00:00:00 |
+| Sun, June 28 | Feature review / planning | Feature 11 dependency review and implementation planning | 00:43:47 |
+| Mon, June 29 | Feature review / planning | Exam construction workflow planning and issue review | 00:21:36 |
+| Tue, June 30 | Feature work / PR review | Feature 11 implementation planning, review, and requested-change follow-up | 02:26:26 |
+| Wed, July 1 | Feature work / PR review | Exam builder work, review branches, and integration checks | 03:56:47 |
+| Thu, July 2 | Feature work / PR review | Feature 11 backend/frontend integration and review work | 05:27:00 |
+| Fri, July 3 | No tracked time | - | 00:00:00 |
+| Sat, July 4 | PR review / testing | MVP feature review and local verification | 02:17:00 |
+| Sun, July 5 | Feature work / PR review | Feature 11 final integration, stacked PR review, and requested changes | 09:30:00 |
+| Mon, July 6 | Feature work / PR review / meeting | MVP cleanup, CI/testing evidence, teammate PR reviews, and final verification | 08:59:00 |
+| Total |  |  | **36:38:36** |
+
+Grouped Clockify entries:
+
+| Category | Description | Time |
+|---|---|---:|
+| Feature | Feature 11 | 14:07:13 |
+| Feature / PR-review / Meeting | Features + reviews + requested changes | 08:59:00 |
+| PR-review | Review | 01:05:23 |
+| PR-review / Feature | Features + reviews | 09:57:00 |
+| PR-review / Meeting | Reviews + requested changes | 02:30:00 |
+| Total |  | **36:38:36** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Feature 11: Exam Construction
+  - Implemented and reviewed the core exam construction workflow for Feature Set #1.
+  - Worked through the backend and frontend pieces needed for instructors to build exams from question banks.
+  - Connected exam construction to available questions, selected exam questions, question ordering, marks, draft saving, construction settings, question bank pools, and navigation from exam management into the builder.
+  - Helped complete the Feature 11 issue chain:
+    - #222: Available questions for exam construction.
+    - #223: Attach, list, and remove exam questions.
+    - #224: Update marks and reorder exam questions.
+    - #225: Manual builder question selection.
+    - #226: Order questions, assign marks, and save exam draft.
+    - #227: Frontend/API integration and exam builder tests.
+    - #238: Store exam construction configuration.
+    - #239: Mark exam questions.
+    - #240: Question bank pool support.
+    - #241: Exam construction configuration panel.
+    - #242: Manual builder controls.
+    - #243: Question bank pool selection.
+    - #244: Connect exam management to exam builder.
+
+- Feature 11 branch / PR workflow
+  - Worked through a multi-PR Feature 11 chain instead of one oversized PR.
+  - Kept backend and frontend work separated where possible so each PR could be reviewed and merged safely.
+  - Used review branches to inspect teammate and dependent PRs before approval.
+  - Checked merge order because later frontend builder work depended on backend routes and earlier builder state.
+  - Continued using safe Git workflow: fetch first, inspect branch state, check diffs, avoid `git add .`, and use exact files when committing.
+
+- Answer key / variant / construction consistency
+  - Helped identify that answer key management, exam construction, and variant generation are tightly connected.
+  - Worked on the answer-key validation workflow so instructors can correct or confirm answer labels before relying on generated variants and exports.
+  - Reviewed variant management scope and MVP limitations, especially around what can be edited after variants are generated.
+  - Noted consistency problems around variant labels where some frontend flows used alphabetic labels while some backend/result-upload logic expected numeric labels.
+
+- PR Review and Requested Changes
+  - Reviewed multiple teammate PRs during the MVP integration sprint.
+  - Reviewed or followed up on analysis improvements, question import format changes, frontend variant assignment, answer key validation, variant management scope, exam construction UI, dashboard/date fixes, and CI/test evidence work.
+  - Gave requested changes where implementation or tests did not match MVP expectations.
+  - Checked behavior manually where needed instead of approving only from the PR description.
+
+- MVP demo data and verification
+  - Helped prepare local demo data for the instructor workflow.
+  - Created and checked demo database content for courses, offerings, question banks, questions, exams, variants, students, result uploads, and analysis data.
+  - Tested question import CSV behavior and result upload CSV behavior.
+  - Identified that result upload required numeric variant labels, while existing generated variants could be alphabetic, which created a backend/frontend consistency issue to fix after MVP polish.
+
+- CI/CD and testing evidence
+  - Added or verified CI/test evidence for backend and frontend.
+  - Helped create coverage artifacts and logs under `docs/final/ci-cd`.
+  - Verified the current `dev` state with backend and frontend test evidence before the MVP presentation work.
+  - Backend evidence reached **533 passed, 2 skipped** with **95% backend coverage**.
+  - Frontend evidence reached **31 test files passed, 410 tests passed** with **83.21% frontend line coverage**.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| Feature 11 Backend Available Questions | Complete / Merged | M | Added backend support for listing questions available for exam construction. |
+| Feature 11 Attach/List/Remove Exam Questions | Complete / Merged | L | Added the core backend workflow for attaching, listing, and removing exam questions. |
+| Feature 11 Marks and Reordering | Complete / Merged | M | Added support for assigning marks and ordering exam questions. |
+| Feature 11 Manual Builder UI | Complete / Merged | L | Built frontend controls for selecting questions and managing the exam builder state. |
+| Feature 11 Save Draft / Builder Integration | Complete / Merged | L | Connected builder actions to backend routes and draft exam state. |
+| Feature 11 Construction Config | Complete / Merged | M | Added backend and frontend support for construction settings. |
+| Feature 11 Question Bank Pools | Complete / Merged | M | Added backend/frontend support for selecting question bank pools as construction sources. |
+| Feature 11 Exam Management Integration | Complete / Merged | M | Connected exam management/list pages into the exam builder route. |
+| Answer Key Validation Workflow | Complete / Merged | M | Added workflow support to validate answer keys before relying on variants/exports. |
+| Variant Management Scope Review | Complete / Merged | S | Helped document MVP scope and limitations for generated variant editing. |
+| Exam Construction UI Review Fixes | Complete / Merged | M | Reviewed and followed up on requested changes for the builder UI. |
+| CI/CD Test Coverage Logs | Complete / Merged | M | Added backend/frontend test logs and coverage artifacts for MVP evidence. |
+| MVP Demo Data / CSV Testing | In Progress / Local Demo Prep | M | Built local demo data and CSVs for question import and result upload testing. |
+| Final Frontend Polish / Consistency Fixes | In Progress / Next | M | Remaining work includes archived-course UI, roster validation, variant label consistency, dashboard links, and frontend cleanup. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Completed the main Feature 11 Exam Construction implementation chain.
+- Worked on or reviewed the Feature 11 PR sequence for:
+  - Available questions.
+  - Attaching/listing/removing exam questions.
+  - Updating marks and reordering questions.
+  - Manual builder question selection.
+  - Saving draft exam construction work.
+  - Frontend/API integration and builder tests.
+  - Construction configuration.
+  - Question bank pool support.
+  - Frontend construction configuration panel.
+  - Manual builder controls.
+  - Question bank pool selection.
+  - Integration from exam management to the exam builder.
+- Helped keep Feature 11 scoped to exam construction instead of mixing it with full variant generation or final analysis ownership.
+- Reviewed and followed up on answer key validation work.
+- Reviewed and followed up on variant management MVP scope documentation.
+- Reviewed and followed up on exam construction UI requested changes.
+- Reviewed analysis, question import, upcoming exams, frontend variant assignment, and dashboard-related fixes during MVP integration.
+- Added or verified CI/test evidence for the MVP.
+- Verified backend test evidence: **533 passed, 2 skipped**, **95% coverage**.
+- Verified frontend test evidence: **31 files passed**, **410 tests passed**, **83.21% line coverage**.
+- Helped prepare local demo database content for the MVP presentation.
+- Created local CSVs for question import and result upload testing.
+- Identified remaining MVP polish items and consistency gaps for final cleanup.
+
+---
+
+### Testing / Verification
+
+Feature 11 and MVP verification included focused backend tests, frontend component/API tests, full-suite checks, build checks, and manual workflow testing.
+
+Verified CI/test evidence for the current `dev` state:
+
+Backend:
+
+    533 passed, 2 skipped, 18 warnings
+    95% total backend coverage
+
+Frontend:
+
+    31 test files passed
+    410 tests passed
+    83.21% frontend line coverage
+    80.99% statements
+    75.48% branches
+    80.36% functions
+
+Manual/local workflow checks included:
+
+- Instructor dashboard and navigation review.
+- Course and offering data checks.
+- Question bank and question creation/import checks.
+- Exam builder navigation from exam management.
+- Exam construction settings and question bank pool selection.
+- Manual exam question selection, marks, reorder, and draft save behavior.
+- Variant generation/assignment review.
+- Result upload CSV format testing.
+- Analysis data verification using local demo database counts.
+
+Local MVP demo database verification included:
+
+    Courses: 4
+    Offerings: 4
+    Question banks: 5
+    Questions: 54
+    Answer options: 212
+    Exams: 7
+    Exam questions: 39
+    Variants: 35
+    Students: 48
+    Student results: 78
+    Question responses: 468
+
+---
+
+### Work In Progress
+
+Current WIP: **4**
+
+- Final MVP frontend cleanup and consistency fixes.
+- Final documentation/log updates for MVP presentation.
+- Review of remaining polish items and known gaps.
+- MVP slide deck evidence gathering after logs and Clockify are finalized.
+
+---
+
+### Remaining / Follow-up Work
+
+The core Feature Set #1 workflow is now mostly merged into `dev`, but several cleanup items remain before final polish:
+
+- Hide archived courses by default and provide an expandable archived section.
+- Prevent course offerings from being created for previous years.
+- Enforce roster validation for duplicate emails, duplicate student numbers, and 8-digit student numbers.
+- Clean up dummy instructor accounts without breaking existing tests.
+- Make instructor dashboard cards/sections clickable where expected and remove the duplicated Upcoming Exams title.
+- Fix question bank question counts so each bank shows only its own questions.
+- Keep question import CSV-only for the MVP.
+- Add historical tags to questions.
+- Remove the extra “Configure Exam” entry from the exam builder.
+- Standardize variant numbering/labeling between backend, frontend, result upload, analysis, and generation.
+- Improve variant assignment UX so assignment does not refresh unnecessarily and does not rely on a dropdown where a better control is needed.
+- Confirm export endpoint routing remains available and connected to the tested frontend implementation.
+- Fix number-vs-letter variant label mismatches across analysis, variants, exam generation, and result upload.
+
+---
+
+### Dependency Notes
+
+| Area | Depends On | Why It Matters | Current State / Plan |
+|---|---|---|---|
+| Feature 11 Exam Construction | Feature 8 Question Creation | Exam builder needs real questions from question banks. | Feature 8 is merged and used as the question source. |
+| Feature 11 Exam Construction | Course and Offering Management | Exams must be linked to real course offerings. | Offering data is available, but validation around previous-year offerings still needs cleanup. |
+| Feature 11 Exam Construction | Question Bank Management | Exam builder needs question bank pools and selectable questions. | Pool selection is implemented, but bank-level question counts and historical tags still need polish. |
+| Answer Key Validation | Exam Questions and Variant Labels | Correct answer output depends on selected questions and final variant labels. | Validation workflow exists; label consistency still needs cleanup. |
+| Variant Generation / Assignment | Finalized Exam Construction | Variants should be generated from a stable exam/question set. | Core generation and assignment exist; frontend/backend label consistency and assignment UX need polish. |
+| Result Upload / Analysis | Variant Assignment and Result CSV | Uploaded results must match variant labels and selected answer labels. | CSV upload works with the expected format, but numeric-vs-alphabetic variant labels exposed a consistency issue. |
+| MVP Presentation | Logs, Clockify, GitHub Evidence | Presentation needs accurate PM data and test evidence. | Test evidence is ready; logs and PM screenshots are being finalized. |
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle was the heaviest implementation and review cycle so far. The main goal was to move Feature 11 Exam Construction from planning into a working MVP flow and then help stabilize the rest of the Feature Set #1 workflow before the MVP presentation. The work was not limited to one branch because exam construction depended on multiple backend and frontend pieces, and it also had to stay compatible with question banks, created questions, answer keys, exam management, variants, exports, and analysis.
+
+One thing that went well was splitting Feature 11 into smaller issues and PRs. Instead of trying to build the whole exam builder in one large change, the work was broken down into available questions, attaching/removing questions, marks and ordering, manual builder controls, construction configuration, question bank pools, and exam-management integration. This made it easier to review each piece, run targeted tests, and merge the work safely into `dev`.
+
+A major challenge was keeping the cross-feature workflow consistent. Exam construction, answer key validation, variant generation, result upload, and analysis all rely on the same assumptions about questions, answer labels, exam status, and variant labels. During local demo preparation, I found that parts of the system were using alphabetic variant labels while result upload expected numeric labels. That is not a blocker for demonstrating the core MVP with prepared data, but it is an important consistency issue to fix during final polish.
+
+Another major part of this cycle was PR review and requested-change follow-up. I reviewed teammate work for analysis, question import, variant assignment, upcoming exams, answer key validation, variant scope, exam construction UI, and CI/test evidence. I tried to keep reviews evidence-based by checking diffs, running focused tests, verifying full-suite output when needed, and testing local workflows instead of only reading PR descriptions.
+
+The cycle ended with the project much closer to an operational MVP. The core instructor workflow is now mostly present: dashboard, courses, question banks, question creation/import, exam construction, variant generation/assignment, result upload, analysis, and export. The remaining work is mainly frontend polish, validation tightening, documentation/log completion, and label consistency across connected workflows.
+
+---
+
+### Next Cycle Goals
+
+- Finish final MVP frontend polish and consistency fixes.
+- Clean up archived-course handling and offering date validation.
+- Tighten roster validation for duplicate emails, duplicate student numbers, and 8-digit student numbers.
+- Fix dashboard click targets and duplicated Upcoming Exams title.
+- Fix question bank question counts and add historical question tags.
+- Remove extra/out-of-scope builder UI such as “Configure Exam” where it no longer matches the MVP flow.
+- Standardize variant labels across backend, frontend, result upload, analysis, generation, and exports.
+- Finalize individual logs and Clockify screenshots.
+- Gather full GitHub issue/PR evidence for the MVP presentation instead of relying only on top-level issue lists.
+- Rebuild the MVP slide deck using concrete evidence, screenshots, GitHub/Clockify data, and testing proof.
+- Keep review comments specific, evidence-based, and connected to actual test results.
+
+---
+
 ## Feature 8 Completion and PR Review Cycle: June 19 - June 25, 2026
 
 ### Timesheet
