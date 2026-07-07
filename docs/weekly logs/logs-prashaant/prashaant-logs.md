@@ -1,3 +1,158 @@
+## Date Range (6/26 - 7/6)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June26-July6).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Basic Dashboards Feature Implementation
+    * Completed implementation of the Basic Dashboards feature based on defined user and functional requirements. Developed dashboard functionality to provide instructors with a clear starting point for managing courses, question banks, exams, and exports while ensuring role-appropriate navigation.
+    * Implemented dashboard structure optimized for desktop usage with clear workflow entry points and appropriate empty states. Ensured administrator views provide centralized access to user management and system access functions while preventing instructor accounts from accessing admin-only options.
+
+  * Export Functionality Feature Implementation
+    * Completed implementation of exam export functionality supporting print-ready DOCX and PDF generation. The feature allows instructors to export generated exam variants and separate answer keys.
+    * Ensured exported documents include required information such as course name, exam title, version labels, instructions, questions, and answer options. Verified that answer keys remain synchronized with generated exam variants.
+
+  * Authentication and Role Management Feature Implementation
+    * Completed implementation of authentication and role-based access control functionality. Added secure login workflows for administrators and instructors with separate permissions based on user roles.
+    * Implemented backend protection for restricted routes and ensured unauthorized users cannot access protected pages or API endpoints. Followed secure password storage practices using hashing.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed teammate pull requests and provided feedback to maintain code quality, consistency, and adherence to project standards.
+    * Participated in team meetings and synchronization discussions to coordinate feature progress, resolve issues, and align development efforts with milestone deadlines.
+
+### Progress Update (since 6/26/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Basic Dashboards feature implementation with instructor and administrator workflows</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Export functionality for exam DOCX/PDF generation and answer key exports</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Authentication and role-based access control implementation</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Code reviews and pull request feedback</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meetings and development synchronization</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on completing major Feature Set #1 functionality, including Basic Dashboards, Export Functionality, and Authentication & Roles.
+
+The Basic Dashboards feature was completed to provide instructors and administrators with role-specific entry points into the application. The dashboard supports instructor workflows for managing courses, question banks, exams, and exports while providing administrators with centralized user and system access management.
+
+Export functionality was implemented to allow instructors to generate print-ready exam documents and answer keys. The implementation supports DOCX and PDF exports with version labeling and ensures generated answer keys correspond correctly with exam variants.
+
+Authentication and role management functionality was completed to establish secure access control throughout the application. User authentication, password security, protected routes, and role-based permissions were implemented to ensure instructors and administrators have appropriate access levels.
+
+Additional time was spent reviewing teammate pull requests, participating in meetings, and ensuring completed features aligned with project requirements and milestone objectives.
+
+### Next Cycle Goals
+
+  * Refactor existing code to improve maintainability, organization, and consistency across features
+  * Address remaining bugs and improve feature stability
+  * Continue development and preparation for Milestone 3 deliverables
+  * Complete additional code reviews and support team integration efforts
+
+
+
+
+  <br><br>
+
+## Date Range (6/12 - 6/15)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June12-June15).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Database Architecture and Design Pattern Documentation
+    * Collaborated on finalizing the database architecture using PostgreSQL with parameterized SQL (SQLAlchemy) and a repository/DAO pattern for managing database access. This approach ensures protection against SQL injection while keeping the database layer organized and maintainable.
+  * Feature Decomposition and Issue Creation
+    * Created sub-issues derived from main feature assignments based on allocated work and user requirements. Each sub-issue was configured with Milestone, Assignee, Kanban board status, and detailed Description. Sub-issues follow the naming convention "Feature [number]: [description]" and correspond to individual PRs with a 500-line code limit per PR.
+  * Admin Feature Code Review and Bug Fixes
+    * Self-reviewed the admin feature for instructor management and made bug fixes. Reviewed code changes from teammates and provided feedback on open pull requests.
+  * Repository Maintenance
+    * Fixed a bug where a .env file was accidentally pushed to the dev branch. Safely removed the file in a separate branch to prevent credentials from being exposed.
+
+### Progress Update (since 6/12/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Database architecture decisions — PostgreSQL, SQLAlchemy, repository/DAO pattern</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Feature decomposition and sub-issue creation with milestones and assignments</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Admin instructor management feature self-review and bug fixes</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate code reviews and feedback</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Remove .env from dev branch and prevent future commits</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on establishing the technical foundation and organizing Feature Set #1 work into manageable, trackable units with clear ownership and milestone deadlines.
+
+Database architecture decisions were finalized with PostgreSQL, SQLAlchemy ORM, and a repository/DAO pattern to ensure secure, maintainable data access. This approach protects against SQL injection while providing a clean separation of concerns.
+
+Feature work was decomposed into sub-issues with clear ownership, milestones aligned to M1 (June 19), M2 (June 23), and M3 (June 30) deadlines. Each sub-issue corresponds to a single pull request limited to 500 lines of code for maintainability and reviewability.
+
+The admin instructor management feature was reviewed and refined ahead of the Proof of Life demo. A critical bug where .env was accidentally committed to dev was safely remediated to prevent credential exposure.
+
+### Next Cycle Goals
+
+  * Begin implementation of assigned Feature Set #1 work following the established sub-issue and PR structure
+  * Ensure all PR submissions include a review of another open pull request from a teammate
+  * Meet feature milestone deadlines to keep development on critical path
+  * Participate in knowledge check activities and ongoing team synchronization
+
+
+<br><br>
+
 ## Date Range (6/9 - 6/11)
 
 ### Timesheet
