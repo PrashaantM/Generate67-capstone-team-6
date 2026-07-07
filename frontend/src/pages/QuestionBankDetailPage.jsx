@@ -187,7 +187,7 @@ export default function QuestionBankDetailPage () {
     event.target.value = ''
 
     if (!file) {
-      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
+      setImportErrors([{ row: 0, message: 'Choose a CSV, TXT, or AIKEN file first.' }])
       return
     }
 
@@ -198,7 +198,7 @@ export default function QuestionBankDetailPage () {
 
     try {
       const result = await importQuestionsCsv(bankId, file)
-      setSuccess(`Imported ${result.added} question(s) from CSV.`)
+      setSuccess(`Imported ${result.added} question(s).`)
       await loadQuestions()
     } catch (requestError) {
       const data = requestError.response?.data
@@ -219,7 +219,7 @@ export default function QuestionBankDetailPage () {
       } else if (typeof detail === 'string') {
         setImportErrors([{ row: 0, message: detail }])
       } else {
-        setImportErrors([{ row: 0, message: 'CSV import failed.' }])
+        setImportErrors([{ row: 0, message: 'Question import failed.' }])
       }
     } finally {
       setImporting(false)
@@ -241,8 +241,8 @@ export default function QuestionBankDetailPage () {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,text/csv"
-              aria-label="CSV file"
+              accept=".csv,.txt,.aiken,text/csv,text/plain"
+              aria-label="question import file"
               className={styles.hiddenFileInput}
               disabled={!validBankId || importing}
               onChange={handleFileSelected}
@@ -255,6 +255,9 @@ export default function QuestionBankDetailPage () {
             >
               {importing ? 'Importing…' : 'Import Question'}
             </button>
+            <span className={styles.importHint}>
+              Supports CSV and AIKEN (.txt/.aiken)
+            </span>
             <button
               type="button"
               className={styles.primary}
@@ -281,7 +284,7 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && importErrors.length > 0 && (
         <div className={styles.importError} role="alert">
-          <strong>CSV validation failed:</strong>
+          <strong>Import validation failed:</strong>
           <ul className={styles.errorList}>
             {importErrors.map((importError) => (
               <li key={`${importError.row}-${importError.message}`}>
@@ -325,7 +328,7 @@ export default function QuestionBankDetailPage () {
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
           <h2>No questions yet</h2>
-          <p>Create a question or import questions from a CSV file.</p>
+          <p>Create a question or import questions from CSV or AIKEN files.</p>
         </div>
       )}
 
