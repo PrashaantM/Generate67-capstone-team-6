@@ -227,6 +227,9 @@ _FAKE_EXAMS = [
 
 
 class FakeUpcomingPool:
+    async def fetchval(self, query, *args):
+        return TODAY
+
     async def fetch(self, query, *args):
         return _FAKE_EXAMS
 
@@ -235,6 +238,9 @@ class FakeUpcomingPool:
 
 
 class FakeEmptyUpcomingPool:
+    async def fetchval(self, query, *args):
+        return TODAY
+
     async def fetch(self, query, *args):
         return []
 
