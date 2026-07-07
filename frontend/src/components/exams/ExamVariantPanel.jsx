@@ -6,6 +6,7 @@ import {
   fetchVariantDetail,
   fetchVariantAnswerKey,
 } from '../../api/variants'
+import { fetchExamConstructionConfig } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 26
@@ -22,6 +23,22 @@ function validateCount(rawCount) {
     return `Count must be between 1 and ${MAX_VARIANTS}.`
   }
   return null
+}
+
+function getStrategyFromConfig(config) {
+  if (config.shuffle_questions && config.shuffle_answers) {
+    return 'both'
+  }
+
+  if (config.shuffle_questions) {
+    return 'questions'
+  }
+
+  if (config.shuffle_answers) {
+    return 'answers'
+  }
+
+  return 'both'
 }
 
 export default function ExamVariantPanel({ examId, examStatus }) {
@@ -56,8 +73,27 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setLoading(true)
     setLoadError(null)
     try {
-      const data = await fetchVariants(examId)
-      setVariants(data)
+      const variantData = await fetchVariants(examId)
+      setVariants(variantData)
+
+      try {
+        const configResponse = await fetchExamConstructionConfig(examId)
+        const savedConfig = configResponse.data
+        const savedCount = String(savedConfig.number_of_versions || 1)
+        const savedStrategy = getStrategyFromConfig(savedConfig)
+
+        setCount(savedCount)
+        setRegenerateCount(savedCount)
+        setStrategy(savedStrategy)
+        setRegenerateStrategy(savedStrategy)
+        setLastStrategy(savedStrategy)
+      } catch {
+        setCount('1')
+        setRegenerateCount('1')
+        setStrategy('both')
+        setRegenerateStrategy('both')
+        setLastStrategy('both')
+      }
     } catch (err) {
       const detail = err.response?.data?.detail
       setLoadError(typeof detail === 'string' ? detail : 'Failed to load variants')
@@ -121,7 +157,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setCountError(null)
     setActionError(null)
     setSuccessMessage(null)
-    setRegenerateCount(String(Math.max(variants.length, 1)))
+    setRegenerateCount(String(Math.max(variants.length || Number(count), 1)))
     setRegenerateStrategy(lastStrategy)
     setConfirmOpen(true)
   }

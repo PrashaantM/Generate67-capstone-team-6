@@ -9,6 +9,7 @@ import {
   fetchVariantDetail,
   fetchVariantAnswerKey,
 } from '../api/variants'
+import { fetchExamConstructionConfig } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 
 vi.mock('../api/variants', () => ({
@@ -17,6 +18,10 @@ vi.mock('../api/variants', () => ({
   regenerateVariants: vi.fn(),
   fetchVariantDetail: vi.fn(),
   fetchVariantAnswerKey: vi.fn(),
+}))
+
+vi.mock('../api/client', () => ({
+  fetchExamConstructionConfig: vi.fn(),
 }))
 
 const VARIANT_A = {
@@ -38,6 +43,21 @@ const VARIANT_B = {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchVariants.mockResolvedValue([])
+  fetchExamConstructionConfig.mockResolvedValue({
+    data: {
+      exam_id: 5,
+      number_of_versions: 2,
+      questions_per_exam: 10,
+      shuffle_questions: true,
+      shuffle_answers: true,
+      difficulty_distribution: {
+        easy: 3,
+        medium: 5,
+        hard: 2,
+      },
+      updated_at: '2026-07-05T10:00:00',
+    },
+  })
   generateVariants.mockResolvedValue({ variants: [VARIANT_A] })
   regenerateVariants.mockResolvedValue({ variants: [VARIANT_A] })
   fetchVariantDetail.mockResolvedValue({
@@ -89,6 +109,7 @@ describe('ExamVariantPanel', () => {
     expect(screen.getByText(/Finalize this exam before generating variants/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
     expect(fetchVariants).not.toHaveBeenCalled()
+    expect(fetchExamConstructionConfig).not.toHaveBeenCalled()
   })
 
   it('shows generate button for finalized exams with empty list', async () => {
@@ -97,17 +118,73 @@ describe('ExamVariantPanel', () => {
     expect(screen.getByText('No variants generated yet.')).toBeInTheDocument()
   })
 
-  it('opens generate modal with count input and strategy radios', async () => {
+  it('opens generate modal with saved count input and strategy radios', async () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('No variants generated yet.')
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
 
     expect(screen.getByRole('dialog', { name: 'Generate Variants' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Number of Variants')).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Shuffle questions and answers' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Number of Variants')).toHaveValue(2)
+    expect(screen.getByRole('radio', { name: 'Shuffle questions and answers' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Shuffle questions only' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Shuffle answers only' })).toBeInTheDocument()
+  })
+
+  it('uses saved construction config for default variant generation', async () => {
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('No variants generated yet.')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    await waitFor(() => {
+      expect(generateVariants).toHaveBeenCalledWith('5', { count: 2, strategy: 'both' })
+    })
+  })
+
+  it('falls back to default generation settings if construction config fails to load', async () => {
+    fetchExamConstructionConfig.mockRejectedValueOnce(new Error('Config unavailable'))
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('No variants generated yet.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+
+    expect(screen.getByLabelText('Number of Variants')).toHaveValue(1)
+    expect(screen.getByRole('radio', { name: 'Shuffle questions and answers' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    await waitFor(() => {
+      expect(generateVariants).toHaveBeenCalledWith('5', { count: 1, strategy: 'both' })
+    })
+  })
+
+  it('uses saved shuffle settings for generation strategy', async () => {
+    fetchExamConstructionConfig.mockResolvedValueOnce({
+      data: {
+        exam_id: 5,
+        number_of_versions: 4,
+        questions_per_exam: 10,
+        shuffle_questions: true,
+        shuffle_answers: false,
+        difficulty_distribution: {},
+        updated_at: '2026-07-05T10:00:00',
+      },
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('No variants generated yet.')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+
+    expect(screen.getByLabelText('Number of Variants')).toHaveValue(4)
+    expect(screen.getByRole('radio', { name: 'Shuffle questions only' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    await waitFor(() => {
+      expect(generateVariants).toHaveBeenCalledWith('5', { count: 4, strategy: 'questions' })
+    })
   })
 
   it('validates count before generate submit', async () => {
