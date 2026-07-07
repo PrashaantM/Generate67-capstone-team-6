@@ -1,3 +1,160 @@
+## 6/26 - 7/6
+
+### Timesheet
+Clockify report
+![alt text](kohei-9-clockify.png)
+![alt text](kohei-10-clockify.png)
+- Total hours this cycle: 23:00:30
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feature 6: Question bank CRUD and filter (Issue#114, PR#187)
+      * Completed (merged). Was in review last cycle; this cycle handled the final review round: rebased on latest `dev`, cleaned trailing whitespace, and closed the cross-course authorization gap by adding `course_id` to the WHERE clause of the update/delete SQL, with regression tests for cross-course and missing/unauthorized bank cases. Approved by junkiesy and merged into `dev`, closing #114. Endpoints: POST/GET/PATCH/DELETE under `/api/v1/banks` with Pydantic schemas and FastAPI TestClient tests. Filter split into #181. Backend, Medium priority, M1. Parent: #99.
+
+  * Feature 6: Question bank archive (Issue#118, PR#220)
+      * Completed (merged). Implemented archive/unarchive as a single `PATCH /banks/{bank_id}/status` endpoint accepting `"active"`/`"archived"` (chosen over separate `/archive` + `/unarchive` to keep the API surface minimal), gated behind `require_instructor` and `verify_course_owner`. Addressed review by adding `course_id` to the status-update WHERE clause (cross-course guard) plus a test verifying the actual query shape/args. Approved by natsofek, junkiesy, Thanmay30; merged into `dev`, closing #118. Backend, M2. Parent: #99.
+
+  * Feature 6: Question bank stats and filter backend (Issue#120, Issue#181, PR#232)
+      * Completed (merged). Added stats fields (`difficulty`, `topics`, `learning_outcomes`) to the QB schema and exposed them as filterable query params on the list endpoint (`status`, `difficulty`, `topic`, `learning_outcome`). `difficulty` = weighted average of non-archived questions (easy=1/medium=2/hard=3) bucketed; `topics`/`learning_outcomes` = deduped, lowercased, trimmed arrays. Stats auto-recalculate on question create/update/archive. Multiple review rounds: removed a duplicate `/archive` route (left to #220), added tests asserting actual filter results (not just 200), added stats-recalculation trigger tests, handled status-change-to-`archived` triggering recalculation, and excluded blank topics/outcomes. Merged into `dev`, closing #120 and #181. Backend, M2. Parent: #99.
+
+  * Feature 6: Question bank filter and stats UI (Issue#116, PR#250)
+      * Completed (merged). Frontend QB management UI: added a Courses listing page (prerequisite for course-scoped bank navigation) and full QB list CRUD (create/edit/archive/activate/delete). Fixed a SQL NULL param type issue (`::text` cast) in the list endpoint; updated routing (`/courses`, `/courses/:courseId/banks` replacing `/banks`) and sidebar nav. Addressed review: `useEffect` depends on `courseId`, buttons disabled during async, backend errors surfaced, and tests for edit/archive/delete/error paths. Approved by Thanmay30 and natsofek; merged into `dev`, closing #116. Frontend, M1. Parent: #99.
+
+  * Feature 6: Question bank management UI (Issue#121, PR#277)
+      * Completed (merged). Added filters (status/difficulty/topic/learning outcome) to the QB list page and aligned its UI with the shared styling conventions used in the Exam pages (ExamListView, ExamCreatePage) and QuestionBankDetailPage, replacing one-off class names with the shared primary/secondary/danger + eyebrow + banner-style success/error pattern. Full frontend suite passes (236/236). Approved by Thanmay30 and junkiesy; merged into `dev`, closing #121. Frontend, M2. Parent: #99.
+
+  * Planning and modifying sub-issues (under #99)
+      * Re-triaged the remaining Question-Banks-Management sub-issues against last cycle's narrowed scope. Swapped the content of #118 and #120 (#118: stats/move → archive backend; #120: archive/delete → stats backend), renamed titles accordingly, reassigned milestones across M1/M2, and split the filter work into #181.
+
+  * Reviews (paired co-authoring): Feature 14 Similarity (PR#213)
+      * Reviewed and co-authored khushikishan's exam variant similarity backend (`GET /api/v1/analysis/exams/{exam_id}/similarity`, UR2.12/FR14.1). Rebased the branch onto latest `dev` (force-push) to clear the outdated-branch/conflict blocker flagged by other reviewers, then approved. Endpoint groups by `exam_question_id` and uses correctness rates instead of answer labels so shuffled options don't affect similarity. Merged into `dev`, closing #206. (co-authored)
+
+  * Reviews (blocking bugs caught against the real DB)
+      * These reviews caught defects that passed CI because the fake/mock DB never enforced the real constraints, but would fail against real Postgres or in real navigation. Each was reproduced, reported with a concrete repro, and re-reviewed after the fix:
+        - PR#246 (Feature 11 marks/reorder, junkiesy): reproduced a transient `UNIQUE (exam_id, question_number)` violation on the most common reorder case (swapping two positions) against the project's Postgres container; the single-statement CASE update checks the constraint per-row. Two review rounds: first the swap conflict (fixed via two-pass temp-negative renumber), then a follow-up that the two passes weren't wrapped in a transaction (fixed with `db.transaction()`). Approved and merged.
+        - PR#248 (Feature 11 order/marks/save-draft frontend, junkiesy): caught silent data loss where attaching a question unconditionally reset `draftDirty=false`, discarding unsaved reorder/marks edits with no way to re-save. Fixed + regression test added. Approved and merged.
+        - PR#254 (Feature 11 config panel frontend, junkiesy): caught the "Create New Exam" flow inferring `offering_id` from existing exams (largest ID), so instructors with zero exams couldn't create their first, and multi-offering instructors silently attached to the wrong offering. Approved after inferred-creation was removed. Merged.
+        - PR#256 (Feature 11 question-bank-pool selection frontend, junkiesy): caught a broken-access-control/IDOR where `POST /exams` inserted `offering_id` from the body with no ownership check, letting any instructor create exams under another's offering. Fixed with an ownership guard + regression test. Merged.
+        - PR#257 (Feature 11/12 integration, junkiesy): caught the create-exam offering dropdown deriving options from existing exams, blocking first-exam creation; fix loads owned offerings via `fetchCourses()` / `GET /courses/{id}/offerings`. Merged.
+        - PR#266 (dashboard sidebar nav, PrashaantM): caught `_COURSES_QUERY` dropping `status`, so every course rendered as "active" and archived courses could crowd the LIMIT — traced to a stale-DB workaround rather than a real schema gap. Fix restored the `status` select + `active` filter. Merged.
+        - PR#270 (Feature 4 courses list frontend, khushikishan): caught an incomplete merge that wholesale-took `dev`'s Layout/App files and dropped this branch's sidebar nav, leaving Question Banks unreachable except by URL. Fixed with an accessible QB workspace entry point. Merged.
+        - PR#273 (Feature 4 offering workspace nav, khushikishan): caught "Analytics"/"Results" cards pointing at unregistered routes, which under the catch-all silently redirected to `/login` (looked like a forced logout). Approved after the dead links were removed. Merged.
+
+  * Reviews (approve / merge, lighter)
+      * Approved and, where I was the merger, merged the following after local verification: PR#218 (Feature 13 variant-api-scaffold, Thanmay — merged), PR#229 (Feature 11 available-questions, junkiesy — merged), PR#230 (Feature 13 variant shuffle/persistence, Thanmay — merged; non-blocking notes on a duplicate-check race and unguarded worker exceptions), PR#235 (test fix for admin/instructor UI rename, PrashaantM), PR#247/#251/#252/#253/#255 (Feature 11 builder + construction-config/mandatory/pool backend+frontend, junkiesy — merged), PR#261/#262/#279/#281 (Feature 13 variant detail / Feature 5 roster nav / student variant assignment / Feature 15 export tests — merged), PR#265/#268 (Feature 2 dashboard summary + upcoming exams, PrashaantM), PR#275 (Feature 14 analysis tools base, khushikishan), PR#294–#299 (analysis summary, upcoming-exam date boundary, AIKEN import, frontend variant assignment, answer-key validation, UR2.7 scope doc — the pre-MVP cleanup batch). On several of these I flagged non-blocking follow-ups (e.g. #294 audit-log-before-delete ordering, #298 missing transactions on multi-query reads).
+  * Team meeting: Catch up
+        * Rejoined the team meeting after being unable to attend for roughly two weeks. Caught up on current status and confirmed where things stand on the ground, re-audited the remaining unimplemented features against the MVP scope, and set up the next meeting accordingly.
+
+### Progress Update (since 6/25)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank CRUD and filter (Issue #114, PR #187)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank archive (Issue #118, PR #220)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank stats and filter backend (Issue #120, #181, PR #232)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank filter and stats UI (Issue #116, PR #250)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 6: Question bank management UI (Issue #121, PR #277)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Planning and modifying sub-issues (under #99)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 14 Similarity (PR #213, co-authored)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review PRs (blocking-bug rounds: #246, #248, #254, #256, #257, #266, #270, #273)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PRs (approve/merge: #218, #229, #230, #235, #247–#299 batch)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Team meeting: Catch up
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle I completed the entire Question-Banks-Management feature area (#99). I finished the CRUD PR left in review last cycle (#114/#187), then implemented the archive endpoint (#118/#220), the stats and filter backend (#120/#181/#232), the QB management UI (#116/#250), and the filter/stats UI with styling alignment (#121/#277), all merged into `dev`. Ahead of that I re-triaged the sub-issues under #99 against the narrowed scope, which reduced the originally listed tasks to the ones that were actually necessary. Alongside my own work I did a large amount of review this cycle, including catching several blocking bugs that passed CI but would have failed against the real database (transient UNIQUE-constraint violations on reorder, offering-ownership IDOR on exam creation, a dropped `status` column mislabeling courses, and dead routes that silently logged users out).
+
+What went well was that the re-triage from last cycle paid off: narrowing the scope first meant the implementation work was focused rather than spread across tasks that turned out to be unnecessary. What didn't go well was scheduling. Because I had other commitments in the first half of the cycle, I couldn't keep pace with the milestones I'd set for that half, so the work compressed into the second half and I ended up PR-ing and merging right up against the deadline, which made the back half's workload intense (both my own PRs and the volume of review). Retrospectively, the process would be healthier with more frequent, smaller milestones rather than a few large ones spread across the cycle: finer checkpoints would surface slippage earlier and keep the load from piling up at the end when a scheduling conflict eats into the first half.
+
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+With the Question-Banks-Management feature area (#99) now complete, next cycle shifts from feature build-out to consolidation after the July 7 MVP:
+
+- Refactor. The rapid pace toward the MVP deadline left parts of the codebase (my own and shared areas touched during review) in need of cleanup. Go back over the merged work and refactor for consistency and maintainability rather than leaving it as-is.
+- Fix bugs. The volume and speed of merges this cycle means there are almost certainly a significant number of latent bugs, including the class of real-database issues that passed CI on mock/fake DBs. Surface and fix these, prioritizing anything that affects core instructor workflows.
+- Implement the remaining features. Continue building out the features still unimplemented after the MVP, picking these up against the re-audited feature list from this cycle's catch-up.
+
+---
+
+
 ## 6/18 - 6/25
 
 ### Timesheet
