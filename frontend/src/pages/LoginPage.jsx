@@ -1,6 +1,6 @@
 import React from "react"
 import { useState } from 'react'
-import { useNavigate, Navigate } from 'react-router-dom'
+import { useNavigate, Navigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
 import styles from './LoginPage.module.css'
@@ -10,7 +10,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
-  const [showForgotPassword, setShowForgotPassword] = useState(false)
   const { login, token } = useAuth()
   const navigate = useNavigate()
 
@@ -38,7 +37,6 @@ export default function LoginPage() {
     } catch (err) {
       if (err.response?.status === 401) {
         setServerError('Invalid email or password')
-        setShowForgotPassword(true)
       } else if (err.response?.status === 422) {
         setServerError('Please enter a valid email address and password.')
       } else {
@@ -96,11 +94,10 @@ export default function LoginPage() {
           {serverError && (
             <p role="alert" className={styles.serverError}>{serverError}</p>
           )}
-          {showForgotPassword && (
-            <p className={styles.forgotPassword}>
-              <a href="mailto:support@examforge.com">Forgot your password? Contact support.</a>
-            </p>
-          )}
+
+          <p className={styles.forgotPassword}>
+            <Link to="/forgot-password">Forgot your password?</Link>
+          </p>
 
           <button type="submit" className={styles.submitBtn}>
             Sign In
