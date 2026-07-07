@@ -9,6 +9,7 @@ import {
   updateExam,
   updateExamQuestion,
 } from '../api/client'
+import ExamWizardSteps from '../components/exams/ExamWizardSteps'
 import styles from './ExamBuilderPage.module.css'
 
 function getErrorMessage (error) {
@@ -407,32 +408,33 @@ export default function ExamBuilderPage () {
         </div>
       </div>
 
-      <div className={styles.stepBar} aria-label="Exam builder steps">
-        <button
-          type="button"
-          className={activeStep === 'select' ? styles.activeStep : styles.stepButton}
-          onClick={handleSelectStep}
-          disabled={saving}
-        >
-          <span>1</span>
-          Select Questions
-        </button>
-
-        <button
-          type="button"
-          className={activeStep === 'review' ? styles.activeStep : styles.stepButton}
-          onClick={handleReviewStep}
-          disabled={
-            saving ||
-            (activeStep === 'select' &&
-              selectedQuestions.length === 0 &&
-              attachedQuestions.length === 0)
-          }
-        >
-          <span>2</span>
-          Order, Marks & Mandatory
-        </button>
-      </div>
+      <ExamWizardSteps
+        activeStep={activeStep}
+        steps={[
+          {
+            key: 'details',
+            label: 'Exam Details',
+            onClick: () => navigate(`/exams/${examId}/edit`),
+            disabled: saving,
+          },
+          {
+            key: 'select',
+            label: 'Select Questions',
+            onClick: handleSelectStep,
+            disabled: saving,
+          },
+          {
+            key: 'review',
+            label: 'Order & Marks',
+            onClick: handleReviewStep,
+            disabled:
+              saving ||
+              (activeStep === 'select' &&
+                selectedQuestions.length === 0 &&
+                attachedQuestions.length === 0),
+          },
+        ]}
+      />
 
       {success && (
         <p className={styles.success} role="status">

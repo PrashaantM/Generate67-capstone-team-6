@@ -9,7 +9,14 @@ import {
   fetchCourseOfferings,
   fetchCourses,
 } from '../api/courses'
+import ExamWizardSteps from '../components/exams/ExamWizardSteps'
 import styles from './ExamListView.module.css'
+
+const WIZARD_STEPS = [
+  { key: 'details', label: 'Exam Details' },
+  { key: 'select', label: 'Select Questions' },
+  { key: 'review', label: 'Order & Marks' },
+]
 
 function getErrorMessage (error) {
   const detail = error.response?.data?.detail
@@ -192,7 +199,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     const title = form.exam_title.trim()
 
     if (!isEditMode && (!offeringId || Number.isNaN(offeringId))) {
-      setError('Offering ID is required.')
+      setError('Course offering is required.')
       return
     }
 
@@ -263,6 +270,10 @@ export default function ExamCreatePage ({ mode = 'create' }) {
         </div>
       </div>
 
+      {!isEditMode && (
+        <ExamWizardSteps activeStep="details" steps={WIZARD_STEPS} />
+      )}
+
       {error && (
         <p className={styles.error} role="alert">
           {error}
@@ -295,7 +306,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
             </label>
 
             <label className={styles.field} htmlFor="offering-id">
-              Offering ID
+              Course Offering
               <select
                 id="offering-id"
                 className={styles.input}

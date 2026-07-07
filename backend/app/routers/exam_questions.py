@@ -731,33 +731,45 @@ async def reorder_exam_questions(
             detail="One or more question numbers are already used in this exam",
         )
 
+    # Move touched rows out of the positive question_number space first, then
+    # back into their final numbers. This avoids transient UNIQUE
+    # (exam_id, question_number) conflicts in Postgres when swapping existing
+    # positions, e.g. 1 -> 2 and 2 -> 1.
+    #
+    # Each pass builds its own args list so every placeholder referenced in
+    # its query text is present in that call's argument list — asyncpg cannot
+    # infer the type of a parameter that isn't used anywhere in the query.
+    temporary_args = [exam_id, instructor_id]
     temporary_case_clauses = []
+    final_args = [exam_id, instructor_id]
     final_case_clauses = []
-    args = [exam_id, instructor_id]
 
     for question in payload.questions:
-        exam_question_id_index = len(args) + 1
-        temporary_number_index = len(args) + 2
-        final_number_index = len(args) + 3
-
-        # Move touched rows out of the positive question_number space first.
-        # This avoids transient UNIQUE (exam_id, question_number) conflicts in
-        # Postgres when swapping existing positions, e.g. 1 -> 2 and 2 -> 1.
-        args.extend([
+        temporary_id_index = len(temporary_args) + 1
+        temporary_number_index = len(temporary_args) + 2
+        temporary_args.extend([
             question.exam_question_id,
             -question.exam_question_id,
+        ])
+        temporary_case_clauses.append(
+            f"WHEN ${temporary_id_index} THEN ${temporary_number_index}"
+        )
+
+        final_id_index = len(final_args) + 1
+        final_number_index = len(final_args) + 2
+        final_args.extend([
+            question.exam_question_id,
             question.question_number,
         ])
-
-        temporary_case_clauses.append(
-            f"WHEN ${exam_question_id_index} THEN ${temporary_number_index}"
-        )
         final_case_clauses.append(
-            f"WHEN ${exam_question_id_index} THEN ${final_number_index}"
+            f"WHEN ${final_id_index} THEN ${final_number_index}"
         )
 
-    ids_index = len(args) + 1
-    args.append(exam_question_ids)
+    temporary_ids_index = len(temporary_args) + 1
+    temporary_args.append(exam_question_ids)
+
+    final_ids_index = len(final_args) + 1
+    final_args.append(exam_question_ids)
 
     async with db.transaction():
         await db.fetch(
@@ -771,10 +783,10 @@ async def reorder_exam_questions(
             WHERE eq.exam_id = e.exam_id
               AND eq.exam_id = $1
               AND e.created_by_user_id = $2
-              AND eq.exam_question_id = ANY(${ids_index}::int[])
+              AND eq.exam_question_id = ANY(${temporary_ids_index}::int[])
             RETURNING eq.exam_question_id
             """,
-            *args,
+            *temporary_args,
         )
 
         await db.fetch(
@@ -788,10 +800,10 @@ async def reorder_exam_questions(
             WHERE eq.exam_id = e.exam_id
               AND eq.exam_id = $1
               AND e.created_by_user_id = $2
-              AND eq.exam_question_id = ANY(${ids_index}::int[])
+              AND eq.exam_question_id = ANY(${final_ids_index}::int[])
             RETURNING eq.exam_question_id
             """,
-            *args,
+            *final_args,
         )
 
     return await _fetch_exam_question_rows(db, exam_id, instructor_id)

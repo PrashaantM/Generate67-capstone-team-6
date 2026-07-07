@@ -134,3 +134,24 @@
   color: var(--text-3);
   margin: 0;
 }
+
+/* ── footer ── */
+
+.footer {
+  margin-top: 16px;
+  text-align: right;
+}
+
+.viewAllLink {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.viewAllLink:hover {
+  text-decoration: underline;
+}

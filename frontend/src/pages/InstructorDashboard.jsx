@@ -150,9 +150,9 @@ export default function InstructorDashboard() {
         </div>
         <button
           className={styles.actionButton}
-          onClick={() => navigate('/exams/new')}
+          onClick={() => navigate('/exams?status=finalized')}
         >
-          + New Exam
+          Generate Variants
         </button>
       </div>
 

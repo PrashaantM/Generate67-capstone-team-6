@@ -5,7 +5,6 @@
 .header,
 .panelHeader,
 .headerActions,
-.stepBar,
 .controls,
 .footerActions {
   display: flex;
@@ -52,9 +51,7 @@
 .primary,
 .secondary,
 .smallButton,
-.dangerButton,
-.stepButton,
-.activeStep {
+.dangerButton {
   border-radius: 6px;
   font: inherit;
   font-weight: 700;
@@ -69,8 +66,7 @@
 }
 
 .secondary,
-.smallButton,
-.stepButton {
+.smallButton {
   border: 1px solid #9ca3af;
   background: #fff;
   color: #111827;
@@ -98,46 +94,6 @@
 .dangerButton:disabled {
   cursor: not-allowed;
   opacity: 0.55;
-}
-
-.stepBar {
-  border: 1px solid #d1d5db;
-  border-radius: 10px;
-  background: #fff;
-  margin-bottom: 1rem;
-  padding: 0.5rem;
-}
-
-.stepButton,
-.activeStep {
-  border: 1px solid transparent;
-  background: transparent;
-  color: #4b5563;
-  padding: 0.6rem 0.9rem;
-}
-
-.activeStep {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.stepButton span,
-.activeStep span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.45rem;
-  height: 1.45rem;
-  border-radius: 999px;
-  background: #e5e7eb;
-  margin-right: 0.45rem;
-  font-size: 0.8rem;
-}
-
-.activeStep span {
-  background: #2563eb;
-  color: #fff;
 }
 
 .success,
@@ -343,8 +299,7 @@
   .header,
   .panelHeader,
   .headerActions,
-  .footerActions,
-  .stepBar {
+  .footerActions {
     align-items: stretch;
     flex-direction: column;
   }

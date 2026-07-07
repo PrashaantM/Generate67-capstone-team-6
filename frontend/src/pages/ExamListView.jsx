@@ -51,10 +51,11 @@ export default function ExamListView () {
   const [searchParams] = useSearchParams()
   const courseId = searchParams.get('courseId')
   const offeringId = searchParams.get('offeringId')
+  const statusParam = searchParams.get('status')
   const [exams, setExams] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(statusParam || 'all')
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -345,13 +346,13 @@ export default function ExamListView () {
                                 type="button"
                                 role="menuitem"
                                 className={styles.menuItem}
-                                aria-label={`View variants for ${exam.exam_title}`}
+                                aria-label={`Generate variants for ${exam.exam_title}`}
                                 onClick={() => {
                                   setOpenMenu(null)
                                   handleViewVariants(exam.exam_id)
                                 }}
                               >
-                                View Variants
+                                Generate Variants
                               </button>
                             )}
                             <button
