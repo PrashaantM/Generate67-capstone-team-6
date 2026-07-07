@@ -36,7 +36,7 @@ function renderBuilder(path = '/exams/5/build') {
 
 async function openReviewStep () {
   fireEvent.click(
-    await screen.findByRole('button', { name: /Order, Marks & Mandatory/ })
+    await screen.findByRole('button', { name: /Order & Marks/ })
   )
 }
 

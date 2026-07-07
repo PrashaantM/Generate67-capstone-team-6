@@ -113,7 +113,7 @@ it('renders create exam metadata form with latest offering prefilled', async () 
   renderPage()
 
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
-  expect(screen.getByLabelText(/Offering ID/)).toHaveValue('33')
+  expect(screen.getByLabelText(/Course Offering/)).toHaveValue('33')
   expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
 })
 
@@ -126,7 +126,7 @@ it('creates first exam when instructor has no existing exams', async () => {
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
   expect(fetchCourses).toHaveBeenCalled()
   expect(fetchCourseOfferings).toHaveBeenCalledWith(7)
-  expect(screen.getByLabelText(/Offering ID/)).toHaveValue('33')
+  expect(screen.getByLabelText(/Course Offering/)).toHaveValue('33')
 
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'First Exam' },
@@ -240,13 +240,13 @@ it('requires a selected offering before creating', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'Offering Required Exam' },
   })
-  fireEvent.change(screen.getByLabelText(/Offering ID/), {
+  fireEvent.change(screen.getByLabelText(/Course Offering/), {
     target: { value: '' },
   })
 
   fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('Offering ID is required.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Course offering is required.')
   expect(createExam).not.toHaveBeenCalled()
 })
 
@@ -255,6 +255,6 @@ it('locks offering while editing existing metadata', async () => {
   renderPage('/exams/36/edit')
 
   expect(await screen.findByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
-  expect(screen.getByLabelText(/Offering ID/)).toBeDisabled()
+  expect(screen.getByLabelText(/Course Offering/)).toBeDisabled()
   expect(screen.getByText('Offering cannot be changed after exam creation.')).toBeInTheDocument()
 })
