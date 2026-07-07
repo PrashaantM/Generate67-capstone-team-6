@@ -283,6 +283,9 @@ export default function QuestionBanks() {
                 {bank.learning_outcomes?.length > 0 && (
                   <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
                 )}
+                <div className={styles.cardMeta}>
+                  {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                </div>
                 <div className={styles.cardFooter}>
                   <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
                     {(bank.status || 'active').charAt(0).toUpperCase() + (bank.status || 'active').slice(1)}

@@ -67,6 +67,9 @@ export default function QuestionBanksOverview() {
                 <div className={styles.cardTitle}>{bank.bank_name}</div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
                 {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                <div className={styles.cardMeta}>
+                  {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                </div>
                 <div className={styles.cardFooter}>
                   <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
                     {bank.status.charAt(0).toUpperCase() + bank.status.slice(1)}
