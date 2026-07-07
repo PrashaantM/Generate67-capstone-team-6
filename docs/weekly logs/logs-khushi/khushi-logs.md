@@ -1,6 +1,514 @@
 # **Weekly Team Log**
 
-# # 12th June, 2026 (Friday) - 18th June, 2026 (Thursday)
+# 3rd July, 2026 (Friday) - 9th July, 2026 (Thursday)
+## 3rd July, 2026 (Friday) - 6th July, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(3rdJuly-6thJuly).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#147](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/147)
+    * Implement frontend Course Management:
+        * Create course listing page.
+        * Add create, edit, archive, and unarchive course actions.
+        * Display active and archived courses separately.
+        * Add course detail page navigation.
+        * Connect frontend to backend course endpoints.
+
+* [UBCO-COSC499-S2026/capstone-team-6#148](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/148)
+    * Implement frontend Course Offering Management:
+        * Create course offering list.
+        * Add create, edit, archive, and unarchive offering actions.
+        * Add reusable course offering components.
+        * Support multi-term selection.
+        * Connect course offerings to the course detail workspace.
+
+* [UBCO-COSC499-S2026/capstone-team-6#149](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/149)
+    * Add course offering workspace navigation:
+        * Create individual course offering detail page.
+        * Add navigation cards for Student Roster, Question Banks, Exams, Analytics, and Results.
+        * Add back-navigation to parent course and course offering workspace.
+        * Make course offering cards clickable while preserving edit/archive buttons.
+
+* [UBCO-COSC499-S2026/capstone-team-6#150](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/150)
+    * Add course archive cascade behavior:
+        * Ensure archiving a course also archives all associated course offerings.
+        * Add backend regression test for cascading archive behavior.
+
+* [UBCO-COSC499-S2026/capstone-team-6#206](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/206)
+    * Implement frontend Analysis base page:
+        * Add frontend API helper for exam similarity.
+        * Add exam analysis route.
+        * Add loading, error, empty, and success states.
+    * Implement CSV result upload:
+        * Add backend result upload endpoint.
+        * Validate CSV files and required columns.
+        * Store student records, exam results, and question responses.
+        * Return analysis URL after successful upload.
+    * Implement Results Upload and Analysis frontend:
+        * Add CSV upload page.
+        * Add upload success summary.
+        * Add Analyze Results action.
+        * Improve exam similarity analysis UI with summary cards and question-level table.
+
+* [UBCO-COSC499-S2026/capstone-team-6#285](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/285)
+    * Implement AIKEN question import support:
+        * Add AIKEN parser.
+        * Support `.txt` and `.aiken` imports.
+        * Preserve correct answer mappings.
+        * Update frontend import UI to support CSV and AIKEN.
+        * Add backend and frontend tests.
+
+* [UBCO-COSC499-S2026/capstone-team-6#290](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/290)
+    * Implement exam construction configuration frontend:
+        * Add configuration panel in Exam Builder.
+        * Support number of versions, questions per exam, shuffling, and difficulty distribution.
+        * Load and save construction configuration.
+        * Use saved configuration defaults in variant generation.
+        * Add validation and frontend tests.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#147](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/147)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#148](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/148)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#149](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/149)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#150](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/150)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#206](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/206)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#285](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/285)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#290](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/290)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * I was able to complete a large amount of frontend integration work for Course Management and Course Offering Management.
+    * The Course Offering workspace was successfully added, which gives future features a clear navigation structure.
+    * The results upload and analysis flow was connected from backend to frontend, allowing instructors to upload CSV results and navigate to similarity analysis.
+    * Backend and frontend testing helped catch issues early, especially around navigation, CSV validation, numeric variant labels, and route behavior.
+    * AIKEN import and exam construction configuration support were added successfully with full test coverage.
+
+* **What was done:** 
+    * Implemented the Course Management frontend, including course listing, creation, editing, archiving, unarchiving, and navigation to course details.
+    * Implemented the Course Offering Management frontend with reusable offering card, list, and modal components.
+    * Added the Course Offering Detail workspace with navigation to Student Roster, Question Banks, Exams, Analytics, and Results.
+    * Updated related pages so users can navigate back to the correct course offering workspace.
+    * Added backend cascade behavior so archiving a course also archives its associated offerings.
+    * Added the base frontend analysis page and API helper for exam similarity.
+    * Implemented CSV result upload backend support with validation, score calculation, student/result storage, and analysis URL response.
+    * Added the Results Upload frontend page and improved the Exam Analysis page with summary cards and question-level similarity tables.
+    * Added AIKEN import support for question banks, including backend parser support and frontend import UI updates.
+    * Added exam construction configuration support in the Exam Builder and connected saved configuration to variant generation defaults.
+    * Added and updated backend and frontend tests across course management, offerings, analysis, results upload, question import, and exam configuration.
+
+* **What didn't go well:** 
+    * Some work had to be split into stacked PRs because Feature 14 had multiple dependent parts, including backend analysis, results upload, frontend upload, and frontend analysis display.
+    * There were routing and navigation issues while making course offering cards clickable, especially ensuring edit/archive buttons did not trigger navigation.
+    * The result upload flow needed adjustments after deciding that uploaded CSV variant labels should be numeric instead of alphabetic.
+    * Some frontend tests needed repeated updates because existing components changed as the workspace navigation became more complete.
+
+* **Process Retrospective:** 
+    * Breaking larger features into smaller PRs made the work easier to review and reduced the risk of mixing unrelated changes.
+    * Writing tests alongside each feature helped verify that previous course and offering workflows were not broken by the new navigation structure.
+    * Keeping PR descriptions detailed made it easier to track which files changed, what each PR implemented, and which issues were closed.
+    * The Course Offering workspace should make future feature integration easier because Student Roster, Question Banks, Exams, Results, and Analytics now have a shared navigation entry point.
+
+### Next Cycle Goals (Personal plan for next week)
+* Continue reviewing team PRs and help resolve merge conflicts or integration issues.
+* Verify that the completed Course Management, Course Offering, Results Upload, Analysis, AIKEN Import, and Exam Configuration workflows work correctly after merging into dev.
+* Support any final Feature Set 1 cleanup, bug fixes, and documentation updates before the milestone deadline.
+
+---
+
+# 26th June, 2026 (Friday) - 2nd July, 2026 (Thursday)
+
+## 26th June, 2026 (Friday) - 29th June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(26thJune-29thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#206](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/206)
+    * Implement Exam Variant Similarity Analysis:
+        * Create backend analysis schemas.
+        * Create analysis router.
+        * Add exam similarity endpoint.
+        * Add instructor-only route protection.
+        * Validate exam ownership before returning analysis.
+        * Calculate question-level correctness rates by variant.
+        * Calculate similarity scores across variants.
+        * Return overall exam similarity.
+        * Handle edge cases such as no variant data, zero responses, and single-variant exams.
+
+    * Add backend tests:
+        * Empty result when exam has no variant data.
+        * 404 when exam is not owned by instructor.
+        * Admin user rejection.
+        * Identical variant correctness rates return full similarity.
+        * Different variant correctness rates return lower similarity.
+        * Multiple question analysis.
+        * Zero-response handling.
+        * Single-variant similarity behavior.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#206](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/206)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * I successfully implemented the first backend Analysis Tools feature for exam variant similarity.
+    * The endpoint calculates similarity dynamically from stored variant and student response data.
+    * The implementation uses correctness rates instead of answer labels, which makes the calculation compatible with shuffled answer options.
+    * Tests covered normal cases and important edge cases, including zero responses and single-variant exams.
+
+* **What was done:** 
+    * Created `VariantQuestionStat`, `QuestionSimilarityStat`, and `ExamSimilarityResponse` schemas.
+    * Added the `/analysis/exams/{exam_id}/similarity` endpoint.
+    * Added instructor-only authorization and exam ownership validation.
+    * Added helper logic to calculate similarity scores between variant correctness rates.
+    * Aggregated question-level statistics across generated variants.
+    * Added overall exam similarity calculation.
+    * Registered the Analysis router in the backend application.
+    * Added backend tests for access control, ownership checks, similarity calculations, multi-question analysis, and edge cases.
+    * Verified the tests using Docker with `docker compose exec backend pytest tests/test_analysis.py -v`.
+
+* **What didn't go well:** 
+    * This feature depended on exam variant and student response data being available, so the implementation had to use mocked/stubbed database behavior in tests.
+    * Some edge cases required careful handling to avoid misleading similarity results or divide-by-zero errors.
+    * Since this PR focused only on UR2.12, it did not include frontend visualizations or result upload functionality yet.
+
+* **Process Retrospective:** 
+    * Keeping the first Analysis Tools PR focused on similarity calculations made the feature easier to test and review.
+    * Using correctness rates instead of answer labels was a useful design decision because it supports shuffled answer options.
+    * Writing edge-case tests helped clarify expected behavior for incomplete or limited result data.
+
+### Next Cycle Goals (Personal plan for next week)
+* Implement the frontend integration for Course Management and Course Offering Management.
+* Begin connecting results upload and analysis workflows to support the full Feature 14 user flow.
+* Continue adding tests for all new frontend and backend functionality.
+
+---
+
+# 19th June, 2026 (Friday) - 25th June, 2026 (Thursday)
+
+## 23rd June, 2026 (Tuesday) - 25th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(23rdJune-25thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#148](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/148)
+    * Implement Course Offering Management backend:
+        * Create course offering creation endpoint.
+        * Create course offering listing endpoint.
+        * Create single course offering retrieval endpoint.
+        * Create course offering update endpoint.
+        * Associate offerings with parent courses.
+        * Add validation for section, term, year, and date ranges.
+        * Support partial updates for course offerings.
+
+* [UBCO-COSC499-S2026/capstone-team-6#149](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/149)
+    * Add offering ownership and parent-course validation:
+        * Ensure instructors can only access offerings under their own courses.
+        * Reject wrong parent course IDs.
+        * Validate path and body course ID consistency.
+
+* [UBCO-COSC499-S2026/capstone-team-6#150](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/150)
+    * Add course offering status support:
+        * Add active and archived status values.
+        * Prevent updates to archived offerings.
+        * Preserve historical course offering records.
+
+* [UBCO-COSC499-S2026/capstone-team-6#151](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/151)
+    * Continue enforcing course ownership checks for offering operations.
+
+* [UBCO-COSC499-S2026/capstone-team-6#153](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/153)
+    * Preserve course offering history for future analytics and reporting.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#148](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/148)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#149](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/149)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#150](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/150)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#151](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/151)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#153](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/153)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * Course Offering Management was successfully added on top of the completed Course Management backend.
+    * Ownership checks were reused and extended so instructors can only manage offerings belonging to their own courses.
+    * Validation for course offering dates, year values, course ID mismatches, and empty updates was added successfully.
+    * Tests confirmed offering creation, listing, viewing, updating, ownership restrictions, and validation behavior.
+
+* **What was done:** 
+    * Added `CourseOfferingCreate`, `CourseOfferingUpdate`, and `CourseOfferingResponse` schemas.
+    * Added validation for section, term, year, and start/end date ordering.
+    * Added create, list, view, and update endpoints for course offerings.
+    * Added helper function for offering ownership validation.
+    * Added helper function to block updates to archived offerings.
+    * Added validation to ensure path course IDs and body course IDs match.
+    * Added validation for date updates when only one date field is supplied.
+    * Updated the database schema to include a status field for `course_offering`.
+    * Added constraints for active and archived course offering statuses.
+    * Added route-level backend tests using a stubbed database dependency.
+    * Verified all course tests with `docker compose exec backend pytest tests/test_courses.py -v`.
+
+* **What didn't go well:** 
+    * Date validation was more complex than expected because updates can include only one of the start or end date fields.
+    * The route had to carefully validate both the parent course and the offering itself to avoid mismatched course/offering access.
+    * Some fake database behavior in tests needed updates to match the new course offering endpoints.
+
+* **Process Retrospective:** 
+    * Building Course Offering Management immediately after Course Management helped because the ownership and route patterns were already established.
+    * Adding focused tests for mismatched IDs and invalid dates helped prevent subtle authorization and validation issues.
+    * This work made the backend ready for future frontend course offering workflows and future features such as rosters, question banks, exams, and results.
+
+### Next Cycle Goals (Personal plan for next week)
+* Begin implementing Analysis Tools backend work for exam variant similarity.
+* Add tests for similarity calculations and authorization behavior.
+* Continue reviewing related PRs and coordinating with teammates on Feature Set 1 dependencies.
+
+---
+
+## 19th June, 2026 (Friday) - 22nd June, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(19thJune-22ndJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#147](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/147)
+    * Implement Course Management backend:
+        * Create course creation endpoint.
+        * Create course listing endpoint.
+        * Create single course retrieval endpoint.
+        * Create course update endpoint.
+        * Create course archive endpoint.
+        * Preserve historical records through archival instead of deletion.
+
+* [UBCO-COSC499-S2026/capstone-team-6#151](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/151)
+    * Implement course authorization:
+        * Ensure instructors can only access their own courses.
+        * Add course-scoped ownership checks.
+        * Add tests for unauthorized access.
+
+* [UBCO-COSC499-S2026/capstone-team-6#152](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/152)
+    * Implement historical course data protections:
+        * Keep archived courses retrievable.
+        * Keep archived courses visible in course listings.
+        * Prevent archived courses from being updated.
+        * Prevent already archived courses from being archived again.
+
+* [UBCO-COSC499-S2026/capstone-team-6#153](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/153)
+    * Support future historical course analytics and reporting by preserving archived records.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#147](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/147)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#151](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/151)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#152](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/152)</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#153](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/153)</td>
+        <td>In Progress</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * I successfully implemented the backend foundation for Course Management.
+    * Course creation, retrieval, updating, listing, and archival behavior were added and tested.
+    * Instructor ownership checks were added so users can only access their own courses.
+    * Archived courses remain accessible for historical records, analytics, and future reporting.
+    * Backend route tests passed using a stubbed database dependency.
+
+* **What was done:** 
+    * Added course request and response schemas in `backend/app/schemas/courses.py`.
+    * Added validation to reject blank course names and course codes.
+    * Added whitespace normalization for course fields.
+    * Added course status support for active and archived courses.
+    * Added Course Management endpoints in `backend/app/routers/courses.py`.
+    * Registered the Course Management router in `backend/app/main.py`.
+    * Updated the database schema to include course status constraints.
+    * Added instructor ownership helper functions.
+    * Added archive behavior instead of hard deletion.
+    * Added `ensure_course_is_active()` to prevent modifying archived courses.
+    * Added tests for course creation, listing, retrieval, updating, archiving, invalid data, admin restrictions, ownership restrictions, null update values, and archived course behavior.
+    * Verified the backend tests with `docker compose exec backend pytest tests/test_courses.py -v`.
+
+* **What didn't go well:** 
+    * Some authorization and validation cases required follow-up improvements after review.
+    * Archived course behavior needed additional tests to confirm archived courses remain retrievable but cannot be modified.
+    * Null field handling and role restrictions required extra regression tests.
+
+* **Process Retrospective:** 
+    * Splitting Course Management into a foundation PR and then an authorization/historical data PR made the work easier to review.
+    * Route-level tests using a fake database helped validate API behavior without needing a live PostgreSQL instance for every case.
+    * Review feedback improved the implementation by strengthening instructor-only access, ownership checks, null validation, and archived course protections.
+
+### Next Cycle Goals (Personal plan for next week)
+* Implement Course Offering Management backend.
+* Add course offering schemas, routes, validation, ownership checks, and tests.
+* Continue preserving historical course and offering records for future analytics and reporting.
+
+---
+
+# 12th June, 2026 (Friday) - 18th June, 2026 (Thursday)
+
+## 16th June, 2026 (Tuesday) - 18th June, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(16thJune-18thJune).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#100](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/100)
+    * Plan Feature Set 1 work:
+        * Divide features across two milestones.
+        * Clarify personal ownership for Course Management and Analysis Tools.
+        * Discuss dependencies between course, exam, results, and analysis features.
+        * Create and organize sub-issues for upcoming implementation.
+
+    * Review teammate pull requests:
+        * Review implementation details.
+        * Check testing coverage.
+        * Check requirement alignment.
+        * Provide feedback on code quality and missing cases.
+
+    * Prepare for upcoming Course Management implementation:
+        * Review backend structure.
+        * Review schema expectations.
+        * Review route patterns and authorization requirements.
+        * Plan course ownership and archive behavior.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#100](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/100)</td>
+        <td>In Progress</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:** 
+    * The team was able to divide work across milestones and clarify ownership for Feature Set 1.
+    * I was able to participate in planning discussions and understand the dependencies between course management, offerings, results, and analysis.
+    * Reviewing PRs helped me stay familiar with the overall codebase before beginning my own implementation work.
+
+* **What was done:** 
+    * Attended team meetings where Feature Set 1 work was divided among team members.
+    * Discussed conflicts and adjusted responsibilities so that each team member had at least one milestone 1 task and one milestone 2 task.
+    * Took responsibility for Course Management and Analysis Tools work.
+    * Reviewed teammates’ PRs and checked for requirement coverage, testing, implementation quality, and possible missing edge cases.
+    * Planned the Course Management backend implementation, including course CRUD, ownership checks, archival behavior, and historical data preservation.
+
+* **What didn't go well:** 
+    * Most of this cycle was focused on planning and reviews rather than implementation.
+    * Some dependencies between features were still being clarified, especially how Course Management would connect to course offerings, exams, results, and analytics.
+    * I had to balance PR review work with preparing to start my own feature implementation.
+
+* **Process Retrospective:** 
+    * The planning meeting was useful because it helped distribute work more fairly across the team.
+    * Reviewing PRs before implementation helped me understand shared patterns in the backend and testing setup.
+    * Clarifying issue ownership early should make it easier to complete Course Management and Analysis Tools in the next cycles.
+
+### Next Cycle Goals (Personal plan for next week)
+* Start implementing Course Management backend.
+* Add course schemas, routes, database status support, ownership checks, and backend tests.
+* Continue reviewing teammate PRs as needed.
 
 ## 12th June, 2026 (Friday) - 15th June, 2026 (Monday)
 
