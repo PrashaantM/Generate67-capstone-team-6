@@ -16,6 +16,16 @@ vi.mock('../api/variants', () => ({
   regenerateVariants: vi.fn(),
 }))
 
+vi.mock('../api/roster', () => ({
+  fetchRoster: vi.fn(() => Promise.resolve([])),
+}))
+
+vi.mock('../api/variantAssignments', () => ({
+  fetchVariantAssignments: vi.fn(() => Promise.resolve([])),
+  upsertVariantAssignment: vi.fn(),
+  deleteVariantAssignment: vi.fn(),
+}))
+
 const FINALIZED_EXAM = {
   exam_id: 5,
   offering_id: 1,
