@@ -23,6 +23,9 @@ vi.mock('../api/client', () => ({
   fetchQuestions: vi.fn(),
   importQuestionsCsv: vi.fn(),
   updateQuestion: vi.fn(),
+  addQuestionTag: vi.fn(),
+  removeQuestionTag: vi.fn(),
+  fetchQuestionTagHistory: vi.fn(),
 }))
 
 vi.mock('../components/questions/QuestionForm', async () => {

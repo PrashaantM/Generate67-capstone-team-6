@@ -8,6 +8,7 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionForm from '../components/questions/QuestionForm'
+import QuestionTags from '../components/questions/QuestionTags'
 import styles from './QuestionBankDetailPage.module.css'
 
 function getErrorMessage (error) {
@@ -400,6 +401,21 @@ export default function QuestionBankDetailPage () {
                   Learning outcome: {question.learning_outcome}
                 </p>
               )}
+
+              <QuestionTags
+                bankId={bankId}
+                questionId={question.question_id}
+                tags={question.tags || []}
+                onTagsChange={newTags => {
+                  setQuestions(current =>
+                    current.map(q =>
+                      q.question_id === question.question_id
+                        ? { ...q, tags: newTags }
+                        : q
+                    )
+                  )
+                }}
+              />
             </article>
           ))}
         </div>
