@@ -47,6 +47,32 @@ class VariantDetailResponse(BaseModel):
     questions: list[VariantQuestionDetail]
 
 
+class AnswerKeyIssue(BaseModel):
+    question_number: int
+    issue: str
+
+
+class AnswerKeyQuestion(BaseModel):
+    question_number: int
+    question_text: str
+    correct_labels: list[str]
+    correct_options: list[VariantAnswerOptionDetail]
+    is_valid: bool
+
+
+class VariantAnswerKeyResponse(BaseModel):
+    variant_id: int
+    exam_id: int
+    variant_label: str
+    status: VariantStatus
+    generated_at: datetime
+    exam_title: str
+    is_valid: bool
+    issue_count: int
+    issues: list[AnswerKeyIssue]
+    questions: list[AnswerKeyQuestion]
+
+
 class GenerateVariantsResponse(BaseModel):
     exam_id: int
     count: int

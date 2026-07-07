@@ -15,3 +15,7 @@ export function regenerateVariants(examId, payload) {
 export function fetchVariantDetail(examId, variantId) {
   return client.get(`/exams/${examId}/variants/${variantId}`).then((res) => res.data)
 }
+
+export function fetchVariantAnswerKey(examId, variantId) {
+  return client.get(`/exams/${examId}/variants/${variantId}/answer-key`).then((res) => res.data)
+}

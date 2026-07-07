@@ -11,6 +11,7 @@ from app.schemas.variants import (
     GenerateVariantsResponse,
     RegenerateVariantsRequest,
     RegenerateVariantsResponse,
+    VariantAnswerKeyResponse,
     VariantDetailResponse,
     VariantResponse,
 )
@@ -73,6 +74,25 @@ _VARIANT_DETAIL_ROWS_SELECT = """
     JOIN question q ON q.question_id = eq.question_id
     JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
     JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
+    WHERE vq.variant_id = $1
+    ORDER BY vq.question_number, vao.option_label
+"""
+
+
+
+_VARIANT_ANSWER_KEY_ROWS_SELECT = """
+    SELECT
+        vq.variant_question_id AS variant_question_id,
+        vq.question_number AS question_number,
+        q.question_text AS question_text,
+        vao.option_label AS option_label,
+        ao.option_text AS option_text,
+        ao.is_correct AS is_correct
+    FROM variant_question vq
+    JOIN exam_question eq ON eq.exam_question_id = vq.exam_question_id
+    JOIN question q ON q.question_id = eq.question_id
+    LEFT JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
+    LEFT JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
     WHERE vq.variant_id = $1
     ORDER BY vq.question_number, vao.option_label
 """
@@ -480,6 +500,110 @@ async def get_exam_variant_detail(
         instructions=exam.get("instructions"),
         questions=questions,
     )
+
+
+
+@router.get(
+    "/{exam_id}/variants/{variant_id}/answer-key",
+    response_model=VariantAnswerKeyResponse,
+)
+async def get_variant_answer_key(
+    exam_id: int,
+    variant_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    Return and validate the generated answer key for one exam variant.
+
+    The answer key is derived from the same variant_answer_option ->
+    answer_option.is_correct mapping used by exports and result grading.
+    """
+    async with db.transaction():
+        exam = await _require_owned_exam(db, exam_id, current_user)
+
+        variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
+        if variant_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Variant not found",
+            )
+
+        rows = await db.fetch(_VARIANT_ANSWER_KEY_ROWS_SELECT, variant_id)
+        if not rows:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Variant has no questions",
+            )
+
+    questions_by_number: dict[int, dict] = {}
+    issues: list[dict] = []
+
+    for row in rows:
+        question_number = row["question_number"]
+        question = questions_by_number.setdefault(
+            question_number,
+            {
+                "question_number": question_number,
+                "question_text": row["question_text"],
+                "correct_labels": [],
+                "correct_options": [],
+                "_has_any_option": False,
+            },
+        )
+
+        if row["option_label"] is not None:
+            question["_has_any_option"] = True
+
+        if row["is_correct"] is True:
+            question["correct_labels"].append(row["option_label"])
+            question["correct_options"].append(
+                {
+                    "option_label": row["option_label"],
+                    "option_text": row["option_text"],
+                }
+            )
+
+    answer_key_questions = []
+    for question in questions_by_number.values():
+        question_issues = []
+
+        if not question["_has_any_option"]:
+            question_issues.append("No answer options are mapped for this variant question.")
+
+        if not question["correct_labels"]:
+            question_issues.append("No correct answer is mapped for this variant question.")
+
+        for issue in question_issues:
+            issues.append(
+                {
+                    "question_number": question["question_number"],
+                    "issue": issue,
+                }
+            )
+
+        answer_key_questions.append(
+            {
+                "question_number": question["question_number"],
+                "question_text": question["question_text"],
+                "correct_labels": question["correct_labels"],
+                "correct_options": question["correct_options"],
+                "is_valid": len(question_issues) == 0,
+            }
+        )
+
+    return {
+        "variant_id": variant_row["variant_id"],
+        "exam_id": variant_row["exam_id"],
+        "variant_label": variant_row["variant_label"],
+        "status": variant_row["status"],
+        "generated_at": variant_row["generated_at"],
+        "exam_title": exam["exam_title"],
+        "is_valid": len(issues) == 0,
+        "issue_count": len(issues),
+        "issues": issues,
+        "questions": answer_key_questions,
+    }
 
 
 @router.patch(
