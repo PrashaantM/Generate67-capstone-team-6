@@ -24,7 +24,8 @@ def _extract_token_from_reset_url(reset_url: str) -> str:
     return query["token"][0]
 
 
-def test_password_reset_request_success_returns_dev_reset_url(client):
+def test_password_reset_request_success_returns_dev_reset_url(client, monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
     response = client.post(
         "/api/v1/auth/password-reset/request",
         json={"email": "instructor@example.com"},
@@ -71,7 +72,8 @@ def test_password_reset_request_inactive_instructor_no_reset_url(client):
     assert response.json().get("reset_url") is None
 
 
-def test_password_reset_confirm_success_and_login_with_new_password(client, db_cursor):
+def test_password_reset_confirm_success_and_login_with_new_password(client, db_cursor, monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
     request_response = client.post(
         "/api/v1/auth/password-reset/request",
         json={"email": "instructor@example.com"},
