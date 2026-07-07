@@ -221,3 +221,302 @@
   gap: 8px;
   margin-top: 16px;
 }
+
+.issueList {
+  margin: 0.75rem 0 1rem;
+  padding-left: 1.5rem;
+  color: #991b1b;
+}
+
+.issueList li {
+  margin-bottom: 0.35rem;
+}
+
+.modalWide {
+  max-width: 760px;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.modalEyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.previewBanner {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.previewTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.previewSubtitle {
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.validationPill,
+.questionStatus {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.validationPillValid,
+.questionStatusValid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.validationPillInvalid,
+.questionStatusInvalid {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.answerKeyContent {
+  display: grid;
+  gap: 1rem;
+}
+
+.validationBanner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.validationBannerValid {
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.validationBannerInvalid {
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.validationIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  background: currentColor;
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.issuePanel {
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #991b1b;
+  padding: 0.85rem 1rem;
+}
+
+.issuePanel strong {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.issueList {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  color: #991b1b;
+}
+
+.issueList li {
+  margin-bottom: 0.35rem;
+}
+
+.questionPreviewList {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.questionPreviewCard {
+  overflow: hidden;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.questionPreviewInvalid {
+  border-color: #fca5a5;
+}
+
+.questionPreviewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f9fafb;
+  padding: 0.65rem 0.8rem;
+}
+
+.questionBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 900;
+}
+
+.questionPrompt {
+  margin: 0;
+  padding: 0.8rem 0.8rem 0.65rem;
+  color: #111827;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.answerKeySummary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0.8rem 0.75rem;
+  color: #374151;
+  font-size: 0.85rem;
+}
+
+.answerKeyLabel {
+  font-weight: 800;
+}
+
+.correctLabels {
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  padding: 0.2rem 0.55rem;
+  font-weight: 800;
+}
+
+.missingAnswer {
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #991b1b;
+  padding: 0.2rem 0.55rem;
+  font-weight: 800;
+}
+
+.optionStack {
+  display: grid;
+  gap: 0.15rem;
+  padding-bottom: 0.65rem;
+}
+
+.optionPreviewRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.35rem 0.8rem;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+.optionPreviewRow span:first-child {
+  font-weight: 500;
+}
+
+.correctOption {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.correctMark {
+  color: #047857;
+  font-weight: 900;
+}
+
+.instructionsBox {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.instructionsBox span {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.instructionsBox p {
+  margin: 0;
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .modalWide {
+    max-width: none;
+    min-height: 100vh;
+    border-radius: 0;
+  }
+
+  .modalHeader,
+  .previewBanner {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.answerMapping {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.answerMappingLabel {
+  color: #166534;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.answerMappingText {
+  color: #14532d;
+  font-size: 0.9rem;
+  font-weight: 600;
+}

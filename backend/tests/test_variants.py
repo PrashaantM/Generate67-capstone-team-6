@@ -11,7 +11,20 @@ import os
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
+
+
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+def _mock_transaction(db):
+    db.transaction = MagicMock(return_value=_FakeTransaction())
+    return db
 
 import pytest
 from dotenv import load_dotenv
@@ -294,3 +307,147 @@ class TestWorkerEntryPoint:
         source = tasks_file.read_text(encoding="utf-8")
         assert "async def generate_exam_variants_for_exam" in source
         assert "generate_variants_for_exam" in source
+
+
+class TestVariantAnswerKey:
+    def _answer_key_side_effect(self, owner_id=2, variant_exists=True):
+        async def side(query, *args):
+            if "FROM exam" in query and "created_by_user_id" in query:
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            if "FROM exam_variant" in query and "variant_id" in query:
+                if not variant_exists:
+                    return None
+                return {
+                    "variant_id": 1,
+                    "exam_id": 10,
+                    "variant_label": "A",
+                    "status": "generated",
+                    "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                }
+            return None
+
+        return side
+
+    def test_returns_valid_answer_key_for_owned_variant(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._answer_key_side_effect()
+        mock_db.fetch.return_value = [
+            {
+                "variant_question_id": 100,
+                "question_number": 1,
+                "question_text": "What is 1 + 1?",
+                "option_label": "A",
+                "option_text": "1",
+                "is_correct": False,
+            },
+            {
+                "variant_question_id": 100,
+                "question_number": 1,
+                "question_text": "What is 1 + 1?",
+                "option_label": "B",
+                "option_text": "2",
+                "is_correct": True,
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1/answer-key",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["variant_label"] == "A"
+        assert body["exam_title"] == "Midterm"
+        assert body["is_valid"] is True
+        assert body["issue_count"] == 0
+        assert body["questions"][0]["correct_labels"] == ["B"]
+        assert body["questions"][0]["correct_options"][0]["option_text"] == "2"
+
+    def test_reports_missing_correct_answer_mapping(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._answer_key_side_effect()
+        mock_db.fetch.return_value = [
+            {
+                "variant_question_id": 100,
+                "question_number": 1,
+                "question_text": "What is 1 + 1?",
+                "option_label": "A",
+                "option_text": "1",
+                "is_correct": False,
+            },
+            {
+                "variant_question_id": 100,
+                "question_number": 1,
+                "question_text": "What is 1 + 1?",
+                "option_label": "B",
+                "option_text": "2",
+                "is_correct": False,
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1/answer-key",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["is_valid"] is False
+        assert body["issue_count"] == 1
+        assert body["questions"][0]["is_valid"] is False
+        assert body["issues"][0]["question_number"] == 1
+        assert "No correct answer" in body["issues"][0]["issue"]
+
+    def test_reports_missing_answer_options_mapping(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._answer_key_side_effect()
+        mock_db.fetch.return_value = [
+            {
+                "variant_question_id": 100,
+                "question_number": 1,
+                "question_text": "What is 1 + 1?",
+                "option_label": None,
+                "option_text": None,
+                "is_correct": None,
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1/answer-key",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["is_valid"] is False
+        assert body["issue_count"] == 2
+        assert any("No answer options" in issue["issue"] for issue in body["issues"])
+        assert any("No correct answer" in issue["issue"] for issue in body["issues"])
+
+    def test_answer_key_missing_variant_returns_404(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._answer_key_side_effect(variant_exists=False)
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/999/answer-key",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+    def test_answer_key_other_instructor_gets_404(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._answer_key_side_effect(owner_id=2)
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1/answer-key",
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404

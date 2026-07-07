@@ -113,6 +113,18 @@ def parse_question_aiken(
         if answer_match:
             answer_label = answer_match.group(1).upper()
 
+            if not options:
+                errors.append(
+                    QuestionImportRowError(
+                        row=index,
+                        message="ANSWER line found without any answer options",
+                    )
+                )
+                question_text_parts = []
+                options = []
+                start_row = index + 1
+                continue
+
             payload, source_meta, error = _build_question(
                 " ".join(question_text_parts),
                 options,

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
+import VariantAssignmentPanel from '../components/exams/VariantAssignmentPanel'
 import styles from './ExamDetailPage.module.css'
 
 export default function ExamDetailPage() {
@@ -53,6 +54,14 @@ export default function ExamDetailPage() {
 
       <section className={styles.panel}>
         <ExamVariantPanel examId={examId} examStatus={exam.status} />
+      </section>
+
+      <section className={styles.panel}>
+        <VariantAssignmentPanel 
+          examId={examId} 
+          offeringId={exam.offering_id} 
+          examStatus={exam.status} 
+        />
       </section>
     </div>
   )

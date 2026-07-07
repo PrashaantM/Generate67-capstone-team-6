@@ -4,6 +4,7 @@ import {
   generateVariants,
   regenerateVariants,
   fetchVariantDetail,
+  fetchVariantAnswerKey,
 } from '../../api/variants'
 import { fetchExamConstructionConfig } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
@@ -62,6 +63,11 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState(null)
   const [previewVariant, setPreviewVariant] = useState(null)
+
+  const [answerKeyOpen, setAnswerKeyOpen] = useState(false)
+  const [answerKeyLoading, setAnswerKeyLoading] = useState(false)
+  const [answerKeyError, setAnswerKeyError] = useState(null)
+  const [answerKey, setAnswerKey] = useState(null)
 
   const loadVariants = useCallback(async () => {
     setLoading(true)
@@ -198,6 +204,28 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setPreviewError(null)
   }
 
+  async function openAnswerKey(variantId) {
+    setAnswerKeyOpen(true)
+    setAnswerKeyLoading(true)
+    setAnswerKeyError(null)
+    setAnswerKey(null)
+    try {
+      const data = await fetchVariantAnswerKey(examId, variantId)
+      setAnswerKey(data)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setAnswerKeyError(typeof detail === 'string' ? detail : 'Failed to load answer key.')
+    } finally {
+      setAnswerKeyLoading(false)
+    }
+  }
+
+  function closeAnswerKey() {
+    setAnswerKeyOpen(false)
+    setAnswerKey(null)
+    setAnswerKeyError(null)
+  }
+
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -254,6 +282,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 <th>Status</th>
                 <th>Generated</th>
                 <th>Preview</th>
+                <th>Answer Key</th>
               </tr>
             </thead>
             <tbody>
@@ -271,6 +300,15 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                       onClick={() => openPreview(variant.variant_id)}
                     >
                       Preview
+                    </button>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className={`${styles.btn} ${styles.btnSecondary}`}
+                      onClick={() => openAnswerKey(variant.variant_id)}
+                    >
+                      Answer Key
                     </button>
                   </td>
                 </tr>
@@ -431,10 +469,155 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         </div>
       )}
 
+      {answerKeyOpen && (
+        <div className={styles.modalBackdrop} role="presentation" onClick={closeAnswerKey}>
+          <div
+            className={`${styles.modal} ${styles.modalWide}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="answer-key-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.modalHeader}>
+              <div>
+                <p className={styles.modalEyebrow}>Variant Validation</p>
+                <h3 id="answer-key-title" className={styles.modalTitle}>
+                  Answer Key
+                </h3>
+              </div>
+              {answerKey && (
+                <span
+                  className={`${styles.validationPill} ${
+                    answerKey.is_valid ? styles.validationPillValid : styles.validationPillInvalid
+                  }`}
+                >
+                  {answerKey.is_valid ? 'Valid' : `${answerKey.issue_count} issue(s)`}
+                </span>
+              )}
+            </div>
+
+            {answerKeyLoading && <div className={styles.loading}>Loading answer key…</div>}
+            {answerKeyError && (
+              <div className={`${styles.alert} ${styles.alertError}`}>{answerKeyError}</div>
+            )}
+
+            {answerKey && (
+              <div className={styles.answerKeyContent}>
+                <div className={styles.previewBanner}>
+                  <div>
+                    <h4 className={styles.previewTitle}>
+                      {answerKey.exam_title} — Version {answerKey.variant_label}
+                    </h4>
+                    <p className={styles.previewSubtitle}>
+                      Validate the same answer-key mapping used for exports and result grading.
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className={`${styles.validationBanner} ${
+                    answerKey.is_valid ? styles.validationBannerValid : styles.validationBannerInvalid
+                  }`}
+                  role={answerKey.is_valid ? 'status' : 'alert'}
+                >
+                  <span className={styles.validationIcon}>
+                    {answerKey.is_valid ? '✓' : '!'}
+                  </span>
+                  <span>
+                    {answerKey.is_valid
+                      ? 'Answer key is valid.'
+                      : `Answer key has ${answerKey.issue_count} issue(s).`}
+                  </span>
+                </div>
+
+                {answerKey.issues.length > 0 && (
+                  <div className={styles.issuePanel}>
+                    <strong>Validation issues</strong>
+                    <ul className={styles.issueList}>
+                      {answerKey.issues.map((issue) => (
+                        <li key={`${issue.question_number}-${issue.issue}`}>
+                          Q{issue.question_number}: {issue.issue}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className={styles.questionPreviewList}>
+                  {answerKey.questions.map((question) => (
+                    <article
+                      key={question.question_number}
+                      className={`${styles.questionPreviewCard} ${
+                        question.is_valid ? '' : styles.questionPreviewInvalid
+                      }`}
+                    >
+                      <div className={styles.questionPreviewHeader}>
+                        <span className={styles.questionBadge}>Q{question.question_number}</span>
+                        <span
+                          className={`${styles.questionStatus} ${
+                            question.is_valid ? styles.questionStatusValid : styles.questionStatusInvalid
+                          }`}
+                        >
+                          {question.is_valid ? 'Complete' : 'Needs review'}
+                        </span>
+                      </div>
+
+                      <p className={styles.questionPrompt}>{question.question_text}</p>
+
+                      <div className={styles.answerKeySummary}>
+                        <span className={styles.answerKeyLabel}>Correct label:</span>
+                        {question.correct_labels.length > 0 ? (
+                          <span className={styles.correctLabels}>
+                            {question.correct_labels.join(', ')}
+                          </span>
+                        ) : (
+                          <span className={styles.missingAnswer}>Missing</span>
+                        )}
+                      </div>
+
+                      {question.correct_options.length > 0 && (
+                        <div className={styles.optionStack}>
+                          {question.correct_options.map((option) => (
+                            <div
+                              key={option.option_label}
+                              className={`${styles.optionPreviewRow} ${styles.correctOption}`}
+                            >
+                              <span className={styles.answerMapping}>
+                                <span className={styles.answerMappingLabel}>
+                                  Selected label {option.option_label}
+                                </span>
+                                <span className={styles.answerMappingText}>
+                                  Mapped option text: {option.option_text}
+                                </span>
+                              </span>
+                              <span className={styles.correctMark}>✓</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSecondary}`}
+                onClick={closeAnswerKey}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {previewOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closePreview}>
           <div
-            className={styles.modal}
+            className={`${styles.modal} ${styles.modalWide}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="variant-preview-title"
@@ -446,26 +629,41 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               <div className={`${styles.alert} ${styles.alertError}`}>{previewError}</div>
             ) : previewVariant ? (
               <>
-                <h3 id="variant-preview-title" className={styles.modalTitle}>
-                  {previewVariant.exam_title} — Version {previewVariant.variant_label}
-                </h3>
+                <div className={styles.modalHeader}>
+                  <div>
+                    <p className={styles.modalEyebrow}>Student Copy Preview</p>
+                    <h3 id="variant-preview-title" className={styles.modalTitle}>
+                      {previewVariant.exam_title} — Version {previewVariant.variant_label}
+                    </h3>
+                  </div>
+                </div>
+
                 {previewVariant.instructions && (
-                  <p className={styles.modalText}>{previewVariant.instructions}</p>
+                  <div className={styles.instructionsBox}>
+                    <span>Instructions</span>
+                    <p>{previewVariant.instructions}</p>
+                  </div>
                 )}
-                <ol>
+
+                <div className={styles.questionPreviewList}>
                   {previewVariant.questions.map((question) => (
-                    <li key={question.question_number}>
-                      <p>{question.question_text}</p>
-                      <ul>
+                    <article key={question.question_number} className={styles.questionPreviewCard}>
+                      <div className={styles.questionPreviewHeader}>
+                        <span className={styles.questionBadge}>Q{question.question_number}</span>
+                      </div>
+
+                      <p className={styles.questionPrompt}>{question.question_text}</p>
+
+                      <div className={styles.optionStack}>
                         {question.answer_options.map((option) => (
-                          <li key={option.option_label}>
-                            {option.option_label}. {option.option_text}
-                          </li>
+                          <div key={option.option_label} className={styles.optionPreviewRow}>
+                            <span>{option.option_label}. {option.option_text}</span>
+                          </div>
                         ))}
-                      </ul>
-                    </li>
+                      </div>
+                    </article>
                   ))}
-                </ol>
+                </div>
               </>
             ) : null}
             <div className={styles.modalActions}>

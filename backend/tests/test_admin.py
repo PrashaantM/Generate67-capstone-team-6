@@ -15,7 +15,7 @@ These tests run without Docker / a live Postgres instance by:
 
 import os
 from contextlib import contextmanager
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from dotenv import load_dotenv
@@ -64,8 +64,17 @@ INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token()}"}
 # DB mock helpers
 # ---------------------------------------------------------------------------
 
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
 def _make_mock_db(fetchrow_side_effect=None, fetch_return=None, fetchrow_return=None):
     db = AsyncMock()
+    db.transaction = MagicMock(return_value=_FakeTransaction())
     if fetchrow_side_effect is not None:
         db.fetchrow.side_effect = fetchrow_side_effect
     elif fetchrow_return is not None:
