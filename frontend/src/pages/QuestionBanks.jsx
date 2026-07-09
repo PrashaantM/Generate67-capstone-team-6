@@ -1,21 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
+import { getBackendErrorMessage } from '../api/client'
 import styles from './QuestionBanks.module.css'
 
 function getErrorMessage(error, fallback) {
-  const detail = error?.response?.data?.detail
-
-  if (typeof detail === 'string') {
-    return detail
-  }
-
-  if (Array.isArray(detail)) {
-    const message = detail.map(item => item.msg || item.message).filter(Boolean).join(' ')
-    if (message) return message
-  }
-
-  return fallback
+  return getBackendErrorMessage(error, fallback)
 }
 
 export default function QuestionBanks() {
@@ -174,7 +164,7 @@ export default function QuestionBanks() {
               value={form.description}
               onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
             />
-            {formError && <p className={styles.fieldError}>{formError}</p>}
+            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
             <div className={styles.formActions}>
               <button type="submit" className={styles.primary} disabled={creating}>
                 {creating ? 'Creating...' : 'Create'}
@@ -264,7 +254,7 @@ export default function QuestionBanks() {
                   value={editForm.description}
                   onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))}
                 />
-                {editFormError && <p className={styles.fieldError}>{editFormError}</p>}
+                {editFormError && <p className={styles.fieldError} role="alert">{editFormError}</p>}
                 <div className={styles.formActions} style={{ marginTop: '0.5rem' }}>
                   <button type="submit" className={styles.primary} disabled={savingEdit}>
                     {savingEdit ? 'Saving...' : 'Save'}

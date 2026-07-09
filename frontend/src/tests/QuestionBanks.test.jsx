@@ -129,6 +129,20 @@ describe('QuestionBanks page', () => {
     expect(await screen.findByText('Bank name already exists')).toBeInTheDocument()
   })
 
+  it('shows exact duplicate question bank message when creation fails', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    createQuestionBank.mockRejectedValue({
+      response: { data: { detail: 'A question bank with this name already exists for this course.' } },
+    })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    fireEvent.change(screen.getByPlaceholderText('Bank Name'), { target: { value: 'Midterm Bank' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A question bank with this name already exists for this course.')
+  })
+
   it('edits a question bank', async () => {
     const updated = { bank_id: 1, bank_name: 'Renamed Bank', course_id: 1, status: 'active' }
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
@@ -163,6 +177,22 @@ describe('QuestionBanks page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Update failed')).toBeInTheDocument()
+  })
+
+  it('shows exact duplicate question bank message when editing fails', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    updateQuestionBank.mockRejectedValue({
+      response: { data: { detail: 'A question bank with this name already exists for this course.' } },
+    })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const nameInput = screen.getByDisplayValue('Midterm Bank')
+    fireEvent.change(nameInput, { target: { value: 'Final Bank' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A question bank with this name already exists for this course.')
   })
 
   it('archives an active bank', async () => {
