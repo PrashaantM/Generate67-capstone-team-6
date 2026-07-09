@@ -15,6 +15,18 @@ class FakePool:
     async def fetchrow(self, query, *args):
         first_arg = args[0] if args else None
 
+        # duplicate course lookup
+        if "SELECT course_id" in query and "LOWER(TRIM(course_code))" in query:
+            if args[1].lower() == "cosc310":
+                return {"course_id": 99}
+            return None
+
+        # duplicate course offering lookup
+        if "SELECT offering_id" in query and "LOWER(TRIM(section))" in query:
+            if args[1] == "001" and args[2].lower() == "winter term 1" and args[3] == 2026:
+                return {"offering_id": 99}
+            return None
+
         # create course offering
         if "INSERT INTO course_offering" in query:
             return {
@@ -278,7 +290,7 @@ def test_create_course():
         headers=auth_headers(),
         json={
             "course_name": "Software Engineering",
-            "course_code": "COSC310",
+            "course_code": "COSC311",
             "course_description": "Project-based software engineering course",
         },
     )
@@ -286,8 +298,36 @@ def test_create_course():
     assert response.status_code == 201
     data = response.json()
     assert data["course_name"] == "Software Engineering"
-    assert data["course_code"] == "COSC310"
+    assert data["course_code"] == "COSC311"
     assert data["status"] == "active"
+
+
+def test_create_course_rejects_duplicate_course_code():
+    response = client.post(
+        "/api/v1/courses",
+        headers=auth_headers(),
+        json={
+            "course_name": "Software Engineering",
+            "course_code": "COSC310",
+            "course_description": "Project-based software engineering course",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A course with this course code already exists"
+
+
+def test_update_course_rejects_duplicate_course_code():
+    response = client.patch(
+        "/api/v1/courses/1",
+        headers=auth_headers(),
+        json={
+            "course_code": "COSC310",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A course with this course code already exists"
 
 
 def test_list_courses():
@@ -449,7 +489,7 @@ def test_create_course_offering():
         headers=auth_headers(),
         json={
             "course_id": 1,
-            "section": "001",
+            "section": "002",
             "term": "Winter Term 1",
             "year": 2026,
         },
@@ -459,10 +499,41 @@ def test_create_course_offering():
     data = response.json()
     assert data["offering_id"] == 1
     assert data["course_id"] == 1
-    assert data["section"] == "001"
+    assert data["section"] == "002"
     assert data["term"] == "Winter Term 1"
     assert data["year"] == 2026
     assert data["status"] == "active"
+
+
+def test_create_course_offering_rejects_duplicate_details():
+    response = client.post(
+        "/api/v1/courses/1/offerings",
+        headers=auth_headers(),
+        json={
+            "course_id": 1,
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2026,
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A course offering with these details already exists"
+
+
+def test_update_course_offering_rejects_duplicate_details():
+    response = client.patch(
+        "/api/v1/courses/1/offerings/1",
+        headers=auth_headers(),
+        json={
+            "section": "001",
+            "term": "Winter Term 1",
+            "year": 2026,
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A course offering with these details already exists"
 
 
 def test_create_course_offering_rejects_course_id_mismatch():
@@ -528,7 +599,7 @@ def test_update_course_offering():
         "/api/v1/courses/1/offerings/1",
         headers=auth_headers(),
         json={
-            "section": "002",
+            "section": "003",
             "term": "Winter Term 2",
             "year": 2027,
         },
@@ -537,7 +608,7 @@ def test_update_course_offering():
     assert response.status_code == 200
     data = response.json()
     assert data["offering_id"] == 1
-    assert data["section"] == "002"
+    assert data["section"] == "003"
     assert data["term"] == "Winter Term 2"
     assert data["year"] == 2027
     assert data["status"] == "active"
