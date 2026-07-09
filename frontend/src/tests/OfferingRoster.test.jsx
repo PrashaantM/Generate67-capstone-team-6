@@ -167,7 +167,9 @@ describe('add student form', () => {
   })
 
   it('shows duplicate roster error from api', async () => {
-    addRosterStudent.mockRejectedValueOnce({ response: { status: 409 } })
+    addRosterStudent.mockRejectedValueOnce({
+      response: { data: { detail: 'Student is already on this roster.' } },
+    })
     renderPage()
     await screen.findByText('Ada')
 

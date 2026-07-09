@@ -7,6 +7,7 @@ import {
   removeRosterStudent,
 } from '../api/roster'
 import { fetchCourseOfferings } from '../api/courses'
+import { getBackendErrorMessage } from '../api/client'
 import styles from './OfferingRoster.module.css'
 
 const EMPTY_FORM = {
@@ -66,8 +67,7 @@ export default function OfferingRoster() {
         }
       }
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setLoadError(typeof detail === 'string' ? detail : 'Failed to load roster')
+      setLoadError(getBackendErrorMessage(err, 'Failed to load roster'))
       setStudents([])
     } finally {
       setLoading(false)
@@ -108,14 +108,7 @@ export default function OfferingRoster() {
       setSuccessMessage('Student added to roster.')
       await loadRoster()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      if (typeof detail === 'string') {
-        setActionError(detail)
-      } else if (err.response?.status === 409) {
-        setActionError('Student is already on this roster.')
-      } else {
-        setActionError('Failed to add student.')
-      }
+      setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
     } finally {
       setSubmitting(false)
     }
@@ -129,8 +122,7 @@ export default function OfferingRoster() {
       setSuccessMessage('Student removed from roster.')
       await loadRoster()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setActionError(typeof detail === 'string' ? detail : 'Failed to remove student.')
+      setActionError(getBackendErrorMessage(err, 'Failed to remove student.'))
     }
   }
 
@@ -158,7 +150,7 @@ export default function OfferingRoster() {
       } else if (typeof detail === 'string') {
         setImportErrors([{ row: 0, message: detail }])
       } else {
-        setImportErrors([{ row: 0, message: 'CSV import failed.' }])
+        setImportErrors([{ row: 0, message: getBackendErrorMessage(err, 'CSV import failed.') }])
       }
     } finally {
       setImporting(false)
@@ -184,8 +176,8 @@ export default function OfferingRoster() {
         </div>
       </div>
 
-      {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
-      {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}
+      {loadError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{loadError}</div>}
+      {actionError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{actionError}</div>}
       {successMessage && (
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
@@ -276,7 +268,7 @@ export default function OfferingRoster() {
           </p>
         </form>
         {importErrors.length > 0 && (
-          <div className={`${styles.alert} ${styles.alertError}`} style={{ marginTop: 12 }}>
+          <div className={`${styles.alert} ${styles.alertError}`} style={{ marginTop: 12 }} role="alert">
             <strong>CSV validation failed:</strong>
             <ul className={styles.errorList}>
               {importErrors.map((err) => (
