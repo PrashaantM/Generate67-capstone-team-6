@@ -30,6 +30,13 @@ class CreateInstructorRequest(BaseModel):
             raise ValueError("must be at least 8 characters")
         return v
 
+    @field_validator("department")
+    @classmethod
+    def clean_department(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.strip():
+            return None
+        return v.strip() if v is not None else v
+
 
 class InstructorResponse(BaseModel):
     user_id: int
@@ -54,6 +61,13 @@ class UpdateInstructorRequest(BaseModel):
     def not_empty(cls, v: Optional[str]) -> Optional[str]:
         if v is not None and not v.strip():
             raise ValueError("must not be blank")
+        return v.strip() if v is not None else v
+
+    @field_validator("department")
+    @classmethod
+    def clean_department(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.strip():
+            return None
         return v.strip() if v is not None else v
 
 
