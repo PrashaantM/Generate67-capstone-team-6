@@ -99,6 +99,48 @@ it('creates a course from the modal', async () => {
   expect(fetchCourses).toHaveBeenCalledTimes(2)
 })
 
+it('shows backend validation message when course creation fails', async () => {
+  const user = userEvent.setup()
+  createCourse.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'A course with this course code already exists.',
+      },
+    },
+  })
+
+  renderCourses()
+
+  await user.click(await screen.findByRole('button', { name: /\+ create course/i }))
+
+  const dialog = screen.getByRole('heading', { name: 'Create Course' }).closest('div')
+
+  await user.type(within(dialog).getByLabelText(/course code/i), 'COSC499')
+  await user.type(within(dialog).getByLabelText(/course name/i), 'Capstone Project')
+
+  await user.click(within(dialog).getByRole('button', { name: /^create course$/i }))
+
+  expect(await screen.findAllByText('A course with this course code already exists.')).toHaveLength(2)
+})
+
+it('shows fallback message when course creation fails without backend detail', async () => {
+  const user = userEvent.setup()
+  createCourse.mockRejectedValue(new Error('Network error'))
+
+  renderCourses()
+
+  await user.click(await screen.findByRole('button', { name: /\+ create course/i }))
+
+  const dialog = screen.getByRole('heading', { name: 'Create Course' }).closest('div')
+
+  await user.type(within(dialog).getByLabelText(/course code/i), 'COSC101')
+  await user.type(within(dialog).getByLabelText(/course name/i), 'Intro CS')
+
+  await user.click(within(dialog).getByRole('button', { name: /^create course$/i }))
+
+  expect(await screen.findAllByText('Failed to create course.')).toHaveLength(2)
+})
+
 it('edits an active course', async () => {
   const user = userEvent.setup()
   updateCourse.mockResolvedValue({ data: courses[0] })
@@ -121,6 +163,48 @@ it('edits an active course', async () => {
       course_description: 'ExamForge course',
     })
   })
+})
+
+it('shows backend validation message when course update fails', async () => {
+  const user = userEvent.setup()
+  updateCourse.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'A course with this course code already exists.',
+      },
+    },
+  })
+
+  renderCourses()
+
+  await screen.findByText('COSC499')
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+  const codeInput = screen.getByLabelText(/course code/i)
+  await user.clear(codeInput)
+  await user.type(codeInput, 'COSC310')
+
+  await user.click(screen.getByRole('button', { name: /save course/i }))
+
+  expect(await screen.findAllByText('A course with this course code already exists.')).toHaveLength(2)
+})
+
+it('shows fallback message when course update fails without backend detail', async () => {
+  const user = userEvent.setup()
+  updateCourse.mockRejectedValue(new Error('Network error'))
+
+  renderCourses()
+
+  await screen.findByText('COSC499')
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+  const nameInput = screen.getByLabelText(/course name/i)
+  await user.clear(nameInput)
+  await user.type(nameInput, 'Updated Capstone')
+
+  await user.click(screen.getByRole('button', { name: /save course/i }))
+
+  expect(await screen.findAllByText('Failed to update course.')).toHaveLength(2)
 })
 
 it('archives an active course', async () => {
