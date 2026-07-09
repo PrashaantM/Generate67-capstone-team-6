@@ -107,6 +107,32 @@ describe("ResultsUploadPage", () => {
     ).toBeInTheDocument()
   })
 
+  it("shows exact backend validation message when upload fails", async () => {
+    const user = userEvent.setup()
+
+    uploadExamResults.mockRejectedValueOnce({
+      response: {
+        data: {
+          detail: "Row 2: email must be a valid email address.",
+        },
+      },
+    })
+
+    renderPage()
+
+    const file = new File(["bad csv"], "bad-results.csv", {
+      type: "text/csv",
+    })
+
+    await user.type(screen.getByLabelText(/exam id/i), "1")
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+
+    expect(
+      await screen.findByRole("alert")
+    ).toHaveTextContent("Row 2: email must be a valid email address.")
+  })
+
   it("navigates to analysis page after successful upload", async () => {
     const user = userEvent.setup()
 
