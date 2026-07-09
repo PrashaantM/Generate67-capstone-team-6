@@ -1,12 +1,26 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 class QuestionBankCreate(BaseModel):
-    course_id: int
+    course_id: int = Field(..., gt=0)
     bank_name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
+
+    @field_validator("bank_name")
+    @classmethod
+    def bank_name_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            return None
+        return value.strip() if value is not None else value
 
 class QuestionBankResponse(BaseModel):
     bank_id: int
@@ -50,6 +64,20 @@ class QuestionBankUpdate(BaseModel):
     bank_name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
     status: Literal["active", "archived"] | None = None
+
+    @field_validator("bank_name")
+    @classmethod
+    def bank_name_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip() if value is not None else value
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            return None
+        return value.strip() if value is not None else value
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> "QuestionBankUpdate":
