@@ -12,6 +12,45 @@ export function setUnauthorizedHandler(handler) {
   _onUnauthorized = handler
 }
 
+export function getBackendErrorMessage(error, fallback = 'Something went wrong.') {
+  const detail = error?.response?.data?.detail
+
+  if (typeof detail === 'string') {
+    return detail
+  }
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') {
+          return item
+        }
+
+        if (typeof item?.msg === 'string') {
+          return item.msg
+        }
+
+        if (typeof item?.message === 'string') {
+          return item.message
+        }
+
+        return null
+      })
+      .filter(Boolean)
+      .join('\n')
+  }
+
+  if (typeof detail?.message === 'string') {
+    return detail.message
+  }
+
+  if (typeof error?.response?.data?.message === 'string') {
+    return error.response.data.message
+  }
+
+  return fallback
+}
+
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
   if (token) {
