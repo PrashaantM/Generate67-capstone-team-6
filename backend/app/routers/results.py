@@ -3,6 +3,7 @@ from io import StringIO
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -20,13 +21,19 @@ REQUIRED_COLUMNS = {
     "variant_label",
 }
 
+_EMAIL_VALIDATOR = TypeAdapter(EmailStr)
+
 
 def _question_number(column_name: str) -> int:
     return int(column_name.lower().replace("q", ""))
 
 
 def _read_csv_rows(file_contents: bytes) -> tuple[list[dict[str, str]], list[str]]:
-    decoded = file_contents.decode("utf-8-sig")
+    try:
+        decoded = file_contents.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="CSV file is not valid UTF-8.")
+
     reader = csv.DictReader(StringIO(decoded))
 
     if not reader.fieldnames:
@@ -49,10 +56,38 @@ def _read_csv_rows(file_contents: bytes) -> tuple[list[dict[str, str]], list[str
         raise HTTPException(
             status_code=400,
             detail="CSV must include question columns such as q1, q2, q3.",
-        )
+    )
+
+    rows = list(reader)
+
+    if not rows:
+        raise HTTPException(status_code=400, detail="CSV file has no student rows.")
+
+    for row_number, row in enumerate(rows, start=2):
+        for column in REQUIRED_COLUMNS:
+            if not (row.get(column) or "").strip():
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Row {row_number}: Missing required field: {column}.",
+                )
+
+        try:
+            _EMAIL_VALIDATOR.validate_python(row["email"].strip())
+        except ValidationError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Row {row_number}: Invalid email address.",
+            )
+
+        for question_column in question_columns:
+            if not (row.get(question_column) or "").strip():
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Row {row_number}: Missing answer for {question_column}.",
+                )
 
     question_columns.sort(key=_question_number)
-    return list(reader), question_columns
+    return rows, question_columns
 
 
 async def _verify_exam_owner(db: Any, exam_id: int, instructor_id: int) -> None:
@@ -133,24 +168,25 @@ async def upload_exam_results(
     file_contents = await file.read()
     rows, question_columns = _read_csv_rows(file_contents)
 
-    upload = await db.fetchrow(
-        """
-        INSERT INTO result_upload (
-            exam_id,
-            uploaded_by_user_id,
-            file_name,
-            status
-        )
-        VALUES ($1, $2, $3, 'uploaded')
-        RETURNING upload_id, status
-        """,
-        exam_id,
-        int(current_user["sub"]),
-        file.filename,
-    )
-
     students_imported = 0
     responses_imported = 0
+
+    async with db.transaction():
+        upload = await db.fetchrow(
+            """
+            INSERT INTO result_upload (
+                exam_id,
+                uploaded_by_user_id,
+                file_name,
+                status
+            )
+            VALUES ($1, $2, $3, 'uploaded')
+            RETURNING upload_id, status
+            """,
+            exam_id,
+            int(current_user["sub"]),
+            file.filename,
+        )
 
     for row in rows:
         variant_label = row["variant_label"].strip()
