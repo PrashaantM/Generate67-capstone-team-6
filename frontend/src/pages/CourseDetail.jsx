@@ -8,6 +8,7 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
+import { getBackendErrorMessage } from '../api/client'
 import CourseOfferingList from '../components/courseOffering/CourseOfferingList'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import styles from './CourseDetail.module.css'
@@ -48,11 +49,13 @@ export default function CourseDetail() {
 
   function openCreateOfferingModal() {
     setEditingOffering(null)
+    setError('')
     setShowOfferingModal(true)
   }
 
   function openEditOfferingModal(offering) {
     setEditingOffering(offering)
+    setError('')
     setShowOfferingModal(true)
   }
 
@@ -75,11 +78,10 @@ export default function CourseDetail() {
       closeOfferingModal()
       await loadCourseWorkspace()
     } catch (err) {
-      const detail = err.response?.data?.detail
       const fallback = editingOffering
         ? 'Failed to update course offering.'
         : 'Failed to create course offering.'
-      setError(typeof detail === 'string' ? detail : fallback)
+      setError(getBackendErrorMessage(err, fallback))
     } finally {
       setSaving(false)
     }
@@ -92,8 +94,8 @@ export default function CourseDetail() {
     try {
       await archiveCourseOffering(courseId, offeringId)
       await loadCourseWorkspace()
-    } catch {
-      setError('Failed to archive course offering.')
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Failed to archive course offering.'))
     } finally {
       setSaving(false)
     }
@@ -106,8 +108,8 @@ export default function CourseDetail() {
     try {
       await unarchiveCourseOffering(courseId, offeringId)
       await loadCourseWorkspace()
-    } catch {
-      setError('Failed to unarchive course offering.')
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Failed to unarchive course offering.'))
     } finally {
       setSaving(false)
     }
@@ -181,6 +183,7 @@ export default function CourseDetail() {
           courseId={courseId}
           offering={editingOffering}
           saving={saving}
+          error={error}
           onClose={closeOfferingModal}
           onSubmit={handleSaveOffering}
         />
