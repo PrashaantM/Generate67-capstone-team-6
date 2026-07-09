@@ -68,6 +68,49 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
     return course
 
 
+async def ensure_course_code_is_unique(
+    user_id: int,
+    course_code: str,
+    db,
+    course_id: int | None = None,
+) -> None:
+    """
+    Prevents instructors from creating or updating duplicate active course codes.
+    """
+    if course_id is None:
+        existing_course = await db.fetchrow(
+            """
+            SELECT course_id
+            FROM course
+            WHERE created_by_user_id = $1
+              AND LOWER(TRIM(course_code)) = LOWER(TRIM($2))
+              AND status != 'archived'
+            """,
+            user_id,
+            course_code,
+        )
+    else:
+        existing_course = await db.fetchrow(
+            """
+            SELECT course_id
+            FROM course
+            WHERE created_by_user_id = $1
+              AND LOWER(TRIM(course_code)) = LOWER(TRIM($2))
+              AND course_id != $3
+              AND status != 'archived'
+            """,
+            user_id,
+            course_code,
+            course_id,
+        )
+
+    if existing_course is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A course with this course code already exists",
+        )
+
+
 def ensure_course_is_active(course) -> None:
     """
     Blocks management actions on archived courses.
@@ -103,6 +146,8 @@ async def create_course(
     Creates a new active course for the logged-in instructor.
     """
     user_id = get_current_user_id(current_user)
+
+    await ensure_course_code_is_unique(user_id, payload.course_code, db)
 
     row = await db.fetchrow(
         """
@@ -202,6 +247,9 @@ async def update_course(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No fields to update",
         )
+
+    if "course_code" in updates:
+        await ensure_course_code_is_unique(user_id, updates["course_code"], db, course_id)
 
     set_parts = [f"{field} = ${index + 3}" for index, field in enumerate(updates.keys())]
 
@@ -347,6 +395,59 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
     return offering
 
 
+async def ensure_course_offering_is_unique(
+    course_id: int,
+    section: str,
+    term: str,
+    year: int,
+    db,
+    offering_id: int | None = None,
+) -> None:
+    """
+    Prevents instructors from creating or updating duplicate active course offerings.
+    """
+    if offering_id is None:
+        existing_offering = await db.fetchrow(
+            """
+            SELECT offering_id
+            FROM course_offering
+            WHERE course_id = $1
+              AND LOWER(TRIM(section)) = LOWER(TRIM($2))
+              AND LOWER(TRIM(term)) = LOWER(TRIM($3))
+              AND year = $4
+              AND status != 'archived'
+            """,
+            course_id,
+            section,
+            term,
+            year,
+        )
+    else:
+        existing_offering = await db.fetchrow(
+            """
+            SELECT offering_id
+            FROM course_offering
+            WHERE course_id = $1
+              AND LOWER(TRIM(section)) = LOWER(TRIM($2))
+              AND LOWER(TRIM(term)) = LOWER(TRIM($3))
+              AND year = $4
+              AND offering_id != $5
+              AND status != 'archived'
+            """,
+            course_id,
+            section,
+            term,
+            year,
+            offering_id,
+        )
+
+    if existing_offering is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A course offering with these details already exists",
+        )
+
+
 def ensure_offering_is_active(offering) -> None:
     """
     Blocks management actions on archived offerings.
@@ -401,6 +502,14 @@ async def create_course_offering(
 
     course = await get_owned_course_or_404(course_id, user_id, db)
     ensure_course_is_active(course)
+
+    await ensure_course_offering_is_unique(
+        course_id,
+        payload.section,
+        payload.term,
+        payload.year,
+        db,
+    )
 
     row = await db.fetchrow(
         """
@@ -512,6 +621,19 @@ async def update_course_offering(
         )
 
     validate_offering_update_dates(offering, updates)
+
+    duplicate_section = updates.get("section", offering["section"])
+    duplicate_term = updates.get("term", offering["term"])
+    duplicate_year = updates.get("year", offering["year"])
+
+    await ensure_course_offering_is_unique(
+        course_id,
+        duplicate_section,
+        duplicate_term,
+        duplicate_year,
+        db,
+        offering_id,
+    )
 
     set_parts = [f"{field} = ${index + 2}" for index, field in enumerate(updates.keys())]
 
