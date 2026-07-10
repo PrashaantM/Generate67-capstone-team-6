@@ -4,6 +4,7 @@ Thumbs.db
 # Environment files: never commit secrets
 .env
 .env.local
+.env.copy
 .env.*.local
 .venv/
 
