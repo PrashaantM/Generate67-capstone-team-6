@@ -1,3 +1,98 @@
+## 7/7 - 7/9
+
+### Timesheet
+Clockify report
+![alt text](kohei-11-clockify.png)
+- Total hours this cycle: 6:11:07
+
+### Current Tasks (Provide sufficient detail)
+
+  * #338 Clean up demo data after integration tests run (PR#344)
+      * In review. Integration tests were leaving their seeded dummy data in the DB. This PR adds scoped DELETEs (by test-created IDs, in FK-safe order) after each test so it doesn't leak into later test/demo views. Test-code only. Addressed PrashaantM's review by moving teardown into try/finally + rollback so cleanup runs even when an assertion fails. All 54 integration tests pass. Closes #338.
+
+  * Checking implemented features
+      * Ran the system end-to-end to verify which features had actually been implemented and to surface where bugs existed. Worked through the running application feature by feature (checking real behavior rather than reading code), comparing observed behavior against the intended feature set.
+
+  * Create Issues
+      * Following the Team Meeting: Find bugs, created GitHub issues from the pooled bugs after they had been grouped by type, so each defect could be tracked and assigned.
+
+  * Team Meeting: Find bugs
+      * Team meeting where each member brought the bugs they had found and the group sorted them by type/category, forming the basis for the subsequent issue creation.
+
+  * Team meeting with Ishaan: work on both issues
+      * Split the categorized bugs with Ishaan: I took on a small part of his issue, and we decided he would solo-own the large issue (backend bidirectional data connectivity, updating related data across the system when results/analysis are uploaded). Also clarified the concrete scope of this issue.
+
+### Progress Update (since 7/7)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>#338 Clean up demo data after integration tests (PR #344)
+        </td>
+        <td>In review
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Checking implemented features
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Create Issues
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Team Meeting: Find bugs
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Team meeting with Ishaan: work on both issues
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+We managed to hit the MVP deadline this past Tuesday, but the speed of getting there (and the rushed reviews that speed forced) surfaced a large number of bugs. That lines up with last cycle's goal, which called out fixing latent bugs and consolidating after the MVP as the priority. This cycle we acted on that: rather than pushing new features, the team ran a dedicated bug hunt, sorted the findings by type, and turned them into tracked issues, so we're now working off a concrete list toward fixing them before next Tuesday's peer testing.
+
+For the assigned fixes, we set a plan of PR by Friday 7pm and merged by Saturday 3pm, so those should be done before the next cycle. Overall the process feels on track: the shift the last cycle goal described (from feature build-out to consolidation) is actually happening, and the bug-hunt-then-triage flow gave the team a shared, prioritized view of what MVP left behind instead of everyone chasing bugs individually.
+
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+Fix the bugs currently assigned to me and continue picking up newly assigned ones as they come out of team meetings, with the goal of having them resolved in time to demo a bug-free build at next week's peer testing (Tuesday). Currently assigned:
+
+- #339 Fix: Archived data should be read-only (tracking issue, 0/4) — including its sub-issues #340 (archived courses), #341 (archived course offerings), #342 (archived question banks), #343 (archived questions)
+- #337 Fix: replace dummy Upload History with real result upload data
+- #336 Fix: Allow adding student to different course offerings at the same course
+
+These follow the PR-by-Friday-7pm / merged-by-Saturday-3pm plan set this cycle, so the assigned set should be cleared before the next cycle.
+
+---
+
 ## 6/26 - 7/6
 
 ### Timesheet
