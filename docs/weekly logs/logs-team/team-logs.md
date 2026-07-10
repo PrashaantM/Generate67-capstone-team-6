@@ -107,8 +107,6 @@ The major Feature Set #1 components now exist, but several workflows are still o
 | Student-version tracking | Track which students completed which generated exam version and keep labels consistent through assignment, upload, and analysis | Ishaan Singh Yadav |
 | Frontend workflow cleanup | Remove hardcoded or misleading data, improve linked navigation, and make the instructor workflow behave as one connected product | Ishaan Singh Yadav |
 | UI consistency planning | Standardize global fonts, colors, spacing, buttons, icons, hover states, status labels, modals, and page-specific styles | Ishaan Singh Yadav / shared frontend cleanup |
-| Validation integration follow-up | Verify all validation PRs remain correct after the stacked backend and frontend changes merge into development | Khushi Lakshmi Kishan |
-| Integration review | Continue reviewing teammate PRs and resolve conflicts caused by validation-response changes or changed variant-label formats | Khushi Lakshmi Kishan |
 | Issue 338 | Complete review and merge integration-test data cleanup | Kohei Sawabe |
 | Issue 339 | Make archived data read-only across archived courses, offerings, question banks, and questions | Kohei Sawabe |
 | Issue 337 | Replace hardcoded result-upload history with real backend data | Kohei Sawabe |
