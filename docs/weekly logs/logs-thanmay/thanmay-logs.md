@@ -1,3 +1,141 @@
+## 7/7 - 7/9
+
+### Timesheet
+Clockify report
+![alt text](thanmay-9-clockify.png)
+- Total hours this cycle: 04:11:00
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feature 5: Link to offering roster from courses UI (Issue#258, PR#262)
+      * Completed (merged). Added navigation from the course/offering workflow to the roster page so instructors can manage students without manually entering the roster URL. This closes the last Feature 5 navigation gap after roster schema (#179), roster API (#180), CSV import (#197), and roster UI (#204). Merged into `dev`, closing #258. Frontend, M1. Parent: #155. UR2.8.
+
+  * Fix: Instructor password recovery flow (Issue#283, PR#289)
+      * Completed (merged). Replaced the login-page mailto placeholder with a real reset flow: `08_password_reset_token.sql`, request/confirm API endpoints (`POST /api/v1/auth/password-reset/request` and `/confirm`), and `/forgot-password` + `/reset-password` frontend pages with tests. Development mode returns `reset_url` for local testing (SMTP not wired yet). Closes #283. UR2.1. Feature 1.
+
+  * Fix: Expand analysis tools beyond similarity-only view (Issue#286, PR#294)
+      * Completed (merged). Added `GET /api/v1/analysis/exams/{exam_id}/summary` for class average/median/min/max, score distribution, per-question performance, and per-variant comparison. Expanded `ExamAnalysisPage` to show summary cards, distribution bars, question table, variant table, and the existing similarity section. Closes #286. UR2.12 / UR2.24. Feature 14.
+
+  * Fix: Exam builder workflow, numeric variants, and exports nav (Issue#308, PR#314)
+      * Closed (not merged). Opened PR targeting `dev` to merge Configure into Select (2-step wizard), switch variant labels from letters to numbers (`"1"`, `"2"`, …) for results CSV compatibility, improve variant assignment UX (auto-assign + local state patch), and restore Exports in the sidebar. PR #314 was closed after overlapping fixes merged via PR #315/#318. Re-tested the merged flow on `dev`.
+
+  * Checking implemented features (Feature 5 & Feature 13 focus)
+      * Ran the system end-to-end on latest `dev` (Docker) for my owned areas: course → offering → roster (Feature 5) and exam → variants → assignment → export/results path (Feature 13). Compared observed behavior against the requirements PDF and MVP plan, and noted gaps for peer testing (e.g. finalize exam UI missing, dummy upload history on results page).
+
+  * Team Meeting: Find bugs
+      * Team meeting where each member brought bugs found during post-MVP testing. Group sorted findings by type (workflow, validation, UI, backend connectivity) to form the fix backlog before peer testing.
+
+  * Create Issues
+      * Helped turn pooled bugs into tracked GitHub issues so defects could be assigned with the PR-by-Friday / merged-by-Saturday plan.
+
+  * Review peer individual logs (PR#303, PR#304, PR#310)
+      * Reviewed and approved Kohei, Gabriel, and Ishaan Week 6 individual log PRs targeting `logs`.
+
+  * MVP / presentation prep (Feature 5 & Feature 13)
+      * Prepared demo talking points for student roster management (UR2.8) and exam variant generation + student-variant assignment (UR2.10, UR2.13, UR2.16), including PR chain (#179, #180, #197, #204, #262 and #218, #230, #234, #261–#263, #279, #299).
+
+### Progress Update (since 7/7)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster nav link (Issue #258, PR #262)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Password recovery (Issue #283, PR #289)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Analysis summary (Issue #286, PR #294)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Exam builder / variants / exports (Issue #308, PR #314)
+        </td>
+        <td>Closed (superseded by PR #315/#318)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Checking implemented features (Feature 5 & 13)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Team Meeting: Find bugs
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Create Issues
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review peer logs (PR #303, #304, #310)
+        </td>
+        <td>Completed
+        </td>
+        <td>XS
+        </td>
+    </tr>
+    <tr>
+        <td>MVP / presentation prep (Feature 5 & 13)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+We hit the MVP deadline, but moving fast left a long bug list. This cycle shifted from new feature work to consolidation: I merged the remaining Feature 5 navigation piece (#262), shipped password recovery (#289) and richer exam analysis (#294), and tried to close the exam-builder/variant integration gap (#308 via #314, with equivalent fixes landing as #315/#318). I also ran end-to-end checks on Feature 5 rosters and Feature 13 variants against the requirements doc, which surfaced real workflow blockers—especially the missing finalize-exam action in the UI and dummy upload history on the results page.
+
+The bug-hunt meeting and issue creation helped turn scattered findings into a shared backlog instead of everyone fixing things in isolation. What was harder: stacked fixes touching the same exam-builder files (#314 vs #315/#318) meant extra coordination to avoid duplicate PRs. For peer testing, Feature 5 is demo-ready end-to-end; Feature 13 is mostly on `dev` but the full instructor flow still depends on finalize + results upload working cleanly.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+Fix bugs assigned to me from the post-MVP backlog and support peer testing (Tuesday), with the PR-by-Friday-7pm / merged-by-Saturday-3pm plan. Priority items tied to my features:
+
+- Fix: Add finalize-exam action in the UI so variant generation and assignment work without manual API calls
+- Fix: Variant assignment / exam-builder UX follow-ups from peer testing
+- Fix: Replace dummy Upload History on results page (if assigned)
+- Continue teammate PR reviews (2 approvals required for `dev`)
+- Demo Feature 5 (roster CRUD + CSV import) and Feature 13 (generate variants, assign students, align with results CSV) at peer testing
+
+---
+
 ## 6/26 - 7/6
 
 ### Timesheet
