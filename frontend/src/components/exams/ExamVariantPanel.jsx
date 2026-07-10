@@ -9,12 +9,6 @@ import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
 
-const STRATEGIES = [
-  { value: 'both', label: 'Shuffle questions and answers' },
-  { value: 'questions', label: 'Shuffle questions only' },
-  { value: 'answers', label: 'Shuffle answers only' },
-]
-
 function validateCount(rawCount) {
   const parsed = Number(rawCount)
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_VARIANTS) {
@@ -34,7 +28,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
 
   const [generateOpen, setGenerateOpen] = useState(false)
   const [count, setCount] = useState('2')
-  const [strategy, setStrategy] = useState('both')
   const [countError, setCountError] = useState(null)
 
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -94,13 +87,21 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setActionError(null)
     setSuccessMessage(null)
     try {
-      const payload = { count: Number(count), strategy }
+      const priorCount = variants.length
+      const payload = { count: Number(count) }
       const result = await generateVariants(examId, payload)
+      const newCount = result.variants.length
       
       // Reload variants to show all (including newly generated)
       await loadVariants()
-      
-      setSuccessMessage(`Generated ${result.variants.length} new variant(s).`)
+
+      const startLabel = priorCount + 2
+      const endLabel = priorCount + 1 + newCount
+      const labelText =
+        newCount === 1
+          ? `V${startLabel}`
+          : `V${startLabel}–V${endLabel}`
+      setSuccessMessage(`Generated ${newCount} new variant(s) (${labelText}).`)
       setGenerateOpen(false)
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -159,6 +160,21 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
 
+  function getVariantDisplayRows(variantList) {
+    const sorted = [...variantList].sort((a, b) => {
+      const timeDiff = new Date(a.generated_at) - new Date(b.generated_at)
+      if (timeDiff !== 0) return timeDiff
+      const labelDiff = Number(a.variant_label) - Number(b.variant_label)
+      if (!Number.isNaN(labelDiff) && labelDiff !== 0) return labelDiff
+      return a.variant_id - b.variant_id
+    })
+
+    return sorted.map((variant, index) => ({
+      ...variant,
+      displayLabel: `V${index + 2}`,
+    }))
+  }
+
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -170,13 +186,15 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     )
   }
 
+  const variantRows = getVariantDisplayRows(variants)
+
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <div>
           <h2 className={styles.panelTitle}>Exam Variants</h2>
           <p className={styles.scopeHint}>
-            Generate exam variants with shuffled questions and answers. Each generation creates new variants that are added to the list below.
+            The original exam is V1. Each generated variant is labeled V2, V3, … in order.
           </p>
         </div>
         <div className={styles.actions}>
@@ -201,26 +219,31 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       <div className={styles.tableWrap}>
         {loading ? (
           <div className={styles.loading}>Loading variants…</div>
-        ) : variants.length === 0 ? (
-          <div className={styles.emptyState}>No variants generated yet.</div>
         ) : (
           <table className={styles.table}>
             <thead>
               <tr>
                 <th>Variant</th>
-                <th>Status</th>
                 <th>Generated</th>
                 <th>Preview</th>
                 <th>Answer Key</th>
               </tr>
             </thead>
             <tbody>
-              {variants.map((variant) => (
+              <tr>
+                <td>
+                  <span className={styles.variantLabel}>V1</span>
+                </td>
+                <td>—</td>
+                <td colSpan={2}>
+                  <span className={styles.hint}>Original exam (not shuffled)</span>
+                </td>
+              </tr>
+              {variantRows.map((variant) => (
                 <tr key={variant.variant_id}>
                   <td>
-                    <span className={styles.variantLabel}>{variant.variant_label}</span>
+                    <span className={styles.variantLabel}>{variant.displayLabel}</span>
                   </td>
-                  <td>{variant.status}</td>
                   <td>{new Date(variant.generated_at).toLocaleString()}</td>
                   <td>
                     <button
@@ -257,17 +280,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="generate-variants-title" className={styles.modalTitle}>
-              Generate New Variant Version
+              Generate Exam Variants
             </h3>
             <p className={styles.modalText}>
-              Create a new version of exam variants. Each version can be assigned to different student groups
-              and used for performance analysis. Generate multiple versions to measure teaching effectiveness,
-              compare variant difficulty, and ensure assessment fairness.
+              Generate new exam variants with optimally shuffled questions and answers. 
+              The algorithm automatically reduces similarities between variants and avoids consecutive questions with the same correct answer.
             </p>
             <form onSubmit={handleGenerateSubmit} noValidate>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="variant-count">
-                  Number of Variants
+                  Number of Variants to Generate
                 </label>
                 <input
                   id="variant-count"
@@ -283,23 +305,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 />
                 {countError && <span className={styles.fieldError}>{countError}</span>}
               </div>
-              <fieldset className={styles.field}>
-                <legend className={styles.label}>Strategy</legend>
-                <div className={styles.radioGroup}>
-                  {STRATEGIES.map((option) => (
-                    <label key={option.value} className={styles.radioOption}>
-                      <input
-                        type="radio"
-                        name="variant-strategy"
-                        value={option.value}
-                        checked={strategy === option.value}
-                        onChange={() => setStrategy(option.value)}
-                      />
-                      {option.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
               <div className={styles.modalActions}>
                 <button
                   type="button"
