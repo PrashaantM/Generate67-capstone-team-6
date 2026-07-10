@@ -18,8 +18,17 @@ class RosterEntryCreate(BaseModel):
         """
         Student numbers are institution-issued 8-digit identifiers.
         """
+        value = value.strip()
         if not re.fullmatch(STUDENT_NUMBER_PATTERN, value):
             raise ValueError("student_number must be an 8-digit number")
+        return value
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def names_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
         return value
 
 

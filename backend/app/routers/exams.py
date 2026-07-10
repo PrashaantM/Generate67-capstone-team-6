@@ -130,6 +130,51 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     return dict(row)
 
 
+async def _ensure_exam_title_is_unique(
+    db,
+    offering_id: int,
+    user_id: int,
+    exam_title: str,
+    exam_id: int | None = None,
+) -> None:
+    if exam_id is None:
+        row = await db.fetchrow(
+            """
+            SELECT exam_id
+            FROM exam
+            WHERE offering_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+              AND status != 'archived'
+            """,
+            offering_id,
+            user_id,
+            exam_title,
+        )
+    else:
+        row = await db.fetchrow(
+            """
+            SELECT exam_id
+            FROM exam
+            WHERE offering_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+              AND exam_id != $4
+              AND status != 'archived'
+            """,
+            offering_id,
+            user_id,
+            exam_title,
+            exam_id,
+        )
+
+    if row is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An exam with this title already exists for this Course Offering",
+        )
+
+
 def _variants_response(
     exam_id: int,
     count: int,
@@ -226,6 +271,12 @@ async def create_exam(
 
     _validate_exam_date_not_before_tomorrow(exam.exam_date)
 
+    await _ensure_exam_title_is_unique(
+        db,
+        exam.offering_id,
+        user_id,
+        exam.exam_title,
+    )
 
     row = await db.fetchrow(
         """
@@ -315,6 +366,12 @@ async def update_exam(
     user_id = int(current_user["sub"])
     fields_set = exam_update.model_fields_set
 
+    if not fields_set:
+        raise HTTPException(
+            status_code=400,
+            detail="No fields to update",
+        )
+
     if "exam_date" in fields_set:
         _validate_exam_date_not_before_tomorrow(exam_update.exam_date)
 
@@ -323,6 +380,17 @@ async def update_exam(
         raise HTTPException(
             status_code=400,
             detail="Offering cannot be changed after exam creation.",
+        )
+
+    existing_exam = await _require_owned_exam(db, exam_id, current_user)
+
+    if "exam_title" in fields_set:
+        await _ensure_exam_title_is_unique(
+            db,
+            existing_exam["offering_id"],
+            user_id,
+            exam_update.exam_title,
+            exam_id,
         )
 
     row = await db.fetchrow(

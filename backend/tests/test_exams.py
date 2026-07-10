@@ -117,6 +117,7 @@ def test_create_exam_returns_draft_exam(client):
     mock_db = _make_mock_db()
     mock_db.fetchrow.side_effect = [
         _sample_offering_row(user_id=1, offering_id=2),
+        None,
         _sample_exam_row(1),
     ]
 
@@ -146,7 +147,7 @@ def test_create_exam_returns_draft_exam(client):
     assert data["total_marks"] == 100.0
     assert data["status"] == "draft"
     assert "created_at" in data
-    assert mock_db.fetchrow.call_count == 2
+    assert mock_db.fetchrow.call_count == 3
 
 
 def test_create_exam_rejects_unowned_offering(client):
@@ -244,3 +245,82 @@ def test_update_exam_rejects_date_before_tomorrow(client):
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Exam date must be tomorrow or later."
+
+
+def test_create_exam_rejects_duplicate_title(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_offering_row(user_id=1, offering_id=2),
+        {"exam_id": 99},
+    ]
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/exams",
+            headers=auth_headers(),
+            json={
+                "offering_id": 2,
+                "exam_title": "Midterm 1",
+                "exam_date": "2026-10-15",
+                "instructions": "Answer all questions.",
+                "total_marks": 100,
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+
+
+def test_update_exam_rejects_duplicate_title(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        {"exam_id": 99},
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={
+                "exam_title": "Midterm 1",
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+
+
+def test_update_exam_rejects_empty_update(client):
+    response = client.patch(
+        "/api/v1/exams/1",
+        headers=auth_headers(),
+        json={},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "No fields to update"
+
+
+def test_update_exam_rejects_null_title(client):
+    response = client.patch(
+        "/api/v1/exams/1",
+        headers=auth_headers(),
+        json={
+            "exam_title": None,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_exam_rejects_invalid_status(client):
+    response = client.patch(
+        "/api/v1/exams/1",
+        headers=auth_headers(),
+        json={
+            "status": "published",
+        },
+    )
+
+    assert response.status_code == 422

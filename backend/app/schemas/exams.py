@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from typing import Optional, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ExamCreate(BaseModel):
@@ -10,6 +10,20 @@ class ExamCreate(BaseModel):
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float = Field(default=0, ge=0)
+
+    @field_validator("exam_title")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+    @field_validator("instructions")
+    @classmethod
+    def clean_instructions(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.strip():
+            return None
+        return value.strip() if value is not None else value
 
 
 class ExamResponse(BaseModel):
@@ -45,4 +59,27 @@ class ExamUpdate(BaseModel):
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
-    status: Optional[str] = None
+    status: Optional[Literal["draft", "finalized", "archived"]] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_required_fields(cls, data):
+        if isinstance(data, dict):
+            for field in ("offering_id", "exam_title", "total_marks", "status"):
+                if field in data and data[field] is None:
+                    raise ValueError(f"{field} cannot be null")
+        return data
+
+    @field_validator("exam_title")
+    @classmethod
+    def not_blank(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip() if value is not None else value
+
+    @field_validator("instructions")
+    @classmethod
+    def clean_instructions(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.strip():
+            return None
+        return value.strip() if value is not None else value
