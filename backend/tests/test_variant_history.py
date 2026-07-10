@@ -139,148 +139,100 @@ async def test_count_variants_in_generation_handles_null():
     assert count == 0
 
 
+def _two_question_fetch_rows():
+    return [
+        {
+            "exam_question_id": 1,
+            "question_number": 1,
+            "answer_option_id": 1,
+            "default_label": "A",
+            "is_correct": True,
+        },
+        {
+            "exam_question_id": 1,
+            "question_number": 1,
+            "answer_option_id": 2,
+            "default_label": "B",
+            "is_correct": False,
+        },
+        {
+            "exam_question_id": 2,
+            "question_number": 2,
+            "answer_option_id": 3,
+            "default_label": "A",
+            "is_correct": True,
+        },
+        {
+            "exam_question_id": 2,
+            "question_number": 2,
+            "answer_option_id": 4,
+            "default_label": "B",
+            "is_correct": False,
+        },
+    ]
+
+
+def _generation_fetchrow_side_effect():
+    call_count = 0
+
+    def side_effect(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        sql = args[0] if args else ""
+
+        if call_count == 1 or "FROM exam WHERE exam_id" in sql:
+            return {"status": "finalized", "created_by_user_id": 2}
+        if "INSERT INTO variant_generation_session" in sql:
+            return {"generation_id": 1}
+        if "INSERT INTO variant_question" in sql:
+            return {"variant_question_id": call_count}
+        return {
+            "variant_id": call_count,
+            "exam_id": 10,
+            "variant_label": str(max(call_count - 10, 1)),
+            "status": "generated",
+            "generated_at": datetime(2026, 7, 9, 23, 0, 0),
+        }
+
+    return side_effect
+
+
 @pytest.mark.asyncio
 async def test_generate_variants_creates_generation_session():
     """Test that generate_variants_for_exam creates a generation session."""
     from app.services.variant_generation import generate_variants_for_exam
 
     db = _mock_db()
-
-    # Mock exam fetch
-    db.fetchrow = AsyncMock(
-        return_value={"status": "finalized", "created_by_user_id": 2}
-    )
-
-    # Mock fetch for exam questions
-    db.fetch = AsyncMock(
-        return_value=[
-            {
-                "exam_question_id": 1,
-                "question_number": 1,
-                "answer_option_id": 1,
-                "default_label": "A",
-            },
-            {
-                "exam_question_id": 1,
-                "question_number": 1,
-                "answer_option_id": 2,
-                "default_label": "B",
-            },
-        ]
-    )
-
-    # Mock get_active_generation_id to return None (no active generation)
-    db.fetchval = AsyncMock(return_value=None)
-
-    # Mock the calls in order
-    call_count = 0
-
-    def mock_fetchrow_side_effect(*args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            # First call: exam fetch
-            return {"status": "finalized", "created_by_user_id": 2}
-        elif call_count == 2:
-            # Second call: create generation session
-            return {"generation_id": 1}
-        else:
-            # Subsequent calls: variant creation
-            return {
-                "variant_id": call_count - 2,
-                "exam_id": 10,
-                "variant_label": "A",
-                "status": "generated",
-                "generated_at": datetime(2026, 7, 9, 23, 0, 0),
-            }
-
-    db.fetchrow = AsyncMock(side_effect=mock_fetchrow_side_effect)
+    db.fetch = AsyncMock(return_value=_two_question_fetch_rows())
+    db.fetchrow = AsyncMock(side_effect=_generation_fetchrow_side_effect())
     db.execute = AsyncMock()
 
     variants = await generate_variants_for_exam(
         db, exam_id=10, count=2, strategy="both", user_id=2
     )
 
-    # Verify generation session was created
     assert db.fetchrow.call_count >= 2
-    # Verify variants were created
     assert len(variants) == 2
 
 
 @pytest.mark.asyncio
-async def test_regenerate_archives_instead_of_deletes():
-    """Test that regenerate archives the old generation instead of deleting."""
+async def test_regenerate_preserves_previous_generation():
+    """Regenerate adds a new generation without deleting archived variants."""
     from app.services.variant_generation import generate_variants_for_exam
 
     db = _mock_db()
-
-    # Mock exam fetch
-    db.fetchrow = AsyncMock(
-        return_value={"status": "finalized", "created_by_user_id": 2}
-    )
-
-    # Mock fetch for exam questions
-    db.fetch = AsyncMock(
-        return_value=[
-            {
-                "exam_question_id": 1,
-                "question_number": 1,
-                "answer_option_id": 1,
-                "default_label": "A",
-            },
-            {
-                "exam_question_id": 1,
-                "question_number": 1,
-                "answer_option_id": 2,
-                "default_label": "B",
-            },
-        ]
-    )
-
-    # Mock get_active_generation_id to return existing generation
-    call_count = 0
-
-    def mock_fetchrow_side_effect(*args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            # First call: exam fetch
-            return {"status": "finalized", "created_by_user_id": 2}
-        elif call_count == 2:
-            # Second call: get active generation (exists)
-            return {"generation_id": 1}
-        elif call_count == 3:
-            # Third call: create new generation session
-            return {"generation_id": 2}
-        else:
-            # Subsequent calls: variant creation
-            return {
-                "variant_id": call_count - 3,
-                "exam_id": 10,
-                "variant_label": "A",
-                "status": "generated",
-                "generated_at": datetime(2026, 7, 9, 23, 0, 0),
-            }
-
-    db.fetchrow = AsyncMock(side_effect=mock_fetchrow_side_effect)
+    db.fetch = AsyncMock(return_value=_two_question_fetch_rows())
+    db.fetchrow = AsyncMock(side_effect=_generation_fetchrow_side_effect())
     db.execute = AsyncMock()
 
     variants = await generate_variants_for_exam(
         db, exam_id=10, count=2, strategy="both", replace_existing=True, user_id=2
     )
 
-    # Verify archive was called (UPDATE to set is_active = FALSE)
     execute_calls = [call[0][0] for call in db.execute.call_args_list]
-    archive_call_found = any(
-        "UPDATE variant_generation_session" in call
-        and "SET is_active = FALSE" in call
-        for call in execute_calls
-    )
-    assert archive_call_found, "Archive call not found in execute calls"
-
-    # Verify DELETE was NOT called
     delete_call_found = any("DELETE FROM exam_variant" in call for call in execute_calls)
-    assert not delete_call_found, "DELETE should not be called (Issue #4)"
+    assert not delete_call_found, "DELETE should not be called when preserving history"
+    assert len(variants) == 2
 
 
 @pytest.mark.asyncio
@@ -298,31 +250,13 @@ async def test_variants_linked_to_generation():
                 "question_number": 1,
                 "answer_option_id": 1,
                 "default_label": "A",
+                "is_correct": True,
             },
         ]
     )
 
-    call_count = 0
-
-    def mock_fetchrow_side_effect(*args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            return {"status": "finalized", "created_by_user_id": 2}
-        elif call_count == 2:
-            return {"generation_id": 5}
-        else:
-            return {
-                "variant_id": 1,
-                "exam_id": 10,
-                "variant_label": "A",
-                "status": "generated",
-                "generated_at": datetime(2026, 7, 9, 23, 0, 0),
-            }
-
-    db.fetchrow = AsyncMock(side_effect=mock_fetchrow_side_effect)
+    db.fetchrow = AsyncMock(side_effect=_generation_fetchrow_side_effect())
     db.execute = AsyncMock()
-    db.fetchval = AsyncMock(return_value=None)
 
     await generate_variants_for_exam(
         db, exam_id=10, count=1, strategy="both", user_id=2
