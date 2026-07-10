@@ -7,8 +7,13 @@ from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
 from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
 from app.schemas.variants import (
+    ActivateGenerationRequest,
+    ActivateGenerationResponse,
+    DeleteGenerationResponse,
     GenerateVariantsRequest,
     GenerateVariantsResponse,
+    GenerationSessionListResponse,
+    GenerationSessionResponse,
     RegenerateVariantsRequest,
     RegenerateVariantsResponse,
     VariantAnswerKeyResponse,
@@ -17,9 +22,16 @@ from app.schemas.variants import (
 )
 from app.services.variant_generation import (
     ExamNotFinalizedError,
+    GenerationHasAssignmentsError,
+    GenerationIsActiveError,
+    GenerationNotFoundError,
     NoExamQuestionsError,
     VariantsAlreadyExistError,
+    activate_generation,
+    delete_archived_generation,
     generate_variants_for_exam,
+    get_generation_session,
+    list_generation_sessions,
 )
 from app.services.audit_log import write_audit_log
 
@@ -440,6 +452,7 @@ async def generate_exam_variants(
 @router.get("/{exam_id}/variants", response_model=list[VariantResponse])
 async def list_exam_variants(
     exam_id: int,
+    generation_id: Optional[int] = None,
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
@@ -447,10 +460,32 @@ async def list_exam_variants(
     List generated variants for an owned exam.
     
     Issue #4: Returns only variants from the active generation by default.
+    Use generation_id parameter to view variants from a specific generation.
     Archived variants are accessible through the history endpoint (Sub-task 4.3).
     """
     await _require_owned_exam(db, exam_id, current_user)
-    rows = await db.fetch(_VARIANT_SELECT, exam_id)
+    
+    if generation_id is not None:
+        # Fetch variants from specific generation
+        rows = await db.fetch(
+            """
+            SELECT
+                ev.variant_id,
+                ev.exam_id,
+                ev.variant_label,
+                ev.status,
+                ev.generated_at
+            FROM exam_variant ev
+            WHERE ev.exam_id = $1 AND ev.generation_id = $2
+            ORDER BY ev.variant_label
+            """,
+            exam_id,
+            generation_id,
+        )
+    else:
+        # Fetch active generation variants (default behavior)
+        rows = await db.fetch(_VARIANT_SELECT, exam_id)
+    
     return [dict(row) for row in rows]
 
 
@@ -654,3 +689,186 @@ async def regenerate_exam_variants(
     return RegenerateVariantsResponse(
         **_variants_response(exam_id, payload.count, payload.strategy, variants)
     )
+
+
+# ============================================================================
+# Issue #4, Sub-task 4.3: Variant Generation History Endpoints
+# ============================================================================
+
+
+@router.get(
+    "/{exam_id}/variant-generations",
+    response_model=GenerationSessionListResponse,
+)
+async def list_generation_history(
+    exam_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    List all variant generation sessions for an exam (Issue #4, Sub-task 4.3).
+    
+    Returns both active and archived generations with metadata:
+    - Who generated the variants
+    - When they were generated
+    - Generation parameters (count, strategy)
+    - Number of variants in each generation
+    - Active status
+    
+    Requirements: UR2.7 (manage variants), FR1.4 (audit trail)
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    generations = await list_generation_sessions(db, exam_id)
+    
+    return GenerationSessionListResponse(
+        exam_id=exam_id,
+        exam_title=exam["exam_title"],
+        generations=[GenerationSessionResponse(**gen) for gen in generations],
+    )
+
+
+@router.post(
+    "/{exam_id}/variant-generations/{generation_id}/activate",
+    response_model=ActivateGenerationResponse,
+)
+async def activate_archived_generation(
+    exam_id: int,
+    generation_id: int,
+    payload: ActivateGenerationRequest,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    Activate (restore) an archived generation (Issue #4, Sub-task 4.3).
+    
+    Archives the current active generation and marks the specified generation
+    as active. This allows instructors to restore a previous variant set if
+    they made a mistake or want to revert changes.
+    
+    Safety: Only works if no results have been uploaded for current generation.
+    
+    Requirements: UR2.7 (restore variants), FR1.4 (audit trail)
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+    
+    try:
+        restored_exam_id = await activate_generation(
+            db, generation_id, payload.notes
+        )
+        
+        if restored_exam_id != exam_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Generation {generation_id} belongs to different exam",
+            )
+        
+        # Get updated generation info
+        gen = await get_generation_session(db, generation_id)
+        
+        # Write audit log
+        await write_audit_log(
+            db,
+            user_id=int(current_user["sub"]),
+            action="activate_generation",
+            resource_type="variant_generation",
+            resource_id=generation_id,
+            details={
+                "exam_id": exam_id,
+                "generation_id": generation_id,
+                "variant_count": gen["variant_count"],
+                "notes": payload.notes,
+            },
+        )
+        
+        return ActivateGenerationResponse(
+            generation_id=generation_id,
+            exam_id=exam_id,
+            is_active=True,
+            variant_count=gen["variant_count"],
+            message=f"Generation {generation_id} activated successfully. "
+                   f"{gen['variant_count']} variants are now active.",
+        )
+    
+    except GenerationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except GenerationIsActiveError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.delete(
+    "/{exam_id}/variant-generations/{generation_id}",
+    response_model=DeleteGenerationResponse,
+)
+async def delete_generation(
+    exam_id: int,
+    generation_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    Permanently delete an archived generation (Issue #4, Sub-task 4.3).
+    
+    Deletes a generation and all its variants. Includes safety checks:
+    - Generation must not be active (archive it first)
+    - No student assignments to variants in this generation
+    - No results uploaded for variants in this generation
+    
+    This operation is permanent and cannot be undone.
+    
+    Requirements: UR2.7 (manage variants), data integrity
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+    
+    try:
+        deleted_exam_id, variant_count = await delete_archived_generation(
+            db, generation_id
+        )
+        
+        if deleted_exam_id != exam_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Generation {generation_id} belongs to different exam",
+            )
+        
+        # Write audit log
+        await write_audit_log(
+            db,
+            user_id=int(current_user["sub"]),
+            action="delete_generation",
+            resource_type="variant_generation",
+            resource_id=generation_id,
+            details={
+                "exam_id": exam_id,
+                "generation_id": generation_id,
+                "deleted_variant_count": variant_count,
+            },
+        )
+        
+        return DeleteGenerationResponse(
+            generation_id=generation_id,
+            exam_id=exam_id,
+            deleted_variant_count=variant_count,
+            message=f"Generation {generation_id} and {variant_count} variants deleted successfully.",
+        )
+    
+    except GenerationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except GenerationIsActiveError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except GenerationHasAssignmentsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
