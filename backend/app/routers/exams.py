@@ -42,14 +42,16 @@ _EXAM_OWNER_SELECT = """
 
 _VARIANT_SELECT = """
     SELECT
-        variant_id,
-        exam_id,
-        variant_label,
-        status,
-        generated_at
-    FROM exam_variant
-    WHERE exam_id = $1
-    ORDER BY variant_label
+        ev.variant_id,
+        ev.exam_id,
+        ev.variant_label,
+        ev.status,
+        ev.generated_at
+    FROM exam_variant ev
+    LEFT JOIN variant_generation_session vgs ON vgs.generation_id = ev.generation_id
+    WHERE ev.exam_id = $1
+        AND (vgs.is_active = TRUE OR ev.generation_id IS NULL)
+    ORDER BY ev.variant_label
 """
 
 _VARIANT_DETAIL_SELECT = """
@@ -407,8 +409,11 @@ async def generate_exam_variants(
     Generate randomized exam variants (FR13.1–FR13.5).
 
     Persists rows to exam_variant, variant_question, and variant_answer_option.
+    
+    Issue #4: Now creates generation session for history tracking.
     """
     await _require_owned_exam(db, exam_id, current_user)
+    user_id = int(current_user["sub"])
     try:
         variants = await generate_variants_for_exam(
             db,
@@ -416,6 +421,7 @@ async def generate_exam_variants(
             payload.count,
             payload.strategy,
             replace_existing=False,
+            user_id=user_id,
         )
     except ExamNotFinalizedError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -437,7 +443,12 @@ async def list_exam_variants(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    """List generated variants for an owned exam."""
+    """
+    List generated variants for an owned exam.
+    
+    Issue #4: Returns only variants from the active generation by default.
+    Archived variants are accessible through the history endpoint (Sub-task 4.3).
+    """
     await _require_owned_exam(db, exam_id, current_user)
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
     return [dict(row) for row in rows]
@@ -616,8 +627,14 @@ async def regenerate_exam_variants(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    """Delete existing variants and generate a fresh set."""
+    """
+    Archive existing variants and generate a fresh set.
+    
+    Issue #4: Archives previous generation instead of deleting,
+    preserving history for student-variant tracking and answer keys.
+    """
     await _require_owned_exam(db, exam_id, current_user)
+    user_id = int(current_user["sub"])
     try:
         variants = await generate_variants_for_exam(
             db,
@@ -625,6 +642,7 @@ async def regenerate_exam_variants(
             payload.count,
             payload.strategy,
             replace_existing=True,
+            user_id=user_id,
         )
     except ExamNotFinalizedError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
