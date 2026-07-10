@@ -241,7 +241,10 @@ async def upload_exam_results(
             if not variant_label.isdigit():
                 raise HTTPException(
                     status_code=400,
-                    detail="Variant label must be a number.",
+                    detail=(
+                        f"Row {row_number}: "
+                        "Variant label must be a number."
+                    ),
                 )
 
             variant = await _find_variant(
@@ -253,7 +256,10 @@ async def upload_exam_results(
             if not variant:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Variant {variant_label} does not exist for this exam.",
+                    detail=(
+                        f"Row {row_number}: "
+                        f"Variant {variant_label} does not exist for this exam."
+                    ),
                 )
 
             student = await db.fetchrow(

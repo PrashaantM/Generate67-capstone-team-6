@@ -268,7 +268,11 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Variant 999 does not exist for this exam."
+        assert (
+            response.json()["detail"]
+            == "Row 2: Variant 999 does not exist for this exam."
+        )
+
 
     def test_upload_results_rejects_non_numeric_variant_label(self):
         csv_data = (
@@ -283,4 +287,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Variant label must be a number."
+        assert (
+            response.json()["detail"]
+            == "Row 2: Variant label must be a number."
+        )
