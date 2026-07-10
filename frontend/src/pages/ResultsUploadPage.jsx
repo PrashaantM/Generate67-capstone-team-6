@@ -1,7 +1,7 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { getBackendErrorMessage } from "../api/client"
-import { uploadExamResults } from "../api/results"
+import { getResultUploadHistory, uploadExamResults } from "../api/results"
 import styles from "./ResultsUploadPage.module.css"
 
 export default function ResultsUploadPage() {
@@ -12,6 +12,33 @@ export default function ResultsUploadPage() {
   const [uploadResult, setUploadResult] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const [uploadHistory, setUploadHistory] = useState([])
+  const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
+
+  useEffect(() => {
+    if (!examId) {
+      setUploadHistory([])
+      return
+    }
+
+    let cancelled = false
+
+    getResultUploadHistory(Number(examId))
+      .then((history) => {
+        if (!cancelled) {
+          setUploadHistory(history)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUploadHistory([])
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [examId, historyRefreshToken])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -34,6 +61,7 @@ export default function ResultsUploadPage() {
       )
     } finally {
       setIsUploading(false)
+      setHistoryRefreshToken((token) => token + 1)
     }
   }
 
@@ -115,21 +143,25 @@ export default function ResultsUploadPage() {
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}>
             <h2>Upload History</h2>
-            {/* <div className={styles.historyRow}>
-              <span>results_mid1_a.csv</span>
-              <span>Midterm 1</span>
-              <span className={styles.badge}>Imported</span>
-            </div>
-            <div className={styles.historyRow}>
-              <span>results_quiz3.csv</span>
-              <span>Quiz 3</span>
-              <span className={styles.badge}>Imported</span>
-            </div>
-            <div className={styles.historyRow}>
-              <span>results_q2_v2.csv</span>
-              <span>Quiz 2</span>
-              <span className={styles.failedBadge}>Failed</span>
-            </div> */}
+            {!examId && <p>Enter an exam ID to see its upload history.</p>}
+            {examId && uploadHistory.length === 0 && (
+              <p>No uploads yet for this exam.</p>
+            )}
+            {uploadHistory.map((upload) => (
+              <div className={styles.historyRow} key={upload.upload_id}>
+                <span>{upload.file_name}</span>
+                <span>{new Date(upload.upload_date).toLocaleString()}</span>
+                <span
+                  className={
+                    upload.status === "failed"
+                      ? styles.failedBadge
+                      : styles.badge
+                  }
+                >
+                  {upload.status}
+                </span>
+              </div>
+            ))}
           </section>
 
           <section className={styles.infoCard}>

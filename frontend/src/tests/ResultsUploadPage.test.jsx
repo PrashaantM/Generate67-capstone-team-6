@@ -6,10 +6,11 @@ import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import ResultsUploadPage from "../pages/ResultsUploadPage"
-import { uploadExamResults } from "../api/results"
+import { getResultUploadHistory, uploadExamResults } from "../api/results"
 
 vi.mock("../api/results", () => ({
   uploadExamResults: vi.fn(),
+  getResultUploadHistory: vi.fn(),
 }))
 
 function renderPage() {
@@ -25,6 +26,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  getResultUploadHistory.mockResolvedValue([])
 })
 
 describe("ResultsUploadPage", () => {
@@ -161,5 +163,93 @@ describe("ResultsUploadPage", () => {
     await user.click(analyzeButton)
 
     expect(screen.getByRole("heading", { name: "Analysis Page" })).toBeInTheDocument()
+  })
+
+  it("prompts for an exam ID before fetching history", () => {
+    renderPage()
+
+    expect(
+      screen.getByText(/enter an exam id to see its upload history/i)
+    ).toBeInTheDocument()
+    expect(getResultUploadHistory).not.toHaveBeenCalled()
+  })
+
+  it("fetches and displays upload history for the entered exam ID", async () => {
+    const user = userEvent.setup()
+
+    getResultUploadHistory.mockResolvedValueOnce([
+      {
+        upload_id: 2,
+        file_name: "results_b.csv",
+        status: "failed",
+        upload_date: "2026-01-02T10:00:00Z",
+      },
+      {
+        upload_id: 1,
+        file_name: "results_a.csv",
+        status: "processed",
+        upload_date: "2026-01-01T10:00:00Z",
+      },
+    ])
+
+    renderPage()
+
+    await user.type(screen.getByLabelText(/exam id/i), "1")
+
+    await waitFor(() => {
+      expect(getResultUploadHistory).toHaveBeenCalledWith(1)
+    })
+
+    expect(await screen.findByText("results_b.csv")).toBeInTheDocument()
+    expect(screen.getByText("results_a.csv")).toBeInTheDocument()
+    expect(screen.getByText("failed")).toBeInTheDocument()
+    expect(screen.getByText("processed")).toBeInTheDocument()
+  })
+
+  it("shows a message when there is no upload history for the exam", async () => {
+    const user = userEvent.setup()
+
+    getResultUploadHistory.mockResolvedValueOnce([])
+
+    renderPage()
+
+    await user.type(screen.getByLabelText(/exam id/i), "1")
+
+    expect(
+      await screen.findByText(/no uploads yet for this exam/i)
+    ).toBeInTheDocument()
+  })
+
+  it("refreshes upload history after a successful upload", async () => {
+    const user = userEvent.setup()
+
+    uploadExamResults.mockResolvedValueOnce({
+      file_name: "results.csv",
+      status: "processed",
+      students_imported: 2,
+      responses_imported: 4,
+      analyze_url: "/exams/1/analysis",
+    })
+
+    getResultUploadHistory.mockResolvedValue([])
+
+    renderPage()
+
+    const file = new File(["student_number,first_name"], "results.csv", {
+      type: "text/csv",
+    })
+
+    await user.type(screen.getByLabelText(/exam id/i), "1")
+
+    await waitFor(() => {
+      expect(getResultUploadHistory).toHaveBeenCalledTimes(1)
+    })
+
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+
+    await waitFor(() => {
+      expect(getResultUploadHistory).toHaveBeenCalledTimes(2)
+    })
   })
 })

@@ -1,4 +1,5 @@
 import csv
+from datetime import timezone
 from io import StringIO
 from typing import Any
 
@@ -538,8 +539,14 @@ async def list_result_uploads(
         FROM result_upload
         WHERE exam_id = $1
         ORDER BY upload_date DESC
+        LIMIT 5
         """,
         exam_id,
     )
 
-    return [ResultUploadHistoryItem(**dict(row)) for row in uploads]
+    return [
+        ResultUploadHistoryItem(
+            **{**dict(row), "upload_date": row["upload_date"].replace(tzinfo=timezone.utc)}
+        )
+        for row in uploads
+    ]

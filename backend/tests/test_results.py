@@ -2,6 +2,7 @@
 
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -23,6 +24,29 @@ class FakePool:
     label_match_count = 1
     resolved_variant_id = 1
 
+    def __init__(self):
+        self.calls = []
+        self.upload_history = [
+            {
+                "upload_id": 3,
+                "file_name": "c.csv",
+                "status": "processed",
+                "upload_date": datetime(2026, 1, 3),
+            },
+            {
+                "upload_id": 2,
+                "file_name": "b.csv",
+                "status": "failed",
+                "upload_date": datetime(2026, 1, 2),
+            },
+            {
+                "upload_id": 1,
+                "file_name": "a.csv",
+                "status": "processed",
+                "upload_date": datetime(2026, 1, 1),
+            },
+        ]
+
     def transaction(self):
         return fake_transaction()
 
@@ -37,6 +61,8 @@ class FakePool:
         return None
 
     async def fetchrow(self, query, *args):
+        self.calls.append((query, args))
+
         if "SELECT exam_id" in query and "FROM exam" in query and "created_by_user_id" in query:
             if args[0] == 404:
                 return None
@@ -91,17 +117,29 @@ class FakePool:
             return {"student_exam_result_id": 1}
 
         if "UPDATE result_upload" in query:
+            if "'failed'" in query:
+                return {"upload_id": args[0]}
             return {"status": "processed"}
 
         return None
+
+    async def fetch(self, query, *args):
+        self.calls.append((query, args))
+
+        if "FROM result_upload" in query:
+            return self.upload_history
+
+        return []
 
 
 def get_test_app(pool=None):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
 
+    fake_pool = pool if pool is not None else FakePool()
+
     async def override_get_db():
-        return pool or FakePool()
+        return fake_pool
 
     app.dependency_overrides[get_db] = override_get_db
     return app
@@ -411,3 +449,59 @@ class TestResultUpload:
 
         assert response.status_code == 400
         assert "generation_id must be a positive integer" in response.json()["detail"]
+
+    def test_upload_results_marks_upload_failed_on_error(self):
+        pool = FakePool()
+        client = TestClient(get_test_app(pool=pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1\n"
+            "100001,Asha,Patel,asha@example.com,999,A\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert any(
+            "UPDATE result_upload" in query and "'failed'" in query
+            for query, _ in pool.calls
+        )
+
+
+class TestResultUploadHistory:
+    def setup_method(self):
+        self.client = TestClient(get_test_app())
+
+    def test_list_result_uploads_returns_history_newest_first(self):
+        response = self.client.get(
+            "/api/v1/results/exams/1/uploads",
+            headers=auth_headers(),
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+
+        assert len(body) == 3
+        assert [item["upload_id"] for item in body] == [3, 2, 1]
+        assert body[1]["status"] == "failed"
+
+    def test_list_result_uploads_returns_404_when_exam_not_owned(self):
+        response = self.client.get(
+            "/api/v1/results/exams/404/uploads",
+            headers=auth_headers(),
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Exam not found."
+
+    def test_list_result_uploads_rejects_admin_user(self):
+        response = self.client.get(
+            "/api/v1/results/exams/1/uploads",
+            headers=auth_headers(role="admin"),
+        )
+
+        assert response.status_code == 403
