@@ -109,6 +109,35 @@ def _owner_side_effect(owner_id=2):
     return side
 
 
+def _list_variants_fetch_side_effect(variant_rows=None):
+    """Mock fetch for list_exam_variants (version map query, then variant rows)."""
+    variant_rows = variant_rows or []
+
+    async def side(query, *args):
+        if "GROUP BY generation_id" in query:
+            if not variant_rows:
+                return []
+            return [
+                {
+                    "generation_id": row.get("generation_id", 1),
+                    "min_at": row["generated_at"],
+                }
+                for row in variant_rows
+            ]
+        if "FROM exam_variant ev" in query:
+            return [
+                {
+                    **row,
+                    "generation_id": row.get("generation_id", 1),
+                    "generation_is_active": row.get("generation_is_active", True),
+                }
+                for row in variant_rows
+            ]
+        return []
+
+    return side
+
+
 class TestGenerateVariantsValidation:
     def test_rejects_count_below_one(self, client):
         response = client.post(
@@ -134,13 +163,22 @@ class TestGenerateVariantsValidation:
         )
         assert response.status_code == 422
 
-    def test_rejects_missing_fields(self, client):
+    def test_rejects_missing_count(self, client):
+        response = client.post(
+            "/api/v1/exams/10/generate-variants",
+            headers=INSTRUCTOR_HEADERS,
+            json={},
+        )
+        assert response.status_code == 422
+
+    def test_accepts_count_without_strategy(self, client):
+        """strategy is optional and defaults to both."""
         response = client.post(
             "/api/v1/exams/10/generate-variants",
             headers=INSTRUCTOR_HEADERS,
             json={"count": 2},
         )
-        assert response.status_code == 422
+        assert response.status_code != 422
 
 
 class TestGenerateVariantsAuth:
@@ -190,15 +228,17 @@ class TestListVariants:
     def test_returns_variant_list_from_database(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
-        mock_db.fetch.return_value = [
+        variant_rows = [
             {
                 "variant_id": 1,
                 "exam_id": 10,
                 "variant_label": "1",
                 "status": "generated",
                 "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                "generation_id": 1,
             }
         ]
+        mock_db.fetch.side_effect = _list_variants_fetch_side_effect(variant_rows)
 
         with db_override(mock_db):
             response = client.get("/api/v1/exams/10/variants", headers=INSTRUCTOR_HEADERS)
@@ -211,7 +251,7 @@ class TestListVariants:
     def test_returns_empty_list_when_no_variants(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
-        mock_db.fetch.return_value = []
+        mock_db.fetch.side_effect = _list_variants_fetch_side_effect([])
 
         with db_override(mock_db):
             response = client.get("/api/v1/exams/10/variants", headers=INSTRUCTOR_HEADERS)
