@@ -134,15 +134,11 @@ export default function ResultsUploadPage() {
 
           <section className={styles.infoCard}>
             <h2>CSV Format</h2>
-            <pre>{`student_number,first_name,last_name,email,variant_label,generation_id,variant_id,q1,q2
-100001,Asha,Patel,asha@example.com,1,3,42,A,B
-100002,Noah,Lee,noah@example.com,2,3,43,C,D`}</pre>
+            <pre>{`student_number,first_name,last_name,email,variant_label,q1,q2
+100001,Asha,Patel,asha@example.com,1,A,B
+100002,Noah,Lee,noah@example.com,2,C,D`}</pre>
             <p>
-              Include <strong>generation_id</strong> or <strong>variant_id</strong> when
-              an exam has multiple variant generations that reuse the same local label.
-              q1, q2, and later question columns should contain the selected answer label
-              written by the student. The backend compares that label against the variant
-              answer key and calculates whether each response is correct.
+              Each row is one student: variant_label identifies which variant they took, followed by their answer to each question (q1…qN, one column per question).
             </p>
           </section>
         </aside>
