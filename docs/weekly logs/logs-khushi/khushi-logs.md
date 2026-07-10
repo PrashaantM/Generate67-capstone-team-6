@@ -2,7 +2,7 @@
 
 # 3rd July, 2026 (Friday) - 9th July, 2026 (Thursday)
 
-# 7th July, 2026 (Tuesday) - 9th July, 2026 (Thursday)
+## 7th July, 2026 (Tuesday) - 9th July, 2026 (Thursday)
 
 ### Timesheet
 ![alt text](Khushi(7thJuly-9thJuly).png)
