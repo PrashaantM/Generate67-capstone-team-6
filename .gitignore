@@ -35,3 +35,6 @@ dist/
 *.swp
 *.swo
 *.sublime-workspace
+
+# Personal developer notes (not tracked)
+docs/personal/
