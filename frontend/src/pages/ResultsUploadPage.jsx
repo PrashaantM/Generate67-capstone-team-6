@@ -115,7 +115,7 @@ export default function ResultsUploadPage() {
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}>
             <h2>Upload History</h2>
-            <div className={styles.historyRow}>
+            {/* <div className={styles.historyRow}>
               <span>results_mid1_a.csv</span>
               <span>Midterm 1</span>
               <span className={styles.badge}>Imported</span>
@@ -129,7 +129,7 @@ export default function ResultsUploadPage() {
               <span>results_q2_v2.csv</span>
               <span>Quiz 2</span>
               <span className={styles.failedBadge}>Failed</span>
-            </div>
+            </div> */}
           </section>
 
           <section className={styles.infoCard}>
