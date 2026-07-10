@@ -1,5 +1,6 @@
 import React, { useState } from "react"
 import { useNavigate } from "react-router-dom"
+import { getBackendErrorMessage } from "../api/client"
 import { uploadExamResults } from "../api/results"
 import styles from "./ResultsUploadPage.module.css"
 
@@ -27,9 +28,9 @@ export default function ResultsUploadPage() {
 
       const result = await uploadExamResults(Number(examId), file)
       setUploadResult(result)
-    } catch {
+    } catch (error) {
       setErrorMessage(
-        "Unable to upload results. Check the exam ID, variants, and CSV columns."
+        getBackendErrorMessage(error, "Unable to upload results. Check the exam ID, variants, and CSV columns.")
       )
     } finally {
       setIsUploading(false)
@@ -79,7 +80,7 @@ export default function ResultsUploadPage() {
 
             {file && <p className={styles.selectedFile}>Selected: {file.name}</p>}
 
-            {errorMessage && <p className={styles.error}>{errorMessage}</p>}
+            {errorMessage && <p className={styles.error} role="alert">{errorMessage}</p>}
 
             <button type="submit" disabled={isUploading}>
               {isUploading ? "Processing..." : "Upload and Process"}
