@@ -102,6 +102,9 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       sortedGenerations.forEach((gen, index) => {
         versionMap[gen.generation_id] = index + 1
       })
+      // Handle null/undefined generation_id for legacy variants
+      versionMap['null'] = 'Legacy'
+      versionMap['undefined'] = 'Legacy'
       window._versionNumberMap = versionMap
       
       // Load ALL variants from ALL active generations
@@ -300,6 +303,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       sortedGenerations.forEach((gen, index) => {
         versionMap[gen.generation_id] = index + 1
       })
+      
+      // Map null/undefined to "Legacy" for old variants without generation_id
+      versionMap[null] = 'Legacy'
+      versionMap[undefined] = 'Legacy'
       
       // Store version map for use in variant display
       window._versionNumberMap = versionMap
@@ -651,11 +658,12 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             </thead>
             <tbody>
               {variants.map((variant) => {
-                const versionNum = window._versionNumberMap?.[variant.generation_id] || '?'
+                const genId = variant.generation_id || 'null'
+                const versionNum = window._versionNumberMap?.[genId] || '?'
                 return (
                 <tr key={variant.variant_id}>
                   <td>
-                    <strong>V{versionNum}</strong>
+                    <strong>{versionNum === 'Legacy' ? versionNum : `V${versionNum}`}</strong>
                   </td>
                   <td>
                     <span className={styles.variantLabel}>{variant.variant_label}</span>
