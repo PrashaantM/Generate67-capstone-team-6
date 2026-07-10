@@ -9,7 +9,7 @@ import {
   activateGeneration,
   deleteGeneration,
 } from '../../api/variants'
-import { fetchExamConstructionConfig } from '../../api/client'
+import { fetchExamConstructionConfig, saveExamConstructionConfig } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
@@ -82,30 +82,54 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [restoreNotes, setRestoreNotes] = useState('')
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
 
+  // Configuration Modal State
+  const [configOpen, setConfigOpen] = useState(false)
+  const [configLoading, setConfigLoading] = useState(false)
+  const [configCount, setConfigCount] = useState('3')
+  const [configStrategy, setConfigStrategy] = useState('both')
+  const [configError, setConfigError] = useState(null)
+
   const loadVariants = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
     try {
+      // Load generation history first to get version number mapping
+      const historyData = await fetchGenerationHistory(examId)
+      const sortedGenerations = [...(historyData.generations || [])].sort((a, b) => 
+        new Date(a.generated_at) - new Date(b.generated_at)
+      )
+      const versionMap = {}
+      sortedGenerations.forEach((gen, index) => {
+        versionMap[gen.generation_id] = index + 1
+      })
+      window._versionNumberMap = versionMap
+      
+      // Load ALL variants from ALL active generations
       const variantData = await fetchVariants(examId)
       setVariants(variantData)
 
       try {
         const configResponse = await fetchExamConstructionConfig(examId)
         const savedConfig = configResponse.data
-        const savedCount = String(savedConfig.number_of_versions || 1)
+        const savedCount = String(savedConfig.number_of_versions || 3)
         const savedStrategy = getStrategyFromConfig(savedConfig)
+        const savedQuestionsPerExam = savedConfig.questions_per_exam || 10
 
         setCount(savedCount)
         setRegenerateCount(savedCount)
         setStrategy(savedStrategy)
         setRegenerateStrategy(savedStrategy)
         setLastStrategy(savedStrategy)
+        
+        // Store questions_per_exam for config saves
+        window._examQuestionsCount = savedQuestionsPerExam
       } catch {
-        setCount('1')
-        setRegenerateCount('1')
+        setCount('3')
+        setRegenerateCount('3')
         setStrategy('both')
         setRegenerateStrategy('both')
         setLastStrategy('both')
+        window._examQuestionsCount = 10 // Default
       }
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -150,9 +174,19 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     try {
       const payload = { count: Number(count), strategy }
       const result = await generateVariants(examId, payload)
-      setVariants(result.variants)
       setLastStrategy(strategy)
-      setSuccessMessage(`Generated ${result.variants.length} variant(s).`)
+      
+      // Reload ALL variants from ALL active generations
+      await loadVariants()
+      
+      // Get generation history to show which version was created
+      const historyData = await fetchGenerationHistory(examId)
+      const latestGen = historyData.generations[0] // Most recent is first
+      
+      setSuccessMessage(
+        `Version ${latestGen?.generation_id || '?'} created with ${result.variants.length} variant(s). ` +
+        `All ${historyData.generations.filter(g => g.is_active).length} active version(s) are now shown.`
+      )
       setGenerateOpen(false)
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -170,7 +204,9 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setCountError(null)
     setActionError(null)
     setSuccessMessage(null)
-    setRegenerateCount(String(Math.max(variants.length || Number(count), 1)))
+    // Use the config count, not the current variant count
+    // This ensures regeneration uses the same count as initial generation
+    setRegenerateCount(count)
     setRegenerateStrategy(lastStrategy)
     setConfirmOpen(true)
   }
@@ -253,6 +289,21 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setHistoryError(null)
     try {
       const data = await fetchGenerationHistory(examId)
+      
+      // Assign sequential version numbers (oldest = V1, newest = Vn)
+      const sortedGenerations = [...(data.generations || [])].sort((a, b) => 
+        new Date(a.generated_at) - new Date(b.generated_at)
+      )
+      
+      // Create version number mapping
+      const versionMap = {}
+      sortedGenerations.forEach((gen, index) => {
+        versionMap[gen.generation_id] = index + 1
+      })
+      
+      // Store version map for use in variant display
+      window._versionNumberMap = versionMap
+      
       setGenerations(data.generations || [])
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -361,6 +412,62 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     }
   }
 
+  // Configuration Modal Handlers
+
+  function openConfigModal() {
+    setConfigCount(count)
+    setConfigStrategy(strategy)
+    setConfigError(null)
+    setActionError(null)
+    setConfigOpen(true)
+  }
+
+  function closeConfigModal() {
+    if (!configLoading) {
+      setConfigOpen(false)
+    }
+  }
+
+  async function handleConfigSubmit(e) {
+    e.preventDefault()
+    const error = validateCount(configCount)
+    if (error) {
+      setConfigError(error)
+      return
+    }
+
+    setConfigLoading(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    setConfigError(null)
+    try {
+      const questionsPerExam = window._examQuestionsCount || 10
+      const payload = {
+        number_of_versions: Number(configCount),
+        questions_per_exam: questionsPerExam,
+        shuffle_questions: configStrategy === 'both' || configStrategy === 'questions',
+        shuffle_answers: configStrategy === 'both' || configStrategy === 'answers',
+        difficulty_distribution: {}
+      }
+      await saveExamConstructionConfig(examId, payload)
+      
+      // Update local state
+      setCount(configCount)
+      setStrategy(configStrategy)
+      setLastStrategy(configStrategy)
+      setRegenerateCount(configCount)
+      setRegenerateStrategy(configStrategy)
+      
+      setSuccessMessage(`Default configuration updated: ${configCount} variants with ${STRATEGIES.find(s => s.value === configStrategy)?.label.toLowerCase()}`)
+      setConfigOpen(false)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setConfigError(typeof detail === 'string' ? detail : 'Failed to save configuration')
+    } finally {
+      setConfigLoading(false)
+    }
+  }
+
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -378,30 +485,30 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         <div>
           <h2 className={styles.panelTitle}>Exam Variants</h2>
           <p className={styles.scopeHint}>
-            Manage variants by generating, previewing, exporting, and assigning them to students.
-            Use Regenerate to replace the full variant set. Manual editing of question order or
-            answer labels is not supported in MVP.
+            Generate multiple variant versions for different student groups to combat cheating.
+            Each version creates a new set of variants with different question orders and answer shuffling.
+            Assign specific variant versions to student groups, and track which students received which variants.
           </p>
         </div>
         <div className={styles.actions}>
           <button
             type="button"
+            className={`${styles.btn} ${styles.btnSecondary}`}
+            onClick={openConfigModal}
+            disabled={submitting || viewMode === 'history'}
+            title="Configure default variant settings"
+          >
+            ⚙️ Configure
+          </button>
+          <button
+            type="button"
             className={`${styles.btn} ${styles.btnPrimary}`}
             onClick={openGenerateModal}
-            disabled={variants.length > 0 || viewMode === 'history'}
+            disabled={viewMode === 'history'}
+            title="Generate a new variant version for a different student group"
           >
-            Generate Variants
+            Generate New Version
           </button>
-          {variants.length > 0 && (
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnSecondary}`}
-              onClick={openRegenerateModal}
-              disabled={submitting || viewMode === 'history'}
-            >
-              Regenerate
-            </button>
-          )}
         </div>
       </div>
 
@@ -412,14 +519,15 @@ export default function ExamVariantPanel({ examId, examStatus }) {
           className={`${styles.toggleBtn} ${viewMode === 'variants' ? styles.toggleBtnActive : ''}`}
           onClick={() => setViewMode('variants')}
         >
-          Current Variants
+          All Variants
         </button>
         <button
           type="button"
           className={`${styles.toggleBtn} ${viewMode === 'history' ? styles.toggleBtnActive : ''}`}
           onClick={() => setViewMode('history')}
+          title="View generation history - Compare performance across different variant versions"
         >
-          Generation History
+          Variant Versions & Analytics
         </button>
       </div>
 
@@ -442,22 +550,25 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             <table className={styles.table}>
               <thead>
                 <tr>
+                  <th>Version #</th>
                   <th>Generated</th>
                   <th>By</th>
-                  <th>Count</th>
+                  <th>Variants</th>
                   <th>Strategy</th>
                   <th>Status</th>
-                  <th>Variants</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {generations.map((gen) => (
+                {generations.map((gen) => {
+                  const versionNum = window._versionNumberMap?.[gen.generation_id] || '?'
+                  return (
                   <tr key={gen.generation_id}>
+                    <td><strong>V{versionNum}</strong></td>
                     <td>{new Date(gen.generated_at).toLocaleString()}</td>
                     <td>{gen.generated_by_name || `User ${gen.generated_by_user_id}`}</td>
-                    <td>{gen.count}</td>
-                    <td>{gen.strategy}</td>
+                    <td>{gen.variant_count} variants</td>
+                    <td>{gen.strategy === 'both' ? 'Questions & Answers' : gen.strategy === 'questions' ? 'Questions Only' : 'Answers Only'}</td>
                     <td>
                       {gen.is_active ? (
                         <span className={styles.statusBadgeActive}>Active</span>
@@ -465,17 +576,27 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                         <span className={styles.statusBadgeArchived}>Archived</span>
                       )}
                     </td>
-                    <td>{gen.variant_count}</td>
                     <td>
                       <div className={styles.actionButtons}>
                         <button
                           type="button"
                           className={`${styles.btn} ${styles.btnSmall} ${styles.btnSecondary}`}
                           onClick={() => viewGenerationVariants(gen)}
-                          title="View variants from this generation"
+                          title="View variants from this version"
                         >
-                          View
+                          View Variants
                         </button>
+                        {gen.is_active && (
+                          <button
+                            type="button"
+                            className={`${styles.btn} ${styles.btnSmall} ${styles.btnSecondary}`}
+                            onClick={() => openDeleteModal(gen)}
+                            disabled={submitting}
+                            title="Archive this variant version (only if no students assigned)"
+                          >
+                            Archive
+                          </button>
+                        )}
                         {!gen.is_active && (
                           <>
                             <button
@@ -483,16 +604,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                               className={`${styles.btn} ${styles.btnSmall} ${styles.btnPrimary}`}
                               onClick={() => openRestoreModal(gen)}
                               disabled={submitting}
-                              title="Restore this generation as active"
+                              title="Reactivate this variant version"
                             >
-                              Restore
+                              Reactivate
                             </button>
                             <button
                               type="button"
                               className={`${styles.btn} ${styles.btnSmall} ${styles.btnDanger}`}
                               onClick={() => openDeleteModal(gen)}
                               disabled={submitting}
-                              title="Permanently delete this generation"
+                              title="Permanently delete this version (cannot undo)"
                             >
                               Delete
                             </button>
@@ -501,7 +622,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )})}
               </tbody>
             </table>
           )}
@@ -513,9 +634,14 @@ export default function ExamVariantPanel({ examId, examStatus }) {
           ) : variants.length === 0 ? (
             <div className={styles.emptyState}>No variants generated yet.</div>
           ) : (
-            <table className={styles.table}>
+            <>
+              <p className={styles.hint} style={{marginBottom: '1rem', color: '#666'}}>
+                Showing {variants.length} variant(s) from all active versions. Click "Variant Versions & Analytics" to manage versions.
+              </p>
+              <table className={styles.table}>
             <thead>
               <tr>
+                <th>Version</th>
                 <th>Variant</th>
                 <th>Status</th>
                 <th>Generated</th>
@@ -524,8 +650,13 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               </tr>
             </thead>
             <tbody>
-              {variants.map((variant) => (
+              {variants.map((variant) => {
+                const versionNum = window._versionNumberMap?.[variant.generation_id] || '?'
+                return (
                 <tr key={variant.variant_id}>
+                  <td>
+                    <strong>V{versionNum}</strong>
+                  </td>
                   <td>
                     <span className={styles.variantLabel}>{variant.variant_label}</span>
                   </td>
@@ -550,9 +681,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                     </button>
                   </td>
                 </tr>
-              ))}
+              )})}
             </tbody>
           </table>
+            </>
         )}
       </div>
       )}
@@ -567,10 +699,12 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="generate-variants-title" className={styles.modalTitle}>
-              Generate Variants
+              Generate New Variant Version
             </h3>
             <p className={styles.modalText}>
-              Choose how many variants to create and how questions and answers should be shuffled.
+              Create a new version of exam variants. Each version can be assigned to different student groups
+              and used for performance analysis. Generate multiple versions to measure teaching effectiveness,
+              compare variant difficulty, and ensure assessment fairness.
             </p>
             <form onSubmit={handleGenerateSubmit} noValidate>
               <div className={styles.field}>
@@ -1040,6 +1174,84 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 </div>
               </form>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Configuration Modal */}
+      {configOpen && (
+        <div className={styles.modalBackdrop} role="presentation" onClick={closeConfigModal}>
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="config-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="config-title" className={styles.modalTitle}>
+              Configure Default Variant Settings
+            </h3>
+            <p className={styles.modalText}>
+              Set the default number of variants and shuffle strategy for this exam. These settings 
+              help ensure consistent variant generation across different versions, making it easier to 
+              compare student performance and analyze assessment effectiveness across sections or semesters.
+            </p>
+            <form onSubmit={handleConfigSubmit} noValidate>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="config-count">
+                  Default Number of Variants (per version)
+                </label>
+                <input
+                  id="config-count"
+                  type="number"
+                  min={1}
+                  max={MAX_VARIANTS}
+                  className={`${styles.input} ${configError ? styles.inputError : ''}`}
+                  value={configCount}
+                  onChange={(e) => {
+                    setConfigCount(e.target.value)
+                    setConfigError(null)
+                  }}
+                  disabled={configLoading}
+                />
+                {configError && <span className={styles.fieldError}>{configError}</span>}
+              </div>
+              <fieldset className={styles.field}>
+                <legend className={styles.label}>Default Shuffle Strategy</legend>
+                <div className={styles.radioGroup}>
+                  {STRATEGIES.map((option) => (
+                    <label key={option.value} className={styles.radioOption}>
+                      <input
+                        type="radio"
+                        name="config-strategy"
+                        value={option.value}
+                        checked={configStrategy === option.value}
+                        onChange={(e) => setConfigStrategy(e.target.value)}
+                        disabled={configLoading}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  onClick={closeConfigModal}
+                  disabled={configLoading}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`${styles.btn} ${styles.btnPrimary}`}
+                  disabled={configLoading}
+                >
+                  {configLoading ? 'Saving...' : 'Save Configuration'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

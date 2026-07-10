@@ -40,6 +40,8 @@
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  position: relative;
+  pointer-events: auto;
 }
 
 .btnPrimary {
@@ -118,6 +120,10 @@
 
 .table tr:last-child td {
   border-bottom: none;
+}
+
+.table tr:hover {
+  background: var(--surface-hover, rgba(0,0,0,0.02));
 }
 
 .variantLabel {
@@ -590,11 +596,14 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  position: relative;
+  z-index: 1;
 }
 
 .btnSmall {
   padding: 6px 10px;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .btnDanger {
