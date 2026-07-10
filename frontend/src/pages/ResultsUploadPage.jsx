@@ -4,6 +4,17 @@ import { getBackendErrorMessage } from "../api/client"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
 import styles from "./ResultsUploadPage.module.css"
 
+function formatUploadDate(uploadDate) {
+  return new Date(uploadDate).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })
+}
+
 export default function ResultsUploadPage() {
   const navigate = useNavigate()
 
@@ -14,6 +25,7 @@ export default function ResultsUploadPage() {
   const [errorMessage, setErrorMessage] = useState("")
   const [uploadHistory, setUploadHistory] = useState([])
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
+  const [fileInputKey, setFileInputKey] = useState(0)
 
   useEffect(() => {
     if (!examId) {
@@ -55,6 +67,8 @@ export default function ResultsUploadPage() {
 
       const result = await uploadExamResults(Number(examId), file)
       setUploadResult(result)
+      setFile(null)
+      setFileInputKey((key) => key + 1)
     } catch (error) {
       setErrorMessage(
         getBackendErrorMessage(error, "Unable to upload results. Check the exam ID, variants, and CSV columns.")
@@ -100,6 +114,7 @@ export default function ResultsUploadPage() {
                 or D
               </small>
               <input
+                key={fileInputKey}
                 type="file"
                 accept=".csv"
                 onChange={(event) => setFile(event.target.files[0])}
@@ -147,10 +162,17 @@ export default function ResultsUploadPage() {
             {examId && uploadHistory.length === 0 && (
               <p>No uploads yet for this exam.</p>
             )}
+            {uploadHistory.length > 0 && (
+              <div className={`${styles.historyRow} ${styles.historyHeaderRow}`}>
+                <span>File Name</span>
+                <span>Uploaded At</span>
+                <span>Status</span>
+              </div>
+            )}
             {uploadHistory.map((upload) => (
               <div className={styles.historyRow} key={upload.upload_id}>
                 <span>{upload.file_name}</span>
-                <span>{new Date(upload.upload_date).toLocaleString()}</span>
+                <span>{formatUploadDate(upload.upload_date)}</span>
                 <span
                   className={
                     upload.status === "failed"
