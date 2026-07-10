@@ -284,4 +284,3 @@ class TestResultUpload:
 
         assert response.status_code == 400
         assert response.json()["detail"] == "Variant label must be a number."
-        
