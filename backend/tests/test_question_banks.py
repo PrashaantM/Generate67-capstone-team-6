@@ -15,6 +15,8 @@ class QuestionBankFakePool:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
+        if "LOWER(TRIM(bank_name))" in query:
+            return None
         if "INSERT" in query:
             course_id, user_id, bank_name, description, status = args
             return {
@@ -188,6 +190,8 @@ class QuestionBankFakePoolUpdate:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1]}
+        if "LOWER(TRIM(bank_name))" in query:
+            return None
         bank_name, description, status, bank_id, user_id, course_id = args
         return {
             "bank_id": bank_id,
@@ -210,6 +214,50 @@ updateapp.include_router(router, prefix="/api/v1")
 updateapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
 
 updateclient = TestClient(updateapp)
+
+
+class QuestionBankFakePoolDuplicateName:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1]}
+        if "LOWER(TRIM(bank_name))" in query:
+            return {"bank_id": 99}
+        return None
+
+
+duplicate_name_app = FastAPI()
+duplicate_name_pool = QuestionBankFakePoolDuplicateName()
+duplicate_name_app.dependency_overrides[get_db] = lambda: duplicate_name_pool
+duplicate_name_app.include_router(router, prefix="/api/v1")
+duplicate_name_app.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
+
+duplicate_name_client = TestClient(duplicate_name_app)
+
+
+def test_create_question_bank_rejects_duplicate_bank_name():
+    response = duplicate_name_client.post(
+        "/api/v1/banks",
+        json={
+            "course_id": 1,
+            "bank_name": "Bank Name1",
+            "description": "Duplicate bank",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A question bank with this name already exists for this course"
+
+
+def test_update_question_bank_rejects_duplicate_bank_name():
+    response = duplicate_name_client.patch(
+        "/api/v1/banks/1?course_id=1",
+        json={
+            "bank_name": "Bank Name1",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A question bank with this name already exists for this course"
 
 
 # Test for update question_bank
