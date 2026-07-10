@@ -112,29 +112,33 @@ def offering_id(db_connection, instructor_user):
 
     yield offering_id
 
-    with db_connection.cursor() as cursor:
-        # question/answer_option aren't reachable from course via FK cascade,
-        # so capture their ids before the cascade deletes exam_question.
-        cursor.execute(
-            """
-            SELECT DISTINCT eq.question_id
-            FROM exam_question eq
-            JOIN exam e ON e.exam_id = eq.exam_id
-            WHERE e.offering_id = %s
-            """,
-            (offering_id,),
-        )
-        question_ids = [row[0] for row in cursor.fetchall()]
-
-        # course_offering -> exam -> {exam_question, exam_variant, ...} all cascade.
-        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
-        cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
-
-        if question_ids:
+    try:
+        with db_connection.cursor() as cursor:
+            # question/answer_option aren't reachable from course via FK cascade,
+            # so capture their ids before the cascade deletes exam_question.
             cursor.execute(
-                "DELETE FROM answer_option WHERE question_id = ANY(%s)", (question_ids,)
+                """
+                SELECT DISTINCT eq.question_id
+                FROM exam_question eq
+                JOIN exam e ON e.exam_id = eq.exam_id
+                WHERE e.offering_id = %s
+                """,
+                (offering_id,),
             )
-            cursor.execute(
-                "DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,)
-            )
-    db_connection.commit()
+            question_ids = [row[0] for row in cursor.fetchall()]
+
+            # course_offering -> exam -> {exam_question, exam_variant, ...} all cascade.
+            cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
+
+            if question_ids:
+                cursor.execute(
+                    "DELETE FROM answer_option WHERE question_id = ANY(%s)", (question_ids,)
+                )
+                cursor.execute(
+                    "DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,)
+                )
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise

@@ -130,17 +130,21 @@ def instructor_with_data(db_connection):
 
     yield user_id
 
-    with db_connection.cursor() as cursor:
-        # exam cascades from course_offering; question_bank_question,
-        # question_tag(_history) cascade from question.
-        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
-        cursor.execute("DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,))
-        cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
-        cursor.execute(
-            "DELETE FROM course WHERE course_id = ANY(%s)", ([course1_id, course2_id],)
-        )
-        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
-    db_connection.commit()
+    try:
+        with db_connection.cursor() as cursor:
+            # exam cascades from course_offering; question_bank_question,
+            # question_tag(_history) cascade from question.
+            cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+            cursor.execute("DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,))
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
+            cursor.execute(
+                "DELETE FROM course WHERE course_id = ANY(%s)", ([course1_id, course2_id],)
+            )
+            cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
 
 
 
@@ -243,20 +247,23 @@ def test_dashboard_bank_question_count_excludes_archived(
         )
     db_connection.commit()
 
-    response = api_client.get(
-        "/api/v1/instructor/dashboard",
-        headers=auth_headers(user_id),
-    )
+    try:
+        response = api_client.get(
+            "/api/v1/instructor/dashboard",
+            headers=auth_headers(user_id),
+        )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["total_question_count"] == 3
-    bank = next(b for b in data["question_banks"] if b["bank_id"] == bank_id)
-    assert bank["question_count"] == 3
-
-    with db_connection.cursor() as cursor:
-        cursor.execute("DELETE FROM question WHERE question_id = %s", (archived_question_id,))
-    db_connection.commit()
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total_question_count"] == 3
+        bank = next(b for b in data["question_banks"] if b["bank_id"] == bank_id)
+        assert bank["question_count"] == 3
+    finally:
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM question WHERE question_id = %s", (archived_question_id,)
+            )
+        db_connection.commit()
 
 
 def test_dashboard_requires_instructor_auth(api_client):

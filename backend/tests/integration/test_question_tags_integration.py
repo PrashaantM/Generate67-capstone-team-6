@@ -56,13 +56,17 @@ def question_in_bank(db_connection):
 
     yield user_id, bank_id, question_id
 
-    with db_connection.cursor() as cursor:
-        # question_bank_question, question_tag(_history) cascade from question.
-        cursor.execute("DELETE FROM question WHERE question_id = %s", (question_id,))
-        cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
-        cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
-        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
-    db_connection.commit()
+    try:
+        with db_connection.cursor() as cursor:
+            # question_bank_question, question_tag(_history) cascade from question.
+            cursor.execute("DELETE FROM question WHERE question_id = %s", (question_id,))
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
+            cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
 
 
 def test_add_tag_returns_updated_tag_list(api_client, question_in_bank):

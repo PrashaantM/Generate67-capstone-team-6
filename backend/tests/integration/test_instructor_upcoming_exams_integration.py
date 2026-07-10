@@ -117,12 +117,16 @@ def instructor_with_exams(db_connection):
 
     yield {"user_id": user_id, "today_exam_id": today_exam_id, "today": today}
 
-    with db_connection.cursor() as cursor:
-        # exam cascades from course_offering.
-        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
-        cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
-        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
-    db_connection.commit()
+    try:
+        with db_connection.cursor() as cursor:
+            # exam cascades from course_offering.
+            cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
+            cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
 
 
 # ---------------------------------------------------------------------------
