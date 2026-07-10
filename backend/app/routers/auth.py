@@ -2,6 +2,7 @@
 Authentication endpoints
 """
 
+import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -17,14 +18,18 @@ from app.schemas.password_reset import (
 from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
+from app.services.email_service import send_password_reset_email
 from app.services.password_reset import (
     build_reset_url,
     generate_reset_token,
     hash_reset_token,
     is_development_environment,
     reset_token_expires_at,
+    reset_token_expiry_minutes,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -182,8 +187,20 @@ async def request_password_reset(
             expires_at,
         )
 
+        generated_reset_url = build_reset_url(raw_token)
+        email_sent = send_password_reset_email(
+            payload.email,
+            generated_reset_url,
+            reset_token_expiry_minutes(),
+        )
+        if not email_sent:
+            logger.error(
+                "Password reset email delivery failed for user_id=%s",
+                user["user_id"],
+            )
+
         if is_development_environment():
-            reset_url = build_reset_url(raw_token)
+            reset_url = generated_reset_url
 
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
