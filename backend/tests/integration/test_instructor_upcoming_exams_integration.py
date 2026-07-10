@@ -32,7 +32,12 @@ def fresh_instructor(db_connection):
         )
         user_id = cursor.fetchone()[0]
     db_connection.commit()
-    return user_id
+
+    yield user_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+    db_connection.commit()
 
 
 @pytest.fixture
@@ -109,7 +114,19 @@ def instructor_with_exams(db_connection):
         )
 
     db_connection.commit()
-    return {"user_id": user_id, "today_exam_id": today_exam_id, "today": today}
+
+    yield {"user_id": user_id, "today_exam_id": today_exam_id, "today": today}
+
+    try:
+        with db_connection.cursor() as cursor:
+            # exam cascades from course_offering.
+            cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
+            cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
 
 
 # ---------------------------------------------------------------------------

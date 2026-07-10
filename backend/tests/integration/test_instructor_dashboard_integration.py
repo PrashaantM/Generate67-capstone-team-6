@@ -33,7 +33,12 @@ def fresh_instructor(db_connection):
         )
         user_id = cursor.fetchone()[0]
     db_connection.commit()
-    return user_id
+
+    yield user_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+    db_connection.commit()
 
 
 @pytest.fixture
@@ -70,9 +75,10 @@ def instructor_with_data(db_connection):
         )
         course1_id = cursor.fetchone()[0]
         cursor.execute(
-            "INSERT INTO course (created_by_user_id, course_name, course_code) VALUES (%s, %s, %s)",
+            "INSERT INTO course (created_by_user_id, course_name, course_code) VALUES (%s, %s, %s) RETURNING course_id",
             (user_id, "Dashboard Course B", "DCB001"),
         )
+        course2_id = cursor.fetchone()[0]
 
         # one question bank
         cursor.execute(
@@ -82,12 +88,14 @@ def instructor_with_data(db_connection):
         bank_id = cursor.fetchone()[0]
 
         # three questions linked to that bank
+        question_ids = []
         for i in range(3):
             cursor.execute(
                 "INSERT INTO question (question_text, status) VALUES (%s, 'active') RETURNING question_id",
                 (f"Dashboard question {i + 1}",),
             )
             qid = cursor.fetchone()[0]
+            question_ids.append(qid)
             cursor.execute(
                 "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
                 (bank_id, qid),
@@ -119,9 +127,24 @@ def instructor_with_data(db_connection):
         )
 
     db_connection.commit()
-    return user_id
 
+    yield user_id
 
+    try:
+        with db_connection.cursor() as cursor:
+            # exam cascades from course_offering; question_bank_question,
+            # question_tag(_history) cascade from question.
+            cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+            cursor.execute("DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,))
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
+            cursor.execute(
+                "DELETE FROM course WHERE course_id = ANY(%s)", ([course1_id, course2_id],)
+            )
+            cursor.execute('DELETE FROM "user" WHERE user_id = %s', (user_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
 
 
 
@@ -224,16 +247,23 @@ def test_dashboard_bank_question_count_excludes_archived(
         )
     db_connection.commit()
 
-    response = api_client.get(
-        "/api/v1/instructor/dashboard",
-        headers=auth_headers(user_id),
-    )
+    try:
+        response = api_client.get(
+            "/api/v1/instructor/dashboard",
+            headers=auth_headers(user_id),
+        )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["total_question_count"] == 3
-    bank = next(b for b in data["question_banks"] if b["bank_id"] == bank_id)
-    assert bank["question_count"] == 3
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total_question_count"] == 3
+        bank = next(b for b in data["question_banks"] if b["bank_id"] == bank_id)
+        assert bank["question_count"] == 3
+    finally:
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM question WHERE question_id = %s", (archived_question_id,)
+            )
+        db_connection.commit()
 
 
 def test_dashboard_requires_instructor_auth(api_client):
