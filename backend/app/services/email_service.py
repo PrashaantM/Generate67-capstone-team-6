@@ -20,8 +20,12 @@ logger = logging.getLogger(__name__)
 
 
 def _email_backend() -> str:
-    default = "console" if is_development_environment() else "smtp"
-    return os.getenv("EMAIL_BACKEND", default).lower()
+    # An unset docker-compose env var still arrives here as "" rather than
+    # being absent, so an empty value must fall back to the default too.
+    configured = os.getenv("EMAIL_BACKEND", "").strip().lower()
+    if configured:
+        return configured
+    return "console" if is_development_environment() else "smtp"
 
 
 def _smtp_config() -> dict:

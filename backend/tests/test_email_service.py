@@ -21,6 +21,23 @@ def test_send_email_console_backend_logs_and_returns_true(monkeypatch, caplog):
     assert "Subject" in caplog.text
 
 
+def test_send_email_treats_blank_email_backend_as_unset(monkeypatch):
+    """
+    docker-compose substitutes an unset EMAIL_BACKEND to "" rather than
+    leaving it absent, so a blank value must fall back to the
+    environment-based default instead of being treated as a real backend name.
+    """
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("EMAIL_BACKEND", "")
+
+    def _unexpected_smtp(*args, **kwargs):
+        raise AssertionError("blank EMAIL_BACKEND must not select the smtp backend")
+
+    monkeypatch.setattr(smtplib, "SMTP", _unexpected_smtp)
+
+    assert send_email("instructor@example.com", "Subject", "Body") is True
+
+
 def test_send_email_console_backend_does_not_touch_network(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "development")
     monkeypatch.delenv("EMAIL_BACKEND", raising=False)
