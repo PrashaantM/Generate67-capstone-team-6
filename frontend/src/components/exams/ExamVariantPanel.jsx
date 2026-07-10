@@ -5,6 +5,9 @@ import {
   regenerateVariants,
   fetchVariantDetail,
   fetchVariantAnswerKey,
+  fetchGenerationHistory,
+  activateGeneration,
+  deleteGeneration,
 } from '../../api/variants'
 import { fetchExamConstructionConfig } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
@@ -68,6 +71,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [answerKeyLoading, setAnswerKeyLoading] = useState(false)
   const [answerKeyError, setAnswerKeyError] = useState(null)
   const [answerKey, setAnswerKey] = useState(null)
+
+  // Issue #4, Sub-task 4.4: Generation History State
+  const [viewMode, setViewMode] = useState('variants') // 'variants' or 'history'
+  const [generations, setGenerations] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState(null)
+  const [selectedGeneration, setSelectedGeneration] = useState(null)
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const [restoreNotes, setRestoreNotes] = useState('')
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
 
   const loadVariants = useCallback(async () => {
     setLoading(true)
@@ -233,6 +246,121 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setAnswerKeyError(null)
   }
 
+  // Issue #4, Sub-task 4.4: Generation History Handlers
+
+  const loadGenerationHistory = useCallback(async () => {
+    setHistoryLoading(true)
+    setHistoryError(null)
+    try {
+      const data = await fetchGenerationHistory(examId)
+      setGenerations(data.generations || [])
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setHistoryError(typeof detail === 'string' ? detail : 'Failed to load generation history')
+      setGenerations([])
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [examId])
+
+  useEffect(() => {
+    if (viewMode === 'history' && isFinalized) {
+      loadGenerationHistory()
+    }
+  }, [viewMode, isFinalized, loadGenerationHistory])
+
+  async function viewGenerationVariants(generation) {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const variantData = await fetchVariants(examId, generation.generation_id)
+      setVariants(variantData)
+      setViewMode('variants')
+      setSuccessMessage(`Viewing ${variantData.length} variant(s) from generation on ${new Date(generation.generated_at).toLocaleString()}`)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setActionError(typeof detail === 'string' ? detail : 'Failed to load generation variants')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function openRestoreModal(generation) {
+    setSelectedGeneration(generation)
+    setRestoreNotes('')
+    setActionError(null)
+    setRestoreOpen(true)
+  }
+
+  function closeRestoreModal() {
+    if (!submitting) {
+      setRestoreOpen(false)
+      setSelectedGeneration(null)
+      setRestoreNotes('')
+    }
+  }
+
+  async function handleRestoreConfirm(e) {
+    e.preventDefault()
+    if (!selectedGeneration) return
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      const result = await activateGeneration(examId, selectedGeneration.generation_id, restoreNotes || null)
+      setSuccessMessage(result.message)
+      setRestoreOpen(false)
+      setSelectedGeneration(null)
+      setRestoreNotes('')
+      // Reload history and variants
+      await loadGenerationHistory()
+      await loadVariants()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setActionError(typeof detail === 'string' ? detail : 'Failed to restore generation')
+      setRestoreOpen(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function openDeleteModal(generation) {
+    setSelectedGeneration(generation)
+    setActionError(null)
+    setDeleteConfirmOpen(true)
+  }
+
+  function closeDeleteModal() {
+    if (!submitting) {
+      setDeleteConfirmOpen(false)
+      setSelectedGeneration(null)
+    }
+  }
+
+  async function handleDeleteConfirm(e) {
+    e.preventDefault()
+    if (!selectedGeneration) return
+
+    setSubmitting(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    try {
+      const result = await deleteGeneration(examId, selectedGeneration.generation_id)
+      setSuccessMessage(result.message)
+      setDeleteConfirmOpen(false)
+      setSelectedGeneration(null)
+      // Reload history
+      await loadGenerationHistory()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setActionError(typeof detail === 'string' ? detail : 'Failed to delete generation')
+      setDeleteConfirmOpen(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -260,7 +388,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             type="button"
             className={`${styles.btn} ${styles.btnPrimary}`}
             onClick={openGenerateModal}
-            disabled={variants.length > 0}
+            disabled={variants.length > 0 || viewMode === 'history'}
           >
             Generate Variants
           </button>
@@ -269,12 +397,30 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               type="button"
               className={`${styles.btn} ${styles.btnSecondary}`}
               onClick={openRegenerateModal}
-              disabled={submitting}
+              disabled={submitting || viewMode === 'history'}
             >
               Regenerate
             </button>
           )}
         </div>
+      </div>
+
+      {/* Issue #4, Sub-task 4.4: View Toggle */}
+      <div className={styles.viewToggle}>
+        <button
+          type="button"
+          className={`${styles.toggleBtn} ${viewMode === 'variants' ? styles.toggleBtnActive : ''}`}
+          onClick={() => setViewMode('variants')}
+        >
+          Current Variants
+        </button>
+        <button
+          type="button"
+          className={`${styles.toggleBtn} ${viewMode === 'history' ? styles.toggleBtnActive : ''}`}
+          onClick={() => setViewMode('history')}
+        >
+          Generation History
+        </button>
       </div>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
@@ -283,13 +429,91 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
 
-      <div className={styles.tableWrap}>
-        {loading ? (
-          <div className={styles.loading}>Loading variants…</div>
-        ) : variants.length === 0 ? (
-          <div className={styles.emptyState}>No variants generated yet.</div>
-        ) : (
-          <table className={styles.table}>
+      {/* Issue #4, Sub-task 4.4: Conditional View Rendering */}
+      {viewMode === 'history' ? (
+        <div className={styles.tableWrap}>
+          {historyLoading ? (
+            <div className={styles.loading}>Loading generation history…</div>
+          ) : historyError ? (
+            <div className={`${styles.alert} ${styles.alertError}`}>{historyError}</div>
+          ) : generations.length === 0 ? (
+            <div className={styles.emptyState}>No generation history available.</div>
+          ) : (
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Generated</th>
+                  <th>By</th>
+                  <th>Count</th>
+                  <th>Strategy</th>
+                  <th>Status</th>
+                  <th>Variants</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {generations.map((gen) => (
+                  <tr key={gen.generation_id}>
+                    <td>{new Date(gen.generated_at).toLocaleString()}</td>
+                    <td>{gen.generated_by_name || `User ${gen.generated_by_user_id}`}</td>
+                    <td>{gen.count}</td>
+                    <td>{gen.strategy}</td>
+                    <td>
+                      {gen.is_active ? (
+                        <span className={styles.statusBadgeActive}>Active</span>
+                      ) : (
+                        <span className={styles.statusBadgeArchived}>Archived</span>
+                      )}
+                    </td>
+                    <td>{gen.variant_count}</td>
+                    <td>
+                      <div className={styles.actionButtons}>
+                        <button
+                          type="button"
+                          className={`${styles.btn} ${styles.btnSmall} ${styles.btnSecondary}`}
+                          onClick={() => viewGenerationVariants(gen)}
+                          title="View variants from this generation"
+                        >
+                          View
+                        </button>
+                        {!gen.is_active && (
+                          <>
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnSmall} ${styles.btnPrimary}`}
+                              onClick={() => openRestoreModal(gen)}
+                              disabled={submitting}
+                              title="Restore this generation as active"
+                            >
+                              Restore
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnSmall} ${styles.btnDanger}`}
+                              onClick={() => openDeleteModal(gen)}
+                              disabled={submitting}
+                              title="Permanently delete this generation"
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ) : (
+        <div className={styles.tableWrap}>
+          {loading ? (
+            <div className={styles.loading}>Loading variants…</div>
+          ) : variants.length === 0 ? (
+            <div className={styles.emptyState}>No variants generated yet.</div>
+          ) : (
+            <table className={styles.table}>
             <thead>
               <tr>
                 <th>Variant</th>
@@ -331,6 +555,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
           </table>
         )}
       </div>
+      )}
 
       {generateOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closeGenerateModal}>
@@ -688,6 +913,132 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Issue #4, Sub-task 4.4: Restore Generation Modal */}
+      {restoreOpen && selectedGeneration && (
+        <div className={styles.modalBackdrop} role="presentation" onClick={closeRestoreModal}>
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="restore-generation-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.modalHeader}>
+              <h3 id="restore-generation-title" className={styles.modalTitle}>
+                Restore Generation
+              </h3>
+            </div>
+
+            <div className={styles.modalBody}>
+              <p className={styles.confirmText}>
+                Are you sure you want to restore this generation as the active variant set?
+              </p>
+              <div className={styles.generationInfo}>
+                <p><strong>Generated:</strong> {new Date(selectedGeneration.generated_at).toLocaleString()}</p>
+                <p><strong>By:</strong> {selectedGeneration.generated_by_name || `User ${selectedGeneration.generated_by_user_id}`}</p>
+                <p><strong>Variants:</strong> {selectedGeneration.variant_count}</p>
+                <p><strong>Strategy:</strong> {selectedGeneration.strategy}</p>
+              </div>
+              <p className={styles.warningText}>
+                The current active generation will be archived (not deleted).
+              </p>
+
+              <form onSubmit={handleRestoreConfirm}>
+                <div className={styles.formGroup}>
+                  <label htmlFor="restore-notes">
+                    Notes (optional):
+                  </label>
+                  <textarea
+                    id="restore-notes"
+                    className={styles.textarea}
+                    value={restoreNotes}
+                    onChange={(e) => setRestoreNotes(e.target.value)}
+                    placeholder="e.g., Restoring after accidental regeneration"
+                    rows={3}
+                    maxLength={500}
+                  />
+                </div>
+
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnSecondary}`}
+                    onClick={closeRestoreModal}
+                    disabled={submitting}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className={`${styles.btn} ${styles.btnPrimary}`}
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Restoring...' : 'Restore Generation'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Issue #4, Sub-task 4.4: Delete Generation Modal */}
+      {deleteConfirmOpen && selectedGeneration && (
+        <div className={styles.modalBackdrop} role="presentation" onClick={closeDeleteModal}>
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-generation-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.modalHeader}>
+              <h3 id="delete-generation-title" className={styles.modalTitle}>
+                Delete Generation
+              </h3>
+            </div>
+
+            <div className={styles.modalBody}>
+              <p className={styles.confirmText}>
+                Are you sure you want to permanently delete this generation?
+              </p>
+              <div className={styles.generationInfo}>
+                <p><strong>Generated:</strong> {new Date(selectedGeneration.generated_at).toLocaleString()}</p>
+                <p><strong>By:</strong> {selectedGeneration.generated_by_name || `User ${selectedGeneration.generated_by_user_id}`}</p>
+                <p><strong>Variants:</strong> {selectedGeneration.variant_count}</p>
+                <p><strong>Strategy:</strong> {selectedGeneration.strategy}</p>
+              </div>
+              <p className={styles.dangerText}>
+                <strong>Warning:</strong> This action cannot be undone. All {selectedGeneration.variant_count} variant(s) in this generation will be permanently deleted.
+              </p>
+              <p className={styles.warningText}>
+                You can only delete archived generations (not the active one).
+              </p>
+
+              <form onSubmit={handleDeleteConfirm}>
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnSecondary}`}
+                    onClick={closeDeleteModal}
+                    disabled={submitting}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className={`${styles.btn} ${styles.btnDanger}`}
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Deleting...' : 'Delete Permanently'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

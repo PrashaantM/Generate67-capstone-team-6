@@ -528,3 +528,155 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+/* Issue #4, Sub-task 4.4: Generation History Styles */
+
+.viewToggle {
+  display: flex;
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px;
+  width: fit-content;
+}
+
+.toggleBtn {
+  padding: 8px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: all 0.2s;
+}
+
+.toggleBtn:hover:not(.toggleBtnActive) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.toggleBtnActive {
+  background: var(--primary);
+  color: #fff;
+}
+
+.statusBadgeActive {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--green-light);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.statusBadgeArchived {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--gray-light);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.actionButtons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btnSmall {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.btnDanger {
+  background: var(--red);
+  color: #fff;
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: var(--red-dark);
+}
+
+.generationInfo {
+  margin: 16px 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.generationInfo p {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.generationInfo strong {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.confirmText {
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.warningText {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--yellow-light, #fef3c7);
+  border-left: 3px solid var(--yellow, #f59e0b);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.dangerText {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--red-light);
+  border-left: 3px solid var(--red);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+  resize: vertical;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.formGroup {
+  margin-bottom: 16px;
+}
+
+.formGroup label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
