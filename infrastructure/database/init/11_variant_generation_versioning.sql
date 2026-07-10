@@ -37,6 +37,44 @@ CREATE TABLE IF NOT EXISTS variant_generation_session (
 ALTER TABLE exam_variant 
 ADD COLUMN IF NOT EXISTS generation_id INTEGER REFERENCES variant_generation_session(generation_id) ON DELETE CASCADE;
 
+-- Fix the unique constraint to include generation_id
+-- The original constraint (exam_id, variant_label) prevents reusing labels across generations
+-- The new constraint (exam_id, generation_id, variant_label) allows label reuse in different generations
+DO $$ 
+BEGIN
+    -- Drop the old constraint if it exists
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint 
+        WHERE conname = 'exam_variant_exam_id_variant_label_key'
+        AND conrelid = 'exam_variant'::regclass
+    ) THEN
+        ALTER TABLE exam_variant DROP CONSTRAINT exam_variant_exam_id_variant_label_key;
+        RAISE NOTICE 'Dropped old unique constraint exam_variant_exam_id_variant_label_key';
+    END IF;
+    
+    -- Create generation-scoped uniqueness for versioned variants
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes 
+        WHERE indexname = 'exam_variant_exam_gen_label_key'
+    ) THEN
+        CREATE UNIQUE INDEX exam_variant_exam_gen_label_key 
+            ON exam_variant(exam_id, generation_id, variant_label)
+            WHERE generation_id IS NOT NULL;
+        RAISE NOTICE 'Created unique index exam_variant_exam_gen_label_key';
+    END IF;
+
+    -- Legacy variants (generation_id IS NULL) keep exam-scoped label uniqueness
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes 
+        WHERE indexname = 'exam_variant_exam_label_legacy_key'
+    ) THEN
+        CREATE UNIQUE INDEX exam_variant_exam_label_legacy_key
+            ON exam_variant(exam_id, variant_label)
+            WHERE generation_id IS NULL;
+        RAISE NOTICE 'Created unique index exam_variant_exam_label_legacy_key';
+    END IF;
+END $$;
+
 -- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_generation_session_exam_active 
     ON variant_generation_session(exam_id, is_active);
@@ -50,18 +88,16 @@ CREATE INDEX IF NOT EXISTS idx_generation_session_generated_at
 CREATE INDEX IF NOT EXISTS idx_exam_variant_generation_id 
     ON exam_variant(generation_id);
 
--- Create unique constraint to ensure only one active generation per exam
--- This prevents multiple generations from being marked as active simultaneously
-CREATE UNIQUE INDEX IF NOT EXISTS idx_generation_session_exam_active_unique
-    ON variant_generation_session(exam_id) 
-    WHERE is_active = TRUE;
+-- Note: Multiple generations can be active simultaneously
+-- Each generation represents a different set of variants for different student groups
+-- This allows professors to create multiple variant sets to combat cheating
 
 -- Add comment to document the purpose of the table
 COMMENT ON TABLE variant_generation_session IS 
-'Tracks variant generation sessions for exam history preservation (Issue #4). Each session represents a single generation event with its parameters and active status.';
+'Tracks variant generation sessions. Each session represents a different set of variants that can be assigned to different student groups. Multiple generations can be active simultaneously to combat cheating.';
 
 COMMENT ON COLUMN variant_generation_session.is_active IS 
-'Only one generation per exam can be active at a time. Active generation variants are shown in the main UI.';
+'Indicates if this generation is actively being used. Multiple generations can be active. Archive a generation when it is no longer needed (e.g., exam completed).';
 
 COMMENT ON COLUMN variant_generation_session.strategy IS 
 'Shuffle strategy used: both (questions+answers), questions (only), or answers (only). Maps to FR4.1 randomization requirement.';

@@ -129,3 +129,52 @@ class TestBuildVariantPlans:
             for mapping in mappings
         )
         assert mappings[0] != mappings[1]
+
+    def test_both_strategy_avoids_consecutive_same_correct_labels(self):
+        """Correct answer labels should not repeat on back-to-back questions."""
+        from app.services.variant_shuffle import _correct_label_for_mappings
+
+        questions = [
+            ExamQuestionData(
+                exam_question_id=1,
+                question_number=1,
+                answer_options=(
+                    AnswerOptionData(1, "A", False),
+                    AnswerOptionData(2, "B", True),
+                    AnswerOptionData(3, "C", False),
+                ),
+            ),
+            ExamQuestionData(
+                exam_question_id=2,
+                question_number=2,
+                answer_options=(
+                    AnswerOptionData(4, "A", False),
+                    AnswerOptionData(5, "B", False),
+                    AnswerOptionData(6, "C", True),
+                ),
+            ),
+            ExamQuestionData(
+                exam_question_id=3,
+                question_number=3,
+                answer_options=(
+                    AnswerOptionData(7, "A", True),
+                    AnswerOptionData(8, "B", False),
+                    AnswerOptionData(9, "C", False),
+                ),
+            ),
+        ]
+        plans = build_variant_plans(questions, 1, "both", random.Random(42))
+        plan = plans[0]
+
+        correct_labels = []
+        for question in plan.questions:
+            source = next(
+                item for item in questions if item.exam_question_id == question.exam_question_id
+            )
+            correct_labels.append(
+                _correct_label_for_mappings(source.answer_options, question.answer_options)
+            )
+
+        for index in range(1, len(correct_labels)):
+            if correct_labels[index - 1] and correct_labels[index]:
+                assert correct_labels[index - 1] != correct_labels[index]

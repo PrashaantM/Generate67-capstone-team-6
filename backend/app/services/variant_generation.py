@@ -17,8 +17,9 @@ from app.services.variant_shuffle import (
     AnswerOptionData,
     ExamQuestionData,
     GeneratedVariantPlan,
+    OPTIMAL_VARIANT_STRATEGY,
     UniquePermutationError,
-    build_variant_plans,
+    build_optimal_variant_plans,
 )
 
 
@@ -54,7 +55,8 @@ _EXAM_QUESTIONS_SQL = """
         eq.exam_question_id,
         eq.question_number,
         ao.answer_option_id,
-        ao.default_label
+        ao.default_label,
+        ao.is_correct
     FROM exam_question eq
     JOIN question q ON q.question_id = eq.question_id
     JOIN answer_option ao ON ao.question_id = q.question_id
@@ -77,6 +79,7 @@ def _group_exam_questions(rows) -> list[ExamQuestionData]:
             AnswerOptionData(
                 answer_option_id=row["answer_option_id"],
                 default_label=row["default_label"],
+                is_correct=row["is_correct"],
             )
         )
 
@@ -245,7 +248,7 @@ async def list_generation_sessions(
             vgs.strategy,
             vgs.generated_at,
             vgs.generated_by_user_id,
-            u.name as generated_by_name,
+            CONCAT(u.first_name, ' ', u.last_name) as generated_by_name,
             vgs.is_active,
             vgs.notes,
             COUNT(ev.variant_id) as variant_count
@@ -253,7 +256,7 @@ async def list_generation_sessions(
         LEFT JOIN "user" u ON u.user_id = vgs.generated_by_user_id
         LEFT JOIN exam_variant ev ON ev.generation_id = vgs.generation_id
         WHERE vgs.exam_id = $1
-        GROUP BY vgs.generation_id, u.name
+        GROUP BY vgs.generation_id, u.first_name, u.last_name
         ORDER BY vgs.generated_at DESC
         """,
         exam_id,
@@ -284,7 +287,7 @@ async def get_generation_session(
             vgs.strategy,
             vgs.generated_at,
             vgs.generated_by_user_id,
-            u.name as generated_by_name,
+            CONCAT(u.first_name, ' ', u.last_name) as generated_by_name,
             vgs.is_active,
             vgs.notes,
             COUNT(ev.variant_id) as variant_count
@@ -292,7 +295,7 @@ async def get_generation_session(
         LEFT JOIN "user" u ON u.user_id = vgs.generated_by_user_id
         LEFT JOIN exam_variant ev ON ev.generation_id = vgs.generation_id
         WHERE vgs.generation_id = $1
-        GROUP BY vgs.generation_id, u.name
+        GROUP BY vgs.generation_id, u.first_name, u.last_name
         """,
         generation_id,
     )
@@ -506,19 +509,19 @@ async def generate_variants_for_exam(
     user_id: int | None = None,
 ) -> list[VariantResponse]:
     """
-    Generate exam variants with optional history preservation.
+    Generate exam variants with generation tracking.
     
-    Issue #4 Sub-task 4.2: Enhanced to use generation sessions and archive
-    instead of delete. Preserves student-variant tracking and answer keys.
+    Multiple active generations are allowed to support different variant sets
+    for different student groups (combating cheating).
     
     Args:
         db: Database connection
         exam_id: ID of the exam
         count: Number of variants to generate
         strategy: Shuffle strategy (both, questions, answers)
-        replace_existing: If True, archive current generation and create new one
+        replace_existing: DEPRECATED - kept for API compatibility, does nothing
         rng: Optional random number generator for reproducibility
-        user_id: ID of user generating variants (Issue #4)
+        user_id: ID of user generating variants
     
     Returns:
         List of generated variant responses
@@ -526,7 +529,6 @@ async def generate_variants_for_exam(
     Raises:
         ExamNotFinalizedError: If exam is not finalized
         NoExamQuestionsError: If exam has no questions
-        VariantsAlreadyExistError: If variants exist and replace_existing=False
     
     Requirements: UR2.7, UR2.13, UR2.14, FR1.4
     """
@@ -550,31 +552,16 @@ async def generate_variants_for_exam(
     if not exam_questions:
         raise NoExamQuestionsError("Exam has no questions to generate variants from")
 
-    # Build variant plans
+    # Build variant plans using the optimal anti-cheating shuffle algorithm.
     try:
-        plans = build_variant_plans(exam_questions, count, strategy, rng=rng)
+        plans = build_optimal_variant_plans(exam_questions, count, rng=rng)
     except UniquePermutationError as exc:
         raise ValueError(str(exc)) from exc
 
     async with db.transaction():
-        if replace_existing:
-            # Issue #4: Archive instead of delete
-            # Check if active generation exists
-            active_gen_id = await get_active_generation_id(db, exam_id)
-            if active_gen_id is not None:
-                # Archive the current active generation (preserves variants)
-                await archive_active_generation(db, exam_id)
-        else:
-            # Check if any active variants exist
-            active_gen_id = await get_active_generation_id(db, exam_id)
-            if active_gen_id is not None:
-                raise VariantsAlreadyExistError(
-                    "Variants already exist for this exam; use regenerate to replace them"
-                )
-
-        # Issue #4: Create generation session
+        # Create new generation session (multiple active generations allowed)
         generation_id = await create_generation_session(
-            db, exam_id, count, strategy, user_id
+            db, exam_id, count, OPTIMAL_VARIANT_STRATEGY, user_id
         )
 
         # Persist variants with generation_id

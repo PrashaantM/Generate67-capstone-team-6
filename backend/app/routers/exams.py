@@ -33,6 +33,7 @@ from app.services.variant_generation import (
     get_generation_session,
     list_generation_sessions,
 )
+from app.services.variant_shuffle import OPTIMAL_VARIANT_STRATEGY
 from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -58,12 +59,13 @@ _VARIANT_SELECT = """
         ev.exam_id,
         ev.variant_label,
         ev.status,
-        ev.generated_at
+        ev.generated_at,
+        ev.generation_id,
+        vgs.is_active as generation_is_active
     FROM exam_variant ev
     LEFT JOIN variant_generation_session vgs ON vgs.generation_id = ev.generation_id
     WHERE ev.exam_id = $1
-        AND (vgs.is_active = TRUE OR ev.generation_id IS NULL)
-    ORDER BY ev.variant_label
+    ORDER BY ev.generated_at ASC, ev.variant_label, ev.variant_id
 """
 
 _VARIANT_DETAIL_SELECT = """
@@ -147,16 +149,48 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
 def _variants_response(
     exam_id: int,
     count: int,
-    strategy: str,
     variants: list[VariantResponse],
 ):
     payload = {
         "exam_id": exam_id,
         "count": count,
-        "strategy": strategy,
+        "strategy": OPTIMAL_VARIANT_STRATEGY,
         "variants": variants,
     }
     return payload
+
+
+async def _fetch_variant_version_map(db, exam_id: int) -> dict:
+    """Map each generation batch to V2, V3, ... (V1 is the original exam)."""
+    rows = await db.fetch(
+        """
+        SELECT generation_id, MIN(generated_at) AS min_at
+        FROM exam_variant
+        WHERE exam_id = $1
+        GROUP BY generation_id
+        ORDER BY min_at
+        """,
+        exam_id,
+    )
+    version_map: dict = {}
+    for index, row in enumerate(rows, start=2):
+        key = row["generation_id"] if row["generation_id"] is not None else "legacy"
+        version_map[key] = index
+    return version_map
+
+
+def _attach_variant_version_numbers(rows, version_map: dict) -> list[dict]:
+    result: list[dict] = []
+    for row in rows:
+        payload = dict(row)
+        key = (
+            payload["generation_id"]
+            if payload.get("generation_id") is not None
+            else "legacy"
+        )
+        payload["version_number"] = version_map.get(key)
+        result.append(payload)
+    return result
 
 
 
@@ -444,8 +478,29 @@ async def generate_exam_variants(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
+    version_map = await _fetch_variant_version_map(db, exam_id)
+    new_rows = await db.fetch(
+        """
+        SELECT
+            ev.variant_id,
+            ev.exam_id,
+            ev.variant_label,
+            ev.status,
+            ev.generated_at,
+            ev.generation_id
+        FROM exam_variant ev
+        WHERE ev.variant_id = ANY($1::int[])
+        ORDER BY ev.variant_label
+        """,
+        [variant.variant_id for variant in variants],
+    )
+    versioned_variants = [
+        VariantResponse(**row)
+        for row in _attach_variant_version_numbers(new_rows, version_map)
+    ]
+
     return GenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+        **_variants_response(exam_id, payload.count, versioned_variants)
     )
 
 
@@ -458,12 +513,13 @@ async def list_exam_variants(
 ):
     """
     List generated variants for an owned exam.
-    
-    Issue #4: Returns only variants from the active generation by default.
-    Use generation_id parameter to view variants from a specific generation.
-    Archived variants are accessible through the history endpoint (Sub-task 4.3).
+
+    Returns all variants across generations so instructors can see every
+    generated copy. Assignment and export still resolve variants by variant_id.
+    Use generation_id to filter to a specific generation when needed.
     """
     await _require_owned_exam(db, exam_id, current_user)
+    version_map = await _fetch_variant_version_map(db, exam_id)
     
     if generation_id is not None:
         # Fetch variants from specific generation
@@ -474,7 +530,8 @@ async def list_exam_variants(
                 ev.exam_id,
                 ev.variant_label,
                 ev.status,
-                ev.generated_at
+                ev.generated_at,
+                ev.generation_id
             FROM exam_variant ev
             WHERE ev.exam_id = $1 AND ev.generation_id = $2
             ORDER BY ev.variant_label
@@ -486,7 +543,7 @@ async def list_exam_variants(
         # Fetch active generation variants (default behavior)
         rows = await db.fetch(_VARIANT_SELECT, exam_id)
     
-    return [dict(row) for row in rows]
+    return _attach_variant_version_numbers(rows, version_map)
 
 
 @router.get(
@@ -687,7 +744,7 @@ async def regenerate_exam_variants(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     return RegenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+        **_variants_response(exam_id, payload.count, variants)
     )
 
 

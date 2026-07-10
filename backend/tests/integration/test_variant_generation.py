@@ -156,7 +156,9 @@ def test_generate_variants_rejects_duplicate_run(api_client, db_connection, inst
   assert second.status_code == 409
 
 
-def test_regenerate_variants_replaces_existing(api_client, db_connection, instructor_user, offering_id):
+def test_regenerate_variants_adds_new_generation_with_reused_labels(
+  api_client, db_connection, instructor_user, offering_id
+):
   headers, exam_id = _seed_finalized_exam_with_questions(
     api_client,
     db_connection,
@@ -174,14 +176,31 @@ def test_regenerate_variants_replaces_existing(api_client, db_connection, instru
   response = api_client.patch(
     f"/api/v1/exams/{exam_id}/variants",
     headers=headers,
-    json={"count": 3, "strategy": "answers"},
+    json={"count": 3, "strategy": "both"},
   )
 
   assert response.status_code == 200, response.text
   assert len(response.json()["variants"]) == 3
 
   list_response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)
-  assert len(list_response.json()) == 3
+  assert len(list_response.json()) == 5
+
+  with db_connection.cursor() as cursor:
+    cursor.execute(
+      """
+      SELECT generation_id, ARRAY_AGG(variant_label ORDER BY variant_label)
+      FROM exam_variant
+      WHERE exam_id = %s
+      GROUP BY generation_id
+      ORDER BY generation_id
+      """,
+      (exam_id,),
+    )
+    generation_labels = cursor.fetchall()
+
+  assert len(generation_labels) == 2
+  assert generation_labels[0][1] == ["1", "2"]
+  assert generation_labels[1][1] == ["1", "2", "3"]
 
 
 def test_generate_variants_unique_question_orders(api_client, db_connection, instructor_user, offering_id):
