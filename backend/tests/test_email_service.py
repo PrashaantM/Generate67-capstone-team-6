@@ -1,0 +1,174 @@
+"""
+Tests for the password reset email service.
+"""
+
+import smtplib
+
+import pytest
+
+from app.services.email_service import send_email, send_password_reset_email
+
+
+def test_send_email_console_backend_logs_and_returns_true(monkeypatch, caplog):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    with caplog.at_level("INFO"):
+        result = send_email("instructor@example.com", "Subject", "Body text")
+
+    assert result is True
+    assert "instructor@example.com" in caplog.text
+    assert "Subject" in caplog.text
+
+
+def test_send_email_console_backend_does_not_touch_network(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    def _unexpected_smtp(*args, **kwargs):
+        raise AssertionError("console backend must not open an SMTP connection")
+
+    monkeypatch.setattr(smtplib, "SMTP", _unexpected_smtp)
+
+    assert send_email("instructor@example.com", "Subject", "Body") is True
+
+
+def test_send_email_smtp_backend_success(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_USERNAME", "user")
+    monkeypatch.setenv("SMTP_PASSWORD", "secret")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+
+    sent_messages = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None):
+            self.host = host
+            self.port = port
+            self.timeout = timeout
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def starttls(self):
+            pass
+
+        def login(self, username, password):
+            assert username == "user"
+            assert password == "secret"
+
+        def send_message(self, message):
+            sent_messages.append(message)
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+
+    result = send_email("instructor@example.com", "Subject", "Body text")
+
+    assert result is True
+    assert len(sent_messages) == 1
+    assert sent_messages[0]["To"] == "instructor@example.com"
+    assert sent_messages[0]["Subject"] == "Subject"
+
+
+def test_send_email_smtp_backend_failure_returns_false(monkeypatch, caplog):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    class FailingSMTP:
+        def __init__(self, host, port, timeout=None):
+            pass
+
+        def __enter__(self):
+            raise smtplib.SMTPConnectError(421, "Service not available")
+
+        def __exit__(self, *exc_info):
+            return False
+
+    monkeypatch.setattr(smtplib, "SMTP", FailingSMTP)
+
+    with caplog.at_level("ERROR"):
+        result = send_email("instructor@example.com", "Subject", "Body")
+
+    assert result is False
+    assert "instructor@example.com" in caplog.text
+
+
+def test_send_email_smtp_backend_connection_refused_returns_false(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    def _refused(*args, **kwargs):
+        raise ConnectionRefusedError("connection refused")
+
+    monkeypatch.setattr(smtplib, "SMTP", _refused)
+
+    assert send_email("instructor@example.com", "Subject", "Body") is False
+
+
+def test_email_backend_explicit_override_wins_over_environment(monkeypatch):
+    # Even in development, an explicit EMAIL_BACKEND=smtp should take the SMTP path.
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("EMAIL_BACKEND", "smtp")
+
+    called = {}
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None):
+            called["used"] = True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def starttls(self):
+            pass
+
+        def login(self, username, password):
+            pass
+
+        def send_message(self, message):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+
+    assert send_email("instructor@example.com", "Subject", "Body") is True
+    assert called.get("used") is True
+
+
+def test_send_password_reset_email_includes_url_and_expiry(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    captured = {}
+
+    def _fake_send_email(to_email, subject, text_body):
+        captured["to_email"] = to_email
+        captured["subject"] = subject
+        captured["text_body"] = text_body
+        return True
+
+    monkeypatch.setattr(
+        "app.services.email_service.send_email", _fake_send_email
+    )
+
+    from app.services import email_service
+
+    result = email_service.send_password_reset_email(
+        "instructor@example.com",
+        "http://localhost:5173/reset-password?token=abc123",
+        30,
+    )
+
+    assert result is True
+    assert captured["to_email"] == "instructor@example.com"
+    assert "reset" in captured["subject"].lower()
+    assert "http://localhost:5173/reset-password?token=abc123" in captured["text_body"]
+    assert "30 minutes" in captured["text_body"]
