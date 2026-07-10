@@ -1,3 +1,24 @@
+## Date Range (7/7 - 7/9)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July7-July9).png)
+
+### Current Tasks (Provide sufficient detail)
+  * MVP Bug Fixes and Stabilization
+    * Completed bug fixes across all implemented MVP features, including authentication, dashboards, question banks, exams, results, exports, and course management. Resolved functional issues to improve feature reliability, consistency, and overall application stability in preparation for the MVP release.
+
+  * Manual Application Testing
+    * Performed comprehensive manual testing of the application by validating end-to-end workflows for both instructor and administrator roles. Verified functionality across all major features and identified bugs, UI inconsistencies, and edge cases that required attention.
+
+  * Bug Tracking and Prioritization
+    * Documented all identified bugs and issues discovered during testing. Categorized them by feature area and severity to create a structured plan for resolving critical issues first, followed by usability and minor enhancements.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed teammate pull requests and provided feedback to maintain code quality and consistency across the project.
+    * Participated in team meetings to discuss testing results, coordinate bug-fixing efforts, and align priorities for completing the MVP.
+
 ## Date Range (6/26 - 7/6)
 
 ### Timesheet
