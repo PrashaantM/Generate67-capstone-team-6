@@ -62,6 +62,7 @@ SCHEMA_FILES = (
     "09_audit_log.sql",
     "10_question_tags.sql",
     "11_variant_generation_versioning.sql",
+    "12_parametric_exam_enhancements.sql",
 )
 
 
