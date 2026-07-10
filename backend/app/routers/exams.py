@@ -173,7 +173,7 @@ async def _ensure_exam_title_is_unique(
             status_code=status.HTTP_409_CONFLICT,
             detail="An exam with this title already exists for this Course Offering",
         )
-    
+
 
 def _variants_response(
     exam_id: int,
