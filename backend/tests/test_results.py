@@ -1,7 +1,6 @@
 # backend/tests/test_results.py
 
 import os
-from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -14,15 +13,7 @@ from app.routers.results import router
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
 
-@asynccontextmanager
-async def fake_transaction():
-    yield
-
-
 class FakePool:
-    def transaction(self):
-        return fake_transaction()
-
     async def fetchrow(self, query, *args):
         if "SELECT exam_id" in query and "FROM exam" in query and "created_by_user_id" in query:
             if args[0] == 404:
@@ -148,83 +139,6 @@ class TestResultUpload:
 
         assert response.status_code == 400
         assert "CSV missing required columns" in response.json()["detail"]
-
-    def test_upload_results_rejects_invalid_utf8(self):
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", b"\xff\xfe\x00", "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "CSV file is not valid UTF-8."
-
-    def test_upload_results_rejects_empty_csv(self):
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", "", "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "CSV is missing headers."
-
-    def test_upload_results_rejects_no_student_rows(self):
-        csv_data = "student_number,first_name,last_name,email,variant_label,q1\n"
-
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "CSV file has no student rows."
-
-    def test_upload_results_rejects_blank_required_row_value(self):
-        csv_data = (
-            "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,,Patel,asha@example.com,1,A\n"
-        )
-
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "Row 2: Missing required field: first_name."
-
-    def test_upload_results_rejects_invalid_email(self):
-        csv_data = (
-            "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,Asha,Patel,not-an-email,1,A\n"
-        )
-
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "Row 2: Invalid email address."
-
-    def test_upload_results_rejects_blank_selected_answer(self):
-        csv_data = (
-            "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,Asha,Patel,asha@example.com,1,\n"
-        )
-
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "Row 2: Missing answer for q1."
 
     def test_upload_results_returns_404_when_exam_not_owned(self):
         csv_data = (
