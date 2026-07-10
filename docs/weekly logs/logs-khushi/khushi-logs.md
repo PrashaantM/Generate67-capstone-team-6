@@ -1,6 +1,80 @@
 # **Weekly Team Log**
 
 # 3rd July, 2026 (Friday) - 9th July, 2026 (Thursday)
+
+# 7th July, 2026 (Tuesday) - 9th July, 2026 (Thursday)
+
+### Timesheet
+![alt text](Khushi(7thJuly-9thJuly).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#333](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/333)
+    * Strengthen backend validation across the application:
+        * Prevent duplicate active course codes for the same instructor.
+        * Prevent duplicate course offering details.
+        * Prevent duplicate exam titles within the same course offering.
+        * Prevent duplicate question bank names within the same course.
+        * Add stricter schema validation for courses, exams, question banks, roster input, authentication, and admin management.
+        * Improve CSV result upload validation.
+        * Wrap result imports in database transactions.
+        * Add backend regression tests for all validation scenarios.
+
+    * Implement frontend support for backend validation:
+        * Surface exact backend validation messages instead of generic errors.
+        * Add shared frontend validation message helper.
+        * Update Course Management, Course Offerings, Exams, Question Banks, Results Upload, and Student Roster pages.
+        * Add frontend tests verifying backend validation messages are displayed correctly.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>[UBCO-COSC499-S2026/capstone-team-6#333](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/333)</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:**
+    * I successfully completed the backend and frontend validation improvements as a series of stacked pull requests, making the implementation easier to review and merge.
+    * Backend validation now consistently prevents duplicate records and invalid input before data reaches the database.
+    * The frontend now displays the exact validation messages returned by the backend, giving users clear feedback instead of generic error messages.
+    * Comprehensive backend and frontend tests were added to verify validation behavior across multiple features.
+
+* **What was done:**
+    * Implemented backend validation improvements across Course Management, Course Offerings, Exam Management, Question Banks, Results Upload, Authentication, Admin Management, and Student Roster functionality.
+    * Added duplicate validation for course codes, course offering details, exam titles, and question bank names.
+    * Added stricter schema validation, whitespace cleanup, null-field validation, and input normalization across multiple backend schemas.
+    * Improved CSV result upload validation by rejecting invalid UTF-8 files, empty uploads, blank required fields, invalid student emails, blank selected answers, and preventing partial imports using database transactions.
+    * Added backend regression tests covering duplicate validation, invalid input handling, update validation, and CSV upload validation.
+    * Implemented frontend support for backend validation messages by introducing a shared backend error helper.
+    * Updated Course Management, Course Offerings, Exams, Question Banks, Results Upload, and Student Roster pages to display backend validation messages exactly as returned.
+    * Added frontend component tests verifying backend validation messages across all updated workflows.
+    * Completed three pull requests (#334, #351, and #335) delivering the backend validation improvements, additional backend validation fixes, and frontend validation integration.
+
+* **What didn't go well:**
+    * Some backend validation tests initially failed because expected error messages no longer matched the updated validation format after improving CSV validation.
+    * The result upload validation required several iterations after changing variant labels from alphabetic values to numeric values.
+    * Since the work was spread across multiple dependent pull requests, merge order had to be carefully managed to avoid conflicts and ensure frontend changes matched the finalized backend responses.
+
+* **Process Retrospective:**
+    * Splitting the work into smaller stacked pull requests made review easier while keeping each change focused on a specific part of the validation improvements.
+    * Strengthening backend validation before updating the frontend ensured the frontend could simply display backend messages instead of duplicating validation logic.
+    * Adding comprehensive automated tests alongside every validation change made it easier to confidently refactor validation behavior without introducing regressions.
+
+### Next Cycle Goals (Personal plan for next week)
+* Continue reviewing teammate pull requests and help resolve integration issues after validation changes are merged.
+* Verify that backend validation behavior remains consistent after all Feature Set 1 work is integrated into the development branch.
+* Assist with final bug fixes, documentation updates, and milestone cleanup before project delivery.
+
+---
+
 ## 3rd July, 2026 (Friday) - 6th July, 2026 (Monday)
 
 ### Timesheet
