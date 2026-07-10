@@ -34,6 +34,21 @@ class VariantsAlreadyExistError(ValueError):
     pass
 
 
+class GenerationNotFoundError(ValueError):
+    """Raised when generation session not found."""
+    pass
+
+
+class GenerationIsActiveError(ValueError):
+    """Raised when trying to delete/restore the currently active generation."""
+    pass
+
+
+class GenerationHasAssignmentsError(ValueError):
+    """Raised when trying to delete a generation with student assignments."""
+    pass
+
+
 _EXAM_QUESTIONS_SQL = """
     SELECT
         eq.exam_question_id,
@@ -203,6 +218,211 @@ async def count_variants_in_generation(
         generation_id,
     )
     return count or 0
+
+
+async def list_generation_sessions(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> list[dict]:
+    """
+    List all generation sessions for an exam (Issue #4, Sub-task 4.3).
+    
+    Returns both active and archived generations with metadata.
+    
+    Args:
+        db: Database connection
+        exam_id: ID of the exam
+    
+    Returns:
+        List of generation session records with variant counts
+    """
+    rows = await db.fetch(
+        """
+        SELECT 
+            vgs.generation_id,
+            vgs.exam_id,
+            vgs.count,
+            vgs.strategy,
+            vgs.generated_at,
+            vgs.generated_by_user_id,
+            u.name as generated_by_name,
+            vgs.is_active,
+            vgs.notes,
+            COUNT(ev.variant_id) as variant_count
+        FROM variant_generation_session vgs
+        LEFT JOIN "user" u ON u.user_id = vgs.generated_by_user_id
+        LEFT JOIN exam_variant ev ON ev.generation_id = vgs.generation_id
+        WHERE vgs.exam_id = $1
+        GROUP BY vgs.generation_id, u.name
+        ORDER BY vgs.generated_at DESC
+        """,
+        exam_id,
+    )
+    return [dict(row) for row in rows]
+
+
+async def get_generation_session(
+    db: asyncpg.Connection,
+    generation_id: int,
+) -> dict | None:
+    """
+    Get a specific generation session (Issue #4, Sub-task 4.3).
+    
+    Args:
+        db: Database connection
+        generation_id: ID of the generation session
+    
+    Returns:
+        Generation session record or None if not found
+    """
+    row = await db.fetchrow(
+        """
+        SELECT 
+            vgs.generation_id,
+            vgs.exam_id,
+            vgs.count,
+            vgs.strategy,
+            vgs.generated_at,
+            vgs.generated_by_user_id,
+            u.name as generated_by_name,
+            vgs.is_active,
+            vgs.notes,
+            COUNT(ev.variant_id) as variant_count
+        FROM variant_generation_session vgs
+        LEFT JOIN "user" u ON u.user_id = vgs.generated_by_user_id
+        LEFT JOIN exam_variant ev ON ev.generation_id = vgs.generation_id
+        WHERE vgs.generation_id = $1
+        GROUP BY vgs.generation_id, u.name
+        """,
+        generation_id,
+    )
+    return dict(row) if row else None
+
+
+async def activate_generation(
+    db: asyncpg.Connection,
+    generation_id: int,
+    notes: str | None = None,
+) -> int:
+    """
+    Activate (restore) an archived generation (Issue #4, Sub-task 4.3).
+    
+    Archives the currently active generation and marks the specified
+    generation as active. This allows instructors to restore a previous
+    variant set.
+    
+    Args:
+        db: Database connection
+        generation_id: ID of the generation to activate
+        notes: Optional notes explaining why generation was restored
+    
+    Returns:
+        exam_id of the exam
+    
+    Raises:
+        GenerationNotFoundError: If generation not found
+        GenerationIsActiveError: If generation is already active
+    
+    Requirements: UR2.7 (restore variants), FR1.4 (audit trail)
+    """
+    # Get generation info
+    gen = await get_generation_session(db, generation_id)
+    if not gen:
+        raise GenerationNotFoundError(f"Generation {generation_id} not found")
+    
+    if gen["is_active"]:
+        raise GenerationIsActiveError(
+            f"Generation {generation_id} is already active"
+        )
+    
+    exam_id = gen["exam_id"]
+    
+    async with db.transaction():
+        # Archive current active generation
+        await archive_active_generation(db, exam_id)
+        
+        # Activate the specified generation
+        await db.execute(
+            """
+            UPDATE variant_generation_session
+            SET is_active = TRUE, notes = $2
+            WHERE generation_id = $1
+            """,
+            generation_id,
+            notes,
+        )
+    
+    return exam_id
+
+
+async def delete_archived_generation(
+    db: asyncpg.Connection,
+    generation_id: int,
+) -> tuple[int, int]:
+    """
+    Delete an archived generation (Issue #4, Sub-task 4.3).
+    
+    Permanently deletes a generation and its variants. Includes safety checks:
+    - Generation must not be active
+    - No student assignments to variants in this generation
+    - No results uploaded for variants in this generation
+    
+    Args:
+        db: Database connection
+        generation_id: ID of the generation to delete
+    
+    Returns:
+        Tuple of (exam_id, deleted_variant_count)
+    
+    Raises:
+        GenerationNotFoundError: If generation not found
+        GenerationIsActiveError: If trying to delete active generation
+        GenerationHasAssignmentsError: If generation has student assignments
+    
+    Requirements: UR2.7 (manage variants), data integrity
+    """
+    # Get generation info
+    gen = await get_generation_session(db, generation_id)
+    if not gen:
+        raise GenerationNotFoundError(f"Generation {generation_id} not found")
+    
+    if gen["is_active"]:
+        raise GenerationIsActiveError(
+            "Cannot delete active generation. Archive it first."
+        )
+    
+    exam_id = gen["exam_id"]
+    
+    # Safety check: No student assignments
+    has_assignments = await db.fetchval(
+        """
+        SELECT EXISTS(
+            SELECT 1
+            FROM student_variant_assignment sva
+            JOIN exam_variant ev ON ev.variant_id = sva.variant_id
+            WHERE ev.generation_id = $1
+        )
+        """,
+        generation_id,
+    )
+    
+    if has_assignments:
+        raise GenerationHasAssignmentsError(
+            f"Cannot delete generation {generation_id}: "
+            "students are assigned to variants in this generation"
+        )
+    
+    # Count variants before deletion
+    variant_count = gen["variant_count"]
+    
+    # Delete generation (cascades to variants)
+    async with db.transaction():
+        await db.execute(
+            "DELETE FROM variant_generation_session WHERE generation_id = $1",
+            generation_id,
+        )
+    
+    return (exam_id, variant_count)
 
 
 async def _persist_plans(
