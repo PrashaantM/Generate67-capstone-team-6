@@ -2,6 +2,198 @@
 
 **Project:** 499-capstone-team6
 
+
+## Date Range
+
+July 7th, 2026 - July 9th, 2026
+
+---
+
+## Features in the Project Plan Cycle
+
+Following completion of the MVP, this cycle shifted away from implementing new Feature Set #1 functionality and focused on post-MVP stabilization. The team reviewed the current implementation against the official requirements, identified workflow and integration gaps, created follow-up GitHub issues, and began assigning ownership for bug fixes and cleanup work before peer testing.
+
+| Cleanup Area | Owner / Main Contributor | Scope |
+|---|---|---|
+| Authentication, Authorization & User Management | Prashaant Mudgala | Password reset workflow, authentication improvements, login/session handling, user management cleanup |
+| Exam Generation & Variant Management | Gabriel Sofekun | Variant history preservation, configurable exam generation, generator improvements, export cleanup |
+| Data Validation & Domain Rules | Khushi Lakshmi Kishan | Backend validation, duplicate prevention, frontend validation integration, regression testing |
+| History, Auditing & Version Control | Thanmay Gopal | Audit trail, question version history, historical data preservation |
+| Data Architecture, Analytics & Student Tracking | Kohei Sawabe | Archived-data behaviour, student tracking, upload history, demo-data cleanup |
+| UI/UX Cleanup & Workflow Integration | Ishaan Singh Yadav | End-to-end workflow connectivity, frontend cleanup, instructor workflow consistency |
+
+---
+
+## Remaining Work / Next Steps
+
+The team completed MVP delivery during the previous cycle. Work now focuses on improving reliability, usability, and maintaining data consistency throughout the instructor workflow before peer testing and final delivery.
+
+| Area | Remaining Work | Assigned To |
+|---|---|---|
+| Authentication | Implement password-reset email service, improve login/session behaviour, and strengthen authentication error handling | Prashaant Mudgala |
+| Exam Generation | Preserve generated variant history, support parameter-driven exam generation, improve variant management and exports | Gabriel Sofekun |
+| Validation | Complete remaining backend validation rules, duplicate prevention, and frontend validation integration | Khushi Lakshmi Kishan |
+| Audit & Version History | Implement audit trail and question version history | Thanmay Gopal |
+| Student Data & Analytics | Complete archived-data behaviour, upload history integration, demo-data cleanup, and student tracking improvements | Kohei Sawabe |
+| Workflow Integration | Strengthen Course → Offering → Question Bank → Exam → Variant → Result → Analysis connectivity across backend and frontend | Ishaan Singh Yadav |
+| Testing | Continue regression testing after cleanup PRs are merged | All members |
+| Documentation | Update project documentation, communication logs, and test evidence as fixes are completed | All members |
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-5.png)
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|---|---:|
+| Gabriel Sofekun | *Pending individual log* |
+| Ishaan Singh Yadav | 08:58:00 |
+| Kohei Sawabe | 06:11:07 |
+| Prashaant Mudgala | *Pending individual log* |
+| Khushi Lakshmi Kishan | 07:55:59 |
+| Thanmay Gopal | *Pending individual log* |
+| **Total (currently reported)** | **23:05:06 + pending members** |
+
+---
+
+## Completed Tasks
+
+| Task / PR | Description | Completed By |
+|---|---|---|
+| PR #334 | Backend validation improvements across Course Management, Course Offerings, Exam Management, Question Banks, Authentication, Student Roster, and Results Upload | Khushi Lakshmi Kishan |
+| PR #351 | Additional backend validation improvements, duplicate prevention, schema validation, CSV validation, and regression coverage | Khushi Lakshmi Kishan |
+| PR #335 | Frontend integration of backend validation messages with shared validation helper and component tests | Khushi Lakshmi Kishan |
+| PR #344 | Integration-test cleanup to remove seeded demo data after tests and prevent contamination of development/demo environments | Kohei Sawabe |
+| N/A | MVP validation review and requirement verification | Ishaan Singh Yadav |
+| N/A | Test report preparation for July 8 review meeting | Ishaan Singh Yadav |
+| N/A | Communication log and documentation updates | Ishaan Singh Yadav |
+| N/A | Full instructor workflow review from Course → Offering → Question Bank → Exam → Variant → Result Upload → Analysis | Ishaan Singh Yadav |
+| N/A | Team bug hunt, issue categorization, and GitHub issue creation | All members |
+| N/A | Assigned ownership of post-MVP cleanup work across the team | All members |
+| N/A | Cross-feature planning for workflow integration and future cleanup | All members |
+
+---
+
+## In Progress Tasks / To Do
+
+| Area | Description | Assigned To |
+|---|---|---|
+| Authentication improvements | Password reset emails, login improvements, deactivated-user messaging, session restrictions | Prashaant Mudgala |
+| Exam generation improvements | Variant history preservation, configurable generation, generator controls, export cleanup | Gabriel Sofekun |
+| Validation improvements | Continue validation enhancements and regression testing after integration | Khushi Lakshmi Kishan |
+| Audit trail | Historical change tracking and question version history | Thanmay Gopal |
+| Student tracking & analytics | Archived-data behaviour, upload history, student tracking improvements, demo-data cleanup | Kohei Sawabe |
+| End-to-end workflow cleanup | Backend bidirectional data connectivity and frontend workflow consistency | Ishaan Singh Yadav |
+| UI consistency | Empty states, navigation improvements, styling cleanup, loading/error states, reusable components | All members |
+| Peer-testing preparation | Continue bug fixing, testing, and documentation before peer testing | All members |
+
+---
+
+## Test Report / Testing Status
+
+This cycle focused primarily on validating the completed MVP implementation rather than introducing significant new feature work.
+
+| Area | Evidence |
+|---|---|
+| Backend validation | New regression tests were added for duplicate validation, schema validation, CSV validation, authentication validation, roster validation, and result upload validation. |
+| Frontend validation | Component tests were added verifying that frontend pages display exact backend validation messages across Course Management, Course Offerings, Question Banks, Exams, Results Upload, and Student Roster. |
+| Integration testing | Integration tests were updated to clean up seeded demo data after execution, preventing test artifacts from appearing in normal application views. |
+| MVP review | Existing backend/frontend test evidence and MVP validation results were reviewed to identify partially met requirements and remaining workflow gaps. |
+| Workflow verification | Manual review of Course → Offering → Question Bank → Exam → Variant → Result Upload → Analysis identified remaining data-flow and workflow consistency issues. |
+| Bug triage | Team-wide bug hunting resulted in categorized GitHub issues that now drive post-MVP stabilization work. |
+
+---
+
+## Overview
+
+With the MVP completed, the team's focus shifted from implementing new functionality to stabilizing the product before peer testing and final delivery. Rather than adding major new features, this cycle concentrated on validating the existing implementation, identifying integration problems, strengthening validation, and organizing the remaining work into well-defined GitHub issues.
+
+Khushi completed validation-focused effort through three stacked pull requests. The backend now performs significantly stronger validation across Course Management, Course Offerings, Exam Management, Question Banks, Authentication, Student Roster, and Results Upload. Duplicate records are prevented before reaching the database, CSV validation was expanded considerably, database transactions now prevent partial result imports, and frontend pages display the exact validation messages returned by the backend instead of generic errors. Extensive backend and frontend regression tests were added alongside these improvements.
+
+Ishaan concentrated on reviewing the product from a workflow perspective rather than implementing isolated features. He reviewed the complete instructor workflow—from Courses through Analysis—to identify where data relationships, validation, navigation, and historical behaviour still require improvement. He also prepared the MVP validation report, updated communication documentation, coordinated planning meetings, and worked with Kohei to define the scope of future workflow-integration issues. This review resulted in a structured breakdown of remaining work into requirement gaps, workflow fixes, UI cleanup, and user-feedback improvements.
+
+Kohei focused on post-MVP stabilization by preventing integration tests from polluting development data through automated cleanup after test execution. He also participated in systematic feature verification, helped categorize bugs discovered after the MVP, created GitHub issues from the team's findings, and coordinated with Ishaan to divide ownership of the larger post-MVP workflow cleanup tasks.
+
+Prashaant, Gabriel, and Thanmay continued participating in planning discussions, bug triage, and issue assignment. Individual implementation details for this reporting period will be incorporated once their personal logs are available.
+
+A major outcome of this cycle was the team's realization that the remaining work is largely integration-focused rather than feature-focused. Many individual features satisfy their own requirements but still require stronger interaction with related components. As a result, the team reorganized the remaining work around broader cleanup themes such as workflow connectivity, validation consistency, historical data preservation, auditability, and user experience rather than treating each page as an isolated feature.
+
+---
+
+## Meeting Notes
+
+### Meeting 1 - July 8, 2026
+
+| | |
+|--|--|
+| **Date** | July 8, 2026 |
+| **Agenda** | Review MVP feedback, identify remaining bugs, assign post-MVP cleanup work, and plan workflow integration improvements |
+| **Duration** | 10:40 am - 11:40 am & 12:40 pm - 1:20 pm |
+| **Attendance** | Ishaan Singh Yadav, Gabriel Sofekun, Khushi Lakshmi Kishan, Thanmay Gopal, Kohei Sawabe, Prashaant Mudgala |
+
+**Notes:**
+
+The team reviewed feedback received after the MVP and agreed that the next development cycle should focus on stabilization rather than adding new features. Bugs discovered during review were categorized into requirement gaps, workflow issues, UI/UX improvements, and user-feedback consistency.
+
+The team assigned ownership of major cleanup areas:
+
+- **Prashaant Mudgala**
+  - Password-reset email service.
+  - Authentication/session improvements.
+  - Login error handling improvements.
+
+- **Gabriel Sofekun**
+  - Variant history preservation.
+  - Parameter-driven exam generation.
+  - Exam generator improvements.
+  - Export formatting cleanup.
+
+- **Khushi Lakshmi Kishan**
+  - Duplicate prevention.
+  - Backend validation.
+  - Frontend validation integration.
+  - Domain-rule improvements.
+
+- **Thanmay Gopal**
+  - Audit trail implementation.
+  - Question version history.
+
+- **Kohei Sawabe**
+  - Archived-data behaviour.
+  - Student tracking improvements.
+  - Upload history integration.
+  - Demo-data cleanup.
+
+- **Ishaan Singh Yadav**
+  - Backend bidirectional data connectivity.
+  - End-to-end workflow cleanup.
+  - Student-version tracking.
+  - Overall instructor workflow integration.
+
+The team also agreed that future work should prioritize making the application behave as a single connected workflow rather than a collection of independent feature pages.
+
+**Major discussion topics**
+
+- Backend relationship consistency across Courses, Offerings, Question Banks, Exams, Variants, Results, and Analysis.
+- Validation improvements and consistent frontend error handling.
+- Historical preservation of generated variants and edited questions.
+- Archived-data behaviour.
+- Dashboard and navigation improvements.
+- Removal of placeholder/demo content.
+- UI consistency, loading states, confirmation dialogs, and workflow usability.
+
+**Next Steps**
+
+- Complete assigned cleanup issues before peer testing.
+- Continue regression testing after each merge.
+- Verify end-to-end workflow behaviour after integration.
+- Keep documentation, communication logs, and test evidence updated throughout the stabilization phase.
+
 ## Date Range
 
 June 26th, 2026 - July 6th, 2026
