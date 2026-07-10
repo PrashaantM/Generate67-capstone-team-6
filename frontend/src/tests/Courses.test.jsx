@@ -9,6 +9,7 @@ import Courses from '../pages/Courses'
 import CourseDetail from '../pages/CourseDetail'
 import {
   archiveCourse,
+  archiveCourseOffering,
   createCourse,
   fetchCourse,
   fetchCourses,
@@ -25,6 +26,10 @@ vi.mock('../api/courses', () => ({
   updateCourse: vi.fn(),
   archiveCourse: vi.fn(),
   unarchiveCourse: vi.fn(),
+  archiveCourseOffering: vi.fn(),
+  createCourseOffering: vi.fn(),
+  unarchiveCourseOffering: vi.fn(),
+  updateCourseOffering: vi.fn(),
 }))
 
 const courses = [
@@ -253,4 +258,48 @@ it('loads a single course detail page', async () => {
   expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
   expect(fetchCourse).toHaveBeenCalledWith('1')
   expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
+})
+
+it('does not show an archive error inside the offering modal', async () => {
+  const user = userEvent.setup()
+  const offering = {
+    offering_id: 1,
+    course_id: 1,
+    term: 'Winter Term 1',
+    year: 2026,
+    section: '001',
+    start_date: null,
+    end_date: null,
+    status: 'active',
+  }
+
+  fetchCourse.mockResolvedValue({ data: courses[0] })
+  fetchCourseOfferings.mockResolvedValue({ data: [offering] })
+  archiveCourseOffering.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'Failed to archive this offering.',
+      },
+    },
+  })
+
+  render(
+    <MemoryRouter initialEntries={['/courses/1']}>
+      <Routes>
+        <Route path="/courses/:courseId" element={<CourseDetail />} />
+      </Routes>
+    </MemoryRouter>
+  )
+
+  expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Archive' }))
+
+  expect(await screen.findByText('Failed to archive this offering.')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: /\+ create offering/i }))
+
+  const dialog = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
+
+  expect(within(dialog).queryByText('Failed to archive this offering.')).not.toBeInTheDocument()
 })

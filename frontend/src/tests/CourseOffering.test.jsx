@@ -193,7 +193,7 @@ it('shows backend validation message when course offering creation fails', async
 
   await user.click(within(modal).getByRole('button', { name: /create offering/i }))
 
-  expect(await screen.findAllByText('A course offering with this section, term, and year already exists.')).toHaveLength(2)
+  expect(await screen.findAllByText('A course offering with this section, term, and year already exists.')).toHaveLength(1)
 })
 
 it('shows fallback message when course offering creation fails without backend detail', async () => {
@@ -212,7 +212,7 @@ it('shows fallback message when course offering creation fails without backend d
 
   await user.click(within(modal).getByRole('button', { name: /create offering/i }))
 
-  expect(await screen.findAllByText('Failed to create course offering.')).toHaveLength(2)
+  expect(await screen.findAllByText('Failed to create course offering.')).toHaveLength(1)
 })
 
 it('edits a course offering', async () => {
@@ -267,7 +267,7 @@ it('shows backend validation message when course offering update fails', async (
 
   await user.click(within(modal).getByRole('button', { name: /save offering/i }))
 
-  expect(await screen.findAllByText('A course offering with this section, term, and year already exists.')).toHaveLength(2)
+  expect(await screen.findAllByText('A course offering with this section, term, and year already exists.')).toHaveLength(1)
 })
 
 it('shows fallback message when course offering update fails without backend detail', async () => {
@@ -287,7 +287,7 @@ it('shows fallback message when course offering update fails without backend det
 
   await user.click(within(modal).getByRole('button', { name: /save offering/i }))
 
-  expect(await screen.findAllByText('Failed to update course offering.')).toHaveLength(2)
+  expect(await screen.findAllByText('Failed to update course offering.')).toHaveLength(1)
 })
 
 it('archives an active course offering', async () => {
