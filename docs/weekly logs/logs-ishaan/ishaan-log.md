@@ -1,5 +1,240 @@
 # Individual Log - Ishaan Singh Yadav
 
+## End-to-End Data Flow Cleanup and MVP Fix Planning Cycle: July 7 - July 9, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-july9.png)
+
+Total tracked time: **08:58:00**
+
+| Date | Task / Activity | Related Feature / Issue | Time |
+|---|---|---|---:|
+| Tue, July 7 | Reviews and presentation preparation | MVP review follow-up, PR review, presentation/test-report preparation | 02:30:00 |
+| Tue, July 7 | Test report work | MVP test report and meeting preparation for July 8 | 01:19:00 |
+| Wed, July 8 | Team meeting and future issue planning | Final cleanup planning, workflow gaps, and next issue breakdown | 02:00:00 |
+| Wed, July 8 | Communication log update | Communication log / documentation update | 00:24:00 |
+| Thu, July 9 | Feature planning and meeting with Kohei | End-to-end data flow cleanup planning and cross-feature coordination | 01:45:00 |
+| Thu, July 9 | Team meeting and progress update | MVP cleanup planning, progress review, and follow-up task discussion | 01:00:00 |
+| Total |  |  | **08:58:00** |
+
+Grouped Clockify entries:
+
+| Category | Description | Time |
+|---|---|---:|
+| Review / Presentation | Reviews and presentation | 02:30:00 |
+| Testing / Report | Test report work for meeting | 01:19:00 |
+| Meeting / Planning | Team meeting and future issue planning | 02:00:00 |
+| Documentation | Communication log update | 00:24:00 |
+| Feature Planning / Meeting | Feature planning and meeting with Kohei | 01:45:00 |
+| Meeting / Progress | Team meeting and progress | 01:00:00 |
+| Total |  | **08:58:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- End-to-end data flow cleanup
+  - Started planning the next cleanup task around making the project data flow consistently from one part of the instructor workflow to the next.
+  - Focused on making sure connected records are created, accessed, updated, and displayed correctly across the workflow instead of each page behaving like an isolated feature.
+  - Reviewed the expected flow from Course → Offering → Question Bank → Exam → Variant → Result Upload → Analysis.
+  - Identified that changes in one part of the workflow should update or remain visible in the places that depend on it.
+
+- Backend and frontend connectivity review
+  - Reviewed gaps where frontend pages show stale, hardcoded, misleading, or disconnected data.
+  - Identified places where backend relationships exist but the UI does not clearly show or use them.
+  - Started breaking down which issues are true requirements, which are workflow fixes, and which are polish/duplicate UI cleanup items.
+  - Focused on improving bidirectional connectivity across roster, courses, offerings, banks, exams, variants, results, and analysis.
+
+- MVP review follow-up and partially met requirement tracking
+  - Updated the MVP validation understanding from “fully met” to “partially met” where the workflow still has missing validation, connectivity, history, or UI behaviour.
+  - Reviewed bug-fix/TODO items that should be tracked honestly as remaining work instead of being hidden under completed MVP wording.
+  - Grouped issues into requirement-level gaps, workflow fixes, duplicate UI/aesthetic cleanup, and user-feedback cleanup.
+
+- Team coordination
+  - Met with the team and Kohei to discuss future issue planning and how the cleanup should be divided.
+  - Discussed how question banks, course offerings, exams, and instructor access rules should connect more cleanly.
+  - Continued using the MVP evidence and test report work to identify what is implemented versus what still needs to be made production-ready.
+
+---
+
+### Progress Update Since Last Reporting Date
+
+| Task / Area | Status | Size | Notes |
+|---|---|---|---|
+| MVP Review Follow-up | Complete / Updated | M | Updated the requirement report direction so incomplete workflow items are treated as partially met instead of fully met. |
+| Test Report Preparation | Complete | M | Worked on the test report for the July 8 meeting and used it to identify remaining gaps. |
+| Communication Log Update | Complete | S | Updated communication documentation/log material after the team meeting. |
+| End-to-End Data Flow Cleanup Planning | In Progress | L | Current main task is to clean the connected workflow across courses, offerings, question banks, exams, variants, results, and analysis. |
+| Backend Connectivity Review | In Progress | L | Reviewing where backend relationships need stronger validation, update propagation, and access consistency. |
+| Frontend Workflow Cleanup | In Progress | L | Reviewing pages with hardcoded data, misleading counts, missing loading/error states, and disconnected navigation. |
+| Question Bank / Offering Access Rules | In Progress | M | Planning clearer rules for original question banks, duplicated question banks, instructor edit access, and offering-specific bank usage. |
+| UI/UX Consistency Cleanup | In Progress | M | Planning global styles, consistent buttons, hover states, modals, spacing, colors, and per-page CSS cleanup. |
+
+---
+
+### Completed Since Last Reporting Date
+
+- Worked on reviews and presentation follow-up after the MVP validation cycle.
+- Worked on the MVP test report for the July 8 meeting.
+- Updated the communication log/documentation.
+- Met with the team to plan future issues and remaining cleanup work.
+- Met with Kohei to discuss feature planning and connected workflow cleanup.
+- Identified that the next major task is not just one page fix, but a full end-to-end data-flow cleanup.
+- Reframed the project status more accurately as partially met where the product still has missing workflow, validation, history, and feedback behaviour.
+- Started organizing remaining TODOs into:
+  - Required functionality gaps.
+  - Workflow/data-flow fixes.
+  - Duplicate UI/aesthetic cleanup items.
+  - User-feedback/error-message cleanup items.
+- Identified several connected workflow problems that need to be fixed together instead of one page at a time.
+
+---
+
+### Testing / Verification
+
+Current verification work was mainly planning and evidence review, not a new full test run.
+
+Evidence reviewed during this cycle included:
+
+- MVP validation/test report status.
+- Existing backend and frontend test evidence.
+- Known workflow gaps from the MVP demo/review process.
+- Frontend pages with disconnected, hardcoded, or misleading data.
+- Backend areas where validation and data connectivity need to be tightened.
+
+Important issues identified for future verification:
+
+- Confirm that course, offering, question bank, exam, variant, result upload, and analysis data remain connected after edits.
+- Confirm that archived records become read-only and do not continue behaving like active records.
+- Confirm that dashboard counts and question bank counts are scoped correctly.
+- Confirm that frontend pages show exact backend validation messages.
+- Confirm that result upload validation catches missing students, invalid variant labels, and incomplete answers.
+- Confirm that variant assignment, generation, and analysis use one consistent variant-label model.
+
+---
+
+### Work In Progress
+
+Current WIP: **4**
+
+- End-to-end data flow cleanup across the instructor workflow.
+- Backend validation/connectivity fixes for linked project entities.
+- Frontend workflow cleanup and removal of hardcoded or misleading UI data.
+- Requirement/report updates that honestly mark incomplete areas as partially met.
+
+---
+
+### Remaining / Follow-up Work
+
+The next cleanup work should focus on making the system behave like one connected product instead of separate feature pages.
+
+Requirement-level and workflow fixes:
+
+- Implement email sending for password reset OTPs.
+- Prevent duplicate courses, duplicate course offerings, and duplicate exam names.
+- Improve server error messages, including deactivated-user login errors.
+- Preserve history of previously generated variants instead of regenerating variants every time they are accessed.
+- Allow instructors to generate exams by configuring parameters instead of only manually selecting questions.
+- Track which students completed which exam version.
+- Strengthen backend bidirectional data connectivity across roster, courses, offerings, banks, exams, variants, results, and analysis.
+- Add a full history/audit trail for changed actions, including timestamps, user, old value, new value, and possible undo.
+- Add question version history so edited questions keep v1/v2 records instead of silently changing questions used by older exams.
+- Add randomize, edit, and manage-parameter controls for the exam generator.
+- Add backend validation for all inputs and make the frontend show the exact validation messages.
+- Remove test/demo data from normal frontend/backend views once tests pass.
+- Make archived data read-only.
+- Allow a student who is already in one course offering to also belong to another offering.
+
+Question bank and instructor access fixes:
+
+- Let instructors decide which question banks are contained in which course offerings.
+- Original question banks should not be directly editable by instructors.
+- Instructor A should be able to duplicate an original question bank and edit their duplicate.
+- Other instructors should be able to view Instructor A’s duplicate and duplicate it again for their own editable copy.
+
+Frontend workflow and navigation fixes:
+
+- Show question bank counts correctly per bank, not global or misleading counts.
+- Add page breaks in exam export between questions and answer key.
+- Remove hardcoded upload-history rows from the results page or connect them to a real API.
+- Prevent logging in as instructor and admin, or two instructors, at the same time in the same frontend session.
+- Move archived items into one left-sidebar archive tab instead of separate archive areas on each page.
+- Add better empty states for pages with no courses, banks, exams, variants, or results.
+- Fix dashboard question-bank links so clicking a bank navigates to the existing question bank.
+- Add CSV import preview before saving roster, question, or result imports.
+- Remove placeholder arrows, statements, and checkboxes from dashboard stat cards.
+- Add back-to-dashboard and back-to-page navigation on workflow pages.
+- Improve variant assignment UX so students and variants update without confusing refreshes.
+- Show a clear Course → Offering → Exam → Variant → Result connection on one relevant page as tabs.
+- Clean and organize the frontend for the entire instructor workflow as one connected task.
+
+UI/aesthetic consistency fixes:
+
+- Change archived-course tags from green to grey.
+- Separate exported, archived, finalized, draft, and results-uploaded exam statuses with clear names and different colors.
+- Move shared fonts, shapes, buttons, icons, spacing, and design tokens into global variables.
+- Fix the delete button overflowing on question bank cards.
+- Replace hardcoded sidebar gradients and improve the sidebar blue.
+- Add a consistent spacing scale.
+- Standardize product naming where some places say “ExamForge” and others say “MCQ Exam Management.”
+- Add hover-darken behaviour to clickable cards and buttons.
+- Split page-specific CSS where pages are incorrectly sharing styles.
+
+User-feedback and error-handling fixes:
+
+- Create global error functions for unique error purposes and call them consistently from pages.
+- Add loading states for slow pages instead of showing blank screens.
+- Add confirmation modals for destructive actions such as archive, delete, finalize, and roster removal.
+- Replace inconsistent native `window.confirm()` usage with a consistent custom modal pattern.
+- Add result-upload validation warnings for missing students from the roster, invalid variant labels, and incomplete answers in analysis.
+- Add Retry buttons on failure states instead of only static error text.
+- Add a loading state to the login button.
+
+---
+
+### Dependency Notes
+
+| Area | Depends On | Why It Matters | Current State / Plan |
+|---|---|---|---|
+| End-to-End Data Flow | Courses, offerings, question banks, exams, variants, results, and analysis | The instructor workflow only works correctly if each step can access and update the data created by earlier steps. | Current task is to trace and clean this flow across backend and frontend. |
+| Course / Offering / Question Bank Connection | Course offering data and question bank ownership rules | Instructors need to know which banks apply to which course offerings. | Need clearer offering-to-bank selection and duplicate-bank rules. |
+| Exam Generator | Question banks, construction config, selected questions, and exam status | Configured generation cannot work reliably unless source banks and parameters are saved correctly. | Manual construction exists; parameter-based generation and randomize/manage controls still need work. |
+| Variant History | Exam construction and generated variant records | Variants should be preserved once generated so exports, result uploads, and analysis refer to the same version. | Need history preservation instead of regenerating every access. |
+| Result Upload / Analysis | Students, offerings, assigned variants, answer keys, and uploaded CSVs | Analysis is only correct if uploaded results match real roster students and valid variant labels. | Need stronger validation warnings and consistent variant labels. |
+| Audit / Version History | All edit/archive/finalize actions | Changed data should be traceable and older exams/questions should not silently change. | Need audit trail and question versioning work. |
+| Frontend Error Handling | Backend validation responses | Users need exact and consistent feedback when backend validation rejects an action. | Need global error helpers and per-page integration. |
+| UI Consistency | Shared design tokens and components | The product currently has inconsistent styling, spacing, modals, and page CSS. | Need global styles/components and page-level cleanup. |
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle shifted my focus from finishing the initial MVP evidence into the next cleanup phase. The biggest realization was that the remaining work is not only small UI polish. A lot of the gaps are connected to the product’s data flow. Courses, offerings, question banks, exams, variants, results, and analysis all depend on each other, so the system needs to behave like one connected workflow instead of a set of separate pages.
+
+The MVP work proved that the main pieces exist, but the review process also showed why the status should be treated as partially met in several areas. Some features pass tests individually, but still need stronger cross-page behaviour, better validation, better history preservation, and clearer frontend feedback. For example, result upload depends on roster students and variant labels, analysis depends on uploaded results, exports depend on stable generated variants, and exam generation depends on correctly saved source banks and parameters.
+
+A main goal for the next stage is to make changes propagate properly. If a course, offering, bank, exam, variant, student, or result changes, the connected pages should either update correctly or preserve the correct historical version. This is especially important for generated variants, edited questions, archived records, and result analysis because stale or silently changed data can make the product confusing or incorrect.
+
+This cycle also helped separate the remaining TODOs into different types. Some are true requirement gaps, some are workflow/data-flow fixes, some are duplicate UI/aesthetic cleanup items, and some are user-feedback consistency issues. Sorting them this way should make the next GitHub issues easier to write and easier to review.
+
+---
+
+### Next Cycle Goals
+
+- Create or update GitHub issues for the end-to-end data-flow cleanup.
+- Trace the Course → Offering → Question Bank → Exam → Variant → Result → Analysis workflow in the code.
+- Identify which backend endpoints need stronger relationship validation and update propagation.
+- Identify which frontend pages are using hardcoded, stale, duplicated, or misleading data.
+- Start implementing the highest-priority workflow fixes before smaller aesthetic polish.
+- Add exact backend validation messages to the frontend where possible.
+- Standardize destructive-action confirmations and loading/error states.
+- Plan audit/history work for questions, variants, and changed actions.
+- Coordinate with teammates so cleanup work does not conflict with their feature ownership.
+- Keep Clockify updated daily and connect time entries to GitHub issues.
+
 ## Feature 11 Exam Construction, MVP Review, and CI/Test Evidence Cycle: June 26 - July 6, 2026
 
 ### Timesheet
