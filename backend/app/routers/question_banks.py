@@ -32,6 +32,51 @@ async def verify_course_owner(db, course_id: int, user_id: int):
     )
     if not owner:
         raise HTTPException(status_code=403, detail="Not authorized to access this course")
+    
+
+async def ensure_question_bank_name_is_unique(
+    db,
+    course_id: int,
+    user_id: int,
+    bank_name: str,
+    bank_id: int | None = None,
+) -> None:
+    if bank_id is None:
+        existing = await db.fetchrow(
+            """
+            SELECT bank_id
+            FROM question_bank
+            WHERE course_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND status != 'archived'
+            """,
+            course_id,
+            user_id,
+            bank_name,
+        )
+    else:
+        existing = await db.fetchrow(
+            """
+            SELECT bank_id
+            FROM question_bank
+            WHERE course_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND bank_id != $4
+              AND status != 'archived'
+            """,
+            course_id,
+            user_id,
+            bank_name,
+            bank_id,
+        )
+
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail="A question bank with this name already exists for this course",
+        )
 
 
 # Create question bank with Course_id
@@ -43,6 +88,13 @@ async def create_question_bank(
 ):
     user_id = int(current_user["sub"])
     await verify_course_owner(db, question_bank.course_id, user_id)
+
+    await ensure_question_bank_name_is_unique(
+        db,
+        question_bank.course_id,
+        user_id,
+        question_bank.bank_name,
+    )
 
     row = await db.fetchrow(
         """
@@ -117,6 +169,15 @@ async def update_question_bank(
 ):
     user_id = int(current_user["sub"])
     await verify_course_owner(db, course_id, user_id)
+
+    if payload.bank_name is not None:
+        await ensure_question_bank_name_is_unique(
+            db,
+            course_id,
+            user_id,
+            payload.bank_name,
+            bank_id,
+        )
 
     row = await db.fetchrow(
         """
