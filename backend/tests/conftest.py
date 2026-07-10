@@ -61,6 +61,7 @@ SCHEMA_FILES = (
     "08_password_reset_token.sql",
     "09_audit_log.sql",
     "10_question_tags.sql",
+    "12_parametric_exam_enhancements.sql",
 )
 
 
