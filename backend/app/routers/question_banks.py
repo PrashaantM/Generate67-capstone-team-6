@@ -3,6 +3,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth_utils import require_instructor
+from app.routers.courses import ensure_course_is_active
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -32,7 +33,8 @@ async def verify_course_owner(db, course_id: int, user_id: int):
     )
     if not owner:
         raise HTTPException(status_code=403, detail="Not authorized to access this course")
-    
+    return owner
+
 
 async def ensure_question_bank_name_is_unique(
     db,
@@ -87,7 +89,8 @@ async def create_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    await verify_course_owner(db, question_bank.course_id, user_id)
+    course = await verify_course_owner(db, question_bank.course_id, user_id)
+    ensure_course_is_active(course)
 
     await ensure_question_bank_name_is_unique(
         db,
@@ -168,7 +171,8 @@ async def update_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    await verify_course_owner(db, course_id, user_id)
+    course = await verify_course_owner(db, course_id, user_id)
+    ensure_course_is_active(course)
 
     if payload.bank_name is not None:
         await ensure_question_bank_name_is_unique(
@@ -211,7 +215,8 @@ async def delete_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    await verify_course_owner(db, course_id, user_id)
+    course = await verify_course_owner(db, course_id, user_id)
+    ensure_course_is_active(course)
 
     row = await db.fetchrow(
         """
@@ -246,7 +251,8 @@ async def update_question_bank_status(
     db = Depends(get_db),
 ):
     user_id = int(current_user.get("sub"))
-    await verify_course_owner(db, course_id,user_id)
+    course = await verify_course_owner(db, course_id, user_id)
+    ensure_course_is_active(course)
     row = await db.fetchrow(
         """
         UPDATE question_bank

@@ -24,17 +24,20 @@ router = APIRouter(prefix="/exams", tags=["exams"])
 
 _EXAM_OWNER_SELECT = """
     SELECT
-        exam_id,
-        offering_id,
-        created_by_user_id,
-        exam_title,
-        exam_date,
-        instructions,
-        total_marks,
-        status,
-        created_at
-    FROM exam
-    WHERE exam_id = $1
+        e.exam_id,
+        e.offering_id,
+        e.created_by_user_id,
+        e.exam_title,
+        e.exam_date,
+        e.instructions,
+        e.total_marks,
+        e.status,
+        e.created_at,
+        c.status AS course_status
+    FROM exam e
+    JOIN course_offering co ON co.offering_id = e.offering_id
+    JOIN course c ON c.course_id = co.course_id
+    WHERE e.exam_id = $1
 """
 
 _VARIANT_SELECT = """
@@ -100,7 +103,7 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
 async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
     row = await db.fetchrow(
         """
-        SELECT co.offering_id
+        SELECT co.offering_id, c.status AS course_status
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
@@ -116,6 +119,12 @@ async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
             detail="Course offering not found",
         )
 
+    if row["course_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be modified",
+        )
+
 
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
@@ -126,6 +135,15 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
         )
     require_owner(row["created_by_user_id"], current_user)
     return dict(row)
+
+
+def _ensure_exam_course_is_active(exam_row: dict) -> None:
+    """Blocks management actions on an exam whose parent course is archived."""
+    if exam_row["course_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be modified",
+        )
 
 
 async def _ensure_exam_title_is_unique(
@@ -414,6 +432,7 @@ async def update_exam(
         )
 
     existing_exam = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(existing_exam)
 
     if "exam_title" in fields_set:
         await _ensure_exam_title_is_unique(
@@ -507,7 +526,8 @@ async def generate_exam_variants(
 
     Persists rows to exam_variant, variant_question, and variant_answer_option.
     """
-    await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(exam)
     user_id = int(current_user["sub"])
     try:
         variants = await generate_variants_for_exam(
