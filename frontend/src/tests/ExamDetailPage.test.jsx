@@ -1,13 +1,14 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchExam } from '../api/exams'
+import { fetchExam, finalizeExam } from '../api/exams'
 import ExamDetailPage from '../pages/ExamDetailPage'
 
 vi.mock('../api/exams', () => ({
   fetchExam: vi.fn(),
+  finalizeExam: vi.fn(),
 }))
 
 vi.mock('../api/variants', () => ({
@@ -67,5 +68,20 @@ describe('ExamDetailPage', () => {
     })
     renderPage()
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
+  })
+
+  it('shows finalize action for draft exams and refreshes status', async () => {
+    fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
+    finalizeExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'finalized' })
+
+    renderPage()
+
+    const finalizeButton = await screen.findByRole('button', { name: 'Finalize Exam' })
+    fireEvent.click(finalizeButton)
+
+    await waitFor(() => {
+      expect(finalizeExam).toHaveBeenCalledWith('5')
+    })
+    expect(await screen.findByText(/finalized/i)).toBeInTheDocument()
   })
 })

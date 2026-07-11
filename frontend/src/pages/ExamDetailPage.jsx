@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { fetchExam } from '../api/exams'
+import { fetchExam, finalizeExam } from '../api/exams'
+import { getBackendErrorMessage } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import VariantAssignmentPanel from '../components/exams/VariantAssignmentPanel'
 import styles from './ExamDetailPage.module.css'
@@ -10,6 +11,8 @@ export default function ExamDetailPage() {
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [actionError, setActionError] = useState(null)
+  const [finalizing, setFinalizing] = useState(false)
 
   const loadExam = useCallback(async () => {
     setLoading(true)
@@ -18,8 +21,7 @@ export default function ExamDetailPage() {
       const data = await fetchExam(examId)
       setExam(data)
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setLoadError(typeof detail === 'string' ? detail : 'Failed to load exam')
+      setLoadError(getBackendErrorMessage(err, 'Failed to load exam'))
       setExam(null)
     } finally {
       setLoading(false)
@@ -29,6 +31,19 @@ export default function ExamDetailPage() {
   useEffect(() => {
     loadExam()
   }, [loadExam])
+
+  async function handleFinalizeExam() {
+    setFinalizing(true)
+    setActionError(null)
+    try {
+      const updated = await finalizeExam(examId)
+      setExam(updated)
+    } catch (err) {
+      setActionError(getBackendErrorMessage(err, 'Failed to finalize exam.'))
+    } finally {
+      setFinalizing(false)
+    }
+  }
 
   if (loading) {
     return <div className={styles.loading}>Loading exam…</div>
@@ -50,6 +65,22 @@ export default function ExamDetailPage() {
           </span>
           {exam.exam_date ? ` · Date: ${new Date(exam.exam_date).toLocaleDateString()}` : ''}
         </p>
+        {exam.status === 'draft' && (
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.finalizeButton}
+              onClick={handleFinalizeExam}
+              disabled={finalizing}
+            >
+              {finalizing ? 'Finalizing…' : 'Finalize Exam'}
+            </button>
+            <p className={styles.finalizeHint}>
+              Finalize this exam to unlock variant generation and student assignments.
+            </p>
+          </div>
+        )}
+        {actionError && <div className={styles.alertError}>{actionError}</div>}
       </header>
 
       <section className={styles.panel}>
@@ -57,10 +88,10 @@ export default function ExamDetailPage() {
       </section>
 
       <section className={styles.panel}>
-        <VariantAssignmentPanel 
-          examId={examId} 
-          offeringId={exam.offering_id} 
-          examStatus={exam.status} 
+        <VariantAssignmentPanel
+          examId={examId}
+          offeringId={exam.offering_id}
+          examStatus={exam.status}
         />
       </section>
     </div>
