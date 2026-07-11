@@ -24,6 +24,7 @@ _VARIANT_LABELS = [str(number) for number in range(1, _MAX_VARIANT_COUNT + 1)]
 class AnswerOptionData:
     answer_option_id: int
     default_label: str
+    is_correct: bool = False
 
 
 @dataclass(frozen=True)
@@ -104,12 +105,46 @@ def generate_unique_question_orders(
     return results
 
 
+def _correct_label_for_mappings(
+    options: tuple[AnswerOptionData, ...],
+    mappings: tuple[VariantAnswerMapping, ...],
+) -> str | None:
+    correct_ids = {option.answer_option_id for option in options if option.is_correct}
+    if not correct_ids:
+        return None
+
+    for mapping in mappings:
+        if mapping.answer_option_id in correct_ids:
+            return mapping.option_label
+    return None
+
+
 def _map_answer_options(
     options: tuple[AnswerOptionData, ...],
     strategy: VariantStrategy,
     rng: random.Random,
+    *,
+    previous_correct_label: str | None = None,
 ) -> tuple[VariantAnswerMapping, ...]:
     if strategy in ("answers", "both"):
+        max_attempts = 100
+        for _ in range(max_attempts):
+            shuffled = fisher_yates_shuffle(list(options), rng)
+            mappings = tuple(
+                VariantAnswerMapping(
+                    answer_option_id=option.answer_option_id,
+                    option_label=_OPTION_LABELS[index],
+                )
+                for index, option in enumerate(shuffled)
+            )
+            correct_label = _correct_label_for_mappings(options, mappings)
+            if (
+                previous_correct_label is None
+                or correct_label is None
+                or correct_label != previous_correct_label
+            ):
+                return mappings
+
         shuffled = fisher_yates_shuffle(list(options), rng)
         return tuple(
             VariantAnswerMapping(
@@ -150,18 +185,25 @@ def build_variant_plans(
     plans: list[GeneratedVariantPlan] = []
     for label, order in zip(_VARIANT_LABELS[:count], question_orders):
         questions: list[VariantQuestionMapping] = []
+        previous_correct_label: str | None = None
         for display_number, exam_question_id in enumerate(order, start=1):
             source = by_id[exam_question_id]
+            answer_options = _map_answer_options(
+                source.answer_options,
+                strategy,
+                rng,
+                previous_correct_label=previous_correct_label,
+            )
             questions.append(
                 VariantQuestionMapping(
                     exam_question_id=exam_question_id,
                     question_number=display_number,
-                    answer_options=_map_answer_options(
-                        source.answer_options,
-                        strategy,
-                        rng,
-                    ),
+                    answer_options=answer_options,
                 )
+            )
+            previous_correct_label = _correct_label_for_mappings(
+                source.answer_options,
+                answer_options,
             )
         plans.append(
             GeneratedVariantPlan(
@@ -171,3 +213,20 @@ def build_variant_plans(
         )
 
     return plans
+
+
+OPTIMAL_VARIANT_STRATEGY: VariantStrategy = "both"
+
+
+def build_optimal_variant_plans(
+    exam_questions: list[ExamQuestionData],
+    count: int,
+    rng: random.Random | None = None,
+) -> list[GeneratedVariantPlan]:
+    """Build variants using the strongest shuffle settings for anti-cheating."""
+    return build_variant_plans(
+        exam_questions,
+        count,
+        OPTIMAL_VARIANT_STRATEGY,
+        rng=rng,
+    )

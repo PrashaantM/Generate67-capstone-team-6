@@ -132,7 +132,7 @@ def test_generate_variants_rejects_draft_exam(api_client, db_connection, instruc
   assert "finalized" in response.json()["detail"].lower()
 
 
-def test_generate_variants_rejects_duplicate_run(api_client, db_connection, instructor_user, offering_id):
+def test_generate_variants_appends_new_generation(api_client, db_connection, instructor_user, offering_id):
   headers, exam_id = _seed_finalized_exam_with_questions(
     api_client,
     db_connection,
@@ -144,16 +144,20 @@ def test_generate_variants_rejects_duplicate_run(api_client, db_connection, inst
   first = api_client.post(
     f"/api/v1/exams/{exam_id}/generate-variants",
     headers=headers,
-    json={"count": 2, "strategy": "questions"},
+    json={"count": 2},
   )
   assert first.status_code == 201
 
   second = api_client.post(
     f"/api/v1/exams/{exam_id}/generate-variants",
     headers=headers,
-    json={"count": 2, "strategy": "questions"},
+    json={"count": 2},
   )
-  assert second.status_code == 409
+  assert second.status_code == 201
+
+  list_response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)
+  assert list_response.status_code == 200
+  assert len(list_response.json()) == 4
 
 
 def test_regenerate_variants_replaces_existing(api_client, db_connection, instructor_user, offering_id):
