@@ -88,7 +88,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setSuccessMessage(null)
     try {
       const priorCount = variants.length
-      const payload = { count: Number(count) }
+      const payload = { count: Number(count), strategy: 'both' }
       const result = await generateVariants(examId, payload)
       const newCount = result.variants.length
       
