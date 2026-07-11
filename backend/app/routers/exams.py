@@ -18,9 +18,9 @@ from app.schemas.variants import (
 from app.services.variant_generation import (
     ExamNotFinalizedError,
     NoExamQuestionsError,
-    VariantsAlreadyExistError,
     generate_variants_for_exam,
 )
+from app.services.variant_shuffle import OPTIMAL_VARIANT_STRATEGY
 from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -42,14 +42,15 @@ _EXAM_OWNER_SELECT = """
 
 _VARIANT_SELECT = """
     SELECT
-        variant_id,
-        exam_id,
-        variant_label,
-        status,
-        generated_at
-    FROM exam_variant
-    WHERE exam_id = $1
-    ORDER BY variant_label
+        ev.variant_id,
+        ev.exam_id,
+        ev.variant_label,
+        ev.status,
+        ev.generated_at,
+        ev.generation_id
+    FROM exam_variant ev
+    WHERE ev.exam_id = $1
+    ORDER BY ev.generated_at ASC, ev.variant_label, ev.variant_id
 """
 
 _VARIANT_DETAIL_SELECT = """
@@ -178,16 +179,48 @@ async def _ensure_exam_title_is_unique(
 def _variants_response(
     exam_id: int,
     count: int,
-    strategy: str,
     variants: list[VariantResponse],
 ):
     payload = {
         "exam_id": exam_id,
         "count": count,
-        "strategy": strategy,
+        "strategy": OPTIMAL_VARIANT_STRATEGY,
         "variants": variants,
     }
     return payload
+
+
+async def _fetch_variant_version_map(db, exam_id: int) -> dict:
+    """Map each generation batch to V2, V3, ... (V1 is the original exam)."""
+    rows = await db.fetch(
+        """
+        SELECT generation_id, MIN(generated_at) AS min_at
+        FROM exam_variant
+        WHERE exam_id = $1
+        GROUP BY generation_id
+        ORDER BY min_at
+        """,
+        exam_id,
+    )
+    version_map: dict = {}
+    for index, row in enumerate(rows, start=2):
+        key = row["generation_id"] if row["generation_id"] is not None else "legacy"
+        version_map[key] = index
+    return version_map
+
+
+def _attach_variant_version_numbers(rows, version_map: dict) -> list[dict]:
+    result: list[dict] = []
+    for row in rows:
+        payload = dict(row)
+        key = (
+            payload["generation_id"]
+            if payload.get("generation_id") is not None
+            else "legacy"
+        )
+        payload["version_number"] = version_map.get(key)
+        result.append(payload)
+    return result
 
 
 
@@ -477,25 +510,24 @@ async def generate_exam_variants(
     Persists rows to exam_variant, variant_question, and variant_answer_option.
     """
     await _require_owned_exam(db, exam_id, current_user)
+    user_id = int(current_user["sub"])
     try:
         variants = await generate_variants_for_exam(
             db,
             exam_id,
             payload.count,
             payload.strategy,
-            replace_existing=False,
+            user_id=user_id,
         )
     except ExamNotFinalizedError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except NoExamQuestionsError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except VariantsAlreadyExistError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     return GenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+        **_variants_response(exam_id, payload.count, variants)
     )
 
 
@@ -507,8 +539,9 @@ async def list_exam_variants(
 ):
     """List generated variants for an owned exam."""
     await _require_owned_exam(db, exam_id, current_user)
+    version_map = await _fetch_variant_version_map(db, exam_id)
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
-    return [dict(row) for row in rows]
+    return _attach_variant_version_numbers(rows, version_map)
 
 
 @router.get(
@@ -686,6 +719,7 @@ async def regenerate_exam_variants(
 ):
     """Delete existing variants and generate a fresh set."""
     await _require_owned_exam(db, exam_id, current_user)
+    user_id = int(current_user["sub"])
     try:
         variants = await generate_variants_for_exam(
             db,
@@ -693,6 +727,7 @@ async def regenerate_exam_variants(
             payload.count,
             payload.strategy,
             replace_existing=True,
+            user_id=user_id,
         )
     except ExamNotFinalizedError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -702,5 +737,5 @@ async def regenerate_exam_variants(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     return RegenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+        **_variants_response(exam_id, payload.count, variants)
     )
