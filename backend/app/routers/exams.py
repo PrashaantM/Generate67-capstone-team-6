@@ -100,10 +100,21 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
 
 
 
-async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
+async def _require_owned_offering(
+    db,
+    offering_id: int,
+    user_id: int,
+    *,
+    require_active: bool = False,
+) -> dict:
+    """Validate the instructor -> course -> offering relationship chain."""
     row = await db.fetchrow(
         """
-        SELECT co.offering_id, c.status AS course_status
+        SELECT
+            co.offering_id,
+            co.course_id,
+            co.status AS offering_status,
+            c.status AS course_status
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
@@ -119,11 +130,22 @@ async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
             detail="Course offering not found",
         )
 
-    if row["course_status"] == "archived":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Archived courses cannot be modified",
-        )
+    result = dict(row)
+
+    if require_active:
+        if result["course_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived courses cannot be modified",
+            )
+
+        if result["offering_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived course offerings cannot be modified",
+            )
+
+    return result
 
 
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
@@ -252,6 +274,39 @@ def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
         )
 
 
+def _validate_exam_update_lifecycle(
+    existing_exam: dict,
+    exam_update: ExamUpdate,
+) -> None:
+    fields_set = exam_update.model_fields_set
+    current_status = existing_exam["status"]
+
+    if current_status == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived exams cannot be modified",
+        )
+
+    if current_status == "finalized":
+        if fields_set == {"status"} and exam_update.status == "archived":
+            return
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Finalized exams cannot be structurally modified",
+        )
+
+    if (
+        "status" in fields_set
+        and exam_update.status == "draft"
+        and current_status != "draft"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Exam status cannot be reverted to draft",
+        )
+
+
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(
     status: Optional[Literal["draft", "finalized", "archived"]] = None,
@@ -316,9 +371,15 @@ async def create_exam(
     Create a new exam with draft status.
     """
     user_id = int(current_user["sub"])
-    await _require_owned_offering(db, exam.offering_id, user_id)
 
     _validate_exam_date_not_before_tomorrow(exam.exam_date)
+
+    await _require_owned_offering(
+        db,
+        exam.offering_id,
+        user_id,
+        require_active=True,
+    )
 
     await _ensure_exam_title_is_unique(
         db,
@@ -433,6 +494,7 @@ async def update_exam(
 
     existing_exam = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(existing_exam)
+    _validate_exam_update_lifecycle(existing_exam, exam_update)
 
     if "exam_title" in fields_set:
         await _ensure_exam_title_is_unique(
