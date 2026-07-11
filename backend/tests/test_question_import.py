@@ -374,6 +374,14 @@ class TestImportQuestionsCsv:
             )
 
         assert response.status_code == 400
+        body = response.json()
+        assert set(body) == {"added", "errors"}
+        assert body["added"] == 0
+        assert isinstance(body["errors"], list)
+        assert body["errors"]
+        assert set(body["errors"][0]) == {"row", "message"}
+        assert body["errors"][0]["row"] == 1
+        assert isinstance(body["errors"][0]["message"], str)
 
     def test_import_does_not_insert_when_validation_fails(self, client):
         mock_db = AsyncMock()

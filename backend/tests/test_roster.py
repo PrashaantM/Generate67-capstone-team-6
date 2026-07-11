@@ -611,7 +611,14 @@ class TestImportRosterCsv:
             )
 
         assert response.status_code == 400
-        assert response.json()["detail"]["added"] == 0
+        body = response.json()
+        assert set(body) == {"detail"}
+        assert body["detail"]["added"] == 0
+        assert isinstance(body["detail"]["errors"], list)
+        assert body["detail"]["errors"]
+        assert set(body["detail"]["errors"][0]) == {"row", "message"}
+        assert body["detail"]["errors"][0]["row"] == 1
+        assert isinstance(body["detail"]["errors"][0]["message"], str)
 
     def test_import_rejects_empty_file(self, client):
         mock_db = AsyncMock()
