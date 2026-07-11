@@ -9,6 +9,8 @@ from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
+    RegenerateVariantsRequest,
+    RegenerateVariantsResponse,
     VariantAnswerKeyResponse,
     VariantDetailResponse,
     VariantResponse,
@@ -16,6 +18,7 @@ from app.schemas.variants import (
 from app.services.variant_generation import (
     ExamNotFinalizedError,
     NoExamQuestionsError,
+    VariantRegenerationBlockedError,
     generate_variants_for_exam,
 )
 from app.services.audit_log import write_audit_log
@@ -785,3 +788,59 @@ async def get_variant_answer_key(
         "issues": issues,
         "questions": answer_key_questions,
     }
+
+
+
+@router.patch(
+    "/{exam_id}/variants",
+    response_model=RegenerateVariantsResponse,
+)
+async def regenerate_exam_variants(
+    exam_id: int,
+    payload: RegenerateVariantsRequest,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """Replace existing variants only when no historical references exist."""
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(exam)
+    user_id = int(current_user["sub"])
+
+    try:
+        variants = await generate_variants_for_exam(
+            db,
+            exam_id,
+            payload.count,
+            payload.strategy,
+            replace_existing=True,
+            user_id=user_id,
+        )
+    except ExamNotFinalizedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except NoExamQuestionsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except VariantRegenerationBlockedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return RegenerateVariantsResponse(
+        **_variants_response(
+            exam_id,
+            payload.count,
+            payload.strategy,
+            variants,
+        )
+    )

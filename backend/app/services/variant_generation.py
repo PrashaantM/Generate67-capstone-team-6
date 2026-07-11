@@ -26,10 +26,6 @@ class NoExamQuestionsError(ValueError):
     pass
 
 
-class VariantsAlreadyExistError(ValueError):
-    pass
-
-
 class VariantRegenerationBlockedError(ValueError):
     """Raised when replacing variants would destroy referenced history."""
 
@@ -249,15 +245,6 @@ async def generate_variants_for_exam(
                 "DELETE FROM exam_variant WHERE exam_id = $1",
                 exam_id,
             )
-        else:
-            exists = await db.fetchval(
-                "SELECT 1 FROM exam_variant WHERE exam_id = $1 LIMIT 1",
-                exam_id,
-            )
-            if exists:
-                raise VariantsAlreadyExistError(
-                    "Variants already exist for this exam; use regenerate to replace them"
-                )
 
         generation_id = await create_generation_session(
             db,
