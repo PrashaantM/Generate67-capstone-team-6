@@ -9,6 +9,7 @@ import {
   importRosterCsv,
   removeRosterStudent,
 } from '../api/roster'
+import { fetchCourseOfferings } from '../api/courses'
 import OfferingRoster from '../pages/OfferingRoster'
 
 vi.mock('../api/roster', () => ({
@@ -16,6 +17,10 @@ vi.mock('../api/roster', () => ({
   addRosterStudent: vi.fn(),
   removeRosterStudent: vi.fn(),
   importRosterCsv: vi.fn(),
+}))
+
+vi.mock('../api/courses', () => ({
+  fetchCourseOfferings: vi.fn(),
 }))
 
 const ROSTER_ROW = {
@@ -45,6 +50,9 @@ beforeEach(() => {
   addRosterStudent.mockResolvedValue(ROSTER_ROW)
   removeRosterStudent.mockResolvedValue(undefined)
   importRosterCsv.mockResolvedValue({ added: 2, errors: [] })
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{ offering_id: 5, term: 'Fall', year: 2026, status: 'active' }],
+  })
 })
 
 describe('OfferingRoster page', () => {
@@ -99,6 +107,29 @@ describe('OfferingRoster page', () => {
     expect(
       await screen.findByText('Not authorized to manage this roster')
     ).toBeInTheDocument()
+  })
+})
+
+describe('archived course', () => {
+  it('disables add/import controls and shows a notice when the offering is archived', async () => {
+    fetchCourseOfferings.mockResolvedValue({
+      data: [{ offering_id: 5, term: 'Fall', year: 2026, status: 'archived' }],
+    })
+    renderPage('/offerings/5/roster?courseId=1')
+    await screen.findByText('Ada')
+
+    expect(await screen.findByText('Archived course cannot be edited')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Upload CSV' })).toBeDisabled()
+    expect(screen.getByLabelText('CSV file')).toBeDisabled()
+  })
+
+  it('does not show the archived notice for an active offering', async () => {
+    renderPage('/offerings/5/roster?courseId=1')
+    await screen.findByText('Ada')
+
+    expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Student' })).not.toBeDisabled()
   })
 })
 

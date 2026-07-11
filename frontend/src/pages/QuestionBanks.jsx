@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
+import { fetchCourse } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import styles from './QuestionBanks.module.css'
 
@@ -14,6 +15,7 @@ export default function QuestionBanks() {
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offeringId')
   const [banks, setBanks] = useState([])
+  const [courseArchived, setCourseArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -38,6 +40,10 @@ export default function QuestionBanks() {
       .then(res => setBanks(res.data))
       .catch(err => setError(getErrorMessage(err, 'Failed to load question banks.')))
       .finally(() => setLoading(false))
+
+    fetchCourse(courseId)
+      .then(res => setCourseArchived(res.data.status === 'archived'))
+      .catch(() => {})
   }, [courseId])
 
   function handleSubmit(e) {
@@ -135,9 +141,20 @@ export default function QuestionBanks() {
           <h1>Question Banks</h1>
           <p className={styles.description}>Manage question banks for this course</p>
         </div>
-        <button className={styles.primary} onClick={() => setShowForm(prev => !prev)}>
-          + New Question Bank
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+          {courseArchived && (
+            <p className={styles.error} role="alert" style={{ margin: 0 }}>
+              Archived course cannot be edited
+            </p>
+          )}
+          <button
+            className={styles.primary}
+            onClick={() => setShowForm(prev => !prev)}
+            disabled={courseArchived}
+          >
+            + New Question Bank
+          </button>
+        </div>
       </div>
 
       {error && (

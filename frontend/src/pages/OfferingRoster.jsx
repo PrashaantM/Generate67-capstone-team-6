@@ -38,6 +38,7 @@ export default function OfferingRoster() {
 
   const [students, setStudents] = useState([])
   const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
+  const [isArchived, setIsArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -64,6 +65,7 @@ export default function OfferingRoster() {
 
         if (selectedOffering) {
           setOfferingLabel(`${selectedOffering.term} ${selectedOffering.year}`)
+          setIsArchived(selectedOffering.status === 'archived')
         }
       }
     } catch (err) {
@@ -174,6 +176,11 @@ export default function OfferingRoster() {
           <h1 className={styles.title}>Student Roster</h1>
           <p className={styles.subtitle}>{offeringLabel}</p>
         </div>
+        {isArchived && (
+          <div className={`${styles.alert} ${styles.alertError}`} role="alert">
+            Archived course cannot be edited
+          </div>
+        )}
       </div>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{loadError}</div>}
@@ -236,7 +243,7 @@ export default function OfferingRoster() {
             <button
               type="submit"
               className={`${styles.btn} ${styles.btnPrimary}`}
-              disabled={submitting}
+              disabled={submitting || isArchived}
             >
               {submitting ? 'Adding…' : 'Add Student'}
             </button>
@@ -254,11 +261,12 @@ export default function OfferingRoster() {
               aria-label="CSV file"
               className={styles.fileInput}
               onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
+              disabled={isArchived}
             />
             <button
               type="submit"
               className={`${styles.btn} ${styles.btnSecondary}`}
-              disabled={importing}
+              disabled={importing || isArchived}
             >
               {importing ? 'Importing…' : 'Upload CSV'}
             </button>
