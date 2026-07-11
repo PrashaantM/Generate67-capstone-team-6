@@ -2,20 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react'
 import {
   fetchVariants,
   generateVariants,
-  regenerateVariants,
   fetchVariantDetail,
   fetchVariantAnswerKey,
 } from '../../api/variants'
-import { fetchExamConstructionConfig } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
-
-const STRATEGIES = [
-  { value: 'both', label: 'Shuffle questions and answers' },
-  { value: 'questions', label: 'Shuffle questions only' },
-  { value: 'answers', label: 'Shuffle answers only' },
-]
 
 function validateCount(rawCount) {
   const parsed = Number(rawCount)
@@ -23,22 +15,6 @@ function validateCount(rawCount) {
     return `Count must be between 1 and ${MAX_VARIANTS}.`
   }
   return null
-}
-
-function getStrategyFromConfig(config) {
-  if (config.shuffle_questions && config.shuffle_answers) {
-    return 'both'
-  }
-
-  if (config.shuffle_questions) {
-    return 'questions'
-  }
-
-  if (config.shuffle_answers) {
-    return 'answers'
-  }
-
-  return 'both'
 }
 
 export default function ExamVariantPanel({ examId, examStatus }) {
@@ -51,12 +27,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [submitting, setSubmitting] = useState(false)
 
   const [generateOpen, setGenerateOpen] = useState(false)
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [count, setCount] = useState('2')
-  const [strategy, setStrategy] = useState('both')
-  const [regenerateCount, setRegenerateCount] = useState('2')
-  const [regenerateStrategy, setRegenerateStrategy] = useState('both')
-  const [lastStrategy, setLastStrategy] = useState('both')
   const [countError, setCountError] = useState(null)
 
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -75,25 +46,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     try {
       const variantData = await fetchVariants(examId)
       setVariants(variantData)
-
-      try {
-        const configResponse = await fetchExamConstructionConfig(examId)
-        const savedConfig = configResponse.data
-        const savedCount = String(savedConfig.number_of_versions || 1)
-        const savedStrategy = getStrategyFromConfig(savedConfig)
-
-        setCount(savedCount)
-        setRegenerateCount(savedCount)
-        setStrategy(savedStrategy)
-        setRegenerateStrategy(savedStrategy)
-        setLastStrategy(savedStrategy)
-      } catch {
-        setCount('1')
-        setRegenerateCount('1')
-        setStrategy('both')
-        setRegenerateStrategy('both')
-        setLastStrategy('both')
-      }
     } catch (err) {
       const detail = err.response?.data?.detail
       setLoadError(typeof detail === 'string' ? detail : 'Failed to load variants')
@@ -135,11 +87,21 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setActionError(null)
     setSuccessMessage(null)
     try {
-      const payload = { count: Number(count), strategy }
+      const priorCount = variants.length
+      const payload = { count: Number(count) }
       const result = await generateVariants(examId, payload)
-      setVariants(result.variants)
-      setLastStrategy(strategy)
-      setSuccessMessage(`Generated ${result.variants.length} variant(s).`)
+      const newCount = result.variants.length
+      
+      // Reload variants to show all (including newly generated)
+      await loadVariants()
+
+      const startLabel = priorCount + 2
+      const endLabel = priorCount + 1 + newCount
+      const labelText =
+        newCount === 1
+          ? `V${startLabel}`
+          : `V${startLabel}–V${endLabel}`
+      setSuccessMessage(`Generated ${newCount} new variant(s) (${labelText}).`)
       setGenerateOpen(false)
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -148,42 +110,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       } else {
         setActionError(typeof detail === 'string' ? detail : 'Failed to generate variants.')
       }
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  function openRegenerateModal() {
-    setCountError(null)
-    setActionError(null)
-    setSuccessMessage(null)
-    setRegenerateCount(String(Math.max(variants.length || Number(count), 1)))
-    setRegenerateStrategy(lastStrategy)
-    setConfirmOpen(true)
-  }
-
-  async function handleRegenerateConfirm(e) {
-    e.preventDefault()
-    const error = validateCount(regenerateCount)
-    if (error) {
-      setCountError(error)
-      return
-    }
-
-    setSubmitting(true)
-    setActionError(null)
-    setSuccessMessage(null)
-    try {
-      const payload = { count: Number(regenerateCount), strategy: regenerateStrategy }
-      const result = await regenerateVariants(examId, payload)
-      setVariants(result.variants)
-      setLastStrategy(regenerateStrategy)
-      setSuccessMessage(`Regenerated ${result.variants.length} variant(s).`)
-      setConfirmOpen(false)
-    } catch (err) {
-      const detail = err.response?.data?.detail
-      setActionError(typeof detail === 'string' ? detail : 'Failed to regenerate variants.')
-      setConfirmOpen(false)
     } finally {
       setSubmitting(false)
     }
@@ -233,6 +159,22 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setAnswerKeyError(null)
   }
 
+
+  function getVariantDisplayRows(variantList) {
+    const sorted = [...variantList].sort((a, b) => {
+      const timeDiff = new Date(a.generated_at) - new Date(b.generated_at)
+      if (timeDiff !== 0) return timeDiff
+      const labelDiff = Number(a.variant_label) - Number(b.variant_label)
+      if (!Number.isNaN(labelDiff) && labelDiff !== 0) return labelDiff
+      return a.variant_id - b.variant_id
+    })
+
+    return sorted.map((variant, index) => ({
+      ...variant,
+      displayLabel: `V${index + 2}`,
+    }))
+  }
+
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -244,15 +186,15 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     )
   }
 
+  const variantRows = getVariantDisplayRows(variants)
+
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <div>
           <h2 className={styles.panelTitle}>Exam Variants</h2>
           <p className={styles.scopeHint}>
-            Manage variants by generating, previewing, exporting, and assigning them to students.
-            Use Regenerate to replace the full variant set. Manual editing of question order or
-            answer labels is not supported in MVP.
+            The original exam is V1. Each generated variant is labeled V2, V3, … in order.
           </p>
         </div>
         <div className={styles.actions}>
@@ -260,20 +202,11 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             type="button"
             className={`${styles.btn} ${styles.btnPrimary}`}
             onClick={openGenerateModal}
-            disabled={variants.length > 0}
+            disabled={submitting}
+            title="Generate new exam variants"
           >
             Generate Variants
           </button>
-          {variants.length > 0 && (
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnSecondary}`}
-              onClick={openRegenerateModal}
-              disabled={submitting}
-            >
-              Regenerate
-            </button>
-          )}
         </div>
       </div>
 
@@ -286,26 +219,31 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       <div className={styles.tableWrap}>
         {loading ? (
           <div className={styles.loading}>Loading variants…</div>
-        ) : variants.length === 0 ? (
-          <div className={styles.emptyState}>No variants generated yet.</div>
         ) : (
           <table className={styles.table}>
             <thead>
               <tr>
                 <th>Variant</th>
-                <th>Status</th>
                 <th>Generated</th>
                 <th>Preview</th>
                 <th>Answer Key</th>
               </tr>
             </thead>
             <tbody>
-              {variants.map((variant) => (
+              <tr>
+                <td>
+                  <span className={styles.variantLabel}>V1</span>
+                </td>
+                <td>—</td>
+                <td colSpan={2}>
+                  <span className={styles.hint}>Original exam (not shuffled)</span>
+                </td>
+              </tr>
+              {variantRows.map((variant) => (
                 <tr key={variant.variant_id}>
                   <td>
-                    <span className={styles.variantLabel}>{variant.variant_label}</span>
+                    <span className={styles.variantLabel}>{variant.displayLabel}</span>
                   </td>
-                  <td>{variant.status}</td>
                   <td>{new Date(variant.generated_at).toLocaleString()}</td>
                   <td>
                     <button
@@ -342,15 +280,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="generate-variants-title" className={styles.modalTitle}>
-              Generate Variants
+              Generate Exam Variants
             </h3>
             <p className={styles.modalText}>
-              Choose how many variants to create and how questions and answers should be shuffled.
+              Generate new exam variants with optimally shuffled questions and answers. 
+              The algorithm automatically reduces similarities between variants and avoids consecutive questions with the same correct answer.
             </p>
             <form onSubmit={handleGenerateSubmit} noValidate>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="variant-count">
-                  Number of Variants
+                  Number of Variants to Generate
                 </label>
                 <input
                   id="variant-count"
@@ -366,23 +305,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 />
                 {countError && <span className={styles.fieldError}>{countError}</span>}
               </div>
-              <fieldset className={styles.field}>
-                <legend className={styles.label}>Strategy</legend>
-                <div className={styles.radioGroup}>
-                  {STRATEGIES.map((option) => (
-                    <label key={option.value} className={styles.radioOption}>
-                      <input
-                        type="radio"
-                        name="variant-strategy"
-                        value={option.value}
-                        checked={strategy === option.value}
-                        onChange={() => setStrategy(option.value)}
-                      />
-                      {option.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
               <div className={styles.modalActions}>
                 <button
                   type="button"
@@ -398,84 +320,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   disabled={submitting}
                 >
                   {submitting ? 'Generating…' : 'Generate'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {confirmOpen && (
-        <div
-          className={styles.modalBackdrop}
-          role="presentation"
-          onClick={() => !submitting && setConfirmOpen(false)}
-        >
-          <div
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="regenerate-variants-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="regenerate-variants-title" className={styles.modalTitle}>
-              Regenerate Variants?
-            </h3>
-            <p className={styles.modalText}>
-              This replaces the current variant set with a fresh set. Confirm the count and shuffle
-              strategy below.
-            </p>
-            <form onSubmit={handleRegenerateConfirm} noValidate>
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="regenerate-variant-count">
-                  Number of Variants
-                </label>
-                <input
-                  id="regenerate-variant-count"
-                  type="number"
-                  min={1}
-                  max={MAX_VARIANTS}
-                  className={`${styles.input} ${countError ? styles.inputError : ''}`}
-                  value={regenerateCount}
-                  onChange={(e) => {
-                    setRegenerateCount(e.target.value)
-                    setCountError(null)
-                  }}
-                />
-                {countError && <span className={styles.fieldError}>{countError}</span>}
-              </div>
-              <fieldset className={styles.field}>
-                <legend className={styles.label}>Strategy</legend>
-                <div className={styles.radioGroup}>
-                  {STRATEGIES.map((option) => (
-                    <label key={option.value} className={styles.radioOption}>
-                      <input
-                        type="radio"
-                        name="regenerate-variant-strategy"
-                        value={option.value}
-                        checked={regenerateStrategy === option.value}
-                        onChange={() => setRegenerateStrategy(option.value)}
-                      />
-                      {option.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <div className={styles.modalActions}>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnSecondary}`}
-                  onClick={() => setConfirmOpen(false)}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  disabled={submitting}
-                >
-                  {submitting ? 'Regenerating…' : 'Regenerate'}
                 </button>
               </div>
             </form>
@@ -692,6 +536,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
           </div>
         </div>
       )}
+
     </section>
   )
 }
