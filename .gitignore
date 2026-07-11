@@ -29,6 +29,10 @@ dist/
 # Docker
 .docker/
 
+# Local personal docs (issue specs, PR drafts, implementation notes)
+docs/personal/
+docs/issues/
+
 # IDE
 .vscode/
 .idea/
