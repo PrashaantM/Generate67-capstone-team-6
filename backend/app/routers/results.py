@@ -133,8 +133,87 @@ async def _verify_exam_owner(
 async def _find_variant(
     db: Any,
     exam_id: int,
+    *,
     variant_label: str,
+    variant_id: int | None = None,
+    generation_id: int | None = None,
+    row_number: int,
 ):
+    if variant_id is not None:
+        variant = await db.fetchrow(
+            """
+            SELECT variant_id
+            FROM exam_variant
+            WHERE variant_id = $1
+              AND exam_id = $2
+            """,
+            variant_id,
+            exam_id,
+        )
+        if variant is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Row {row_number}: "
+                    f"Variant id {variant_id} does not exist for this exam."
+                ),
+            )
+        return variant
+
+    if generation_id is not None:
+        variant = await db.fetchrow(
+            """
+            SELECT variant_id
+            FROM exam_variant
+            WHERE exam_id = $1
+              AND generation_id = $2
+              AND variant_label = $3
+            """,
+            exam_id,
+            generation_id,
+            variant_label,
+        )
+        if variant is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Row {row_number}: "
+                    f"Variant {variant_label} does not exist for generation "
+                    f"{generation_id}."
+                ),
+            )
+        return variant
+
+    match_count = await db.fetchval(
+        """
+        SELECT COUNT(*)
+        FROM exam_variant
+        WHERE exam_id = $1
+          AND variant_label = $2
+        """,
+        exam_id,
+        variant_label,
+    )
+
+    if match_count == 0:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Row {row_number}: "
+                f"Variant {variant_label} does not exist for this exam."
+            ),
+        )
+
+    if match_count > 1:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Row {row_number}: "
+                f"Variant label {variant_label} matches {match_count} "
+                "generations. Include generation_id or variant_id in the CSV."
+            ),
+        )
+
     return await db.fetchrow(
         """
         SELECT variant_id
@@ -145,6 +224,27 @@ async def _find_variant(
         exam_id,
         variant_label,
     )
+
+
+def _parse_optional_positive_int(
+    value: str | None,
+    field_name: str,
+    row_number: int,
+) -> int | None:
+    if value is None or not value.strip():
+        return None
+
+    stripped = value.strip()
+    if not stripped.isdigit() or int(stripped) <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Row {row_number}: "
+                f"{field_name} must be a positive integer."
+            ),
+        )
+
+    return int(stripped)
 
 
 async def _find_selected_answer(
@@ -237,6 +337,16 @@ async def upload_exam_results(
 
         for row_number, row in enumerate(rows, start=2):
             variant_label = row["variant_label"].strip()
+            parsed_variant_id = _parse_optional_positive_int(
+                row.get("variant_id"),
+                "variant_id",
+                row_number,
+            )
+            parsed_generation_id = _parse_optional_positive_int(
+                row.get("generation_id"),
+                "generation_id",
+                row_number,
+            )
 
             if not variant_label.isdigit():
                 raise HTTPException(
@@ -244,21 +354,6 @@ async def upload_exam_results(
                     detail=(
                         f"Row {row_number}: "
                         "Variant label must be a number."
-                    ),
-                )
-
-            variant = await _find_variant(
-                db,
-                exam_id,
-                variant_label,
-            )
-
-            if not variant:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Row {row_number}: "
-                        f"Variant {variant_label} does not exist for this exam."
                     ),
                 )
 
@@ -282,6 +377,15 @@ async def upload_exam_results(
                 row["first_name"].strip(),
                 row["last_name"].strip(),
                 row["email"].strip(),
+            )
+
+            variant = await _find_variant(
+                db,
+                exam_id,
+                variant_label=variant_label,
+                variant_id=parsed_variant_id,
+                generation_id=parsed_generation_id,
+                row_number=row_number,
             )
 
             result = await db.fetchrow(

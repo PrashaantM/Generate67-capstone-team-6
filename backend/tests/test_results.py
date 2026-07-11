@@ -20,8 +20,21 @@ async def fake_transaction():
 
 
 class FakePool:
+    label_match_count = 1
+    resolved_variant_id = 1
+
     def transaction(self):
         return fake_transaction()
+
+    async def fetchval(self, query, *args):
+        if "COUNT(*)" in query and "FROM exam_variant" in query:
+            variant_label = args[1]
+            if variant_label == "999":
+                return 0
+            if variant_label == "1" and self.label_match_count > 1:
+                return self.label_match_count
+            return 1
+        return None
 
     async def fetchrow(self, query, *args):
         if "SELECT exam_id" in query and "FROM exam" in query and "created_by_user_id" in query:
@@ -36,10 +49,25 @@ class FakePool:
             return {"upload_id": 1, "status": "uploaded"}
 
         if "FROM exam_variant" in query:
-            variant_label = args[1]
-            if variant_label == "999":
-                return None
-            return {"variant_id": 1 if variant_label == "1" else 2}
+            if "generation_id = $2" in query:
+                generation_id, variant_label = args[1], args[2]
+                if generation_id == 99:
+                    return None
+                return {"variant_id": 10 + generation_id}
+
+            if "variant_id = $1" in query and "exam_id = $2" in query:
+                variant_id = args[0]
+                if variant_id == 999:
+                    return None
+                return {"variant_id": variant_id}
+
+            if "variant_label = $2" in query and "COUNT" not in query:
+                variant_label = args[1]
+                if variant_label == "999":
+                    return None
+                return {"variant_id": self.resolved_variant_id if variant_label == "1" else 2}
+
+            return {"variant_id": args[0]}
 
         if "INSERT INTO student" in query:
             return {"student_id": 1}
@@ -68,12 +96,12 @@ class FakePool:
         return None
 
 
-def get_test_app():
+def get_test_app(pool=None):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
 
     async def override_get_db():
-        return FakePool()
+        return pool or FakePool()
 
     app.dependency_overrides[get_db] = override_get_db
     return app
@@ -98,7 +126,8 @@ def auth_headers(role="instructor"):
 
 class TestResultUpload:
     def setup_method(self):
-        self.client = TestClient(get_test_app())
+        self.pool = FakePool()
+        self.client = TestClient(get_test_app(self.pool))
 
     def test_upload_results_processes_valid_csv(self):
         csv_data = (
@@ -123,6 +152,83 @@ class TestResultUpload:
         assert body["students_imported"] == 2
         assert body["responses_imported"] == 4
         assert body["analyze_url"] == "/exams/1/analysis"
+
+    def test_upload_results_accepts_variant_id_column(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,variant_id,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,42,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["students_imported"] == 1
+
+    def test_upload_results_accepts_generation_id_column(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,generation_id,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,2,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["students_imported"] == 1
+
+    def test_upload_results_rejects_ambiguous_variant_label(self):
+        self.pool.label_match_count = 2
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "matches 2 generations" in response.json()["detail"]
+        assert "generation_id or variant_id" in response.json()["detail"]
+
+    def test_upload_results_rejects_unknown_generation(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,generation_id,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,99,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "does not exist for generation 99" in response.json()["detail"]
+
+    def test_upload_results_rejects_unknown_variant_id(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,variant_id,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,999,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "Variant id 999 does not exist" in response.json()["detail"]
 
     def test_upload_results_rejects_non_csv_file(self):
         response = self.client.post(
@@ -273,7 +379,6 @@ class TestResultUpload:
             == "Row 2: Variant 999 does not exist for this exam."
         )
 
-
     def test_upload_results_rejects_non_numeric_variant_label(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1\n"
@@ -291,3 +396,18 @@ class TestResultUpload:
             response.json()["detail"]
             == "Row 2: Variant label must be a number."
         )
+
+    def test_upload_results_rejects_invalid_generation_id(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,generation_id,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,abc,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "generation_id must be a positive integer" in response.json()["detail"]
