@@ -10,17 +10,22 @@ import {
 } from '../api/variants'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 
-vi.mock('../api/variants', () => ({
-  fetchVariants: vi.fn(),
-  generateVariants: vi.fn(),
-  fetchVariantDetail: vi.fn(),
-  fetchVariantAnswerKey: vi.fn(),
-}))
+vi.mock('../api/variants', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    fetchVariants: vi.fn(),
+    generateVariants: vi.fn(),
+    fetchVariantDetail: vi.fn(),
+    fetchVariantAnswerKey: vi.fn(),
+  }
+})
 
 const VARIANT_A = {
   variant_id: 1,
   exam_id: 5,
   variant_label: '1',
+  version_number: 2,
   status: 'generated',
   generated_at: '2026-07-01T00:00:00Z',
 }
@@ -29,6 +34,7 @@ const VARIANT_B = {
   variant_id: 2,
   exam_id: 5,
   variant_label: '2',
+  version_number: 3,
   status: 'generated',
   generated_at: '2026-07-02T00:00:00Z',
 }
