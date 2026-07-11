@@ -90,6 +90,21 @@ def _install_transaction_mock(mock_db):
 
 def _active_bank_side_effect(owner_id: int = 1):
     async def side(query, *args):
+        # questions._get_active_owned_bank now validates the complete
+        # instructor -> course -> question-bank chain and returns lifecycle
+        # state for both parent records.
+        if "FROM question_bank qb" in query and "JOIN course c" in query:
+            requested_owner_id = args[1] if len(args) > 1 else None
+
+            if requested_owner_id != owner_id:
+                return None
+
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "active",
+            }
+
         if "FROM question_bank" in query and "status = 'active'" in query:
             if args[1] == owner_id:
                 return {"bank_id": args[0], "course_status": "active"}
