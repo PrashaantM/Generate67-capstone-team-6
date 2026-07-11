@@ -399,38 +399,6 @@ async def upload_exam_results(
                         total_score,
                         percentage
                     )
-
-                student = await db.fetchrow(
-                    """
-                    INSERT INTO student (
-                        student_number,
-                        first_name,
-                        last_name,
-                        email
-                    )
-                    VALUES ($1, $2, $3, $4)
-                    ON CONFLICT (student_number)
-                    DO UPDATE SET
-                        first_name = EXCLUDED.first_name,
-                        last_name = EXCLUDED.last_name,
-                        email = EXCLUDED.email
-                    RETURNING student_id
-                    """,
-                    row["student_number"].strip(),
-                    row["first_name"].strip(),
-                    row["last_name"].strip(),
-                    row["email"].strip(),
-                )
-
-                result = await db.fetchrow(
-                    """
-                    INSERT INTO student_exam_result (
-                        upload_id,
-                        student_id,
-                        variant_id,
-                        total_score,
-                        percentage
-                    )
                     VALUES ($1, $2, $3, 0, 0)
                     RETURNING student_exam_result_id
                     """,
