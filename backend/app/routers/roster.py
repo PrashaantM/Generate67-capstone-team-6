@@ -118,11 +118,47 @@ def _parse_csv_rows(
     if not text:
         return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
-    reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None:
-        return [], [RosterImportRowError(row=1, message="CSV file is empty")]
+    try:
+        reader = csv.DictReader(io.StringIO(text), strict=True)
+        if reader.fieldnames is None:
+            return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
-    normalized_headers = {name.strip().lower(): name for name in reader.fieldnames if name}
+        normalized_header_names = [
+            name.strip().lower()
+            for name in reader.fieldnames
+            if name is not None
+        ]
+    except csv.Error as exc:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    duplicate_headers = sorted(
+        {
+            name
+            for name in normalized_header_names
+            if normalized_header_names.count(name) > 1
+        }
+    )
+    if duplicate_headers:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=(
+                    "Duplicate column header(s): "
+                    + ", ".join(duplicate_headers)
+                ),
+            )
+        ]
+
+    normalized_headers = {
+        name.strip().lower(): name
+        for name in reader.fieldnames
+        if name is not None
+    }
     missing_columns = [
         column for column in _REQUIRED_CSV_COLUMNS if column not in normalized_headers
     ]
@@ -139,7 +175,26 @@ def _parse_csv_rows(
     seen_numbers: set[str] = set()
     seen_emails: set[str] = set()
 
-    for row_number, raw_row in enumerate(reader, start=2):
+    try:
+        csv_rows = list(reader)
+    except csv.Error as exc:
+        return [], [
+            RosterImportRowError(
+                row=max(reader.line_num, 1),
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    for row_number, raw_row in enumerate(csv_rows, start=2):
+        if None in raw_row:
+            errors.append(
+                RosterImportRowError(
+                    row=row_number,
+                    message="Row contains more values than the CSV header",
+                )
+            )
+            continue
+
         row = {
             column: (raw_row.get(normalized_headers[column]) or "").strip()
             for column in _REQUIRED_CSV_COLUMNS
@@ -423,6 +478,21 @@ async def import_roster_csv(
         current_user,
         require_active=True,
     )
+
+    filename = (file.filename or "").lower()
+    if not filename.endswith(".csv"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=RosterImportResponse(
+                added=0,
+                errors=[
+                    RosterImportRowError(
+                        row=1,
+                        message="Unsupported import format. Upload a CSV file.",
+                    )
+                ],
+            ).model_dump(),
+        )
 
     content = await file.read()
     rows, errors = _parse_csv_rows(content)
