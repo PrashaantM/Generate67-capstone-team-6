@@ -134,7 +134,7 @@ describe('ExamVariantPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     await waitFor(() => {
-      expect(generateVariants).toHaveBeenCalledWith('5', { count: 1 })
+      expect(generateVariants).toHaveBeenCalledWith('5', { count: 1, strategy: 'both' })
     })
     expect(await screen.findByText('Generated 1 new variant(s) (V2).')).toBeInTheDocument()
   })
