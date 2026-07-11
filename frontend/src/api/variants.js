@@ -1,7 +1,8 @@
 import client from './client'
 
-export function fetchVariants(examId) {
-  return client.get(`/exams/${examId}/variants`).then((res) => res.data)
+export function fetchVariants(examId, generationId = null) {
+  const params = generationId ? { generation_id: generationId } : {}
+  return client.get(`/exams/${examId}/variants`, { params }).then((res) => res.data)
 }
 
 export function generateVariants(examId, payload) {
