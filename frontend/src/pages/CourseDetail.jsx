@@ -171,7 +171,13 @@ export default function CourseDetail() {
 
         <div className={styles.titleRow}>
           <h1>{course.course_name}</h1>
-          <span className={styles.badge}>{course.status}</span>
+          <span
+            className={
+              course.status === 'archived' ? styles.archivedBadge : styles.activeBadge
+            }
+          >
+            {course.status}
+          </span>
         </div>
 
         <p>
