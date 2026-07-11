@@ -341,3 +341,100 @@ async def test_auto_generate_raises_without_construction_config(async_db, db_con
 
     with pytest.raises((MissingConstructionConfigError, ValueError)):
         await select_questions_by_criteria(async_db, exam_id)
+
+
+@pytest.mark.asyncio
+async def test_validate_question_pool_fails_for_mandatory_without_difficulty(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(
+        db_connection,
+        instructor_user,
+        offering_id,
+        questions_per_exam=4,
+        distribution={"easy": 2, "medium": 1, "hard": 1},
+    )
+    _link_pool(db_connection, exam_id, bank_id)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO question (question_text, difficulty, status)
+            VALUES ('Mandatory but untagged', NULL, 'active')
+            RETURNING question_id
+            """
+        )
+        mandatory_question_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO question_bank_question (bank_id, question_id)
+            VALUES (%s, %s)
+            """,
+            (bank_id, mandatory_question_id),
+        )
+        cursor.execute(
+            """
+            INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
+            VALUES (%s, %s, 1, 1.0, TRUE)
+            """,
+            (exam_id, mandatory_question_id),
+        )
+    db_connection.commit()
+
+    result = await validate_question_pool(async_db, exam_id)
+    assert result.is_valid is False
+    assert any("Mandatory question" in error for error in result.errors)
+
+    with pytest.raises(ValueError, match="Mandatory question"):
+        await select_questions_by_criteria(async_db, exam_id)
+
+
+@pytest.mark.asyncio
+async def test_auto_generate_does_not_inflate_usage_on_duplicate_attach(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
+    _link_pool(db_connection, exam_id, bank_id)
+
+    first = await auto_generate_exam_questions(async_db, exam_id, seed=42)
+    assert first["questions_added"] == 6
+
+    usage_after_first = await async_db.fetch(
+        """
+        SELECT question_id, usage_count
+        FROM question
+        WHERE question_id = ANY($1::int[])
+        """,
+        first["selected_question_ids"],
+    )
+    usage_map = {row["question_id"]: row["usage_count"] for row in usage_after_first}
+
+    second = await auto_generate_exam_questions(async_db, exam_id, seed=42)
+    assert second["questions_added"] == 0
+
+    usage_after_second = await async_db.fetch(
+        """
+        SELECT question_id, usage_count
+        FROM question
+        WHERE question_id = ANY($1::int[])
+        """,
+        first["selected_question_ids"],
+    )
+    for row in usage_after_second:
+        assert row["usage_count"] == usage_map[row["question_id"]]

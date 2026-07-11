@@ -253,6 +253,18 @@ def _remaining_distribution_after_mandatory(
     return remaining
 
 
+def _mandatory_difficulty_errors(mandatory_rows: list[dict[str, Any]]) -> list[str]:
+    errors: list[str] = []
+    for row in mandatory_rows:
+        difficulty = row.get("difficulty")
+        if difficulty not in DIFFICULTY_LEVELS:
+            errors.append(
+                f"Mandatory question {row['question_id']} must have difficulty "
+                f"easy, medium, or hard."
+            )
+    return errors
+
+
 async def validate_question_pool(
     db: asyncpg.Connection,
     exam_id: int,
@@ -284,14 +296,14 @@ async def validate_question_pool(
     mandatory = await _fetch_mandatory_questions(db, exam_id)
     mandatory_ids = {row["question_id"] for row in mandatory}
     mandatory_by_difficulty = _empty_difficulty_counts()
+    result.errors.extend(_mandatory_difficulty_errors(mandatory))
+    if result.errors:
+        result.is_valid = False
+        return result
+
     for row in mandatory:
-        difficulty = row.get("difficulty")
-        if difficulty in mandatory_by_difficulty:
-            mandatory_by_difficulty[difficulty] += 1
-        else:
-            result.warnings.append(
-                f"Mandatory question {row['question_id']} has no valid difficulty metadata."
-            )
+        difficulty = row["difficulty"]
+        mandatory_by_difficulty[difficulty] += 1
 
     available_grouped = await _fetch_available_questions_from_pools(
         db,
@@ -344,13 +356,12 @@ async def select_questions_by_criteria(
     mandatory_by_difficulty = _empty_difficulty_counts()
     selections: list[QuestionSelection] = []
 
+    mandatory_errors = _mandatory_difficulty_errors(mandatory_rows)
+    if mandatory_errors:
+        raise ValueError(mandatory_errors[0])
+
     for row in mandatory_rows:
-        difficulty = row.get("difficulty")
-        if difficulty not in DIFFICULTY_LEVELS:
-            raise ValueError(
-                f"Mandatory question {row['question_id']} must have difficulty "
-                f"easy, medium, or hard."
-            )
+        difficulty = row["difficulty"]
         mandatory_by_difficulty[difficulty] += 1
         selections.append(
             QuestionSelection(
@@ -464,7 +475,7 @@ async def auto_generate_exam_questions(
     added_count = 0
     attached_ids: list[int] = []
     for offset, selection in enumerate(to_attach):
-        await db.execute(
+        inserted = await db.fetchrow(
             """
             INSERT INTO exam_question (
                 exam_id,
@@ -475,14 +486,16 @@ async def auto_generate_exam_questions(
             )
             VALUES ($1, $2, $3, $4, FALSE)
             ON CONFLICT (exam_id, question_id) DO NOTHING
+            RETURNING question_id
             """,
             exam_id,
             selection.question_id,
             next_number + offset,
             selection.marks,
         )
-        added_count += 1
-        attached_ids.append(selection.question_id)
+        if inserted is not None:
+            added_count += 1
+            attached_ids.append(int(inserted["question_id"]))
 
     if attached_ids:
         await update_question_usage(db, attached_ids, exam_id)

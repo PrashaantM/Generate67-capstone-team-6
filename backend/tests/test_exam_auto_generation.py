@@ -7,6 +7,7 @@ import pytest
 from app.services.exam_auto_generation import (
     DEFAULT_MARKS_BY_DIFFICULTY,
     InsufficientQuestionsError,
+    _mandatory_difficulty_errors,
     apply_difficulty_distribution,
     calculate_marks_by_difficulty,
     normalize_distribution,
@@ -14,6 +15,18 @@ from app.services.exam_auto_generation import (
 
 
 class TestDistributionHelpers:
+    def test_mandatory_difficulty_errors_for_missing_metadata(self):
+        errors = _mandatory_difficulty_errors(
+            [{"question_id": 42, "difficulty": None}]
+        )
+        assert len(errors) == 1
+        assert "Mandatory question 42" in errors[0]
+
+    def test_mandatory_difficulty_errors_empty_for_valid_rows(self):
+        assert _mandatory_difficulty_errors(
+            [{"question_id": 1, "difficulty": "easy"}]
+        ) == []
+
     def test_normalize_distribution_fills_missing_levels(self):
         assert normalize_distribution({"easy": 2}) == {
             "easy": 2,
