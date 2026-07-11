@@ -14,7 +14,7 @@ vi.mock('../api/client', () => ({
 }))
 
 import { fetchExam } from '../api/exams'
-import { fetchVariants, generateVariants, regenerateVariants } from '../api/variants'
+import { fetchVariants, generateVariants } from '../api/variants'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -42,12 +42,5 @@ describe('variants api client', () => {
     mockPost.mockResolvedValueOnce({ data: { variants: [] } })
     await generateVariants(7, payload)
     expect(mockPost).toHaveBeenCalledWith('/exams/7/generate-variants', payload)
-  })
-
-  it('regenerateVariants patches count and strategy', async () => {
-    const payload = { count: 2, strategy: 'questions' }
-    mockPatch.mockResolvedValueOnce({ data: { variants: [] } })
-    await regenerateVariants(7, payload)
-    expect(mockPatch).toHaveBeenCalledWith('/exams/7/variants', payload)
   })
 })

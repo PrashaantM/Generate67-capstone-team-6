@@ -257,15 +257,6 @@ class TestListVariants:
         assert response.json() == []
 
 
-class TestRegenerateVariantsValidation:
-    def test_rejects_invalid_count(self, client):
-        response = client.patch(
-            "/api/v1/exams/10/variants",
-            headers=INSTRUCTOR_HEADERS,
-            json={"count": 0, "strategy": "both"},
-        )
-        assert response.status_code == 422
-
 
 class TestVariantDetail:
     def _detail_side_effect(self, owner_id=2, variant_exists=True):

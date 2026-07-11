@@ -160,34 +160,6 @@ def test_generate_variants_appends_new_generation(api_client, db_connection, ins
   assert len(list_response.json()) == 4
 
 
-def test_regenerate_variants_replaces_existing(api_client, db_connection, instructor_user, offering_id):
-  headers, exam_id = _seed_finalized_exam_with_questions(
-    api_client,
-    db_connection,
-    instructor_user,
-    offering_id,
-    question_count=3,
-  )
-
-  api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 2, "strategy": "both"},
-  )
-
-  response = api_client.patch(
-    f"/api/v1/exams/{exam_id}/variants",
-    headers=headers,
-    json={"count": 3, "strategy": "answers"},
-  )
-
-  assert response.status_code == 200, response.text
-  assert len(response.json()["variants"]) == 3
-
-  list_response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)
-  assert len(list_response.json()) == 3
-
-
 def test_generate_variants_unique_question_orders(api_client, db_connection, instructor_user, offering_id):
   headers, exam_id = _seed_finalized_exam_with_questions(
     api_client,

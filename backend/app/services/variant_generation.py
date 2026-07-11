@@ -13,9 +13,8 @@ from app.services.variant_shuffle import (
     AnswerOptionData,
     ExamQuestionData,
     GeneratedVariantPlan,
-    OPTIMAL_VARIANT_STRATEGY,
     UniquePermutationError,
-    build_optimal_variant_plans,
+    build_variant_plans,
 )
 
 
@@ -24,10 +23,6 @@ class ExamNotFinalizedError(ValueError):
 
 
 class NoExamQuestionsError(ValueError):
-    pass
-
-
-class VariantsAlreadyExistError(ValueError):
     pass
 
 
@@ -95,10 +90,9 @@ async def create_generation_session(
             exam_id,
             count,
             strategy,
-            generated_by_user_id,
-            is_active
+            generated_by_user_id
         )
-        VALUES ($1, $2, $3, $4, TRUE)
+        VALUES ($1, $2, $3, $4)
         RETURNING generation_id
         """,
         exam_id,
@@ -169,9 +163,8 @@ async def generate_variants_for_exam(
     db: asyncpg.Connection,
     exam_id: int,
     count: int,
-    strategy: VariantStrategy = OPTIMAL_VARIANT_STRATEGY,
+    strategy: VariantStrategy,
     *,
-    replace_existing: bool = False,
     rng: random.Random | None = None,
     user_id: int | None = None,
 ) -> list[VariantResponse]:
@@ -193,19 +186,12 @@ async def generate_variants_for_exam(
         raise NoExamQuestionsError("Exam has no questions to generate variants from")
 
     try:
-        plans = build_optimal_variant_plans(exam_questions, count, rng=rng)
+        plans = build_variant_plans(exam_questions, count, strategy, rng=rng)
     except UniquePermutationError as exc:
         raise ValueError(str(exc)) from exc
 
     async with db.transaction():
-        if replace_existing:
-            await db.execute("DELETE FROM exam_variant WHERE exam_id = $1", exam_id)
-
         generation_id = await create_generation_session(
-            db,
-            exam_id,
-            count,
-            OPTIMAL_VARIANT_STRATEGY,
-            user_id,
+            db, exam_id, count, strategy, user_id
         )
         return await _persist_plans(db, exam_id, plans, generation_id)

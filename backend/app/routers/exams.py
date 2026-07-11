@@ -9,8 +9,6 @@ from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
-    RegenerateVariantsRequest,
-    RegenerateVariantsResponse,
     VariantAnswerKeyResponse,
     VariantDetailResponse,
     VariantResponse,
@@ -20,7 +18,6 @@ from app.services.variant_generation import (
     NoExamQuestionsError,
     generate_variants_for_exam,
 )
-from app.services.variant_shuffle import OPTIMAL_VARIANT_STRATEGY
 from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -179,12 +176,13 @@ async def _ensure_exam_title_is_unique(
 def _variants_response(
     exam_id: int,
     count: int,
+    strategy: str,
     variants: list[VariantResponse],
 ):
     payload = {
         "exam_id": exam_id,
         "count": count,
-        "strategy": OPTIMAL_VARIANT_STRATEGY,
+        "strategy": strategy,
         "variants": variants,
     }
     return payload
@@ -527,7 +525,7 @@ async def generate_exam_variants(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     return GenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, variants)
+        **_variants_response(exam_id, payload.count, payload.strategy, variants)
     )
 
 
@@ -706,36 +704,3 @@ async def get_variant_answer_key(
         "questions": answer_key_questions,
     }
 
-
-@router.patch(
-    "/{exam_id}/variants",
-    response_model=RegenerateVariantsResponse,
-)
-async def regenerate_exam_variants(
-    exam_id: int,
-    payload: RegenerateVariantsRequest,
-    db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
-):
-    """Delete existing variants and generate a fresh set."""
-    await _require_owned_exam(db, exam_id, current_user)
-    user_id = int(current_user["sub"])
-    try:
-        variants = await generate_variants_for_exam(
-            db,
-            exam_id,
-            payload.count,
-            payload.strategy,
-            replace_existing=True,
-            user_id=user_id,
-        )
-    except ExamNotFinalizedError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except NoExamQuestionsError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-
-    return RegenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, variants)
-    )

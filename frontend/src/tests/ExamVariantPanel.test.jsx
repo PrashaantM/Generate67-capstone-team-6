@@ -13,7 +13,6 @@ import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 vi.mock('../api/variants', () => ({
   fetchVariants: vi.fn(),
   generateVariants: vi.fn(),
-  regenerateVariants: vi.fn(),
   fetchVariantDetail: vi.fn(),
   fetchVariantAnswerKey: vi.fn(),
 }))

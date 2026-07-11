@@ -35,11 +35,17 @@ class FakePool:
         if "INSERT INTO result_upload" in query:
             return {"upload_id": 1, "status": "uploaded"}
 
+        if "FROM student_variant_assignment" in query:
+            return None
+
         if "FROM exam_variant" in query:
-            variant_label = args[1]
-            if variant_label == "999":
-                return None
-            return {"variant_id": 1 if variant_label == "1" else 2}
+            if "variant_label" in query:
+                variant_label = args[1]
+                if variant_label == "999":
+                    return None
+                return {"variant_id": 1 if variant_label == "1" else 2}
+
+            return {"variant_id": args[0]}
 
         if "INSERT INTO student" in query:
             return {"student_id": 1}

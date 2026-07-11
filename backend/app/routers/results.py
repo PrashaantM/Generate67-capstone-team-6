@@ -134,13 +134,38 @@ async def _find_variant(
     db: Any,
     exam_id: int,
     variant_label: str,
+    student_id: int,
 ):
+    assigned = await db.fetchrow(
+        """
+        SELECT sva.variant_id
+        FROM student_variant_assignment sva
+        WHERE sva.exam_id = $1
+          AND sva.student_id = $2
+        """,
+        exam_id,
+        student_id,
+    )
+    if assigned is not None:
+        return await db.fetchrow(
+            """
+            SELECT variant_id
+            FROM exam_variant
+            WHERE variant_id = $1
+              AND exam_id = $2
+            """,
+            assigned["variant_id"],
+            exam_id,
+        )
+
     return await db.fetchrow(
         """
         SELECT variant_id
         FROM exam_variant
         WHERE exam_id = $1
           AND variant_label = $2
+        ORDER BY generated_at DESC, variant_id DESC
+        LIMIT 1
         """,
         exam_id,
         variant_label,
@@ -247,21 +272,6 @@ async def upload_exam_results(
                     ),
                 )
 
-            variant = await _find_variant(
-                db,
-                exam_id,
-                variant_label,
-            )
-
-            if not variant:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Row {row_number}: "
-                        f"Variant {variant_label} does not exist for this exam."
-                    ),
-                )
-
             student = await db.fetchrow(
                 """
                 INSERT INTO student (
@@ -283,6 +293,22 @@ async def upload_exam_results(
                 row["last_name"].strip(),
                 row["email"].strip(),
             )
+
+            variant = await _find_variant(
+                db,
+                exam_id,
+                variant_label,
+                student["student_id"],
+            )
+
+            if not variant:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Row {row_number}: "
+                        f"Variant {variant_label} does not exist for this exam."
+                    ),
+                )
 
             result = await db.fetchrow(
                 """

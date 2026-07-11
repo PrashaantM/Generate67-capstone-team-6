@@ -7,7 +7,6 @@ CREATE TABLE IF NOT EXISTS variant_generation_session (
     strategy VARCHAR(20) NOT NULL CHECK (strategy IN ('both', 'questions', 'answers')),
     generated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     generated_by_user_id INTEGER NOT NULL REFERENCES "user"(user_id) ON DELETE CASCADE,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     notes TEXT
 );
 
@@ -43,9 +42,6 @@ BEGIN
             WHERE generation_id IS NULL;
     END IF;
 END $$;
-
-CREATE INDEX IF NOT EXISTS idx_generation_session_exam_active
-    ON variant_generation_session(exam_id, is_active);
 
 CREATE INDEX IF NOT EXISTS idx_exam_variant_generation_id
     ON exam_variant(generation_id);

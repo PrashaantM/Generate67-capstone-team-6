@@ -12,11 +12,6 @@ class GenerateVariantsRequest(BaseModel):
     strategy: VariantStrategy = "both"
 
 
-class RegenerateVariantsRequest(BaseModel):
-    count: int = Field(..., ge=1, le=100)
-    strategy: VariantStrategy = "both"
-
-
 class VariantResponse(BaseModel):
     variant_id: int
     exam_id: int
@@ -75,13 +70,6 @@ class VariantAnswerKeyResponse(BaseModel):
 
 
 class GenerateVariantsResponse(BaseModel):
-    exam_id: int
-    count: int
-    strategy: VariantStrategy
-    variants: list[VariantResponse]
-
-
-class RegenerateVariantsResponse(BaseModel):
     exam_id: int
     count: int
     strategy: VariantStrategy
