@@ -47,35 +47,60 @@ _ROSTER_SELECT = """
 
 
 async def _require_offering_owner(
-    db, offering_id: int, current_user: dict, *, require_active: bool = False
-) -> None:
+    db,
+    offering_id: int,
+    current_user: dict,
+    *,
+    require_active: bool = False,
+) -> dict:
+    """
+    Validate the complete instructor -> course -> offering chain.
+
+    A single ownership-filtered query returns 404 for missing and non-owned
+    offerings so another instructor's data is not disclosed.
+
+    Archived offerings remain readable for historical purposes, while roster
+    mutations require both the course and offering to remain active.
+    """
     row = await db.fetchrow(
         """
-        SELECT c.created_by_user_id, c.status AS course_status
+        SELECT
+            co.offering_id,
+            co.course_id,
+            co.status AS offering_status,
+            c.status AS course_status,
+            c.created_by_user_id
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
+          AND c.created_by_user_id = $2
         """,
         offering_id,
+        int(current_user["sub"]),
     )
 
-    if row is None:
+    if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Offering not found",
         )
 
-    if int(current_user["sub"]) != row["created_by_user_id"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to manage this roster",
-        )
+    result = dict(row)
 
-    if require_active and row["course_status"] == "archived":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Archived courses cannot be modified",
-        )
+    if require_active:
+        if result["course_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived courses cannot be modified",
+            )
+
+        if result["offering_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived course offering rosters are read-only",
+            )
+
+    return result
 
 
 def _row_to_response(row) -> dict:
@@ -294,7 +319,12 @@ async def add_roster_entry(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    await _require_offering_owner(
+        db,
+        offering_id,
+        current_user,
+        require_active=True,
+    )
 
     existing_email = await db.fetchrow(
         'SELECT student_number FROM student WHERE lower(email) = lower($1)',
@@ -387,7 +417,12 @@ async def import_roster_csv(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    await _require_offering_owner(
+        db,
+        offering_id,
+        current_user,
+        require_active=True,
+    )
 
     content = await file.read()
     rows, errors = _parse_csv_rows(content)
