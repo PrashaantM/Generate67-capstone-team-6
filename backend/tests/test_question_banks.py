@@ -12,7 +12,11 @@ from app.routers.question_banks import router
 # Mimics asyncpg connection. fetchrow() dispatches on query content since
 # verify_course_owner adds a Course lookup before every operation.
 class QuestionBankFakePool:
+    def __init__(self):
+        self.fetchrow_queries = []
+
     async def fetchrow(self, query, *args):
+        self.fetchrow_queries.append(query)
         if "FROM course" in query:
             return {
                 "course_id": args[0],
@@ -34,8 +38,22 @@ class QuestionBankFakePool:
                 "topics": None,
                 "learning_outcomes": None,
             }
-        if "DELETE" in query:
-            return {"bank_id": args[0]}
+        if (
+            "SELECT bank_id, bank_name, status" in query
+            and "FROM question_bank" in query
+        ):
+            return {
+                "bank_id": args[0],
+                "bank_name": "Bank Name1",
+                "status": "active",
+            }
+
+        if "UPDATE question_bank" in query and "SET status = 'archived'" in query:
+            return {
+                "bank_id": args[0],
+                "bank_name": "Bank Name1",
+                "status": "archived",
+            }
 
     async def fetch(self, _query, *args):
         course_id, user_id = args[0], args[1]
@@ -351,6 +369,23 @@ def test_delete_question_bank_valid():
     bank_id = 1
     response = client.delete(f"/api/v1/banks/{bank_id}?course_id=1")
     assert response.status_code == 204
+
+
+def test_delete_question_bank_archives_instead_of_deleting():
+    fake_pool.fetchrow_queries.clear()
+
+    response = client.delete("/api/v1/banks/1?course_id=1")
+
+    assert response.status_code == 204
+    assert any(
+        "UPDATE question_bank" in query
+        and "SET status = 'archived'" in query
+        for query in fake_pool.fetchrow_queries
+    )
+    assert all(
+        "DELETE FROM question_bank" not in query
+        for query in fake_pool.fetchrow_queries
+    )
 
 
 def test_delete_question_bank_invalid_bank_id():
@@ -730,3 +765,41 @@ def test_list_question_banks_combined_filters_exclude_non_matching():
     # Bank 2 is archived -> excluded.
     # Only bank 3 matches every filter.
     assert [bank["bank_id"] for bank in data] == [3]
+
+class QuestionBankAlreadyArchivedPool:
+    async def fetchrow(self, query, *args):
+        if "from course" in query.lower():
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
+
+        if "SELECT bank_id, bank_name, status" in query:
+            return {
+                "bank_id": args[0],
+                "bank_name": "Archived Bank",
+                "status": "archived",
+            }
+
+        return None
+
+
+already_archived_app = FastAPI()
+already_archived_app.dependency_overrides[get_db] = (
+    lambda: QuestionBankAlreadyArchivedPool()
+)
+already_archived_app.include_router(router, prefix="/api/v1")
+already_archived_app.dependency_overrides[require_instructor] = (
+    lambda: {"sub": 1, "role": "instructor"}
+)
+already_archived_client = TestClient(already_archived_app)
+
+
+def test_delete_question_bank_rejects_already_archived_bank():
+    response = already_archived_client.delete(
+        "/api/v1/banks/1?course_id=1"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Question bank is already archived"
