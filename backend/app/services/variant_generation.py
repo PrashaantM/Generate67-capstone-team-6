@@ -13,8 +13,9 @@ from app.services.variant_shuffle import (
     AnswerOptionData,
     ExamQuestionData,
     GeneratedVariantPlan,
+    OPTIMAL_VARIANT_STRATEGY,
     UniquePermutationError,
-    build_variant_plans,
+    build_optimal_variant_plans,
 )
 
 
@@ -35,7 +36,8 @@ _EXAM_QUESTIONS_SQL = """
         eq.exam_question_id,
         eq.question_number,
         ao.answer_option_id,
-        ao.default_label
+        ao.default_label,
+        ao.is_correct
     FROM exam_question eq
     JOIN question q ON q.question_id = eq.question_id
     JOIN answer_option ao ON ao.question_id = q.question_id
@@ -58,6 +60,7 @@ def _group_exam_questions(rows) -> list[ExamQuestionData]:
             AnswerOptionData(
                 answer_option_id=row["answer_option_id"],
                 default_label=row["default_label"],
+                is_correct=row["is_correct"],
             )
         )
 
@@ -79,22 +82,51 @@ async def fetch_exam_questions(db: asyncpg.Connection, exam_id: int) -> list[Exa
     return _group_exam_questions(rows)
 
 
+async def create_generation_session(
+    db: asyncpg.Connection,
+    exam_id: int,
+    count: int,
+    strategy: VariantStrategy,
+    user_id: int,
+) -> int:
+    row = await db.fetchrow(
+        """
+        INSERT INTO variant_generation_session (
+            exam_id,
+            count,
+            strategy,
+            generated_by_user_id,
+            is_active
+        )
+        VALUES ($1, $2, $3, $4, TRUE)
+        RETURNING generation_id
+        """,
+        exam_id,
+        count,
+        strategy,
+        user_id,
+    )
+    return row["generation_id"]
+
+
 async def _persist_plans(
     db: asyncpg.Connection,
     exam_id: int,
     plans: list[GeneratedVariantPlan],
+    generation_id: int,
 ) -> list[VariantResponse]:
     variants: list[VariantResponse] = []
 
     for plan in plans:
         variant_row = await db.fetchrow(
             """
-            INSERT INTO exam_variant (exam_id, variant_label, status)
-            VALUES ($1, $2, 'generated')
+            INSERT INTO exam_variant (exam_id, variant_label, status, generation_id)
+            VALUES ($1, $2, 'generated', $3)
             RETURNING variant_id, exam_id, variant_label, status, generated_at
             """,
             exam_id,
             plan.variant_label,
+            generation_id,
         )
 
         for question in plan.questions:
@@ -137,13 +169,14 @@ async def generate_variants_for_exam(
     db: asyncpg.Connection,
     exam_id: int,
     count: int,
-    strategy: VariantStrategy,
+    strategy: VariantStrategy = OPTIMAL_VARIANT_STRATEGY,
     *,
     replace_existing: bool = False,
     rng: random.Random | None = None,
+    user_id: int | None = None,
 ) -> list[VariantResponse]:
     exam_row = await db.fetchrow(
-        "SELECT status FROM exam WHERE exam_id = $1",
+        "SELECT status, created_by_user_id FROM exam WHERE exam_id = $1",
         exam_id,
     )
     if exam_row is None:
@@ -152,26 +185,27 @@ async def generate_variants_for_exam(
     if exam_row["status"] != "finalized":
         raise ExamNotFinalizedError("Variants can only be generated for finalized exams")
 
+    if user_id is None:
+        user_id = exam_row["created_by_user_id"]
+
     exam_questions = await fetch_exam_questions(db, exam_id)
     if not exam_questions:
         raise NoExamQuestionsError("Exam has no questions to generate variants from")
 
     try:
-        plans = build_variant_plans(exam_questions, count, strategy, rng=rng)
+        plans = build_optimal_variant_plans(exam_questions, count, rng=rng)
     except UniquePermutationError as exc:
         raise ValueError(str(exc)) from exc
 
     async with db.transaction():
         if replace_existing:
             await db.execute("DELETE FROM exam_variant WHERE exam_id = $1", exam_id)
-        else:
-            exists = await db.fetchval(
-                "SELECT 1 FROM exam_variant WHERE exam_id = $1 LIMIT 1",
-                exam_id,
-            )
-            if exists:
-                raise VariantsAlreadyExistError(
-                    "Variants already exist for this exam; use regenerate to replace them"
-                )
 
-        return await _persist_plans(db, exam_id, plans)
+        generation_id = await create_generation_session(
+            db,
+            exam_id,
+            count,
+            OPTIMAL_VARIANT_STRATEGY,
+            user_id,
+        )
+        return await _persist_plans(db, exam_id, plans, generation_id)
