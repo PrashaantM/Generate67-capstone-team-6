@@ -8,6 +8,7 @@ export default function CourseOfferingList({
   courseId,
   offerings,
   archived = false,
+  courseArchived = false,
   saving = false,
   onEdit,
   onArchive,
@@ -27,6 +28,7 @@ export default function CourseOfferingList({
               courseId={courseId}
               offering={offering}
               archived={archived}
+              courseArchived={courseArchived}
               saving={saving}
               onEdit={onEdit}
               onArchive={onArchive}

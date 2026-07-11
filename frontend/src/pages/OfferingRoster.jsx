@@ -6,7 +6,7 @@ import {
   importRosterCsv,
   removeRosterStudent,
 } from '../api/roster'
-import { fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import styles from './OfferingRoster.module.css'
 
@@ -38,7 +38,8 @@ export default function OfferingRoster() {
 
   const [students, setStudents] = useState([])
   const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
-  const [isArchived, setIsArchived] = useState(false)
+  const [isCourseArchived, setIsCourseArchived] = useState(false)
+  const [isOfferingArchived, setIsOfferingArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -58,14 +59,19 @@ export default function OfferingRoster() {
       setStudents(data)
 
       if (courseId) {
-        const offeringsResponse = await fetchCourseOfferings(courseId)
+        const [courseResponse, offeringsResponse] = await Promise.all([
+          fetchCourse(courseId),
+          fetchCourseOfferings(courseId),
+        ])
         const selectedOffering = offeringsResponse.data.find(
           (offering) => String(offering.offering_id) === String(offeringId)
         )
 
+        setIsCourseArchived(courseResponse.data.status === 'archived')
+
         if (selectedOffering) {
           setOfferingLabel(`${selectedOffering.term} ${selectedOffering.year}`)
-          setIsArchived(selectedOffering.status === 'archived')
+          setIsOfferingArchived(selectedOffering.status === 'archived')
         }
       }
     } catch (err) {
@@ -159,6 +165,11 @@ export default function OfferingRoster() {
     }
   }
 
+  const isArchived = isCourseArchived || isOfferingArchived
+  const archivedMessage = isCourseArchived
+    ? 'Archived course cannot be edited'
+    : 'Archived course offering cannot be edited'
+
   return (
     <div className={styles.page}>
       {courseId && (
@@ -178,7 +189,7 @@ export default function OfferingRoster() {
         </div>
         {isArchived && (
           <div className={`${styles.alert} ${styles.alertError}`} role="alert">
-            Archived course cannot be edited
+            {archivedMessage}
           </div>
         )}
       </div>
