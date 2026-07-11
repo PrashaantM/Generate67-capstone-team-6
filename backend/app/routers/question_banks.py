@@ -20,20 +20,42 @@ from app.services.audit_log import write_audit_log
 router = APIRouter(prefix="/banks", tags=["questions"])
 
 
-async def verify_course_owner(db, course_id: int, user_id: int):
+async def verify_course_owner(
+    db,
+    course_id: int,
+    user_id: int,
+    *,
+    require_active: bool = False,
+) -> dict:
+    """
+    Validate course ownership without disclosing another instructor's course.
+
+    Archived courses remain readable, but child mutations cannot continue
+    beneath them.
+    """
     owner = await db.fetchrow(
         """
-        SELECT *
-        FROM Course
-        WHERE course_id = $1 AND
-            created_by_user_id = $2;
+        SELECT course_id, created_by_user_id, status
+        FROM course
+        WHERE course_id = $1
+          AND created_by_user_id = $2
         """,
         course_id,
         user_id,
     )
+
     if not owner:
-        raise HTTPException(status_code=403, detail="Not authorized to access this course")
-    return owner
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    result = dict(owner)
+
+    if require_active and result["status"] == "archived":
+        raise HTTPException(
+            status_code=409,
+            detail="Question banks cannot be modified under an archived course",
+        )
+
+    return result
 
 
 async def ensure_question_bank_name_is_unique(
@@ -89,8 +111,12 @@ async def create_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    course = await verify_course_owner(db, question_bank.course_id, user_id)
-    ensure_course_is_active(course)
+    await verify_course_owner(
+        db,
+        question_bank.course_id,
+        user_id,
+        require_active=True,
+    )
 
     await ensure_question_bank_name_is_unique(
         db,
@@ -171,8 +197,12 @@ async def update_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    course = await verify_course_owner(db, course_id, user_id)
-    ensure_course_is_active(course)
+    await verify_course_owner(
+        db,
+        course_id,
+        user_id,
+        require_active=True,
+    )
 
     if payload.bank_name is not None:
         await ensure_question_bank_name_is_unique(
@@ -215,8 +245,12 @@ async def delete_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    course = await verify_course_owner(db, course_id, user_id)
-    ensure_course_is_active(course)
+    await verify_course_owner(
+        db,
+        course_id,
+        user_id,
+        require_active=True,
+    )
 
     row = await db.fetchrow(
         """
@@ -251,8 +285,12 @@ async def update_question_bank_status(
     db = Depends(get_db),
 ):
     user_id = int(current_user.get("sub"))
-    course = await verify_course_owner(db, course_id, user_id)
-    ensure_course_is_active(course)
+    await verify_course_owner(
+        db,
+        course_id,
+        user_id,
+        require_active=True,
+    )
     row = await db.fetchrow(
         """
         UPDATE question_bank
