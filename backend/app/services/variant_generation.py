@@ -26,6 +26,16 @@ class NoExamQuestionsError(ValueError):
     pass
 
 
+class VariantsAlreadyExistError(ValueError):
+    pass
+
+
+class VariantRegenerationBlockedError(ValueError):
+    """Raised when replacing variants would destroy referenced history."""
+
+    pass
+
+
 _EXAM_QUESTIONS_SQL = """
     SELECT
         eq.exam_question_id,
@@ -159,12 +169,54 @@ async def _persist_plans(
     return variants
 
 
+async def ensure_variants_can_be_replaced(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> None:
+    """
+    Prevent destructive regeneration once generated variants are referenced.
+
+    Existing assignments and uploaded results must continue pointing to the
+    exact variants and answer mappings originally used.
+    """
+
+    dependency = await db.fetchrow(
+        """
+        SELECT dependency_type
+        FROM (
+            SELECT 'variant assignment' AS dependency_type
+            FROM student_variant_assignment sva
+            WHERE sva.exam_id = $1
+
+            UNION ALL
+
+            SELECT 'uploaded result' AS dependency_type
+            FROM student_exam_result ser
+            JOIN result_upload ru
+              ON ru.upload_id = ser.upload_id
+            WHERE ru.exam_id = $1
+        ) dependencies
+        LIMIT 1
+        """,
+        exam_id,
+    )
+
+    if dependency is not None:
+        dependency_type = dependency["dependency_type"]
+        raise VariantRegenerationBlockedError(
+            "Variants cannot be regenerated because this exam has "
+            f"an existing {dependency_type}. Preserve the current variants "
+            "and create a new exam or generation history entry instead."
+        )
+
+
 async def generate_variants_for_exam(
     db: asyncpg.Connection,
     exam_id: int,
     count: int,
     strategy: VariantStrategy,
     *,
+    replace_existing: bool = False,
     rng: random.Random | None = None,
     user_id: int | None = None,
 ) -> list[VariantResponse]:
@@ -191,7 +243,33 @@ async def generate_variants_for_exam(
         raise ValueError(str(exc)) from exc
 
     async with db.transaction():
+        if replace_existing:
+            await ensure_variants_can_be_replaced(db, exam_id)
+            await db.execute(
+                "DELETE FROM exam_variant WHERE exam_id = $1",
+                exam_id,
+            )
+        else:
+            exists = await db.fetchval(
+                "SELECT 1 FROM exam_variant WHERE exam_id = $1 LIMIT 1",
+                exam_id,
+            )
+            if exists:
+                raise VariantsAlreadyExistError(
+                    "Variants already exist for this exam; use regenerate to replace them"
+                )
+
         generation_id = await create_generation_session(
-            db, exam_id, count, strategy, user_id
+            db,
+            exam_id,
+            count,
+            strategy,
+            user_id,
         )
-        return await _persist_plans(db, exam_id, plans, generation_id)
+
+        return await _persist_plans(
+            db,
+            exam_id,
+            plans,
+            generation_id,
+        )
