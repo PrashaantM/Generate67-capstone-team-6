@@ -16,4 +16,5 @@ class VariantAssignmentResponse(BaseModel):
     last_name: str | None = None
     variant_id: int
     variant_label: str
+    version_number: int | None = None
     assigned_at: datetime

@@ -4,6 +4,7 @@ import {
   generateVariants,
   fetchVariantDetail,
   fetchVariantAnswerKey,
+  formatVariantDisplayLabel,
 } from '../../api/variants'
 import styles from './ExamVariantPanel.module.css'
 
@@ -161,18 +162,18 @@ export default function ExamVariantPanel({ examId, examStatus }) {
 
 
   function getVariantDisplayRows(variantList) {
-    const sorted = [...variantList].sort((a, b) => {
-      const timeDiff = new Date(a.generated_at) - new Date(b.generated_at)
-      if (timeDiff !== 0) return timeDiff
-      const labelDiff = Number(a.variant_label) - Number(b.variant_label)
-      if (!Number.isNaN(labelDiff) && labelDiff !== 0) return labelDiff
-      return a.variant_id - b.variant_id
-    })
-
-    return sorted.map((variant, index) => ({
-      ...variant,
-      displayLabel: `V${index + 2}`,
-    }))
+    return [...variantList]
+      .sort((a, b) => {
+        const timeDiff = new Date(a.generated_at) - new Date(b.generated_at)
+        if (timeDiff !== 0) return timeDiff
+        const labelDiff = Number(a.variant_label) - Number(b.variant_label)
+        if (!Number.isNaN(labelDiff) && labelDiff !== 0) return labelDiff
+        return a.variant_id - b.variant_id
+      })
+      .map((variant) => ({
+        ...variant,
+        displayLabel: formatVariantDisplayLabel(variant),
+      }))
   }
 
   if (!isFinalized) {
