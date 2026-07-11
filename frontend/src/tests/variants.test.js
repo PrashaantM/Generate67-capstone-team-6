@@ -33,7 +33,7 @@ describe('variants api client', () => {
   it('fetchVariants calls the list endpoint', async () => {
     mockGet.mockResolvedValueOnce({ data: [{ variant_id: 1 }] })
     const result = await fetchVariants(7)
-    expect(mockGet).toHaveBeenCalledWith('/exams/7/variants')
+    expect(mockGet).toHaveBeenCalledWith('/exams/7/variants', { params: {} })
     expect(result).toEqual([{ variant_id: 1 }])
   })
 
