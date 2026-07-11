@@ -91,7 +91,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const payload = { count: Number(count), strategy: 'both' }
       const result = await generateVariants(examId, payload)
       const newCount = result.variants.length
-      
+
       // Reload variants to show all (including newly generated)
       await loadVariants()
 
@@ -283,7 +283,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               Generate Exam Variants
             </h3>
             <p className={styles.modalText}>
-              Generate new exam variants with optimally shuffled questions and answers. 
+              Generate new exam variants with optimally shuffled questions and answers.
               The algorithm automatically reduces similarities between variants and avoids consecutive questions with the same correct answer.
             </p>
             <form onSubmit={handleGenerateSubmit} noValidate>

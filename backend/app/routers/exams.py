@@ -703,4 +703,3 @@ async def get_variant_answer_key(
         "issues": issues,
         "questions": answer_key_questions,
     }
-
