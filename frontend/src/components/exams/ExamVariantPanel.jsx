@@ -6,6 +6,7 @@ import {
   fetchVariantAnswerKey,
   formatVariantDisplayLabel,
 } from '../../api/variants'
+import { getBackendErrorMessage } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
@@ -48,8 +49,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const variantData = await fetchVariants(examId)
       setVariants(variantData)
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setLoadError(typeof detail === 'string' ? detail : 'Failed to load variants')
+      setLoadError(getBackendErrorMessage(err, 'Failed to load variants'))
       setVariants([])
     } finally {
       setLoading(false)
@@ -105,11 +105,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       setSuccessMessage(`Generated ${newCount} new variant(s) (${labelText}).`)
       setGenerateOpen(false)
     } catch (err) {
-      const detail = err.response?.data?.detail
       if (err.response?.status === 403) {
         setActionError('You can only generate variants for finalized exams you own.')
       } else {
-        setActionError(typeof detail === 'string' ? detail : 'Failed to generate variants.')
+        setActionError(getBackendErrorMessage(err, 'Failed to generate variants.'))
       }
     } finally {
       setSubmitting(false)
@@ -125,8 +124,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const detail = await fetchVariantDetail(examId, variantId)
       setPreviewVariant(detail)
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setPreviewError(typeof detail === 'string' ? detail : 'Failed to load variant preview.')
+      setPreviewError(getBackendErrorMessage(err, 'Failed to load variant preview.'))
     } finally {
       setPreviewLoading(false)
     }
@@ -147,8 +145,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const data = await fetchVariantAnswerKey(examId, variantId)
       setAnswerKey(data)
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setAnswerKeyError(typeof detail === 'string' ? detail : 'Failed to load answer key.')
+      setAnswerKeyError(getBackendErrorMessage(err, 'Failed to load answer key.'))
     } finally {
       setAnswerKeyLoading(false)
     }
