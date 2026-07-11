@@ -313,41 +313,50 @@ async def _validate_enrollment(
     return errors
 
 
-async def _import_rows(db, offering_id: int, rows: list[tuple[int, dict[str, str]]]) -> int:
+async def _import_rows(
+    db,
+    offering_id: int,
+    rows: list[tuple[int, dict[str, str]]],
+) -> int:
+    """
+    Persist rows inside the transaction owned by the route.
+
+    Preflight enrollment validation and writes must share one transaction so a
+    failed row cannot leave students or roster links partially imported.
+    """
     added = 0
 
-    async with db.transaction():
-        for _, row in rows:
-            existing = await db.fetchrow(
-                'SELECT student_id FROM student WHERE student_number = $1',
-                row["student_number"],
-            )
+    for _, row in rows:
+        existing = await db.fetchrow(
+            'SELECT student_id FROM student WHERE student_number = $1',
+            row["student_number"],
+        )
 
-            if existing:
-                student_id = existing["student_id"]
-            else:
-                created = await db.fetchrow(
-                    """
-                    INSERT INTO student (student_number, first_name, last_name, email)
-                    VALUES ($1, $2, $3, $4)
-                    RETURNING student_id
-                    """,
-                    row["student_number"],
-                    row["first_name"],
-                    row["last_name"],
-                    row["email"],
-                )
-                student_id = created["student_id"]
-
-            await db.execute(
+        if existing:
+            student_id = existing["student_id"]
+        else:
+            created = await db.fetchrow(
                 """
-                INSERT INTO offering_roster (offering_id, student_id)
-                VALUES ($1, $2)
+                INSERT INTO student (student_number, first_name, last_name, email)
+                VALUES ($1, $2, $3, $4)
+                RETURNING student_id
                 """,
-                offering_id,
-                student_id,
+                row["student_number"],
+                row["first_name"],
+                row["last_name"],
+                row["email"],
             )
-            added += 1
+            student_id = created["student_id"]
+
+        await db.execute(
+            """
+            INSERT INTO offering_roster (offering_id, student_id)
+            VALUES ($1, $2)
+            """,
+            offering_id,
+            student_id,
+        )
+        added += 1
 
     return added
 
@@ -502,14 +511,23 @@ async def import_roster_csv(
             detail=RosterImportResponse(added=0, errors=errors).model_dump(),
         )
 
-    enrollment_errors = await _validate_enrollment(db, offering_id, rows)
-    if enrollment_errors:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=RosterImportResponse(added=0, errors=enrollment_errors).model_dump(),
+    async with db.transaction():
+        enrollment_errors = await _validate_enrollment(
+            db,
+            offering_id,
+            rows,
         )
+        if enrollment_errors:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=RosterImportResponse(
+                    added=0,
+                    errors=enrollment_errors,
+                ).model_dump(),
+            )
 
-    added = await _import_rows(db, offering_id, rows)
+        added = await _import_rows(db, offering_id, rows)
+
     return RosterImportResponse(added=added, errors=[])
 
 
