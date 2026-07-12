@@ -18,7 +18,12 @@ export function AuthProvider({ children }) {
   const [role, setRole] = useState(() => localStorage.getItem('role'))
   const [user, setUser] = useState(() => {
     const stored = localStorage.getItem('user')
-    return stored ? JSON.parse(stored) : null
+    if (!stored) return null
+    try {
+      return JSON.parse(stored)
+    } catch {
+      return null
+    }
   })
 
   useEffect(() => {
@@ -27,7 +32,7 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  function login(newToken, newRole, newUser) {
+  function login(newToken, newRole, newUser = null) {
     localStorage.setItem('token', newToken)
     localStorage.setItem('role', newRole)
     localStorage.setItem('user', JSON.stringify(newUser))
