@@ -4,6 +4,29 @@
 
 <br><br>
 
+## July 11, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 08:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Parametric exam auto-generation, backend lifecycle validation, frontend branch cleanup, and integration-test verification
+* **Associated Project Board Tasks:** [Task IDs: #392, #393, #323, #324]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Reviewed teammate PR #393 incremental changes | [#393] | 01:30 | Completed | L | Reviewed auto-generation transaction safety, rollback behavior, async integration-test configuration, authorization coverage, audit logging, and finalized-exam preview behavior. Requested atomic transaction handling and executable integration tests. |
+| Reviewed teammate PR #392 and related auto-generation implementation | [#392] | 01:00 | Completed | M | Verified the parametric exam schema, difficulty distribution, mandatory-question validation, and duplicate question handling. Confirmed follow-up fixes for atomic generation and async pytest support. |
+| Reviewed lifecycle-guard refactor and merged test branch | [#323, #324] | 01:30 | Completed | L | Compared `test-323-with-dev` against `dev`, reviewed authorization chains and lifecycle protections, and identified two results-import integration regressions caused by new roster/email validation. |
+| Ran backend verification and auto-generation flow | [#393, #323, #324] | 01:30 | Completed | L | Ran the full backend suite: 626 passed, 2 failed, 2 skipped. Ran auto-generation unit, API, and integration tests: 32 passed. Documented the required roster-fixture correction for the remaining failures. |
+| Reviewed and cleaned the parametric frontend branch | [#392, #393] | 01:30 | Completed | L | Found duplicated backend changes in the frontend branch and rebuilt a lean branch from current `dev`, retaining only frontend changes and frontend test updates. |
+| Frontend test and coverage verification | [#392, #393] | 01:00 | Completed | M | Fixed stale network-error assertions and verified 440 frontend tests passed across 33 test files. Committed the lean frontend branch as `6f6fbf0`. |
+
+
 ## July 10, 2026 daily log
 
 ### Time Reporting
