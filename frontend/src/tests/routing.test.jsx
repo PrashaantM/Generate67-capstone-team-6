@@ -16,6 +16,18 @@ vi.mock('../api/client', () => ({
   reorderExamQuestions: vi.fn(),
   fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
   fetchExamById: vi.fn(),
+  fetchExamConstructionConfig: vi.fn(() => Promise.resolve({
+    data: {
+      number_of_versions: 1,
+      questions_per_exam: 10,
+      shuffle_strategy: 'both',
+      randomization_seed: null,
+      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+    },
+  })),
+  fetchExamParameterHistory: vi.fn(() => Promise.resolve({ data: [] })),
+  fetchExamPresets: vi.fn(() => Promise.resolve({ data: [] })),
+  getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
   createExam: vi.fn(),
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),

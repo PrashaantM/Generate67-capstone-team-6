@@ -26,6 +26,12 @@ const STRATEGIES = {
   answers: 'Answers only',
 }
 
+const BUILT_IN_PRESETS = [
+  { preset_id: 'builtin-quiz', name: 'Quiz - 10 Questions', configuration: { ...DEFAULTS, questions_per_exam: 10, difficulty_distribution: { easy: 3, medium: 5, hard: 2 }, number_of_versions: 2 } },
+  { preset_id: 'builtin-midterm', name: 'Midterm - 50 Questions', configuration: { ...DEFAULTS, questions_per_exam: 50, difficulty_distribution: { easy: 13, medium: 25, hard: 12 }, number_of_versions: 3 } },
+  { preset_id: 'builtin-final', name: 'Final - 100 Questions', configuration: { ...DEFAULTS, questions_per_exam: 100, difficulty_distribution: { easy: 20, medium: 50, hard: 30 }, number_of_versions: 5 } },
+]
+
 export default function ExamParametersPanel({ examId, examStatus }) {
   const [config, setConfig] = useState(DEFAULTS)
   const [draft, setDraft] = useState(DEFAULTS)
@@ -73,6 +79,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     ? `Difficulty distribution totals ${distributionTotal}; expected ${draft.questions_per_exam}.`
     : null
   const finalized = examStatus !== 'draft'
+  const allPresets = [...BUILT_IN_PRESETS, ...presets]
 
   function update(field, value) {
     setDraft((current) => ({ ...current, [field]: value }))
@@ -130,10 +137,30 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   async function loadPreset(event) {
-    const preset = presets.find((item) => String(item.preset_id) === event.target.value)
+    const preset = allPresets.find((item) => String(item.preset_id) === event.target.value)
     if (!preset) return
     setDraft({ ...DEFAULTS, ...preset.configuration })
     setEditing(true)
+  }
+
+  function resetDefaults() {
+    if (window.confirm('Reset the draft configuration to defaults?')) {
+      setDraft({ ...DEFAULTS, difficulty_distribution: { ...DEFAULTS.difficulty_distribution } })
+      setEditing(true)
+    }
+  }
+
+  function exportHistory() {
+    const rows = [['changed_at', 'parameter', 'old_value', 'new_value', 'reason'], ...history.map((entry) => [
+      entry.changed_at, entry.parameter_name, entry.old_value || '', entry.new_value || '', entry.change_reason || '',
+    ])]
+    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `exam-${examId}-parameter-history.csv`
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   async function applyPreset(presetId) {
@@ -208,9 +235,9 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         {validationError && <p className={styles.error}>{validationError}</p>}
         <div className={styles.actions}><button type="button" onClick={generateSeed}>Generate Random Seed</button><button type="button" onClick={save} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Confirm and Save'}</button></div>
       </div>}
-      <div className={styles.actions}><select aria-label="Load preset" defaultValue="" onChange={loadPreset}><option value="">Load preset...</option>{presets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}</select><button type="button" onClick={savePreset} disabled={finalized}>Save as Preset</button><button type="button" onClick={exportConfig}>Export Config</button><button type="button" onClick={() => fileRef.current?.click()}>Import Config</button><input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} /></div>
+      <div className={styles.actions}><select aria-label="Load preset" defaultValue="" onChange={loadPreset}><option value="">Load preset...</option>{allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}</select><button type="button" onClick={savePreset} disabled={finalized}>Save as Preset</button><button type="button" onClick={resetDefaults} disabled={finalized}>Reset Defaults</button><button type="button" onClick={exportConfig}>Export Config</button><button type="button" onClick={() => fileRef.current?.click()}>Import Config</button><input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} /></div>
       {presets.length > 0 && <div className={styles.presetList}>{presets.map((preset) => <div key={preset.preset_id}><span>{preset.name}</span><button type="button" onClick={() => applyPreset(preset.preset_id)} disabled={finalized}>Apply</button><button type="button" onClick={() => removePreset(preset.preset_id)}>Delete</button></div>)}</div>}
-      {showHistory && <ol className={styles.history}>{history.map((entry) => <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>)}</ol>}
+      {showHistory && <><div className={styles.actions}><button type="button" onClick={exportHistory} disabled={!history.length}>Export History CSV</button></div><ol className={styles.history}>{history.map((entry) => <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>)}</ol></>}
     </section>
   )
 }
