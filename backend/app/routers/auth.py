@@ -23,7 +23,7 @@ from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
 from app.services.email_service import send_password_reset_email
-from app.services.otp import MAX_OTP_ATTEMPTS, generate_otp_code, hash_otp_code
+from app.services.otp import generate_otp_code, hash_otp_code, verify_and_lock_otp
 from app.services.password_reset import (
     is_development_environment,
     reset_token_expires_at,
@@ -240,42 +240,21 @@ async def confirm_password_reset(
     """Set a new password using a valid, unexpired verification code."""
     now = datetime.utcnow()
 
-    row = await db.fetchrow(
-        """
-        SELECT prt.token_id, prt.token_hash, prt.expires_at, prt.used_at,
-               prt.attempt_count, u.user_id, u.role, u.is_active
-        FROM password_reset_token prt
-        JOIN "user" u ON u.user_id = prt.user_id
-        WHERE u.email = $1
-        ORDER BY prt.created_at DESC
-        LIMIT 1
-        """,
-        payload.email,
-    )
-
     invalid = HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=_INVALID_RESET_CODE_MESSAGE,
     )
 
-    if row is None or row["used_at"] is not None or row["expires_at"] <= now:
-        raise invalid
+    row, otp_matches = await verify_and_lock_otp(
+        db,
+        table="password_reset_token",
+        email=payload.email,
+        otp_code=payload.otp_code,
+        now=now,
+        extra_valid=lambda row: row["role"] == "instructor" and row["is_active"],
+    )
 
-    if row["role"] != "instructor" or not row["is_active"]:
-        raise invalid
-
-    if row["attempt_count"] >= MAX_OTP_ATTEMPTS:
-        raise invalid
-
-    if hash_otp_code(payload.otp_code) != row["token_hash"]:
-        await db.execute(
-            """
-            UPDATE password_reset_token
-            SET attempt_count = attempt_count + 1
-            WHERE token_id = $1
-            """,
-            row["token_id"],
-        )
+    if not otp_matches:
         raise invalid
 
     password_hash = hash_password(payload.new_password)
@@ -323,42 +302,25 @@ async def confirm_account_activation(
     """
     now = datetime.utcnow()
 
-    row = await db.fetchrow(
-        """
-        SELECT aat.token_id, aat.token_hash, aat.expires_at, aat.used_at,
-               aat.attempt_count, u.user_id, u.role, u.is_active, u.activated_at
-        FROM account_activation_token aat
-        JOIN "user" u ON u.user_id = aat.user_id
-        WHERE u.email = $1
-        ORDER BY aat.created_at DESC
-        LIMIT 1
-        """,
-        payload.email,
-    )
-
     invalid = HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=_INVALID_ACTIVATION_CODE_MESSAGE,
     )
 
-    if row is None or row["used_at"] is not None or row["expires_at"] <= now:
-        raise invalid
+    row, otp_matches = await verify_and_lock_otp(
+        db,
+        table="account_activation_token",
+        email=payload.email,
+        otp_code=payload.otp_code,
+        now=now,
+        extra_valid=lambda row: (
+            row["role"] == "instructor"
+            and row["is_active"]
+            and row["activated_at"] is None
+        ),
+    )
 
-    if row["role"] != "instructor" or not row["is_active"] or row["activated_at"] is not None:
-        raise invalid
-
-    if row["attempt_count"] >= MAX_OTP_ATTEMPTS:
-        raise invalid
-
-    if hash_otp_code(payload.otp_code) != row["token_hash"]:
-        await db.execute(
-            """
-            UPDATE account_activation_token
-            SET attempt_count = attempt_count + 1
-            WHERE token_id = $1
-            """,
-            row["token_id"],
-        )
+    if not otp_matches:
         raise invalid
 
     password_hash = hash_password(payload.new_password)

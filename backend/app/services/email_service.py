@@ -73,7 +73,10 @@ def send_email(to_email: str, subject: str, text_body: str) -> bool:
     try:
         _send_via_smtp(to_email, subject, text_body)
         return True
-    except (smtplib.SMTPException, OSError) as exc:
+    except (smtplib.SMTPException, OSError, ValueError) as exc:
+        # ValueError covers header injection attempts (e.g. CRLF in
+        # to_email/subject) rejected by email.message's header validation —
+        # this function must never raise regardless of the cause.
         logger.error("Failed to send email to %s: %s", to_email, exc)
         return False
 

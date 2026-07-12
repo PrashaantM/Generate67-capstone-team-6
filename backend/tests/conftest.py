@@ -61,7 +61,8 @@ SCHEMA_FILES = (
     "08_password_reset_token.sql",
     "09_audit_log.sql",
     "10_question_tags.sql",
-    "11_account_activation.sql",
+    "11_password_reset_attempt_count.sql",
+    "12_account_activation.sql",
 )
 
 
