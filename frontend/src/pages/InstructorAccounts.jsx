@@ -5,7 +5,7 @@ import styles from './InstructorAccounts.module.css'
 
 function deriveStatus(instructor) {
   if (!instructor.is_active) return 'Inactive'
-  if (!instructor.last_login) return 'Pending'
+  if (!instructor.activated_at) return 'Pending'
   return 'Active'
 }
 
@@ -32,7 +32,6 @@ const EMPTY_FORM = {
   first_name: '',
   last_name: '',
   email: '',
-  password: '',
   department: '',
   is_active: true,
 }
@@ -49,8 +48,6 @@ function validate(form) {
   if (!form.last_name.trim()) errors.last_name = 'Required'
   if (!form.email.trim()) errors.email = 'Required'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Invalid email'
-  if (!form.password) errors.password = 'Required'
-  else if (form.password.length < 8) errors.password = 'At least 8 characters'
   return errors
 }
 
@@ -83,7 +80,6 @@ function AddAccountModal({ onClose, onCreated }) {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.email.trim(),
-        password: form.password,
         department: form.department.trim() || null,
         is_active: form.is_active,
       }
@@ -108,7 +104,9 @@ function AddAccountModal({ onClose, onCreated }) {
       <div className={styles.modal}>
         <div className={styles.modalHeader}>
           <h2 id="modal-title" className={styles.modalTitle}>Add Instructor Account</h2>
-          <p className={styles.modalSubtitle}>Create a new instructor login (User table)</p>
+          <p className={styles.modalSubtitle}>
+            We'll email the instructor an activation code — they set their own password.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
@@ -151,20 +149,6 @@ function AddAccountModal({ onClose, onCreated }) {
               autoComplete="off"
             />
             {errors.email && <span className={styles.fieldError}>{errors.email}</span>}
-          </div>
-
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="password">PASSWORD</label>
-            <input
-              id="password"
-              type="password"
-              className={`${styles.input} ${errors.password ? styles.inputError : ''}`}
-              placeholder="Min. 8 characters"
-              value={form.password}
-              onChange={set('password')}
-              autoComplete="new-password"
-            />
-            {errors.password && <span className={styles.fieldError}>{errors.password}</span>}
           </div>
 
           <div className={styles.field}>
@@ -398,6 +382,7 @@ export default function InstructorAccounts() {
   const [editingInstructor, setEditingInstructor] = useState(null)
   const [togglingId, setTogglingId] = useState(null)
   const [deleteConfirmInstructor, setDeleteConfirmInstructor] = useState(null)
+  const [resendingId, setResendingId] = useState(null)
 
   useEffect(() => {
     client
@@ -409,6 +394,11 @@ export default function InstructorAccounts() {
 
   function handleCreated(newInstructor) {
     setInstructors((prev) => [newInstructor, ...prev])
+    if (!newInstructor.activation_email_sent) {
+      setError(
+        `Account created, but the activation email to ${newInstructor.email} failed to send. Use "Resend Activation" below.`
+      )
+    }
   }
 
   function handleUpdated(updated) {
@@ -433,6 +423,23 @@ export default function InstructorAccounts() {
       }
     } finally {
       setTogglingId(null)
+    }
+  }
+
+  async function handleResendActivation(inst) {
+    setResendingId(inst.user_id)
+    try {
+      const res = await client.post(`/admin/users/${inst.user_id}/resend-activation`)
+      if (!res.data.activation_email_sent) {
+        setError(`Resend failed for ${inst.email}. Check the email service configuration.`)
+      } else {
+        setError(null)
+      }
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setError(detail || 'Failed to resend activation email.')
+    } finally {
+      setResendingId(null)
     }
   }
 
@@ -519,6 +526,7 @@ export default function InstructorAccounts() {
                 filtered.map((inst) => {
                   const status = deriveStatus(inst)
                   const isToggling = togglingId === inst.user_id
+                  const isResending = resendingId === inst.user_id
                   return (
                     <tr key={inst.user_id}>
                       <td>
@@ -544,6 +552,15 @@ export default function InstructorAccounts() {
                         >
                           Edit
                         </button>
+                        {status === 'Pending' && (
+                          <button
+                            className={styles.editBtn}
+                            disabled={isResending}
+                            onClick={() => handleResendActivation(inst)}
+                          >
+                            {isResending ? '…' : 'Resend Activation'}
+                          </button>
+                        )}
                         {inst.is_active ? (
                           <button
                             className={styles.deactivateBtn}
