@@ -1,4 +1,5 @@
 import csv
+from datetime import timezone
 from io import StringIO
 from typing import Any
 
@@ -7,7 +8,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.results import ResultImportResponse
+from app.schemas.results import ResultImportResponse, ResultUploadHistoryItem
 
 
 router = APIRouter(prefix="/results", tags=["results"])
@@ -307,196 +308,208 @@ async def upload_exam_results(
     students_imported = 0
     responses_imported = 0
 
-    async with db.transaction():
-        upload = await db.fetchrow(
-            """
-            INSERT INTO result_upload (
-                exam_id,
-                uploaded_by_user_id,
-                file_name,
-                status
-            )
-            VALUES ($1, $2, $3, 'uploaded')
-            RETURNING upload_id, status
-            """,
+    upload = await db.fetchrow(
+        """
+        INSERT INTO result_upload (
             exam_id,
-            instructor_id,
-            file.filename,
+            uploaded_by_user_id,
+            file_name,
+            status
         )
+        VALUES ($1, $2, $3, 'uploaded')
+        RETURNING upload_id, status
+        """,
+        exam_id,
+        instructor_id,
+        file.filename,
+    )
 
-        exam_total = await db.fetchrow(
-            """
-            SELECT total_marks
-            FROM exam
-            WHERE exam_id = $1
-            """,
-            exam_id,
-        )
-
-        total_marks = float(exam_total["total_marks"] or 0)
-
-        for row_number, row in enumerate(rows, start=2):
-            variant_label = row["variant_label"].strip()
-            parsed_variant_id = _parse_optional_positive_int(
-                row.get("variant_id"),
-                "variant_id",
-                row_number,
-            )
-            parsed_generation_id = _parse_optional_positive_int(
-                row.get("generation_id"),
-                "generation_id",
-                row_number,
-            )
-
-            if not variant_label.isdigit():
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Row {row_number}: "
-                        "Variant label must be a number."
-                    ),
-                )
-
-            student = await db.fetchrow(
+    try:
+        async with db.transaction():
+            exam_total = await db.fetchrow(
                 """
-                INSERT INTO student (
-                    student_number,
-                    first_name,
-                    last_name,
-                    email
-                )
-                VALUES ($1, $2, $3, $4)
-                ON CONFLICT (student_number)
-                DO UPDATE SET
-                    first_name = EXCLUDED.first_name,
-                    last_name = EXCLUDED.last_name,
-                    email = EXCLUDED.email
-                RETURNING student_id
+                SELECT total_marks
+                FROM exam
+                WHERE exam_id = $1
                 """,
-                row["student_number"].strip(),
-                row["first_name"].strip(),
-                row["last_name"].strip(),
-                row["email"].strip(),
-            )
-
-            variant = await _find_variant(
-                db,
                 exam_id,
-                variant_label=variant_label,
-                variant_id=parsed_variant_id,
-                generation_id=parsed_generation_id,
-                row_number=row_number,
             )
 
-            result = await db.fetchrow(
-                """
-                INSERT INTO student_exam_result (
-                    upload_id,
-                    student_id,
-                    variant_id,
-                    total_score,
-                    percentage
+            total_marks = float(exam_total["total_marks"] or 0)
+
+            for row_number, row in enumerate(rows, start=2):
+                variant_label = row["variant_label"].strip()
+                parsed_variant_id = _parse_optional_positive_int(
+                    row.get("variant_id"),
+                    "variant_id",
+                    row_number,
                 )
-                VALUES ($1, $2, $3, 0, 0)
-                RETURNING student_exam_result_id
-                """,
-                upload["upload_id"],
-                student["student_id"],
-                variant["variant_id"],
-            )
+                parsed_generation_id = _parse_optional_positive_int(
+                    row.get("generation_id"),
+                    "generation_id",
+                    row_number,
+                )
 
-            total_score = 0.0
+                if not variant_label.isdigit():
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"Row {row_number}: "
+                            "Variant label must be a number."
+                        ),
+                    )
 
-            for column in question_columns:
-                selected_label = row[column].strip()
-                question_number = _question_number(column)
+                student = await db.fetchrow(
+                    """
+                    INSERT INTO student (
+                        student_number,
+                        first_name,
+                        last_name,
+                        email
+                    )
+                    VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (student_number)
+                    DO UPDATE SET
+                        first_name = EXCLUDED.first_name,
+                        last_name = EXCLUDED.last_name,
+                        email = EXCLUDED.email
+                    RETURNING student_id
+                    """,
+                    row["student_number"].strip(),
+                    row["first_name"].strip(),
+                    row["last_name"].strip(),
+                    row["email"].strip(),
+                )
 
-                selected_answer = await _find_selected_answer(
+                variant = await _find_variant(
                     db,
+                    exam_id,
+                    variant_label=variant_label,
+                    variant_id=parsed_variant_id,
+                    generation_id=parsed_generation_id,
+                    row_number=row_number,
+                )
+
+                result = await db.fetchrow(
+                    """
+                    INSERT INTO student_exam_result (
+                        upload_id,
+                        student_id,
+                        variant_id,
+                        total_score,
+                        percentage
+                    )
+                    VALUES ($1, $2, $3, 0, 0)
+                    RETURNING student_exam_result_id
+                    """,
+                    upload["upload_id"],
+                    student["student_id"],
                     variant["variant_id"],
-                    question_number,
-                    selected_label,
                 )
 
-                if not selected_answer:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Row {row_number}: "
-                            f"Question {column} does not exist for "
-                            f"variant {variant_label}."
-                        ),
+                total_score = 0.0
+
+                for column in question_columns:
+                    selected_label = row.get(column, "").strip()
+                    question_number = _question_number(column)
+
+                    selected_answer = await _find_selected_answer(
+                        db,
+                        variant["variant_id"],
+                        question_number,
+                        selected_label,
                     )
 
-                if selected_answer["variant_answer_option_id"] is None:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Row {row_number}: "
-                            f"Answer {selected_label} is not valid for "
-                            f"{column} in variant {variant_label}."
-                        ),
+                    if not selected_answer:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=(
+                                f"Row {row_number}: "
+                                f"Question {column} does not exist for "
+                                f"variant {variant_label}."
+                            ),
+                        )
+
+                    if selected_answer["variant_answer_option_id"] is None:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=(
+                                f"Row {row_number}: "
+                                f"Answer {selected_label} is not valid for "
+                                f"{column} in variant {variant_label}."
+                            ),
+                        )
+
+                    is_correct = bool(selected_answer["is_correct"])
+                    marks_awarded = (
+                        float(selected_answer["marks"])
+                        if is_correct
+                        else 0.0
+                    )
+                    total_score += marks_awarded
+
+                    await db.fetchrow(
+                        """
+                        INSERT INTO student_question_response (
+                            student_exam_result_id,
+                            variant_question_id,
+                            selected_variant_answer_option_id,
+                            is_correct,
+                            marks_awarded
+                        )
+                        VALUES ($1, $2, $3, $4, $5)
+                        RETURNING student_question_response_id
+                        """,
+                        result["student_exam_result_id"],
+                        selected_answer["variant_question_id"],
+                        selected_answer["variant_answer_option_id"],
+                        is_correct,
+                        marks_awarded,
                     )
 
-                is_correct = bool(selected_answer["is_correct"])
-                marks_awarded = (
-                    float(selected_answer["marks"])
-                    if is_correct
-                    else 0.0
+                    responses_imported += 1
+
+                percentage = (
+                    round((total_score / total_marks) * 100, 2)
+                    if total_marks
+                    else 0
                 )
-                total_score += marks_awarded
 
                 await db.fetchrow(
                     """
-                    INSERT INTO student_question_response (
-                        student_exam_result_id,
-                        variant_question_id,
-                        selected_variant_answer_option_id,
-                        is_correct,
-                        marks_awarded
-                    )
-                    VALUES ($1, $2, $3, $4, $5)
-                    RETURNING student_question_response_id
+                    UPDATE student_exam_result
+                    SET total_score = $1,
+                        percentage = $2
+                    WHERE student_exam_result_id = $3
+                    RETURNING student_exam_result_id
                     """,
+                    total_score,
+                    percentage,
                     result["student_exam_result_id"],
-                    selected_answer["variant_question_id"],
-                    selected_answer["variant_answer_option_id"],
-                    is_correct,
-                    marks_awarded,
                 )
 
-                responses_imported += 1
-
-            percentage = (
-                round((total_score / total_marks) * 100, 2)
-                if total_marks
-                else 0
-            )
-
-            await db.fetchrow(
-                """
-                UPDATE student_exam_result
-                SET total_score = $1,
-                    percentage = $2
-                WHERE student_exam_result_id = $3
-                RETURNING student_exam_result_id
-                """,
-                total_score,
-                percentage,
-                result["student_exam_result_id"],
-            )
-
-            students_imported += 1
-
-        processed_upload = await db.fetchrow(
+                students_imported += 1
+    except HTTPException:
+        await db.fetchrow(
             """
             UPDATE result_upload
-            SET status = 'processed'
+            SET status = 'failed'
             WHERE upload_id = $1
-            RETURNING status
+            RETURNING upload_id
             """,
             upload["upload_id"],
         )
+        raise
+
+    processed_upload = await db.fetchrow(
+        """
+        UPDATE result_upload
+        SET status = 'processed'
+        WHERE upload_id = $1
+        RETURNING status
+        """,
+        upload["upload_id"],
+    )
 
     return ResultImportResponse(
         exam_id=exam_id,
@@ -507,3 +520,33 @@ async def upload_exam_results(
         responses_imported=responses_imported,
         analyze_url=f"/exams/{exam_id}/analysis",
     )
+
+
+@router.get(
+    "/exams/{exam_id}/uploads",
+    response_model=list[ResultUploadHistoryItem],
+)
+async def list_result_uploads(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db: Any = Depends(get_db),
+):
+    await _verify_exam_owner(db, exam_id, int(current_user["sub"]))
+
+    uploads = await db.fetch(
+        """
+        SELECT upload_id, file_name, status, upload_date
+        FROM result_upload
+        WHERE exam_id = $1
+        ORDER BY upload_date DESC
+        LIMIT 5
+        """,
+        exam_id,
+    )
+
+    return [
+        ResultUploadHistoryItem(
+            **{**dict(row), "upload_date": row["upload_date"].replace(tzinfo=timezone.utc)}
+        )
+        for row in uploads
+    ]

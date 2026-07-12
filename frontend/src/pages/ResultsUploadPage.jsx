@@ -1,8 +1,19 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { getBackendErrorMessage } from "../api/client"
-import { uploadExamResults } from "../api/results"
+import { getResultUploadHistory, uploadExamResults } from "../api/results"
 import styles from "./ResultsUploadPage.module.css"
+
+function formatUploadDate(uploadDate) {
+  return new Date(uploadDate).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })
+}
 
 export default function ResultsUploadPage() {
   const navigate = useNavigate()
@@ -12,6 +23,34 @@ export default function ResultsUploadPage() {
   const [uploadResult, setUploadResult] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const [uploadHistory, setUploadHistory] = useState([])
+  const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
+  const [fileInputKey, setFileInputKey] = useState(0)
+
+  useEffect(() => {
+    if (!examId) {
+      setUploadHistory([])
+      return
+    }
+
+    let cancelled = false
+
+    getResultUploadHistory(Number(examId))
+      .then((history) => {
+        if (!cancelled) {
+          setUploadHistory(history)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUploadHistory([])
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [examId, historyRefreshToken])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -28,12 +67,15 @@ export default function ResultsUploadPage() {
 
       const result = await uploadExamResults(Number(examId), file)
       setUploadResult(result)
+      setFile(null)
+      setFileInputKey((key) => key + 1)
     } catch (error) {
       setErrorMessage(
         getBackendErrorMessage(error, "Unable to upload results. Check the exam ID, variants, and CSV columns.")
       )
     } finally {
       setIsUploading(false)
+      setHistoryRefreshToken((token) => token + 1)
     }
   }
 
@@ -72,6 +114,7 @@ export default function ResultsUploadPage() {
                 or D
               </small>
               <input
+                key={fileInputKey}
                 type="file"
                 accept=".csv"
                 onChange={(event) => setFile(event.target.files[0])}
@@ -115,34 +158,41 @@ export default function ResultsUploadPage() {
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}>
             <h2>Upload History</h2>
-            <div className={styles.historyRow}>
-              <span>results_mid1_a.csv</span>
-              <span>Midterm 1</span>
-              <span className={styles.badge}>Imported</span>
-            </div>
-            <div className={styles.historyRow}>
-              <span>results_quiz3.csv</span>
-              <span>Quiz 3</span>
-              <span className={styles.badge}>Imported</span>
-            </div>
-            <div className={styles.historyRow}>
-              <span>results_q2_v2.csv</span>
-              <span>Quiz 2</span>
-              <span className={styles.failedBadge}>Failed</span>
-            </div>
+            {!examId && <p>Enter an exam ID to see its upload history.</p>}
+            {examId && uploadHistory.length === 0 && (
+              <p>No uploads yet for this exam.</p>
+            )}
+            {uploadHistory.length > 0 && (
+              <div className={`${styles.historyRow} ${styles.historyHeaderRow}`}>
+                <span>File Name</span>
+                <span>Uploaded At</span>
+                <span>Status</span>
+              </div>
+            )}
+            {uploadHistory.map((upload) => (
+              <div className={styles.historyRow} key={upload.upload_id}>
+                <span>{upload.file_name}</span>
+                <span>{formatUploadDate(upload.upload_date)}</span>
+                <span
+                  className={
+                    upload.status === "failed"
+                      ? styles.failedBadge
+                      : styles.badge
+                  }
+                >
+                  {upload.status}
+                </span>
+              </div>
+            ))}
           </section>
 
           <section className={styles.infoCard}>
             <h2>CSV Format</h2>
-            <pre>{`student_number,first_name,last_name,email,variant_label,generation_id,variant_id,q1,q2
-100001,Asha,Patel,asha@example.com,1,3,42,A,B
-100002,Noah,Lee,noah@example.com,2,3,43,C,D`}</pre>
+            <pre>{`student_number,first_name,last_name,email,variant_label,q1,q2
+100001,Asha,Patel,asha@example.com,1,A,B
+100002,Noah,Lee,noah@example.com,2,C,D`}</pre>
             <p>
-              Include <strong>generation_id</strong> or <strong>variant_id</strong> when
-              an exam has multiple variant generations that reuse the same local label.
-              q1, q2, and later question columns should contain the selected answer label
-              written by the student. The backend compares that label against the variant
-              answer key and calculates whether each response is correct.
+              Each row is one student: variant_label identifies which variant they took, followed by their answer to each question (q1…qN, one column per question).
             </p>
           </section>
         </aside>
