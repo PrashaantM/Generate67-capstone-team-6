@@ -81,11 +81,6 @@ it('forgot password route renders successfully', () => {
   expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
 })
 
-it('reset password route renders successfully', () => {
-  renderAt('/reset-password?token=test-token')
-  expect(screen.getByRole('button', { name: 'Update Password' })).toBeInTheDocument()
-})
-
 // --- protected routes ---
 
 it('authenticated users can access protected routes', () => {

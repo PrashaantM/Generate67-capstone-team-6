@@ -24,6 +24,9 @@ export default function ForgotPasswordPage() {
     setServerError('')
     setRequestMessage('')
     setDevOtp('')
+    setOtpCode('')
+    setConfirmErrors({})
+    setConfirmServerError('')
 
     try {
       const response = await client.post('/auth/password-reset/request', { email })
