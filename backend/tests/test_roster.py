@@ -98,7 +98,7 @@ def _default_db():
 def _owner_side_effect(owner_id=2):
     async def side(query, *args):
         if "created_by_user_id" in query:
-            return {"created_by_user_id": owner_id}
+            return {"created_by_user_id": owner_id, "course_status": "active"}
         return None
 
     return side
@@ -142,7 +142,7 @@ class TestAddRosterEntry:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return None
             if "INSERT INTO student" in query:
@@ -172,6 +172,26 @@ class TestAddRosterEntry:
         assert response.status_code == 201
         assert response.json()["email"] == NEW_STUDENT["email"]
 
+    def test_add_rejects_archived_course(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2, "course_status": "archived"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster",
+                json=NEW_STUDENT,
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Archived courses cannot be modified"
+
     def test_reuses_existing_student_by_number(self, client):
         mock_db = AsyncMock()
         calls = []
@@ -179,7 +199,7 @@ class TestAddRosterEntry:
         async def fetchrow_side(query, *args):
             calls.append(query)
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return {"student_id": 5, "email": NEW_STUDENT["email"]}
             if "offering_roster_id FROM offering_roster" in query:
@@ -221,7 +241,7 @@ class TestAddRosterEntry:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "lower(email)" in query:
                 return {"student_number": "11111111"}
             return None
@@ -242,7 +262,7 @@ class TestAddRosterEntry:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "lower(email)" in query:
                 return None
             if "FROM student WHERE student_number" in query:
@@ -268,7 +288,7 @@ class TestAddRosterEntry:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "lower(email)" in query:
                 return {"student_number": NEW_STUDENT["student_number"]}
             if "FROM student WHERE student_number" in query:
@@ -295,7 +315,7 @@ class TestAddRosterEntry:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return {"student_id": 5, "email": NEW_STUDENT["email"]}
             if "offering_roster_id FROM offering_roster" in query:
@@ -333,7 +353,7 @@ class TestRemoveRosterEntry:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "DELETE FROM offering_roster" in query:
                 return {"offering_roster_id": 1}
             return None
@@ -348,12 +368,31 @@ class TestRemoveRosterEntry:
 
         assert response.status_code == 204
 
+    def test_remove_rejects_archived_course(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2, "course_status": "archived"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/offerings/10/roster/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Archived courses cannot be modified"
+
     def test_remove_missing_student_returns_404(self, client):
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "DELETE FROM offering_roster" in query:
                 return None
             return None
@@ -409,7 +448,7 @@ class TestImportRosterCsv:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return None
             if "INSERT INTO student" in query:
@@ -429,6 +468,27 @@ class TestImportRosterCsv:
         body = response.json()
         assert body["added"] == 2
         assert body["errors"] == []
+
+    def test_import_rejects_archived_course(self, client):
+        mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2, "course_status": "archived"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", VALID_CSV, "text/csv")},
+            )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Archived courses cannot be modified"
 
     def test_import_rejects_missing_column_header(self, client):
         mock_db = AsyncMock()
@@ -577,7 +637,7 @@ class TestImportRosterCsv:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "lower(email)" in query:
                 return {"student_number": "99999999"}
             return None
@@ -604,7 +664,7 @@ class TestImportRosterCsv:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "lower(email)" in query:
                 return None
             if "FROM student WHERE student_number" in query:
@@ -636,7 +696,7 @@ class TestImportRosterCsv:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "lower(email)" in query:
                 return {"student_number": "12345678"}
             if "FROM student WHERE student_number" in query:
@@ -666,7 +726,7 @@ class TestImportRosterCsv:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return {"student_id": 5, "email": "ada@university.edu"}
             if "offering_roster_id FROM offering_roster" in query:
@@ -693,7 +753,7 @@ class TestImportRosterCsv:
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return {"student_id": 5, "email": "ada@university.edu"}
             if "offering_roster_id FROM offering_roster" in query:
@@ -727,7 +787,7 @@ class TestImportRosterCsv:
         async def fetchrow_side(query, *args):
             calls.append(query)
             if "created_by_user_id" in query:
-                return {"created_by_user_id": 2}
+                return {"created_by_user_id": 2, "course_status": "active"}
             if "FROM student WHERE student_number" in query:
                 return {"student_id": 5, "email": "ada@university.edu"}
             if "offering_roster_id FROM offering_roster" in query:

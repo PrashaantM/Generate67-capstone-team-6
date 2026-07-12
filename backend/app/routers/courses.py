@@ -359,6 +359,15 @@ async def unarchive_course(
         user_id,
     )
 
+    await db.execute(
+        """
+        UPDATE course_offering
+        SET status = 'active'
+        WHERE course_id = $1
+        """,
+        course_id,
+    )
+
     return dict(row)
 
 

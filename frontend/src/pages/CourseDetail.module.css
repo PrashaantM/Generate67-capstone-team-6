@@ -43,8 +43,9 @@
   color: #64748b;
 }
 
-.badge,
-.statusBadge {
+.statusBadge,
+.activeBadge,
+.archivedBadge {
   display: inline-block;
   border-radius: 999px;
   padding: 0.25rem 0.65rem;
@@ -53,7 +54,6 @@
   text-transform: capitalize;
 }
 
-.badge,
 .activeBadge {
   background: #dcfce7;
   color: #166534;

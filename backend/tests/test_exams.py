@@ -46,6 +46,7 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
         "total_marks": 100.0,
         "status": "draft",
         "created_at": datetime(2026, 6, 8, 12, 0, 0),
+        "course_status": "active",
     }
 
 
@@ -59,6 +60,7 @@ def _sample_offering_row(user_id: int = 1, offering_id: int = 2):
         "term": "Winter",
         "year": 2026,
         "status": "active",
+        "course_status": "active",
     }
 
 
@@ -170,6 +172,46 @@ def test_create_exam_rejects_unowned_offering(client):
     assert response.status_code == 404
     assert response.json()["detail"] == "Course offering not found"
     assert mock_db.fetchrow.call_count == 1
+
+
+def test_create_exam_rejects_archived_course(client):
+    mock_db = _make_mock_db()
+    archived_offering = _sample_offering_row(user_id=1, offering_id=2)
+    archived_offering["course_status"] = "archived"
+    mock_db.fetchrow.return_value = archived_offering
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/exams",
+            headers=auth_headers(),
+            json={
+                "offering_id": 2,
+                "exam_title": "Midterm 1",
+                "exam_date": "2026-10-15",
+                "instructions": "Answer all questions.",
+                "total_marks": 100,
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_update_exam_rejects_archived_course(client):
+    mock_db = _make_mock_db()
+    archived_exam = _sample_exam_row(1)
+    archived_exam["course_status"] = "archived"
+    mock_db.fetchrow.return_value = archived_exam
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"exam_title": "New Title"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
 def test_create_exam_rejects_empty_title(client):
