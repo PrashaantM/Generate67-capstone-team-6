@@ -9,8 +9,6 @@ from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
-    RegenerateVariantsRequest,
-    RegenerateVariantsResponse,
     VariantAnswerKeyResponse,
     VariantDetailResponse,
     VariantResponse,
@@ -793,11 +791,11 @@ async def get_variant_answer_key(
 
 @router.patch(
     "/{exam_id}/variants",
-    response_model=RegenerateVariantsResponse,
+    response_model=GenerateVariantsResponse,
 )
 async def regenerate_exam_variants(
     exam_id: int,
-    payload: RegenerateVariantsRequest,
+    payload: GenerateVariantsRequest,
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
@@ -836,7 +834,7 @@ async def regenerate_exam_variants(
             detail=str(exc),
         ) from exc
 
-    return RegenerateVariantsResponse(
+    return GenerateVariantsResponse(
         **_variants_response(
             exam_id,
             payload.count,

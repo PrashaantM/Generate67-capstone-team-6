@@ -32,6 +32,7 @@ FINALIZED_EXAM = {
     "total_marks": 100.0,
     "status": "finalized",
     "created_at": datetime(2026, 6, 8, 12, 0, 0),
+    "course_status": "active",
 }
 
 HEADERS = {
@@ -135,12 +136,14 @@ def test_regeneration_returns_409_when_history_is_referenced(client):
             "question_number": 1,
             "answer_option_id": 1,
             "default_label": "A",
+            "is_correct": True,
         },
         {
             "exam_question_id": 1,
             "question_number": 1,
             "answer_option_id": 2,
             "default_label": "B",
+            "is_correct": False,
         },
     ]
 
@@ -153,6 +156,10 @@ def test_regeneration_returns_409_when_history_is_referenced(client):
 
     assert response.status_code == 409
     assert "cannot be regenerated" in response.json()["detail"]
+    assert any(
+        "SELECT dependency_type" in call.args[0]
+        for call in db.fetchrow.await_args_list
+    )
 
     delete_calls = [
         call
