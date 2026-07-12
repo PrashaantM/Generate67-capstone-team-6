@@ -14,6 +14,7 @@ from app.schemas.variant_assignments import (
     VariantAssignmentResponse,
     VariantAssignmentUpsert,
 )
+from app.services.exam_history_lock import lock_exam_history
 
 router = APIRouter(prefix="/exams", tags=["variant-assignments"])
 
@@ -201,31 +202,33 @@ async def upsert_variant_assignment(
     db=Depends(get_db),
 ):
     """Assign or update which variant a roster student receives."""
-    exam = await _require_owned_exam(
-        db,
-        exam_id,
-        current_user,
-        require_mutable=True,
-    )
-    await _require_roster_student(db, exam["offering_id"], student_id)
-    await _require_exam_variant(db, exam_id, payload.variant_id)
-    await _ensure_assignment_has_no_result(db, exam_id, student_id)
+    async with db.transaction():
+        exam = await _require_owned_exam(
+            db,
+            exam_id,
+            current_user,
+            require_mutable=True,
+        )
+        await lock_exam_history(db, exam_id)
+        await _require_roster_student(db, exam["offering_id"], student_id)
+        await _require_exam_variant(db, exam_id, payload.variant_id)
+        await _ensure_assignment_has_no_result(db, exam_id, student_id)
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO student_variant_assignment (exam_id, student_id, variant_id)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (exam_id, student_id) DO UPDATE SET
-            variant_id = EXCLUDED.variant_id,
-            assigned_at = CURRENT_TIMESTAMP
-        RETURNING assignment_id
-        """,
-        exam_id,
-        student_id,
-        payload.variant_id,
-    )
+        row = await db.fetchrow(
+            """
+            INSERT INTO student_variant_assignment (exam_id, student_id, variant_id)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (exam_id, student_id) DO UPDATE SET
+                variant_id = EXCLUDED.variant_id,
+                assigned_at = CURRENT_TIMESTAMP
+            RETURNING assignment_id
+            """,
+            exam_id,
+            student_id,
+            payload.variant_id,
+        )
 
-    return await _fetch_assignment(db, row["assignment_id"])
+        return await _fetch_assignment(db, row["assignment_id"])
 
 
 @router.delete(

@@ -156,10 +156,16 @@ def test_regeneration_returns_409_when_history_is_referenced(client):
 
     assert response.status_code == 409
     assert "cannot be regenerated" in response.json()["detail"]
-    assert any(
-        "SELECT dependency_type" in call.args[0]
-        for call in db.fetchrow.await_args_list
+    queries = [call.args[0] for call in db.fetchrow.await_args_list]
+    lock_index = next(
+        index for index, query in enumerate(queries) if "FOR UPDATE" in query
     )
+    dependency_index = next(
+        index
+        for index, query in enumerate(queries)
+        if "SELECT dependency_type" in query
+    )
+    assert lock_index < dependency_index
 
     delete_calls = [
         call

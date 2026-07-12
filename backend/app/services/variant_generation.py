@@ -9,6 +9,7 @@ import random
 import asyncpg
 
 from app.schemas.variants import VariantResponse, VariantStrategy
+from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_shuffle import (
     AnswerOptionData,
     ExamQuestionData,
@@ -240,6 +241,7 @@ async def generate_variants_for_exam(
 
     async with db.transaction():
         if replace_existing:
+            await lock_exam_history(db, exam_id)
             await ensure_variants_can_be_replaced(db, exam_id)
             await db.execute(
                 "DELETE FROM exam_variant WHERE exam_id = $1",

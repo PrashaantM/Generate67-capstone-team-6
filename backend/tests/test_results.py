@@ -233,6 +233,22 @@ class TestResultUpload:
         assert body["responses_imported"] == 4
         assert body["analyze_url"] == "/exams/1/analysis"
 
+        queries = [query for query, _args in self.pool.calls]
+        lock_index = next(
+            index for index, query in enumerate(queries) if "FOR UPDATE" in query
+        )
+        upload_insert_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "INSERT INTO result_upload" in query
+        )
+        result_insert_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "INSERT INTO student_exam_result" in query
+        )
+        assert lock_index < upload_insert_index < result_insert_index
+
     def test_upload_results_accepts_variant_id_column(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,variant_id,q1\n"
