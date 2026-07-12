@@ -193,28 +193,6 @@ async def _find_roster_student(
     return student
 
 
-async def _find_student_assignment(
-    db: Any,
-    exam_id: int,
-    student_id: int,
-):
-    return await db.fetchrow(
-        """
-        SELECT
-            sva.variant_id,
-            ev.variant_label
-        FROM student_variant_assignment sva
-        JOIN exam_variant ev
-          ON ev.variant_id = sva.variant_id
-         AND ev.exam_id = sva.exam_id
-        WHERE sva.exam_id = $1
-          AND sva.student_id = $2
-        """,
-        exam_id,
-        student_id,
-    )
-
-
 async def _find_variant(
     db: Any,
     exam_id: int,
@@ -465,32 +443,6 @@ async def upload_exam_results(
                             f"Row {row_number}: Student "
                             f"{row['student_number'].strip()} is not on this "
                             "offering roster or the roster email does not match."
-                        ),
-                    )
-
-                assignment = await _find_student_assignment(
-                    db,
-                    exam_id,
-                    student["student_id"],
-                )
-
-                if assignment is None:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Row {row_number}: Student "
-                            f"{row['student_number'].strip()} has no variant "
-                            "assignment for this exam."
-                        ),
-                    )
-
-                if assignment["variant_id"] != variant["variant_id"]:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Row {row_number}: Uploaded variant {variant_label} "
-                            "does not match the student's assigned variant "
-                            f"{assignment['variant_label']}."
                         ),
                     )
 

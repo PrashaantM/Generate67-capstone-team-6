@@ -477,20 +477,6 @@ class TestResultUpload:
         assert response.status_code == 400
         assert "not on this offering roster" in response.json()["detail"]
 
-    def test_upload_results_rejects_wrong_assigned_variant(self):
-        csv_data = (
-            "student_number,first_name,last_name,email,variant_label,q1\n"
-            "100001,Asha,Patel,asha@example.com,2,A\n"
-        )
-
-        response = self.client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 400
-        assert "does not match" in response.json()["detail"]
 
     def test_upload_results_rejects_non_numeric_variant_label(self):
         csv_data = (
