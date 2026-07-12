@@ -497,7 +497,8 @@ def test_complete_backend_requirements_workflow(
         assert set(correct_labels) == {"1", "2"}
 
         # ------------------------------------------------------------------
-        # A failed upload must roll back its result_upload and all child rows
+        # A failed upload preserves one failed history row while rolling back
+        # all student result and response rows created inside the savepoint.
         # ------------------------------------------------------------------
         invalid_results_csv = (
             "student_number,first_name,last_name,email,"
@@ -529,13 +530,16 @@ def test_complete_backend_requirements_workflow(
         with db_connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT COUNT(*)
+                SELECT status, file_name
                 FROM result_upload
                 WHERE exam_id = %s
+                ORDER BY upload_id
                 """,
                 (exam_id,),
             )
-            assert cursor.fetchone()[0] == 0
+            assert cursor.fetchall() == [
+                ("failed", "invalid-requirements-results.csv")
+            ]
 
             cursor.execute(
                 """
