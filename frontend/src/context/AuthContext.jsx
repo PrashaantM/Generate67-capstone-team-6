@@ -14,10 +14,13 @@ function isTokenExpired(token) {
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem('token'))
-  const [role, setRole] = useState(() => localStorage.getItem('role'))
+  // sessionStorage (not localStorage) so each browser tab holds its own
+  // session — logging in as a different role/user in another tab doesn't
+  // clobber this one.
+  const [token, setToken] = useState(() => sessionStorage.getItem('token'))
+  const [role, setRole] = useState(() => sessionStorage.getItem('role'))
   const [user, setUser] = useState(() => {
-    const stored = localStorage.getItem('user')
+    const stored = sessionStorage.getItem('user')
     if (!stored) return null
     try {
       return JSON.parse(stored)
@@ -33,18 +36,18 @@ export function AuthProvider({ children }) {
   }, [])
 
   function login(newToken, newRole, newUser = null) {
-    localStorage.setItem('token', newToken)
-    localStorage.setItem('role', newRole)
-    localStorage.setItem('user', JSON.stringify(newUser))
+    sessionStorage.setItem('token', newToken)
+    sessionStorage.setItem('role', newRole)
+    sessionStorage.setItem('user', JSON.stringify(newUser))
     setToken(newToken)
     setRole(newRole)
     setUser(newUser)
   }
 
   function logout() {
-    localStorage.removeItem('token')
-    localStorage.removeItem('role')
-    localStorage.removeItem('user')
+    sessionStorage.removeItem('token')
+    sessionStorage.removeItem('role')
+    sessionStorage.removeItem('user')
     setToken(null)
     setRole(null)
     setUser(null)

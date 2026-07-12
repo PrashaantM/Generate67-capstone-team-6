@@ -21,7 +21,7 @@ function makeJwt(payload) {
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
   vi.clearAllMocks()
 })
 
@@ -45,8 +45,8 @@ it('/login renders the login form', () => {
 
 it('/dashboard renders for an authenticated user', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   expect(
@@ -62,8 +62,8 @@ it('registers the 401 handler on mount', () => {
 
 it('401 handler clears auth when triggered', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'admin')
 
   let capturedHandler
   setUnauthorizedHandler.mockImplementationOnce((fn) => { capturedHandler = fn })
@@ -71,29 +71,29 @@ it('401 handler clears auth when triggered', () => {
   render(<App />)
   act(() => capturedHandler())
 
-  expect(localStorage.getItem('token')).toBeNull()
-  expect(localStorage.getItem('role')).toBeNull()
+  expect(sessionStorage.getItem('token')).toBeNull()
+  expect(sessionStorage.getItem('role')).toBeNull()
   expect(window.location.pathname).toBe('/login')
 })
 
 // --- logout ---
 
-it('logout button clears token from localStorage', () => {
+it('logout button clears token from sessionStorage', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
-  expect(localStorage.getItem('token')).toBeNull()
+  expect(sessionStorage.getItem('token')).toBeNull()
 })
 
-it('logout button clears role from localStorage', () => {
+it('logout button clears role from sessionStorage', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
-  expect(localStorage.getItem('role')).toBeNull()
+  expect(sessionStorage.getItem('role')).toBeNull()
 })
