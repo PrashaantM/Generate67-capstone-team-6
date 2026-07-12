@@ -6,6 +6,7 @@ import { it, expect, beforeEach, vi } from 'vitest'
 vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamQuestions: vi.fn(),
+  fetchExamById: vi.fn(),
   bulkAttachExamQuestions: vi.fn(),
   deleteExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
@@ -13,15 +14,22 @@ vi.mock('../api/client', () => ({
   updateExamQuestion: vi.fn(),
 }))
 
+vi.mock('../api/courses', () => ({
+  fetchCourses: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
+}))
+
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
   fetchAvailableExamQuestions,
+  fetchExamById,
   fetchExamQuestions,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
 function renderBuilder(path = '/exams/5/build') {
@@ -75,6 +83,9 @@ const secondAttachedQuestion = {
 beforeEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
+  fetchExamById.mockResolvedValue({ data: { exam_id: 5, offering_id: 33 } })
+  fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_code: 'COSC 121' }] })
+  fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 33, section: '001' }] })
   fetchAvailableExamQuestions.mockResolvedValue({
     data: [
       {

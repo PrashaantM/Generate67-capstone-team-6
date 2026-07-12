@@ -313,3 +313,27 @@
     flex-direction: column;
   }
 }
+
+.modeToggle {
+  display: inline-flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.modeButton,
+.modeActive {
+  border: 1px solid #9ca3af;
+  border-radius: 999px;
+  background: #fff;
+  color: #111827;
+  padding: 0.55rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modeActive {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}

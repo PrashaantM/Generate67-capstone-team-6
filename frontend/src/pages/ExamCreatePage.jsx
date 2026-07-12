@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   createExam,
   fetchExamById,
+  fetchExams,
   getBackendErrorMessage,
   updateExam,
 } from '../api/client'
@@ -57,6 +58,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [existingExams, setExistingExams] = useState([])
 
   const [form, setForm] = useState({
     offering_id: '',
@@ -87,12 +89,14 @@ export default function ExamCreatePage ({ mode = 'create' }) {
       setError('')
 
       try {
-        const [coursesResponse, examResponse] = await Promise.all([
+        const [coursesResponse, examResponse, examsResponse] = await Promise.all([
           fetchCourses(),
           isEditMode ? fetchExamById(metadataExamId) : Promise.resolve(null),
+          fetchExams(),
         ])
 
         const courses = coursesResponse.data || []
+        setExistingExams(examsResponse.data || [])
         const offeringResponses = await Promise.all(
           courses.map(course => fetchCourseOfferings(course.course_id))
         )
@@ -195,6 +199,21 @@ export default function ExamCreatePage ({ mode = 'create' }) {
 
     if (!title) {
       setError('Exam title is required.')
+      return
+    }
+
+    const duplicateTitle = existingExams.some(
+      (exam) =>
+        Number(exam.offering_id) === offeringId &&
+        String(exam.exam_title || '').trim().toLocaleLowerCase() ===
+          title.toLocaleLowerCase() &&
+        String(exam.exam_id) !== String(metadataExamId)
+    )
+
+    if (duplicateTitle) {
+      setError(
+        `An exam named "${title}" already exists for this course offering. Choose a different title.`
+      )
       return
     }
 
