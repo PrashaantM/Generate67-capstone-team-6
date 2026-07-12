@@ -31,11 +31,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-async def _issue_activation_code(db, user_id: int, email: str) -> bool:
+async def _write_activation_code(db, user_id: int) -> str:
     """
-    (Re)issue an activation code for a pending instructor: invalidate any
-    outstanding code, store a fresh one, and email it. Shared by account
-    creation and the resend-activation endpoint.
+    (Re)issue an activation code row for a pending instructor: invalidate
+    any outstanding code and store a fresh one. Returns the raw code —
+    sending it is a separate step (see _email_activation_code) so callers
+    can choose not to do it inside a DB transaction: SMTP can be slow, and
+    holding a transaction open for it risks exhausting the connection pool.
     """
     otp_code = generate_otp_code()
     token_hash = hash_otp_code(otp_code)
@@ -59,6 +61,10 @@ async def _issue_activation_code(db, user_id: int, email: str) -> bool:
         expires_at,
     )
 
+    return otp_code
+
+
+def _email_activation_code(email: str, otp_code: str) -> bool:
     return send_account_activation_email(
         email,
         otp_code,
@@ -115,8 +121,9 @@ async def create_instructor(
             admin_id,
         )
 
-        activation_email_sent = await _issue_activation_code(db, row["user_id"], row["email"])
+        otp_code = await _write_activation_code(db, row["user_id"])
 
+    activation_email_sent = _email_activation_code(row["email"], otp_code)
     if not activation_email_sent:
         logger.error(
             "Activation email delivery failed for user_id=%s",
@@ -161,7 +168,8 @@ async def resend_activation(
             detail="Pending instructor account not found",
         )
 
-    activation_email_sent = await _issue_activation_code(db, row["user_id"], row["email"])
+    otp_code = await _write_activation_code(db, row["user_id"])
+    activation_email_sent = _email_activation_code(row["email"], otp_code)
 
     await write_audit_log(
         db,
@@ -277,13 +285,16 @@ async def get_admin_stats(
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
+    # Bucketing must match InstructorAccounts.jsx's deriveStatus(): pending
+    # means "not yet activated", not "never logged in" — an instructor can
+    # activate their account and not log in again for a while.
     row = await db.fetchrow(
         """
         SELECT
-            COUNT(*)                                                     AS instructor_count,
-            COUNT(*) FILTER (WHERE is_active = TRUE AND last_login IS NULL)  AS pending_count,
-            COUNT(*) FILTER (WHERE is_active = TRUE AND last_login IS NOT NULL) AS active_count,
-            COUNT(*) FILTER (WHERE is_active = FALSE)                    AS inactive_count
+            COUNT(*)                                                       AS instructor_count,
+            COUNT(*) FILTER (WHERE is_active = TRUE AND activated_at IS NULL)     AS pending_count,
+            COUNT(*) FILTER (WHERE is_active = TRUE AND activated_at IS NOT NULL) AS active_count,
+            COUNT(*) FILTER (WHERE is_active = FALSE)                      AS inactive_count
         FROM "user"
         WHERE role = 'instructor'
         """
