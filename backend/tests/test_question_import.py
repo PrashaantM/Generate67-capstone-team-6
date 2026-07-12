@@ -417,3 +417,42 @@ class TestImportQuestionsCsv:
         body = response.json()
         assert body["added"] == 0
         assert "Unsupported import format" in body["errors"][0]["message"]
+
+
+def test_parser_rejects_duplicate_normalized_headers():
+    csv_content = _csv_bytes(
+        "prompt,option_a,option_b,correct, CORRECT \n"
+        "Question?,yes,no,A,B\n"
+    )
+
+    rows, errors = parse_question_csv(csv_content)
+
+    assert rows == []
+    assert errors[0].row == 1
+    assert "Duplicate column header" in errors[0].message
+
+
+def test_parser_rejects_non_contiguous_option_columns():
+    csv_content = _csv_bytes(
+        "prompt,option_a,option_b,option_c,option_d,correct\n"
+        "Question?,yes,no,,maybe,D\n"
+    )
+
+    rows, errors = parse_question_csv(csv_content)
+
+    assert rows == []
+    assert errors[0].row == 2
+    assert "contiguous" in errors[0].message
+
+
+def test_parser_rejects_row_with_extra_values():
+    csv_content = _csv_bytes(
+        "prompt,option_a,option_b,correct\n"
+        "Question?,yes,no,A,unexpected\n"
+    )
+
+    rows, errors = parse_question_csv(csv_content)
+
+    assert rows == []
+    assert errors[0].row == 2
+    assert "more values" in errors[0].message

@@ -742,6 +742,7 @@ class TestImportRosterCsv:
 
     def test_import_rejects_email_used_by_different_student(self, client):
         mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
@@ -780,6 +781,7 @@ class TestImportRosterCsv:
 
     def test_import_rejects_existing_student_number_with_different_email(self, client):
         mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
@@ -864,6 +866,7 @@ class TestImportRosterCsv:
 
     def test_import_rejects_already_enrolled_student(self, client):
         mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
@@ -902,6 +905,7 @@ class TestImportRosterCsv:
 
     def test_import_enrollment_error_preserves_csv_row_number(self, client):
         mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
 
         async def fetchrow_side(query, *args):
             if "created_by_user_id" in query:
@@ -1004,3 +1008,126 @@ class TestImportRosterCsv:
             files={"file": ("roster.csv", VALID_CSV, "text/csv")},
         )
         assert response.status_code == 403
+
+
+def test_import_rejects_unsupported_file_extension(client):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/offerings/10/roster/import",
+            headers=INSTRUCTOR_HEADERS,
+            files={
+                "file": (
+                    "roster.txt",
+                    VALID_CSV,
+                    "text/plain",
+                )
+            },
+        )
+
+    assert response.status_code == 400
+    body = response.json()["detail"]
+    assert body["added"] == 0
+    assert "Unsupported import format" in body["errors"][0]["message"]
+
+
+def test_import_rejects_duplicate_normalized_headers(client):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.side_effect = _owner_side_effect(2)
+    duplicate_header_csv = _csv_bytes(
+        "student_number,first_name,last_name,email, EMAIL \n"
+        "12345678,Ada,Lovelace,ada@university.edu,other@university.edu\n"
+    )
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/offerings/10/roster/import",
+            headers=INSTRUCTOR_HEADERS,
+            files={
+                "file": (
+                    "roster.csv",
+                    duplicate_header_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+    assert response.status_code == 400
+    errors = response.json()["detail"]["errors"]
+    assert "Duplicate column header" in errors[0]["message"]
+
+
+def test_import_rejects_row_with_extra_values(client):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.side_effect = _owner_side_effect(2)
+    extra_value_csv = _csv_bytes(
+        "student_number,first_name,last_name,email\n"
+        "12345678,Ada,Lovelace,ada@university.edu,unexpected\n"
+    )
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/offerings/10/roster/import",
+            headers=INSTRUCTOR_HEADERS,
+            files={
+                "file": (
+                    "roster.csv",
+                    extra_value_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+    assert response.status_code == 400
+    errors = response.json()["detail"]["errors"]
+    assert "more values" in errors[0]["message"]
+
+
+def test_import_validation_and_writes_share_one_transaction(client):
+    mock_db = AsyncMock()
+    transaction_entries = 0
+    transaction_exits = 0
+
+    @asynccontextmanager
+    async def tracked_transaction():
+        nonlocal transaction_entries, transaction_exits
+        transaction_entries += 1
+        try:
+            yield
+        finally:
+            transaction_exits += 1
+
+    mock_db.transaction = tracked_transaction
+    student_ids = iter([10, 11])
+
+    async def fetchrow_side(query, *args):
+        if "created_by_user_id" in query:
+            return {
+                "offering_id": args[0],
+                "course_id": 1,
+                "offering_status": "active",
+                "course_status": "active",
+                "created_by_user_id": 2,
+            }
+        if "lower(email)" in query:
+            return None
+        if "FROM student WHERE student_number" in query:
+            return None
+        if "INSERT INTO student" in query:
+            return {"student_id": next(student_ids)}
+        return None
+
+    mock_db.fetchrow.side_effect = fetchrow_side
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/offerings/10/roster/import",
+            headers=INSTRUCTOR_HEADERS,
+            files={"file": ("roster.csv", VALID_CSV, "text/csv")},
+        )
+
+    assert response.status_code == 201
+    assert transaction_entries == 1
+    assert transaction_exits == 1

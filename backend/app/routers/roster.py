@@ -118,11 +118,47 @@ def _parse_csv_rows(
     if not text:
         return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
-    reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None:
-        return [], [RosterImportRowError(row=1, message="CSV file is empty")]
+    try:
+        reader = csv.DictReader(io.StringIO(text), strict=True)
+        if reader.fieldnames is None:
+            return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
-    normalized_headers = {name.strip().lower(): name for name in reader.fieldnames if name}
+        normalized_header_names = [
+            name.strip().lower()
+            for name in reader.fieldnames
+            if name is not None
+        ]
+    except csv.Error as exc:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    duplicate_headers = sorted(
+        {
+            name
+            for name in normalized_header_names
+            if normalized_header_names.count(name) > 1
+        }
+    )
+    if duplicate_headers:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=(
+                    "Duplicate column header(s): "
+                    + ", ".join(duplicate_headers)
+                ),
+            )
+        ]
+
+    normalized_headers = {
+        name.strip().lower(): name
+        for name in reader.fieldnames
+        if name is not None
+    }
     missing_columns = [
         column for column in _REQUIRED_CSV_COLUMNS if column not in normalized_headers
     ]
@@ -139,7 +175,26 @@ def _parse_csv_rows(
     seen_numbers: set[str] = set()
     seen_emails: set[str] = set()
 
-    for row_number, raw_row in enumerate(reader, start=2):
+    try:
+        csv_rows = list(reader)
+    except csv.Error as exc:
+        return [], [
+            RosterImportRowError(
+                row=max(reader.line_num, 1),
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    for row_number, raw_row in enumerate(csv_rows, start=2):
+        if None in raw_row:
+            errors.append(
+                RosterImportRowError(
+                    row=row_number,
+                    message="Row contains more values than the CSV header",
+                )
+            )
+            continue
+
         row = {
             column: (raw_row.get(normalized_headers[column]) or "").strip()
             for column in _REQUIRED_CSV_COLUMNS
@@ -258,41 +313,50 @@ async def _validate_enrollment(
     return errors
 
 
-async def _import_rows(db, offering_id: int, rows: list[tuple[int, dict[str, str]]]) -> int:
+async def _import_rows(
+    db,
+    offering_id: int,
+    rows: list[tuple[int, dict[str, str]]],
+) -> int:
+    """
+    Persist rows inside the transaction owned by the route.
+
+    Preflight enrollment validation and writes must share one transaction so a
+    failed row cannot leave students or roster links partially imported.
+    """
     added = 0
 
-    async with db.transaction():
-        for _, row in rows:
-            existing = await db.fetchrow(
-                'SELECT student_id FROM student WHERE student_number = $1',
-                row["student_number"],
-            )
+    for _, row in rows:
+        existing = await db.fetchrow(
+            'SELECT student_id FROM student WHERE student_number = $1',
+            row["student_number"],
+        )
 
-            if existing:
-                student_id = existing["student_id"]
-            else:
-                created = await db.fetchrow(
-                    """
-                    INSERT INTO student (student_number, first_name, last_name, email)
-                    VALUES ($1, $2, $3, $4)
-                    RETURNING student_id
-                    """,
-                    row["student_number"],
-                    row["first_name"],
-                    row["last_name"],
-                    row["email"],
-                )
-                student_id = created["student_id"]
-
-            await db.execute(
+        if existing:
+            student_id = existing["student_id"]
+        else:
+            created = await db.fetchrow(
                 """
-                INSERT INTO offering_roster (offering_id, student_id)
-                VALUES ($1, $2)
+                INSERT INTO student (student_number, first_name, last_name, email)
+                VALUES ($1, $2, $3, $4)
+                RETURNING student_id
                 """,
-                offering_id,
-                student_id,
+                row["student_number"],
+                row["first_name"],
+                row["last_name"],
+                row["email"],
             )
-            added += 1
+            student_id = created["student_id"]
+
+        await db.execute(
+            """
+            INSERT INTO offering_roster (offering_id, student_id)
+            VALUES ($1, $2)
+            """,
+            offering_id,
+            student_id,
+        )
+        added += 1
 
     return added
 
@@ -424,6 +488,21 @@ async def import_roster_csv(
         require_active=True,
     )
 
+    filename = (file.filename or "").lower()
+    if not filename.endswith(".csv"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=RosterImportResponse(
+                added=0,
+                errors=[
+                    RosterImportRowError(
+                        row=1,
+                        message="Unsupported import format. Upload a CSV file.",
+                    )
+                ],
+            ).model_dump(),
+        )
+
     content = await file.read()
     rows, errors = _parse_csv_rows(content)
     if errors:
@@ -432,14 +511,23 @@ async def import_roster_csv(
             detail=RosterImportResponse(added=0, errors=errors).model_dump(),
         )
 
-    enrollment_errors = await _validate_enrollment(db, offering_id, rows)
-    if enrollment_errors:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=RosterImportResponse(added=0, errors=enrollment_errors).model_dump(),
+    async with db.transaction():
+        enrollment_errors = await _validate_enrollment(
+            db,
+            offering_id,
+            rows,
         )
+        if enrollment_errors:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=RosterImportResponse(
+                    added=0,
+                    errors=enrollment_errors,
+                ).model_dump(),
+            )
 
-    added = await _import_rows(db, offering_id, rows)
+        added = await _import_rows(db, offering_id, rows)
+
     return RosterImportResponse(added=added, errors=[])
 
 
