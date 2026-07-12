@@ -1,50 +1,102 @@
 import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import client from '../api/client'
 import styles from './LoginPage.module.css'
 
-function resetPathFromUrl(url) {
-  try {
-    const parsed = new URL(url)
-    return `${parsed.pathname}${parsed.search}`
-  } catch {
-    return url
-  }
-}
-
 export default function ForgotPasswordPage() {
+  const navigate = useNavigate()
+
   const [email, setEmail] = useState('')
-  const [errors, setErrors] = useState({})
+  const [emailError, setEmailError] = useState('')
   const [serverError, setServerError] = useState('')
+  const [requestMessage, setRequestMessage] = useState('')
+  const [devOtp, setDevOtp] = useState('')
+  const [codeRequested, setCodeRequested] = useState(false)
+
+  const [otpCode, setOtpCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [confirmErrors, setConfirmErrors] = useState({})
+  const [confirmServerError, setConfirmServerError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
-  const [devResetUrl, setDevResetUrl] = useState('')
 
-  async function handleSubmit(e) {
-    e.preventDefault()
-
-    const newErrors = {}
-    if (!email) newErrors.email = 'Email is required'
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors)
-      return
-    }
-
-    setErrors({})
+  async function requestCode() {
     setServerError('')
-    setSuccessMessage('')
-    setDevResetUrl('')
+    setRequestMessage('')
+    setDevOtp('')
+    setOtpCode('')
+    setConfirmErrors({})
+    setConfirmServerError('')
 
     try {
       const response = await client.post('/auth/password-reset/request', { email })
-      setSuccessMessage(response.data.message)
-      if (response.data.reset_url) {
-        setDevResetUrl(response.data.reset_url)
+      setRequestMessage(response.data.message)
+      if (response.data.dev_otp) {
+        setDevOtp(response.data.dev_otp)
       }
+      setCodeRequested(true)
     } catch (err) {
       if (err.response?.status === 422) {
         setServerError('Please enter a valid email address.')
       } else {
         setServerError('Server error. Please try again.')
+      }
+    }
+  }
+
+  async function handleEmailSubmit(e) {
+    e.preventDefault()
+    if (!email) {
+      setEmailError('Email is required')
+      return
+    }
+    setEmailError('')
+    await requestCode()
+  }
+
+  async function handleResend(e) {
+    e.preventDefault()
+    await requestCode()
+  }
+
+  async function handleConfirmSubmit(e) {
+    e.preventDefault()
+
+    const newErrors = {}
+    if (!otpCode) newErrors.otpCode = 'Verification code is required'
+    else if (!/^\d{6}$/.test(otpCode)) newErrors.otpCode = 'Enter the 6-digit code'
+    if (!password) newErrors.password = 'New password is required'
+    if (password && password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters'
+    }
+    if (!confirmPassword) newErrors.confirmPassword = 'Please confirm your password'
+    if (password && confirmPassword && password !== confirmPassword) {
+      newErrors.confirmPassword = 'Passwords do not match'
+    }
+    if (Object.keys(newErrors).length > 0) {
+      setConfirmErrors(newErrors)
+      return
+    }
+
+    setConfirmErrors({})
+    setConfirmServerError('')
+    setSuccessMessage('')
+
+    try {
+      const response = await client.post('/auth/password-reset/confirm', {
+        email,
+        otp_code: otpCode,
+        new_password: password,
+      })
+      setSuccessMessage(response.data.message)
+      setTimeout(() => navigate('/login'), 1500)
+    } catch (err) {
+      if (err.response?.status === 400) {
+        setConfirmServerError(err.response.data.detail || 'Invalid or expired verification code')
+      } else if (err.response?.status === 422) {
+        setConfirmServerError('Please enter a valid code and a password of at least 8 characters.')
+      } else {
+        setConfirmServerError('Server error. Please try again.')
       }
     }
   }
@@ -60,43 +112,116 @@ export default function ForgotPasswordPage() {
           </div>
         </div>
 
-        <p className={styles.loginSubtitle}>
-          Reset your instructor account password.
-        </p>
-
-        <form onSubmit={handleSubmit}>
-          <div className={styles.formGroup}>
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              aria-label="Email"
-              placeholder="you@university.edu"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {errors.email && (
-              <span role="alert" className={styles.fieldError}>{errors.email}</span>
-            )}
-          </div>
-
-          {serverError && (
-            <p role="alert" className={styles.serverError}>{serverError}</p>
-          )}
-          {successMessage && (
-            <p role="status" className={styles.successMessage}>{successMessage}</p>
-          )}
-          {devResetUrl && (
-            <p className={styles.devResetLink}>
-              Development reset link:{' '}
-              <Link to={resetPathFromUrl(devResetUrl)}>{devResetUrl}</Link>
+        {!codeRequested ? (
+          <>
+            <p className={styles.loginSubtitle}>
+              Enter your email and we'll send you a 6-digit verification code to reset your password.
             </p>
-          )}
 
-          <button type="submit" className={styles.submitBtn}>
-            Send Reset Link
-          </button>
-        </form>
+            <form onSubmit={handleEmailSubmit}>
+              <div className={styles.formGroup}>
+                <label htmlFor="email">Email</label>
+                <input
+                  id="email"
+                  type="email"
+                  aria-label="Email"
+                  placeholder="you@university.edu"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                {emailError && (
+                  <span role="alert" className={styles.fieldError}>{emailError}</span>
+                )}
+              </div>
+
+              {serverError && (
+                <p role="alert" className={styles.serverError}>{serverError}</p>
+              )}
+
+              <button type="submit" className={styles.submitBtn}>
+                Send Verification Code
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <p className={styles.loginSubtitle}>
+              Enter the verification code sent to your email, along with a new password.
+            </p>
+
+            {requestMessage && (
+              <p role="status" className={styles.successMessage}>{requestMessage}</p>
+            )}
+            {devOtp && (
+              <p className={styles.devResetLink}>
+                Development code (visible only in dev mode): <strong>{devOtp}</strong>
+              </p>
+            )}
+
+            <form onSubmit={handleConfirmSubmit}>
+              <div className={styles.formGroup}>
+                <label htmlFor="otpCode">Verification Code</label>
+                <input
+                  id="otpCode"
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Verification Code"
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                />
+                {confirmErrors.otpCode && (
+                  <span role="alert" className={styles.fieldError}>{confirmErrors.otpCode}</span>
+                )}
+              </div>
+
+              <div className={styles.formGroup}>
+                <label htmlFor="password">New Password</label>
+                <input
+                  id="password"
+                  type="password"
+                  aria-label="New Password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                {confirmErrors.password && (
+                  <span role="alert" className={styles.fieldError}>{confirmErrors.password}</span>
+                )}
+              </div>
+
+              <div className={styles.formGroup}>
+                <label htmlFor="confirmPassword">Confirm Password</label>
+                <input
+                  id="confirmPassword"
+                  type="password"
+                  aria-label="Confirm Password"
+                  placeholder="••••••••"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                {confirmErrors.confirmPassword && (
+                  <span role="alert" className={styles.fieldError}>{confirmErrors.confirmPassword}</span>
+                )}
+              </div>
+
+              {confirmServerError && (
+                <p role="alert" className={styles.serverError}>{confirmServerError}</p>
+              )}
+              {successMessage && (
+                <p role="status" className={styles.successMessage}>{successMessage}</p>
+              )}
+
+              <button type="submit" className={styles.submitBtn}>
+                Update Password
+              </button>
+            </form>
+
+            <p className={styles.loginHint}>
+              Didn't get a code? <a href="#" onClick={handleResend}>Resend code</a>
+            </p>
+          </>
+        )}
 
         <p className={styles.loginHint}>
           <Link to="/login">Back to sign in</Link>
