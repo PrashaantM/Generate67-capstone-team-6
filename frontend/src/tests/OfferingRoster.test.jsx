@@ -9,6 +9,7 @@ import {
   importRosterCsv,
   removeRosterStudent,
 } from '../api/roster'
+import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import OfferingRoster from '../pages/OfferingRoster'
 
 vi.mock('../api/roster', () => ({
@@ -16,6 +17,11 @@ vi.mock('../api/roster', () => ({
   addRosterStudent: vi.fn(),
   removeRosterStudent: vi.fn(),
   importRosterCsv: vi.fn(),
+}))
+
+vi.mock('../api/courses', () => ({
+  fetchCourse: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
 }))
 
 const ROSTER_ROW = {
@@ -45,6 +51,10 @@ beforeEach(() => {
   addRosterStudent.mockResolvedValue(ROSTER_ROW)
   removeRosterStudent.mockResolvedValue(undefined)
   importRosterCsv.mockResolvedValue({ added: 2, errors: [] })
+  fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{ offering_id: 5, term: 'Fall', year: 2026, status: 'active' }],
+  })
 })
 
 describe('OfferingRoster page', () => {
@@ -99,6 +109,47 @@ describe('OfferingRoster page', () => {
     expect(
       await screen.findByText('Not authorized to manage this roster')
     ).toBeInTheDocument()
+  })
+})
+
+describe('archived course', () => {
+  it('disables add/import controls and blames the offering when only the offering is archived', async () => {
+    fetchCourseOfferings.mockResolvedValue({
+      data: [{ offering_id: 5, term: 'Fall', year: 2026, status: 'archived' }],
+    })
+    renderPage('/offerings/5/roster?courseId=1')
+    await screen.findByText('Ada')
+
+    expect(
+      await screen.findByText('Archived course offering cannot be edited')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Upload CSV' })).toBeDisabled()
+    expect(screen.getByLabelText('CSV file')).toBeDisabled()
+  })
+
+  it('disables add/import controls and blames the course when the course itself is archived', async () => {
+    fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'archived' } })
+    renderPage('/offerings/5/roster?courseId=1')
+    await screen.findByText('Ada')
+
+    expect(await screen.findByText('Archived course cannot be edited')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Archived course offering cannot be edited')
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Student' })).toBeDisabled()
+  })
+
+  it('does not show the archived notice for an active offering', async () => {
+    renderPage('/offerings/5/roster?courseId=1')
+    await screen.findByText('Ada')
+
+    expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Archived course offering cannot be edited')
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Student' })).not.toBeDisabled()
   })
 })
 
@@ -167,7 +218,9 @@ describe('add student form', () => {
   })
 
   it('shows duplicate roster error from api', async () => {
-    addRosterStudent.mockRejectedValueOnce({ response: { status: 409 } })
+    addRosterStudent.mockRejectedValueOnce({
+      response: { data: { detail: 'Student is already on this roster.' } },
+    })
     renderPage()
     await screen.findByText('Ada')
 

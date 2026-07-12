@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   createExam,
   fetchExamById,
+  getBackendErrorMessage,
   updateExam,
 } from '../api/client'
 import {
@@ -19,18 +20,7 @@ const WIZARD_STEPS = [
 ]
 
 function getErrorMessage (error) {
-  const detail = error.response?.data?.detail
-
-  if (typeof detail === 'string') return detail
-
-  if (Array.isArray(detail)) {
-    return detail
-      .map(item => item.msg || item.message)
-      .filter(Boolean)
-      .join(' ')
-  }
-
-  return error.message || 'Unable to complete the request. Please try again.'
+  return getBackendErrorMessage(error, error.message || 'Unable to complete the request. Please try again.')
 }
 
 function formatDateInputValue (date) {

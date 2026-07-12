@@ -7,6 +7,7 @@ import {
   unarchiveCourse,
   updateCourse,
 } from '../api/courses'
+import { getBackendErrorMessage } from '../api/client'
 import styles from './Courses.module.css'
 
 const emptyForm = {
@@ -93,8 +94,8 @@ export default function Courses() {
 
       closeModal()
       await loadCourses()
-    } catch {
-      setError(editingCourse ? 'Failed to update course.' : 'Failed to create course.')
+    } catch (error) {
+      setError(getBackendErrorMessage(error, editingCourse ? 'Failed to update course.' : 'Failed to create course.'))
     } finally {
       setSaving(false)
     }
@@ -108,8 +109,8 @@ export default function Courses() {
     try {
       await archiveCourse(courseId)
       await loadCourses()
-    } catch {
-      setError('Failed to archive course.')
+    } catch (error) {
+      setError(getBackendErrorMessage(error, 'Failed to archive course.'))
     } finally {
       setSaving(false)
     }
@@ -123,8 +124,8 @@ export default function Courses() {
     try {
       await unarchiveCourse(courseId)
       await loadCourses()
-    } catch {
-      setError('Failed to unarchive course.')
+    } catch (error) {
+      setError(getBackendErrorMessage(error, 'Failed to unarchive course.'))
     } finally {
       setSaving(false)
     }
@@ -287,6 +288,8 @@ export default function Courses() {
                   }
                 />
               </label>
+
+              {error && <p className={styles.error} role="alert">{error}</p>}
 
               <div className={styles.modalActions}>
                 <button
