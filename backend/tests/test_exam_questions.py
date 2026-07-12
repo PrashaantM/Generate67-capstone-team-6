@@ -1312,7 +1312,9 @@ class FakeExamConstructionConfigDB:
                 "questions_per_exam": args[2],
                 "shuffle_questions": args[3],
                 "shuffle_answers": args[4],
-                "difficulty_distribution": args[5],
+                "shuffle_strategy": args[5],
+                "randomization_seed": args[6],
+                "difficulty_distribution": args[7],
                 "updated_at": "2026-07-05T10:00:00",
             }
             return self.config
@@ -1329,6 +1331,9 @@ class FakeExamConstructionConfigDB:
             }
 
         return None
+
+    async def execute(self, query, *args):
+        return "INSERT 0 1"
 
     async def fetch(self, query, *args):
         return []

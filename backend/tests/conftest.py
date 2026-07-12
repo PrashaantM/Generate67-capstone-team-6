@@ -65,6 +65,7 @@ SCHEMA_FILES = (
     "11_variant_generation_versioning.sql",
     "12_account_activation.sql",
     "12_parametric_exam_enhancements.sql",
+    "13_parametric_controls.sql",
 )
 
 
