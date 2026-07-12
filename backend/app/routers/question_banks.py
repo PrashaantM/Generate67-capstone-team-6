@@ -259,28 +259,6 @@ async def delete_question_bank(
         require_active=True,
     )
 
-    existing = await db.fetchrow(
-        """
-        SELECT bank_id, bank_name, status
-        FROM question_bank
-        WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND course_id = $3
-        """,
-        bank_id,
-        user_id,
-        course_id,
-    )
-
-    if existing is None:
-        raise HTTPException(status_code=404, detail="Question bank not found")
-
-    if existing["status"] == "archived":
-        raise HTTPException(
-            status_code=409,
-            detail="Question bank is already archived",
-        )
-
     row = await db.fetchrow(
         """
         UPDATE question_bank
@@ -288,12 +266,35 @@ async def delete_question_bank(
         WHERE bank_id = $1
           AND created_by_user_id = $2
           AND course_id = $3
+          AND status <> 'archived'
         RETURNING bank_id, bank_name, status
         """,
         bank_id,
         user_id,
         course_id,
     )
+
+    if row is None:
+        existing = await db.fetchrow(
+            """
+            SELECT bank_id, status
+            FROM question_bank
+            WHERE bank_id = $1
+              AND created_by_user_id = $2
+              AND course_id = $3
+            """,
+            bank_id,
+            user_id,
+            course_id,
+        )
+
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Question bank not found")
+
+        raise HTTPException(
+            status_code=409,
+            detail="Question bank is already archived",
+        )
 
     await write_audit_log(
         db,

@@ -380,6 +380,8 @@ def test_delete_question_bank_archives_instead_of_deleting():
     assert any(
         "UPDATE question_bank" in query
         and "SET status = 'archived'" in query
+        and "status <> 'archived'" in query
+        and "RETURNING bank_id, bank_name, status" in query
         for query in fake_pool.fetchrow_queries
     )
     assert all(
@@ -767,6 +769,9 @@ def test_list_question_banks_combined_filters_exclude_non_matching():
     assert [bank["bank_id"] for bank in data] == [3]
 
 class QuestionBankAlreadyArchivedPool:
+    def __init__(self):
+        self.audit_writes = 0
+
     async def fetchrow(self, query, *args):
         if "from course" in query.lower():
             return {
@@ -775,19 +780,24 @@ class QuestionBankAlreadyArchivedPool:
                 "status": "active",
             }
 
-        if "SELECT bank_id, bank_name, status" in query:
+        if "SELECT bank_id, status" in query:
             return {
                 "bank_id": args[0],
-                "bank_name": "Archived Bank",
                 "status": "archived",
             }
 
         return None
 
+    async def execute(self, query, *_args):
+        if "INSERT INTO audit_log" in query:
+            self.audit_writes += 1
+        return "INSERT 1"
+
 
 already_archived_app = FastAPI()
+already_archived_pool = QuestionBankAlreadyArchivedPool()
 already_archived_app.dependency_overrides[get_db] = (
-    lambda: QuestionBankAlreadyArchivedPool()
+    lambda: already_archived_pool
 )
 already_archived_app.include_router(router, prefix="/api/v1")
 already_archived_app.dependency_overrides[require_instructor] = (
@@ -803,3 +813,4 @@ def test_delete_question_bank_rejects_already_archived_bank():
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Question bank is already archived"
+    assert already_archived_pool.audit_writes == 0
