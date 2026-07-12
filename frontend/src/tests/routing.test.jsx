@@ -43,7 +43,6 @@ vi.mock('../api/exams', () => ({
 vi.mock('../api/variants', () => ({
   fetchVariants: vi.fn(() => Promise.resolve([])),
   generateVariants: vi.fn(),
-  regenerateVariants: vi.fn(),
 }))
 
 import { MemoryRouter } from 'react-router-dom'

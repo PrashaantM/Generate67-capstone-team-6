@@ -6,11 +6,13 @@ export default function CourseOfferingCard({
   courseId,
   offering,
   archived = false,
+  courseArchived = false,
   saving = false,
   onEdit,
   onArchive,
   onUnarchive,
 }) {
+  const actionsDisabled = saving || courseArchived
   const navigate = useNavigate()
   const offeringId = offering.offering_id
 
@@ -66,7 +68,7 @@ export default function CourseOfferingCard({
                   stopCardNavigation(event)
                   onEdit(offering)
                 }}
-                disabled={saving}
+                disabled={actionsDisabled}
               >
                 Edit
               </button>
@@ -77,7 +79,7 @@ export default function CourseOfferingCard({
                   stopCardNavigation(event)
                   onArchive(offering.offering_id)
                 }}
-                disabled={saving}
+                disabled={actionsDisabled}
               >
                 Archive
               </button>
@@ -91,7 +93,7 @@ export default function CourseOfferingCard({
                 stopCardNavigation(event)
                 onUnarchive(offering.offering_id)
               }}
-              disabled={saving}
+              disabled={actionsDisabled}
             >
               Unarchive
             </button>

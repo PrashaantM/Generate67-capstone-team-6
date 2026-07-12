@@ -46,10 +46,12 @@ _ROSTER_SELECT = """
 """
 
 
-async def _require_offering_owner(db, offering_id: int, current_user: dict) -> None:
+async def _require_offering_owner(
+    db, offering_id: int, current_user: dict, *, require_active: bool = False
+) -> None:
     row = await db.fetchrow(
         """
-        SELECT c.created_by_user_id
+        SELECT c.created_by_user_id, c.status AS course_status
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
@@ -67,6 +69,12 @@ async def _require_offering_owner(db, offering_id: int, current_user: dict) -> N
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to manage this roster",
+        )
+
+    if require_active and row["course_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be modified",
         )
 
 
@@ -286,7 +294,7 @@ async def add_roster_entry(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user)
+    await _require_offering_owner(db, offering_id, current_user, require_active=True)
 
     existing_email = await db.fetchrow(
         'SELECT student_number FROM student WHERE lower(email) = lower($1)',
@@ -379,7 +387,7 @@ async def import_roster_csv(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user)
+    await _require_offering_owner(db, offering_id, current_user, require_active=True)
 
     content = await file.read()
     rows, errors = _parse_csv_rows(content)
@@ -407,7 +415,7 @@ async def remove_roster_entry(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user)
+    await _require_offering_owner(db, offering_id, current_user, require_active=True)
 
     deleted = await db.fetchrow(
         """

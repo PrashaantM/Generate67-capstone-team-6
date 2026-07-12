@@ -7,6 +7,9 @@ from app.routers.courses import router
 from app.database import get_db
 
 
+executed_queries = []
+
+
 class FakePool:
     """
     Fake database layer used for route testing.
@@ -239,8 +242,9 @@ class FakePool:
         ]
 
     async def execute(self, query, *args):
+        executed_queries.append((query, args))
         return "UPDATE 1"
-    
+
 async def override_get_db():
     yield FakePool()
 
@@ -386,6 +390,18 @@ def test_unarchive_course():
     data = response.json()
     assert data["course_id"] == 2
     assert data["status"] == "active"
+
+
+def test_unarchive_course_cascades_to_offerings():
+    executed_queries.clear()
+
+    response = client.patch("/api/v1/courses/2/unarchive", headers=auth_headers())
+
+    assert response.status_code == 200
+    assert any(
+        "UPDATE course_offering" in query and "status = 'active'" in query
+        for query, _args in executed_queries
+    )
 
 
 def test_active_course_cannot_be_unarchived():
