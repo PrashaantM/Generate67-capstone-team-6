@@ -1,0 +1,216 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  applyExamPreset,
+  createExamPreset,
+  deleteExamPreset,
+  fetchExamConstructionConfig,
+  fetchExamParameterHistory,
+  fetchExamPresets,
+  generateExamRandomizationSeed,
+  getBackendErrorMessage,
+  patchExamConstructionConfig,
+} from '../../api/client'
+import styles from './ExamParametersPanel.module.css'
+
+const DEFAULTS = {
+  number_of_versions: 1,
+  questions_per_exam: 10,
+  shuffle_strategy: 'both',
+  randomization_seed: null,
+  difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+}
+
+const STRATEGIES = {
+  both: 'Questions and answers',
+  questions: 'Questions only',
+  answers: 'Answers only',
+}
+
+export default function ExamParametersPanel({ examId, examStatus }) {
+  const [config, setConfig] = useState(DEFAULTS)
+  const [draft, setDraft] = useState(DEFAULTS)
+  const [history, setHistory] = useState([])
+  const [presets, setPresets] = useState([])
+  const [editing, setEditing] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [busy, setBusy] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const fileRef = useRef(null)
+
+  async function load() {
+    setBusy(true)
+    setError('')
+    try {
+      const [configResponse, historyResponse, presetsResponse] = await Promise.all([
+        fetchExamConstructionConfig(examId),
+        fetchExamParameterHistory(examId),
+        fetchExamPresets(),
+      ])
+      const next = { ...DEFAULTS, ...configResponse.data, difficulty_distribution: {
+        ...DEFAULTS.difficulty_distribution,
+        ...(configResponse.data.difficulty_distribution || {}),
+      } }
+      setConfig(next)
+      setDraft(next)
+      setHistory(historyResponse.data || [])
+      setPresets(presetsResponse.data || [])
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to load exam parameters.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => { load() }, [examId])
+
+  const distributionTotal = useMemo(
+    () => Object.values(draft.difficulty_distribution || {}).reduce((sum, value) => sum + Number(value || 0), 0),
+    [draft.difficulty_distribution]
+  )
+  const validationError = distributionTotal !== Number(draft.questions_per_exam)
+    ? `Difficulty distribution totals ${distributionTotal}; expected ${draft.questions_per_exam}.`
+    : null
+  const finalized = examStatus !== 'draft'
+
+  function update(field, value) {
+    setDraft((current) => ({ ...current, [field]: value }))
+  }
+
+  function updateDifficulty(level, value) {
+    setDraft((current) => ({
+      ...current,
+      difficulty_distribution: { ...current.difficulty_distribution, [level]: Math.max(0, Number(value) || 0) },
+    }))
+  }
+
+  async function save() {
+    if (validationError || finalized) return
+    if (!window.confirm('Save these parameter changes? Existing variants may need regeneration.')) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await patchExamConstructionConfig(examId, draft)
+      setConfig(response.data)
+      setDraft(response.data)
+      setEditing(false)
+      setMessage('Parameters saved and audit history updated.')
+      await load()
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to save exam parameters.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function generateSeed() {
+    if (finalized) return
+    try {
+      const response = await generateExamRandomizationSeed(examId)
+      setConfig((current) => ({ ...current, randomization_seed: response.data.randomization_seed }))
+      setDraft((current) => ({ ...current, randomization_seed: response.data.randomization_seed }))
+      setMessage('New reproducible seed generated.')
+      await load()
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to generate a randomization seed.'))
+    }
+  }
+
+  async function savePreset() {
+    const name = window.prompt('Preset name')
+    if (!name?.trim()) return
+    try {
+      await createExamPreset({ name: name.trim(), configuration: draft })
+      await load()
+      setMessage('Preset saved.')
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to save preset.'))
+    }
+  }
+
+  async function loadPreset(event) {
+    const preset = presets.find((item) => String(item.preset_id) === event.target.value)
+    if (!preset) return
+    setDraft({ ...DEFAULTS, ...preset.configuration })
+    setEditing(true)
+  }
+
+  async function applyPreset(presetId) {
+    if (finalized || !window.confirm('Apply this preset to the draft exam?')) return
+    try {
+      const response = await applyExamPreset(examId, presetId)
+      setConfig(response.data)
+      setDraft(response.data)
+      await load()
+      setMessage('Preset applied.')
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to apply preset.'))
+    }
+  }
+
+  async function removePreset(presetId) {
+    if (!window.confirm('Delete this preset?')) return
+    await deleteExamPreset(presetId)
+    await load()
+  }
+
+  function exportConfig() {
+    const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `exam-${examId}-parameters.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function importConfig(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        setDraft({ ...DEFAULTS, ...JSON.parse(reader.result) })
+        setEditing(true)
+        setMessage('Configuration imported; review and save it.')
+      } catch { setError('Configuration file is not valid JSON.') }
+    }
+    reader.readAsText(file)
+  }
+
+  if (busy) return <p className={styles.muted}>Loading parameter controls...</p>
+
+  return (
+    <section className={styles.panel} aria-labelledby="parameter-controls-heading">
+      <div className={styles.header}>
+        <div><h2 id="parameter-controls-heading">Exam Parameters</h2><p className={styles.muted}>UR2.9 configuration and reproducible generation controls.</p></div>
+        <div className={styles.actions}>
+          <button type="button" onClick={() => setEditing(!editing)} disabled={finalized}>{editing ? 'Cancel' : 'Edit Parameters'}</button>
+          <button type="button" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide History' : 'View History'}</button>
+        </div>
+      </div>
+      {error && <p className={styles.error} role="alert">{error}</p>}
+      {message && <p className={styles.success} role="status">{message}</p>}
+      {finalized && <p className={styles.warning}>Finalized exams cannot edit parameters or generate seeds.</p>}
+      {!editing ? <div className={styles.summary}>
+        <span><strong>{config.number_of_versions}</strong> versions</span>
+        <span><strong>{config.questions_per_exam}</strong> questions</span>
+        <span>Shuffle: <strong>{STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}</strong></span>
+        <span>Difficulty: {Object.entries(config.difficulty_distribution || {}).map(([key, value]) => `${key} ${value}`).join(' · ')}</span>
+        <span>Seed: <code>{config.randomization_seed || 'Not set'}</code></span>
+      </div> : <div className={styles.form}>
+        <label>Versions<input type="number" min="1" max="100" value={draft.number_of_versions} onChange={(e) => update('number_of_versions', Number(e.target.value))} /></label>
+        <label>Questions per exam<input type="number" min="1" value={draft.questions_per_exam} onChange={(e) => update('questions_per_exam', Number(e.target.value))} /></label>
+        <fieldset><legend>Difficulty distribution</legend>{['easy', 'medium', 'hard'].map((level) => <label key={level}>{level}<input type="number" min="0" value={draft.difficulty_distribution[level] || 0} onChange={(e) => updateDifficulty(level, e.target.value)} /></label>)}</fieldset>
+        <fieldset><legend>Shuffle strategy</legend>{Object.entries(STRATEGIES).map(([value, label]) => <label key={value}><input type="radio" name="shuffle-strategy" checked={draft.shuffle_strategy === value} onChange={() => update('shuffle_strategy', value)} />{label}</label>)}</fieldset>
+        <label>Randomization seed<input value={draft.randomization_seed || ''} placeholder="Generate a seed or enter hex" onChange={(e) => update('randomization_seed', e.target.value || null)} /></label>
+        {validationError && <p className={styles.error}>{validationError}</p>}
+        <div className={styles.actions}><button type="button" onClick={generateSeed}>Generate Random Seed</button><button type="button" onClick={save} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Confirm and Save'}</button></div>
+      </div>}
+      <div className={styles.actions}><select aria-label="Load preset" defaultValue="" onChange={loadPreset}><option value="">Load preset...</option>{presets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}</select><button type="button" onClick={savePreset} disabled={finalized}>Save as Preset</button><button type="button" onClick={exportConfig}>Export Config</button><button type="button" onClick={() => fileRef.current?.click()}>Import Config</button><input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} /></div>
+      {presets.length > 0 && <div className={styles.presetList}>{presets.map((preset) => <div key={preset.preset_id}><span>{preset.name}</span><button type="button" onClick={() => applyPreset(preset.preset_id)} disabled={finalized}>Apply</button><button type="button" onClick={() => removePreset(preset.preset_id)}>Delete</button></div>)}</div>}
+      {showHistory && <ol className={styles.history}>{history.map((entry) => <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>)}</ol>}
+    </section>
+  )
+}
