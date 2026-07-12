@@ -299,7 +299,7 @@ class TestResendActivation:
         assert mock_send.call_args.args[0] == "j.smith@university.edu"
 
     def test_unknown_or_already_activated_returns_404(self, client):
-        mock_db = _make_mock_db(fetchrow_return=None)
+        mock_db = _make_mock_db(fetchrow_side_effect=lambda *args, **kwargs: None)
         with db_override(mock_db):
             response = client.post(
                 "/api/v1/admin/users/999/resend-activation",
