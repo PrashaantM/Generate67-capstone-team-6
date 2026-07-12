@@ -22,8 +22,8 @@ function makeJwt(payload) {
 }
 
 function renderLayout(path = '/', { token, role } = {}) {
-  if (token) localStorage.setItem('token', token)
-  if (role) localStorage.setItem('role', role)
+  if (token) sessionStorage.setItem('token', token)
+  if (role) sessionStorage.setItem('role', role)
 
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -47,7 +47,7 @@ function renderLayout(path = '/', { token, role } = {}) {
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
 })
 
 // --- sidebar basics ---
@@ -133,7 +133,7 @@ it('logout action clears session and redirects', () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
 
-  expect(localStorage.getItem('token')).toBeNull()
+  expect(sessionStorage.getItem('token')).toBeNull()
 })
 
 // --- link presence ---
