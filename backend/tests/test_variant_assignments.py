@@ -8,8 +8,8 @@ Endpoints under test:
 """
 
 import os
-from contextlib import contextmanager
-from unittest.mock import AsyncMock
+from contextlib import asynccontextmanager, contextmanager
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from dotenv import load_dotenv
@@ -55,6 +55,17 @@ def make_instructor_token(user_id: int = 2) -> str:
 
 INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(2)}"}
 OTHER_INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(99)}"}
+
+
+@asynccontextmanager
+async def fake_transaction():
+    yield
+
+
+def make_mock_db():
+    db = AsyncMock()
+    db.transaction = MagicMock(side_effect=fake_transaction)
+    return db
 
 
 @contextmanager
@@ -121,7 +132,7 @@ def _owner_side_effect(owner_id=2, has_result=False):
 
 class TestListVariantAssignments:
     def test_instructor_lists_assignments(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
         mock_db.fetch.return_value = [ASSIGNMENT_ROW]
 
@@ -135,7 +146,7 @@ class TestListVariantAssignments:
         assert body[0]["student_number"] == "12345678"
 
     def test_other_instructor_returns_404(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
 
         with db_override(mock_db):
@@ -144,7 +155,7 @@ class TestListVariantAssignments:
         assert response.status_code == 404
 
     def test_exam_not_found(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.return_value = None
 
         with db_override(mock_db):
@@ -155,7 +166,7 @@ class TestListVariantAssignments:
 
 class TestUpsertVariantAssignment:
     def test_assigns_variant_to_roster_student(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
 
         with db_override(mock_db):
@@ -170,6 +181,17 @@ class TestUpsertVariantAssignment:
         assert body["student_id"] == 5
         assert body["variant_id"] == 3
 
+        queries = [call.args[0] for call in mock_db.fetchrow.await_args_list]
+        lock_index = next(
+            index for index, query in enumerate(queries) if "FOR UPDATE" in query
+        )
+        insert_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "INSERT INTO student_variant_assignment" in query
+        )
+        assert lock_index < insert_index
+
     def test_rejects_student_not_on_roster(self, client):
         async def side(query, *args):
             if "FROM exam_variant" in query:
@@ -180,7 +202,7 @@ class TestUpsertVariantAssignment:
                 return None
             return None
 
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = side
 
         with db_override(mock_db):
@@ -203,7 +225,7 @@ class TestUpsertVariantAssignment:
                 return {"offering_roster_id": 1}
             return None
 
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = side
 
         with db_override(mock_db):
@@ -217,7 +239,7 @@ class TestUpsertVariantAssignment:
         assert "variant" in response.json()["detail"].lower()
 
     def test_rejects_invalid_variant_id(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
 
         with db_override(mock_db):
@@ -232,7 +254,7 @@ class TestUpsertVariantAssignment:
 
 class TestDeleteVariantAssignment:
     def test_deletes_assignment(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
         mock_db.execute.return_value = "DELETE 1"
 
@@ -245,7 +267,7 @@ class TestDeleteVariantAssignment:
         assert response.status_code == 204
 
     def test_delete_not_found(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
         mock_db.execute.return_value = "DELETE 0"
 
@@ -260,7 +282,7 @@ class TestDeleteVariantAssignment:
 
 class TestVariantAssignmentLifecycle:
     def test_cannot_reassign_after_result_upload(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(
             2,
             has_result=True,
@@ -277,7 +299,7 @@ class TestVariantAssignmentLifecycle:
         assert "after results are uploaded" in response.json()["detail"]
 
     def test_cannot_delete_assignment_after_result_upload(self, client):
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(
             2,
             has_result=True,
@@ -300,7 +322,7 @@ class TestVariantAssignmentLifecycle:
                 }
             return None
 
-        mock_db = AsyncMock()
+        mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = side
 
         with db_override(mock_db):
