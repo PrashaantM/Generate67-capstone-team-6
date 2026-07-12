@@ -91,6 +91,53 @@ def _upload_results(api_client, headers, exam_id, csv_data):
     )
 
 
+def _upsert_and_enroll_student(
+    db_connection,
+    offering_id,
+    student_number,
+    first_name,
+    last_name,
+    email,
+):
+    """Create or update a student and enroll them in the exam offering."""
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO student (
+                student_number,
+                first_name,
+                last_name,
+                email
+            )
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (student_number) DO UPDATE
+            SET first_name = EXCLUDED.first_name,
+                last_name = EXCLUDED.last_name,
+                email = EXCLUDED.email
+            RETURNING student_id
+            """,
+            (
+                student_number,
+                first_name,
+                last_name,
+                email,
+            ),
+        )
+        student_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            """
+            INSERT INTO offering_roster (offering_id, student_id)
+            VALUES (%s, %s)
+            ON CONFLICT (offering_id, student_id) DO NOTHING
+            """,
+            (offering_id, student_id),
+        )
+
+    db_connection.commit()
+    return student_id
+
+
 def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
     api_client,
     db_connection,
@@ -130,6 +177,23 @@ def test_result_import_resolves_older_generation_via_generation_id(
         offering_id,
     )
 
+    _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "100001",
+        "Asha",
+        "Patel",
+        "asha@example.com",
+    )
+    _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "100002",
+        "Noah",
+        "Lee",
+        "noah@example.com",
+    )
+
     _generate_variants(api_client, headers, exam_id)
     _generate_variants(api_client, headers, exam_id)
 
@@ -149,7 +213,11 @@ def test_result_import_resolves_older_generation_via_generation_id(
     assert first_variant_id != second_variant_id
 
     first_correct = _correct_option_label(db_connection, first_variant_id)
-    second_correct = _correct_option_label(db_connection, second_variant_id)
+    wrong_for_first = next(
+        label
+        for label in ("A", "B", "C", "D")
+        if label != first_correct
+    )
 
     csv_data = (
         "student_number,first_name,last_name,email,variant_label,generation_id,q1\n"
@@ -177,7 +245,7 @@ def test_result_import_resolves_older_generation_via_generation_id(
 
     wrong_generation_csv = (
         "student_number,first_name,last_name,email,variant_label,generation_id,q1\n"
-        f"100002,Noah,Lee,noah@example.com,1,{first_generation_id},{second_correct}\n"
+        f"100002,Noah,Lee,noah@example.com,1,{first_generation_id},{wrong_for_first}\n"
     )
     wrong_response = _upload_results(api_client, headers, exam_id, wrong_generation_csv)
     assert wrong_response.status_code == 200, wrong_response.text
@@ -243,6 +311,16 @@ def test_result_import_uses_csv_variant_id_and_ignores_assignment(
             ("100003", "Maya", "Singh", "maya@example.com"),
         )
         student_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            """
+            INSERT INTO offering_roster (offering_id, student_id)
+            VALUES (%s, %s)
+            ON CONFLICT (offering_id, student_id) DO NOTHING
+            """,
+            (offering_id, student_id),
+        )
+
         cursor.execute(
             """
             INSERT INTO student_variant_assignment (exam_id, student_id, variant_id)

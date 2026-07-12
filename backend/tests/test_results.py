@@ -26,6 +26,7 @@ class FakePool:
 
     def __init__(self):
         self.calls = []
+        self.explicit_variant_id = None
         self.upload_history = [
             {
                 "upload_id": 3,
@@ -63,10 +64,17 @@ class FakePool:
     async def fetchrow(self, query, *args):
         self.calls.append((query, args))
 
-        if "SELECT exam_id" in query and "FROM exam" in query and "created_by_user_id" in query:
+        if "FROM exam e" in query and "created_by_user_id" in query:
             if args[0] == 404:
                 return None
-            return {"exam_id": args[0]}
+
+            return {
+                "exam_id": args[0],
+                "offering_id": 10,
+                "exam_status": "finalized",
+                "offering_status": "active",
+                "course_status": "active",
+            }
 
         if "INSERT INTO student_exam_result" in query:
             return {"student_exam_result_id": 1}
@@ -79,15 +87,21 @@ class FakePool:
                 generation_id, variant_label = args[1], args[2]
                 if generation_id == 99:
                     return None
-                return {"variant_id": 10 + generation_id}
+
+                resolved_variant_id = 10 + generation_id
+                self.explicit_variant_id = resolved_variant_id
+                return {"variant_id": resolved_variant_id}
 
             if "variant_id = $1" in query and "exam_id = $2" in query:
                 variant_id = args[0]
                 if variant_id == 999:
                     return None
+
+                self.explicit_variant_id = variant_id
                 return {"variant_id": variant_id}
 
             if "variant_label = $2" in query and "COUNT" not in query:
+                self.explicit_variant_id = None
                 variant_label = args[1]
                 if variant_label == "999":
                     return None
@@ -95,8 +109,36 @@ class FakePool:
 
             return {"variant_id": args[0]}
 
-        if "INSERT INTO student" in query:
-            return {"student_id": 1}
+        if "FROM offering_roster r" in query:
+            student_number = args[1]
+
+            if student_number == "99999999":
+                return None
+
+            return {
+                "student_id": 1 if student_number == "100001" else 2,
+                "student_number": student_number,
+                "first_name": "Asha",
+                "last_name": "Patel",
+                "email": (
+                    "asha@example.com"
+                    if student_number == "100001"
+                    else "noah@example.com"
+                ),
+            }
+
+        if "FROM student_variant_assignment" in query:
+            student_id = args[1]
+            assigned_variant_id = (
+                self.explicit_variant_id
+                if self.explicit_variant_id is not None
+                else (1 if student_id == 1 else 2)
+            )
+
+            return {
+                "variant_id": assigned_variant_id,
+                "variant_label": "1" if student_id == 1 else "2",
+            }
 
         if "FROM variant_question" in query and "variant_answer_option" in query:
             selected_label = args[2]
@@ -416,6 +458,25 @@ class TestResultUpload:
             response.json()["detail"]
             == "Row 2: Variant 999 does not exist for this exam."
         )
+
+
+
+
+    def test_upload_results_rejects_student_not_on_roster(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1\n"
+            "99999999,Asha,Patel,asha@example.com,1,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "not on this offering roster" in response.json()["detail"]
+
 
     def test_upload_results_rejects_non_numeric_variant_label(self):
         csv_data = (

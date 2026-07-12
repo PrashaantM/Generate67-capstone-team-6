@@ -111,14 +111,22 @@ async def _verify_exam_owner(
     db: Any,
     exam_id: int,
     instructor_id: int,
-) -> None:
+) -> dict:
     exam = await db.fetchrow(
         """
-        SELECT exam_id
-        FROM exam
-        WHERE exam_id = $1
-          AND created_by_user_id = $2
-          AND status != 'archived'
+        SELECT
+            e.exam_id,
+            e.offering_id,
+            e.status AS exam_status,
+            co.status AS offering_status,
+            c.status AS course_status
+        FROM exam e
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+        JOIN course c
+          ON c.course_id = co.course_id
+        WHERE e.exam_id = $1
+          AND c.created_by_user_id = $2
         """,
         exam_id,
         instructor_id,
@@ -129,6 +137,60 @@ async def _verify_exam_owner(
             status_code=404,
             detail="Exam not found.",
         )
+
+    result = dict(exam)
+
+    if result["course_status"] == "archived":
+        raise HTTPException(
+            status_code=409,
+            detail="Results cannot be uploaded under an archived course.",
+        )
+
+    if result["offering_status"] == "archived":
+        raise HTTPException(
+            status_code=409,
+            detail="Results cannot be uploaded under an archived course offering.",
+        )
+
+    if result["exam_status"] == "archived":
+        raise HTTPException(
+            status_code=409,
+            detail="Results cannot be uploaded for an archived exam.",
+        )
+
+    return result
+
+
+async def _find_roster_student(
+    db: Any,
+    offering_id: int,
+    row: dict[str, str],
+):
+    student = await db.fetchrow(
+        """
+        SELECT
+            s.student_id,
+            s.student_number,
+            s.first_name,
+            s.last_name,
+            s.email
+        FROM offering_roster r
+        JOIN student s
+          ON s.student_id = r.student_id
+        WHERE r.offering_id = $1
+          AND s.student_number = $2
+        """,
+        offering_id,
+        row["student_number"].strip(),
+    )
+
+    if student is None:
+        return None
+
+    if student["email"].strip().lower() != row["email"].strip().lower():
+        return None
+
+    return student
 
 
 async def _find_variant(
@@ -296,7 +358,7 @@ async def upload_exam_results(
 
     instructor_id = int(current_user["sub"])
 
-    await _verify_exam_owner(
+    exam = await _verify_exam_owner(
         db,
         exam_id,
         instructor_id,
@@ -359,28 +421,6 @@ async def upload_exam_results(
                         ),
                     )
 
-                student = await db.fetchrow(
-                    """
-                    INSERT INTO student (
-                        student_number,
-                        first_name,
-                        last_name,
-                        email
-                    )
-                    VALUES ($1, $2, $3, $4)
-                    ON CONFLICT (student_number)
-                    DO UPDATE SET
-                        first_name = EXCLUDED.first_name,
-                        last_name = EXCLUDED.last_name,
-                        email = EXCLUDED.email
-                    RETURNING student_id
-                    """,
-                    row["student_number"].strip(),
-                    row["first_name"].strip(),
-                    row["last_name"].strip(),
-                    row["email"].strip(),
-                )
-
                 variant = await _find_variant(
                     db,
                     exam_id,
@@ -389,6 +429,22 @@ async def upload_exam_results(
                     generation_id=parsed_generation_id,
                     row_number=row_number,
                 )
+
+                student = await _find_roster_student(
+                    db,
+                    exam["offering_id"],
+                    row,
+                )
+
+                if student is None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"Row {row_number}: Student "
+                            f"{row['student_number'].strip()} is not on this "
+                            "offering roster or the roster email does not match."
+                        ),
+                    )
 
                 result = await db.fetchrow(
                     """
