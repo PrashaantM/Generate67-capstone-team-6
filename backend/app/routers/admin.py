@@ -92,26 +92,31 @@ async def create_instructor(
     # sees or chooses one — this hash is unusable until then.
     placeholder_password_hash = hash_password(secrets.token_urlsafe(32))
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO "user"
-            (first_name, last_name, email, password_hash, role,
-             is_active, department, created_by_user_id, activated_at)
-        VALUES ($1, $2, $3, $4, 'instructor', $5, $6, $7, NULL)
-        RETURNING
-            user_id, first_name, last_name, email, role,
-            is_active, department, last_login, created_at, activated_at
-        """,
-        payload.first_name,
-        payload.last_name,
-        payload.email,
-        placeholder_password_hash,
-        payload.is_active,
-        payload.department,
-        admin_id,
-    )
+    # The user row and its activation code must be created atomically —
+    # otherwise a failure while issuing the code (e.g. a transient DB error)
+    # would leave a committed instructor account with no way to activate it.
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            INSERT INTO "user"
+                (first_name, last_name, email, password_hash, role,
+                 is_active, department, created_by_user_id, activated_at)
+            VALUES ($1, $2, $3, $4, 'instructor', $5, $6, $7, NULL)
+            RETURNING
+                user_id, first_name, last_name, email, role,
+                is_active, department, last_login, created_at, activated_at
+            """,
+            payload.first_name,
+            payload.last_name,
+            payload.email,
+            placeholder_password_hash,
+            payload.is_active,
+            payload.department,
+            admin_id,
+        )
 
-    activation_email_sent = await _issue_activation_code(db, row["user_id"], row["email"])
+        activation_email_sent = await _issue_activation_code(db, row["user_id"], row["email"])
+
     if not activation_email_sent:
         logger.error(
             "Activation email delivery failed for user_id=%s",

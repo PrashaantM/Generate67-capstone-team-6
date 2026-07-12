@@ -181,8 +181,7 @@ class TestCreateInstructor:
             captured["password_arg"] = args[3]
             return {**self.CREATED_ROW, "department": None}
 
-        mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = fake_fetchrow
+        mock_db = _make_mock_db(fetchrow_side_effect=fake_fetchrow)
 
         with db_override(mock_db), patch(
             "app.routers.admin.hash_password", wraps=lambda raw: f"hashed:{raw}"
