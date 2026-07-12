@@ -22,6 +22,7 @@ const INSTRUCTORS = [
     department: 'Computer Science',
     last_login: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
     created_at: '2026-01-01T00:00:00',
+    activated_at: '2026-01-01T00:05:00',
   },
   {
     user_id: 3,
@@ -33,6 +34,7 @@ const INSTRUCTORS = [
     department: 'Computer Science',
     last_login: null,
     created_at: '2026-05-01T00:00:00',
+    activated_at: null,
   },
   {
     user_id: 4,
@@ -44,6 +46,7 @@ const INSTRUCTORS = [
     department: null,
     last_login: null,
     created_at: '2026-02-01T00:00:00',
+    activated_at: null,
   },
 ]
 
@@ -192,11 +195,9 @@ describe('Add Account modal', () => {
     expect(await screen.findAllByText('Required')).not.toHaveLength(0)
   })
 
-  it('shows password length error when too short', async () => {
+  it('does not render a password field', async () => {
     await openModal()
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'abc' } })
-    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
-    expect(await screen.findByText(/at least 8/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument()
   })
 
   it('shows email format error for invalid email', async () => {
@@ -204,7 +205,6 @@ describe('Add Account modal', () => {
     fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'not-an-email' } })
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
     fireEvent.click(screen.getByRole('button', { name: /create account/i }))
     expect(await screen.findByText(/invalid email/i)).toBeInTheDocument()
   })
@@ -220,6 +220,8 @@ describe('Add Account modal', () => {
       department: 'Math',
       last_login: null,
       created_at: '2026-06-11T00:00:00',
+      activated_at: null,
+      activation_email_sent: true,
     }
     client.post.mockResolvedValueOnce({ data: newInstructor })
 
@@ -227,7 +229,6 @@ describe('Add Account modal', () => {
     fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'j.smith@univ.edu' } })
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
     fireEvent.change(screen.getByLabelText(/department/i), { target: { value: 'Math' } })
     fireEvent.click(screen.getByRole('button', { name: /create account/i }))
 
@@ -239,6 +240,31 @@ describe('Add Account modal', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('warns when the activation email failed to send', async () => {
+    const newInstructor = {
+      user_id: 99,
+      first_name: 'Jane',
+      last_name: 'Smith',
+      email: 'j.smith@univ.edu',
+      role: 'instructor',
+      is_active: true,
+      department: 'Math',
+      last_login: null,
+      created_at: '2026-06-11T00:00:00',
+      activated_at: null,
+      activation_email_sent: false,
+    }
+    client.post.mockResolvedValueOnce({ data: newInstructor })
+
+    await openModal()
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'j.smith@univ.edu' } })
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByText(/activation email to j.smith@univ.edu failed to send/i)).toBeInTheDocument()
+  })
+
   it('shows conflict error when email already exists', async () => {
     client.post.mockRejectedValueOnce({
       response: { status: 409, data: { detail: 'An account with this email already exists' } },
@@ -248,7 +274,6 @@ describe('Add Account modal', () => {
     fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 's.chen@univ.edu' } })
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
     fireEvent.click(screen.getByRole('button', { name: /create account/i }))
 
     expect(await screen.findByText(/already exists/i)).toBeInTheDocument()
@@ -263,9 +288,42 @@ describe('Add Account modal', () => {
     fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Jane' } })
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Smith' } })
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'jane@univ.edu' } })
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password123' } })
     fireEvent.click(screen.getByRole('button', { name: /create account/i }))
 
     expect(await screen.findByText('Internal Server Error')).toBeInTheDocument()
+  })
+})
+
+// ── resend activation ──
+
+describe('Resend Activation', () => {
+  it('shows a resend button only for pending instructors', async () => {
+    renderPage()
+    const pendingRow = (await screen.findByText('Tom Nguyen')).closest('tr')
+    const activeRow = screen.getByText('Sarah Chen').closest('tr')
+    expect(within(pendingRow).getByRole('button', { name: /resend activation/i })).toBeInTheDocument()
+    expect(within(activeRow).queryByRole('button', { name: /resend activation/i })).not.toBeInTheDocument()
+  })
+
+  it('resends the activation email', async () => {
+    client.post.mockResolvedValueOnce({ data: { activation_email_sent: true } })
+
+    renderPage()
+    const pendingRow = (await screen.findByText('Tom Nguyen')).closest('tr')
+    fireEvent.click(within(pendingRow).getByRole('button', { name: /resend activation/i }))
+
+    await waitFor(() =>
+      expect(client.post).toHaveBeenCalledWith('/admin/users/3/resend-activation')
+    )
+  })
+
+  it('shows an error if resend fails', async () => {
+    client.post.mockResolvedValueOnce({ data: { activation_email_sent: false } })
+
+    renderPage()
+    const pendingRow = (await screen.findByText('Tom Nguyen')).closest('tr')
+    fireEvent.click(within(pendingRow).getByRole('button', { name: /resend activation/i }))
+
+    expect(await screen.findByText(/resend failed/i)).toBeInTheDocument()
   })
 })
