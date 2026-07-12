@@ -78,12 +78,12 @@ it('login route renders successfully', () => {
 
 it('forgot password route renders successfully', () => {
   renderAt('/forgot-password')
-  expect(screen.getByRole('button', { name: 'Send Reset Link' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
 })
 
-it('reset password route renders successfully', () => {
-  renderAt('/reset-password?token=test-token')
-  expect(screen.getByRole('button', { name: 'Update Password' })).toBeInTheDocument()
+it('activate account route renders successfully', () => {
+  renderAt('/activate-account?email=instructor%40example.com')
+  expect(screen.getByRole('button', { name: 'Activate Account' })).toBeInTheDocument()
 })
 
 // --- protected routes ---

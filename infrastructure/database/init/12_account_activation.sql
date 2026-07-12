@@ -16,13 +16,13 @@
 ALTER TABLE "user"
     ADD COLUMN IF NOT EXISTS activated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
 
-ALTER TABLE password_reset_token
-    ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 0;
-
+-- account_activation_token.token_hash has no UNIQUE constraint: like
+-- password_reset_token, it holds 6-digit OTP hashes (1,000,000 possible
+-- values), so two different users can legitimately collide.
 CREATE TABLE IF NOT EXISTS account_activation_token (
     token_id      SERIAL PRIMARY KEY,
     user_id       INTEGER NOT NULL REFERENCES "user"(user_id) ON DELETE CASCADE,
-    token_hash    TEXT NOT NULL UNIQUE,
+    token_hash    TEXT NOT NULL,
     expires_at    TIMESTAMP NOT NULL,
     used_at       TIMESTAMP,
     attempt_count INTEGER NOT NULL DEFAULT 0,

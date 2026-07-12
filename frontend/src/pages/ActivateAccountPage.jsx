@@ -3,11 +3,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
 import styles from './LoginPage.module.css'
 
-export default function ResetPasswordPage() {
+export default function ActivateAccountPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const token = searchParams.get('token') || ''
 
+  const [email, setEmail] = useState(searchParams.get('email') || '')
+  const [otpCode, setOtpCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [errors, setErrors] = useState({})
@@ -18,7 +19,9 @@ export default function ResetPasswordPage() {
     e.preventDefault()
 
     const newErrors = {}
-    if (!token) newErrors.token = 'Reset token is missing from the link.'
+    if (!email) newErrors.email = 'Email is required'
+    if (!otpCode) newErrors.otpCode = 'Activation code is required'
+    else if (!/^\d{6}$/.test(otpCode)) newErrors.otpCode = 'Enter the 6-digit code'
     if (!password) newErrors.password = 'New password is required'
     if (password && password.length < 8) {
       newErrors.password = 'Password must be at least 8 characters'
@@ -37,17 +40,20 @@ export default function ResetPasswordPage() {
     setSuccessMessage('')
 
     try {
-      const response = await client.post('/auth/password-reset/confirm', {
-        token,
+      const response = await client.post('/auth/account-activation/confirm', {
+        email,
+        otp_code: otpCode,
         new_password: password,
       })
       setSuccessMessage(response.data.message)
       setTimeout(() => navigate('/login'), 1500)
     } catch (err) {
       if (err.response?.status === 400) {
-        setServerError(err.response.data.detail || 'Invalid or expired reset token')
+        setServerError(
+          `${err.response.data.detail || 'Invalid or expired activation code'}. Contact your administrator for a new one.`
+        )
       } else if (err.response?.status === 422) {
-        setServerError('Please enter a valid password of at least 8 characters.')
+        setServerError('Please enter a valid email, code, and password of at least 8 characters.')
       } else {
         setServerError('Server error. Please try again.')
       }
@@ -66,15 +72,40 @@ export default function ResetPasswordPage() {
         </div>
 
         <p className={styles.loginSubtitle}>
-          Choose a new password for your instructor account.
+          Enter the activation code sent to your email along with a new password to finish setting up your account.
         </p>
 
         <form onSubmit={handleSubmit}>
-          {!token && (
-            <p role="alert" className={styles.serverError}>
-              This reset link is invalid. Request a new password reset.
-            </p>
-          )}
+          <div className={styles.formGroup}>
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              aria-label="Email"
+              placeholder="you@university.edu"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            {errors.email && (
+              <span role="alert" className={styles.fieldError}>{errors.email}</span>
+            )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="otpCode">Activation Code</label>
+            <input
+              id="otpCode"
+              type="text"
+              inputMode="numeric"
+              aria-label="Activation Code"
+              placeholder="123456"
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value)}
+            />
+            {errors.otpCode && (
+              <span role="alert" className={styles.fieldError}>{errors.otpCode}</span>
+            )}
+          </div>
 
           <div className={styles.formGroup}>
             <label htmlFor="password">New Password</label>
@@ -113,14 +144,12 @@ export default function ResetPasswordPage() {
             <p role="status" className={styles.successMessage}>{successMessage}</p>
           )}
 
-          <button type="submit" className={styles.submitBtn} disabled={!token}>
-            Update Password
+          <button type="submit" className={styles.submitBtn}>
+            Activate Account
           </button>
         </form>
 
         <p className={styles.loginHint}>
-          <Link to="/forgot-password">Request a new reset link</Link>
-          {' · '}
           <Link to="/login">Back to sign in</Link>
         </p>
       </div>
