@@ -3,9 +3,11 @@
 import json
 import os
 import uuid
+from unittest.mock import patch
 
 import asyncpg
 import pytest
+import pytest_asyncio
 
 from app.services.exam_auto_generation import (
     InsufficientQuestionsError,
@@ -16,16 +18,13 @@ from app.services.exam_auto_generation import (
 )
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def async_db(db_connection):
     db_url = os.environ["DATABASE_URL"]
     conn = await asyncpg.connect(db_url)
-    tx = conn.transaction()
-    await tx.start()
     try:
         yield conn
     finally:
-        await tx.rollback()
         await conn.close()
 
 
@@ -438,3 +437,116 @@ async def test_auto_generate_does_not_inflate_usage_on_duplicate_attach(
     )
     for row in usage_after_second:
         assert row["usage_count"] == usage_map[row["question_id"]]
+
+
+@pytest.mark.asyncio
+async def test_auto_generate_preserves_questions_when_selection_fails_with_clear(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
+    _link_pool(db_connection, exam_id, bank_id)
+
+    await auto_generate_exam_questions(async_db, exam_id, seed=42)
+    questions_before = await async_db.fetch(
+        """
+        SELECT question_id, question_number, marks, is_mandatory
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number
+        """,
+        exam_id,
+    )
+    assert len(questions_before) == 6
+
+    with patch(
+        "app.services.exam_auto_generation.select_questions_by_criteria",
+        side_effect=InsufficientQuestionsError(
+            {"easy": 2, "medium": 3, "hard": 1},
+            {"easy": 0, "medium": 0, "hard": 0},
+        ),
+    ):
+        with pytest.raises(InsufficientQuestionsError):
+            await auto_generate_exam_questions(
+                async_db,
+                exam_id,
+                seed=99,
+                clear_existing_non_mandatory=True,
+            )
+
+    questions_after = await async_db.fetch(
+        """
+        SELECT question_id, question_number, marks, is_mandatory
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number
+        """,
+        exam_id,
+    )
+    assert questions_after == questions_before
+
+
+@pytest.mark.asyncio
+async def test_auto_generate_rolls_back_when_mutation_fails_mid_transaction(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
+    _link_pool(db_connection, exam_id, bank_id)
+
+    await auto_generate_exam_questions(async_db, exam_id, seed=42)
+    questions_before = await async_db.fetch(
+        """
+        SELECT question_id, question_number, marks, is_mandatory
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number
+        """,
+        exam_id,
+    )
+    marks_before = await async_db.fetchval(
+        "SELECT total_marks FROM exam WHERE exam_id = $1",
+        exam_id,
+    )
+
+    with patch(
+        "app.services.exam_auto_generation.update_question_usage",
+        side_effect=RuntimeError("simulated usage update failure"),
+    ):
+        with pytest.raises(RuntimeError, match="simulated usage update failure"):
+            await auto_generate_exam_questions(
+                async_db,
+                exam_id,
+                seed=99,
+                clear_existing_non_mandatory=True,
+            )
+
+    questions_after = await async_db.fetch(
+        """
+        SELECT question_id, question_number, marks, is_mandatory
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number
+        """,
+        exam_id,
+    )
+    marks_after = await async_db.fetchval(
+        "SELECT total_marks FROM exam WHERE exam_id = $1",
+        exam_id,
+    )
+    assert questions_after == questions_before
+    assert marks_after == marks_before

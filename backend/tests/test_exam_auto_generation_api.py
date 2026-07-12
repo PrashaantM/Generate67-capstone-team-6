@@ -308,3 +308,116 @@ def test_auto_generate_requires_draft_exam():
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_unauthenticated_user_cannot_access_auto_generation_endpoints():
+    db = FakeAutoGenerationDB()
+    client = build_test_client(db)
+
+    assert client.get("/api/v1/exams/5/pool-availability").status_code == 403
+    assert client.post("/api/v1/exams/5/preview-selection", json={}).status_code == 403
+    assert client.post("/api/v1/exams/5/auto-generate", json={}).status_code == 403
+
+
+def test_another_instructor_cannot_access_auto_generation_endpoints():
+    db = FakeAutoGenerationDB(exam_owner_id=2)
+    client = build_test_client(db)
+    headers = auth_headers(user_id=1)
+
+    assert client.get("/api/v1/exams/5/pool-availability", headers=headers).status_code == 404
+    assert (
+        client.post("/api/v1/exams/5/preview-selection", headers=headers, json={}).status_code
+        == 404
+    )
+    assert (
+        client.post("/api/v1/exams/5/auto-generate", headers=headers, json={}).status_code == 404
+    )
+
+
+def test_preview_selection_requires_draft_exam():
+    db = FakeAutoGenerationDB(exam_status="finalized")
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/preview-selection",
+        headers=auth_headers(),
+        json={},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Exam must be in draft status"
+
+
+def test_auto_generate_writes_success_audit_log():
+    db = FakeAutoGenerationDB()
+    client = build_test_client(db)
+    audit_mock = AsyncMock()
+
+    with (
+        patch(
+            "app.routers.exam_questions.auto_generate_exam_questions",
+            new=AsyncMock(
+                return_value={
+                    "exam_id": 5,
+                    "questions_added": 2,
+                    "mandatory_questions": 0,
+                    "difficulty_breakdown": {"easy": 2, "medium": 0, "hard": 0},
+                    "total_questions": 2,
+                    "total_marks": 2.0,
+                    "selected_question_ids": [10, 11],
+                }
+            ),
+        ),
+        patch("app.routers.exam_questions.write_audit_log", new=audit_mock),
+    ):
+        response = client.post(
+            "/api/v1/exams/5/auto-generate",
+            headers=auth_headers(user_id=1),
+            json={"randomization_seed": 42},
+        )
+
+    assert response.status_code == 201
+    audit_mock.assert_awaited_once_with(
+        db,
+        action="exam.auto_generate",
+        success=True,
+        actor_user_id=1,
+        target_type="exam",
+        target_id=5,
+        details="Added 2 question(s); total 2",
+    )
+
+
+def test_auto_generate_writes_failure_audit_log():
+    db = FakeAutoGenerationDB()
+    client = build_test_client(db)
+    audit_mock = AsyncMock()
+
+    with (
+        patch(
+            "app.routers.exam_questions.auto_generate_exam_questions",
+            new=AsyncMock(
+                side_effect=InsufficientQuestionsError(
+                    {"easy": 2, "medium": 0, "hard": 0},
+                    {"easy": 0, "medium": 0, "hard": 0},
+                )
+            ),
+        ),
+        patch("app.routers.exam_questions.write_audit_log", new=audit_mock),
+    ):
+        response = client.post(
+            "/api/v1/exams/5/auto-generate",
+            headers=auth_headers(user_id=1),
+            json={},
+        )
+
+    assert response.status_code == 422
+    audit_mock.assert_awaited_once_with(
+        db,
+        action="exam.auto_generate",
+        success=False,
+        actor_user_id=1,
+        target_type="exam",
+        target_id=5,
+        details="Insufficient questions for difficulty distribution: need 2 more easy",
+    )

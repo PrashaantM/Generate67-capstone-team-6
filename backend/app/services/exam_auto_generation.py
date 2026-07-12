@@ -449,75 +449,76 @@ async def auto_generate_exam_questions(
     Mandatory questions already on the exam are preserved and counted toward the
     difficulty distribution.
     """
-    if clear_existing_non_mandatory:
-        await clear_non_mandatory_questions(db, exam_id)
+    async with db.transaction():
+        if clear_existing_non_mandatory:
+            await clear_non_mandatory_questions(db, exam_id)
 
-    selections = await select_questions_by_criteria(
-        db,
-        exam_id,
-        seed=seed,
-        marks_by_difficulty=marks_by_difficulty,
-    )
+        selections = await select_questions_by_criteria(
+            db,
+            exam_id,
+            seed=seed,
+            marks_by_difficulty=marks_by_difficulty,
+        )
 
-    mandatory_existing = {s.question_id for s in selections if s.is_mandatory}
-    to_attach = [s for s in selections if not s.is_mandatory]
+        mandatory_existing = {s.question_id for s in selections if s.is_mandatory}
+        to_attach = [s for s in selections if not s.is_mandatory]
 
-    max_number_row = await db.fetchrow(
-        """
-        SELECT COALESCE(MAX(question_number), 0) AS max_num
-        FROM exam_question
-        WHERE exam_id = $1
-        """,
-        exam_id,
-    )
-    next_number = int(max_number_row["max_num"]) + 1
-
-    added_count = 0
-    attached_ids: list[int] = []
-    for offset, selection in enumerate(to_attach):
-        inserted = await db.fetchrow(
+        max_number_row = await db.fetchrow(
             """
-            INSERT INTO exam_question (
-                exam_id,
-                question_id,
-                question_number,
-                marks,
-                is_mandatory
-            )
-            VALUES ($1, $2, $3, $4, FALSE)
-            ON CONFLICT (exam_id, question_id) DO NOTHING
-            RETURNING question_id
+            SELECT COALESCE(MAX(question_number), 0) AS max_num
+            FROM exam_question
+            WHERE exam_id = $1
             """,
             exam_id,
-            selection.question_id,
-            next_number + offset,
-            selection.marks,
         )
-        if inserted is not None:
-            added_count += 1
-            attached_ids.append(int(inserted["question_id"]))
+        next_number = int(max_number_row["max_num"]) + 1
 
-    if attached_ids:
-        await update_question_usage(db, attached_ids, exam_id)
+        added_count = 0
+        attached_ids: list[int] = []
+        for offset, selection in enumerate(to_attach):
+            inserted = await db.fetchrow(
+                """
+                INSERT INTO exam_question (
+                    exam_id,
+                    question_id,
+                    question_number,
+                    marks,
+                    is_mandatory
+                )
+                VALUES ($1, $2, $3, $4, FALSE)
+                ON CONFLICT (exam_id, question_id) DO NOTHING
+                RETURNING question_id
+                """,
+                exam_id,
+                selection.question_id,
+                next_number + offset,
+                selection.marks,
+            )
+            if inserted is not None:
+                added_count += 1
+                attached_ids.append(int(inserted["question_id"]))
 
-    total_marks_row = await db.fetchrow(
-        """
-        SELECT COALESCE(SUM(marks), 0) AS total_marks
-        FROM exam_question
-        WHERE exam_id = $1
-        """,
-        exam_id,
-    )
-    total_marks = Decimal(str(total_marks_row["total_marks"]))
-    await db.execute(
-        """
-        UPDATE exam
-        SET total_marks = $2
-        WHERE exam_id = $1
-        """,
-        exam_id,
-        total_marks,
-    )
+        if attached_ids:
+            await update_question_usage(db, attached_ids, exam_id)
+
+        total_marks_row = await db.fetchrow(
+            """
+            SELECT COALESCE(SUM(marks), 0) AS total_marks
+            FROM exam_question
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+        total_marks = Decimal(str(total_marks_row["total_marks"]))
+        await db.execute(
+            """
+            UPDATE exam
+            SET total_marks = $2
+            WHERE exam_id = $1
+            """,
+            exam_id,
+            total_marks,
+        )
 
     breakdown = _empty_difficulty_counts()
     for selection in selections:

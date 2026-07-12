@@ -663,7 +663,8 @@ async def preview_question_selection(
     """
     Dry-run automatic question selection without attaching questions to the exam.
     """
-    await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
     request = payload or ExamAutoGenerateRequest()
 
     validation = await validate_question_pool(db, exam_id)
