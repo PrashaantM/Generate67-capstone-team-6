@@ -171,6 +171,50 @@ it('creates a course offering', async () => {
   })
 })
 
+it('shows backend validation message when course offering creation fails', async () => {
+  const user = userEvent.setup()
+  createCourseOffering.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'A course offering with this section, term, and year already exists.',
+      },
+    },
+  })
+
+  renderCourseDetail()
+
+  await user.click(await screen.findByRole('button', { name: /\+ create offering/i }))
+
+  const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
+
+  await user.click(within(modal).getByLabelText('Winter Term 1'))
+  await user.type(within(modal).getByLabelText(/year/i), '2026')
+  await user.type(within(modal).getByLabelText(/section/i), '001')
+
+  await user.click(within(modal).getByRole('button', { name: /create offering/i }))
+
+  expect(await screen.findAllByText('A course offering with this section, term, and year already exists.')).toHaveLength(1)
+})
+
+it('shows fallback message when course offering creation fails without backend detail', async () => {
+  const user = userEvent.setup()
+  createCourseOffering.mockRejectedValue(new Error('Network error'))
+
+  renderCourseDetail()
+
+  await user.click(await screen.findByRole('button', { name: /\+ create offering/i }))
+
+  const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
+
+  await user.click(within(modal).getByLabelText('Winter Term 1'))
+  await user.type(within(modal).getByLabelText(/year/i), '2026')
+  await user.type(within(modal).getByLabelText(/section/i), '001')
+
+  await user.click(within(modal).getByRole('button', { name: /create offering/i }))
+
+  expect(await screen.findAllByText('Failed to create course offering.')).toHaveLength(1)
+})
+
 it('edits a course offering', async () => {
   const user = userEvent.setup()
   updateCourseOffering.mockResolvedValue({ data: offerings[0] })
@@ -200,6 +244,52 @@ it('edits a course offering', async () => {
   })
 })
 
+it('shows backend validation message when course offering update fails', async () => {
+  const user = userEvent.setup()
+  updateCourseOffering.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'A course offering with this section, term, and year already exists.',
+      },
+    },
+  })
+
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+  const modal = screen.getByRole('heading', { name: 'Edit Course Offering' }).closest('div')
+
+  const sectionInput = within(modal).getByLabelText(/section/i)
+  await user.clear(sectionInput)
+  await user.type(sectionInput, '002')
+
+  await user.click(within(modal).getByRole('button', { name: /save offering/i }))
+
+  expect(await screen.findAllByText('A course offering with this section, term, and year already exists.')).toHaveLength(1)
+})
+
+it('shows fallback message when course offering update fails without backend detail', async () => {
+  const user = userEvent.setup()
+  updateCourseOffering.mockRejectedValue(new Error('Network error'))
+
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+  const modal = screen.getByRole('heading', { name: 'Edit Course Offering' }).closest('div')
+
+  const sectionInput = within(modal).getByLabelText(/section/i)
+  await user.clear(sectionInput)
+  await user.type(sectionInput, '003')
+
+  await user.click(within(modal).getByRole('button', { name: /save offering/i }))
+
+  expect(await screen.findAllByText('Failed to update course offering.')).toHaveLength(1)
+})
+
 it('archives an active course offering', async () => {
   const user = userEvent.setup()
   archiveCourseOffering.mockResolvedValue({ data: { ...offerings[0], status: 'archived' } })
@@ -226,6 +316,29 @@ it('unarchives an archived course offering', async () => {
   await waitFor(() => {
     expect(unarchiveCourseOffering).toHaveBeenCalledWith('1', 11)
   })
+})
+
+it('disables offering actions when the course is archived but the offering is still active', async () => {
+  fetchCourse.mockResolvedValue({ data: { ...course, status: 'archived' } })
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{ ...offerings[0], status: 'active' }],
+  })
+
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
+})
+
+it('does not disable offering actions when both the course and offering are active', async () => {
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+
+  expect(screen.getByRole('button', { name: 'Edit' })).not.toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Archive' })).not.toBeDisabled()
 })
 
 it('allows multiple terms to be selected for an offering', async () => {

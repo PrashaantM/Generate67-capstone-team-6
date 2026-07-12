@@ -18,7 +18,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 1fr);
   gap: 1.5rem;
 }
 
@@ -158,12 +158,27 @@
 
 .historyRow {
   display: grid;
-  grid-template-columns: 1.5fr 1fr auto;
+  grid-template-columns: 1.2fr 1.6fr auto;
   gap: 0.75rem;
   align-items: center;
   padding: 0.85rem 1rem;
   border-bottom: 1px solid #f1f5f9;
   font-size: 0.9rem;
+}
+
+.historyRow span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.historyHeaderRow {
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: #f8fafc;
 }
 
 .badge,

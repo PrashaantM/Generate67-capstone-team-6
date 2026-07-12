@@ -16,3 +16,8 @@ export async function uploadExamResults(examId, file) {
 
   return response.data;
 }
+
+export async function getResultUploadHistory(examId) {
+  const response = await api.get(`/results/exams/${examId}/uploads`);
+  return response.data;
+}

@@ -114,21 +114,31 @@ def offering_id(db_connection, instructor_user):
 
     try:
         with db_connection.cursor() as cursor:
-            # question/answer_option aren't reachable from course via FK cascade,
-            # so capture their ids before the cascade deletes exam_question.
+            # Questions aren't owned by a course, so capture those reached through
+            # either its exams or question banks before deleting the linking rows.
             cursor.execute(
                 """
-                SELECT DISTINCT eq.question_id
-                FROM exam_question eq
-                JOIN exam e ON e.exam_id = eq.exam_id
-                WHERE e.offering_id = %s
+                SELECT DISTINCT question_id
+                FROM (
+                    SELECT eq.question_id
+                    FROM exam_question eq
+                    JOIN exam e ON e.exam_id = eq.exam_id
+                    WHERE e.offering_id = %s
+                    UNION
+                    SELECT qbq.question_id
+                    FROM question_bank_question qbq
+                    JOIN question_bank qb ON qb.bank_id = qbq.bank_id
+                    WHERE qb.course_id = %s
+                ) linked_questions
                 """,
-                (offering_id,),
+                (offering_id, course_id),
             )
             question_ids = [row[0] for row in cursor.fetchall()]
 
             # course_offering -> exam -> {exam_question, exam_variant, ...} all cascade.
             cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+            # question_bank must be removed explicitly before its parent course.
+            cursor.execute("DELETE FROM question_bank WHERE course_id = %s", (course_id,))
             cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id,))
 
             if question_ids:

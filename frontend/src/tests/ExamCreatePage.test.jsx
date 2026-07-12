@@ -7,6 +7,11 @@ vi.mock('../api/client', () => ({
   createExam: vi.fn(),
   fetchExamById: vi.fn(),
   fetchExams: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback = 'Something went wrong.') => {
+    const detail = error?.response?.data?.detail
+    if (typeof detail === 'string') return detail
+    return fallback
+  }),
   updateExam: vi.fn(),
 }))
 
@@ -178,6 +183,31 @@ it('creates draft exam from metadata and navigates to builder', async () => {
   expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
 })
 
+it('shows backend validation message when exam creation fails', async () => {
+  createExam.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'An exam with this title already exists for this offering.',
+      },
+    },
+  })
+
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Feature 11 Demo Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('An exam with this title already exists for this offering.')
+})
+
 it('requires an exam title before creating', async () => {
   renderPage()
 
@@ -229,6 +259,31 @@ it('edits existing exam metadata and returns to exam list', async () => {
 
   expect(createExam).not.toHaveBeenCalled()
   expect(await screen.findByRole('heading', { name: 'Exam list opened' })).toBeInTheDocument()
+})
+
+it('shows backend validation message when exam update fails', async () => {
+  updateExam.mockRejectedValue({
+    response: {
+      data: {
+        detail: 'An exam with this title already exists for this offering.',
+      },
+    },
+  })
+
+  renderPage('/exams/36/edit')
+
+  expect(await screen.findByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Archived Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save Metadata' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('An exam with this title already exists for this offering.')
 })
 
 
