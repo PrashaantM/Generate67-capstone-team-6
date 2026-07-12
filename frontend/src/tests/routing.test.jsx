@@ -56,8 +56,8 @@ function makeJwt(payload) {
 }
 
 function renderAt(path, { token, role } = {}) {
-  if (token) localStorage.setItem('token', token)
-  if (role) localStorage.setItem('role', role)
+  if (token) sessionStorage.setItem('token', token)
+  if (role) sessionStorage.setItem('role', role)
   render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
@@ -67,7 +67,7 @@ function renderAt(path, { token, role } = {}) {
   )
 }
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => sessionStorage.clear())
 
 // --- login route ---
 

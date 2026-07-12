@@ -78,12 +78,26 @@ def send_email(to_email: str, subject: str, text_body: str) -> bool:
         return False
 
 
-def send_password_reset_email(to_email: str, reset_url: str, expiry_minutes: int) -> bool:
+def send_password_reset_email(to_email: str, otp_code: str, expiry_minutes: int) -> bool:
     subject = "Reset your ExamForge password"
     body = (
         "We received a request to reset your ExamForge password.\n\n"
-        f"Reset your password using the link below:\n{reset_url}\n\n"
-        f"This link expires in {expiry_minutes} minutes.\n\n"
+        f"Your verification code is: {otp_code}\n\n"
+        f"This code expires in {expiry_minutes} minutes.\n\n"
         "If you did not request a password reset, you can safely ignore this email."
+    )
+    return send_email(to_email, subject, body)
+
+
+def send_account_activation_email(
+    to_email: str, otp_code: str, expiry_minutes: int, activation_url: str
+) -> bool:
+    subject = "Activate your ExamForge account"
+    body = (
+        "An ExamForge instructor account has been created for you.\n\n"
+        f"Your activation code is: {otp_code}\n\n"
+        f"This code expires in {expiry_minutes} minutes.\n\n"
+        f"Go to {activation_url} and enter the code above along with a new "
+        "password to finish setting up your account."
     )
     return send_email(to_email, subject, body)

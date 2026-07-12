@@ -8,6 +8,10 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database import get_db
+from app.schemas.account_activation import (
+    AccountActivationConfirmRequest,
+    AccountActivationConfirmResponse,
+)
 from app.schemas.auth import LoginRequest, LoginResponse
 from app.schemas.password_reset import (
     PasswordResetConfirmRequest,
@@ -19,10 +23,8 @@ from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
 from app.services.email_service import send_password_reset_email
+from app.services.otp import MAX_OTP_ATTEMPTS, generate_otp_code, hash_otp_code
 from app.services.password_reset import (
-    build_reset_url,
-    generate_reset_token,
-    hash_reset_token,
     is_development_environment,
     reset_token_expires_at,
     reset_token_expiry_minutes,
@@ -37,6 +39,8 @@ _PASSWORD_RESET_REQUEST_MESSAGE = (
     "If an active instructor account exists for that email, "
     "password reset instructions have been sent."
 )
+_INVALID_RESET_CODE_MESSAGE = "Invalid or expired verification code"
+_INVALID_ACTIVATION_CODE_MESSAGE = "Invalid or expired activation code"
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -46,7 +50,8 @@ async def login(
 ):
     user = await db.fetchrow(
         """
-        SELECT user_id, first_name, last_name, email, password_hash, role, is_active
+        SELECT user_id, first_name, last_name, email, password_hash, role,
+               is_active, activated_at
         FROM "user"
         WHERE email = $1
         """,
@@ -82,6 +87,23 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
+        )
+
+    if user["activated_at"] is None:
+        await write_audit_log(
+            db,
+            action="auth.login.failure",
+            success=False,
+            actor_user_id=user["user_id"],
+            actor_email=user["email"],
+            target_type="user",
+            target_id=user["user_id"],
+            target_label=user["email"],
+            details="not_activated",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account has not been activated yet. Check your email for an activation code.",
         )
 
     if not verify_password(
@@ -163,10 +185,10 @@ async def request_password_reset(
         payload.email,
     )
 
-    reset_url = None
+    dev_otp = None
     if user is not None:
-        raw_token = generate_reset_token()
-        token_hash = hash_reset_token(raw_token)
+        otp_code = generate_otp_code()
+        token_hash = hash_otp_code(otp_code)
         expires_at = reset_token_expires_at()
 
         await db.execute(
@@ -187,10 +209,9 @@ async def request_password_reset(
             expires_at,
         )
 
-        generated_reset_url = build_reset_url(raw_token)
         email_sent = send_password_reset_email(
             payload.email,
-            generated_reset_url,
+            otp_code,
             reset_token_expiry_minutes(),
         )
         if not email_sent:
@@ -200,11 +221,11 @@ async def request_password_reset(
             )
 
         if is_development_environment():
-            reset_url = generated_reset_url
+            dev_otp = otp_code
 
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
-        "reset_url": reset_url,
+        "dev_otp": dev_otp,
     }
 
 
@@ -216,38 +237,46 @@ async def confirm_password_reset(
     payload: PasswordResetConfirmRequest,
     db=Depends(get_db),
 ):
-    """Set a new password using a valid, unexpired reset token."""
-    token_hash = hash_reset_token(payload.token)
+    """Set a new password using a valid, unexpired verification code."""
     now = datetime.utcnow()
 
     row = await db.fetchrow(
         """
-        SELECT prt.token_id, prt.user_id, prt.expires_at, prt.used_at, u.role, u.is_active
+        SELECT prt.token_id, prt.token_hash, prt.expires_at, prt.used_at,
+               prt.attempt_count, u.user_id, u.role, u.is_active
         FROM password_reset_token prt
         JOIN "user" u ON u.user_id = prt.user_id
-        WHERE prt.token_hash = $1
+        WHERE u.email = $1
+        ORDER BY prt.created_at DESC
+        LIMIT 1
         """,
-        token_hash,
+        payload.email,
     )
 
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token",
-        )
+    invalid = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=_INVALID_RESET_CODE_MESSAGE,
+    )
 
-    expires_at = row["expires_at"]
-    if row["used_at"] is not None or expires_at <= now:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token",
-        )
+    if row is None or row["used_at"] is not None or row["expires_at"] <= now:
+        raise invalid
 
     if row["role"] != "instructor" or not row["is_active"]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token",
+        raise invalid
+
+    if row["attempt_count"] >= MAX_OTP_ATTEMPTS:
+        raise invalid
+
+    if hash_otp_code(payload.otp_code) != row["token_hash"]:
+        await db.execute(
+            """
+            UPDATE password_reset_token
+            SET attempt_count = attempt_count + 1
+            WHERE token_id = $1
+            """,
+            row["token_id"],
         )
+        raise invalid
 
     password_hash = hash_password(payload.new_password)
 
@@ -278,3 +307,87 @@ async def confirm_password_reset(
         )
 
     return {"message": "Password updated successfully"}
+
+
+@router.post(
+    "/account-activation/confirm",
+    response_model=AccountActivationConfirmResponse,
+)
+async def confirm_account_activation(
+    payload: AccountActivationConfirmRequest,
+    db=Depends(get_db),
+):
+    """
+    Complete activation of an admin-created instructor account: verify the
+    emailed code and set the instructor's own password.
+    """
+    now = datetime.utcnow()
+
+    row = await db.fetchrow(
+        """
+        SELECT aat.token_id, aat.token_hash, aat.expires_at, aat.used_at,
+               aat.attempt_count, u.user_id, u.role, u.is_active, u.activated_at
+        FROM account_activation_token aat
+        JOIN "user" u ON u.user_id = aat.user_id
+        WHERE u.email = $1
+        ORDER BY aat.created_at DESC
+        LIMIT 1
+        """,
+        payload.email,
+    )
+
+    invalid = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=_INVALID_ACTIVATION_CODE_MESSAGE,
+    )
+
+    if row is None or row["used_at"] is not None or row["expires_at"] <= now:
+        raise invalid
+
+    if row["role"] != "instructor" or not row["is_active"] or row["activated_at"] is not None:
+        raise invalid
+
+    if row["attempt_count"] >= MAX_OTP_ATTEMPTS:
+        raise invalid
+
+    if hash_otp_code(payload.otp_code) != row["token_hash"]:
+        await db.execute(
+            """
+            UPDATE account_activation_token
+            SET attempt_count = attempt_count + 1
+            WHERE token_id = $1
+            """,
+            row["token_id"],
+        )
+        raise invalid
+
+    password_hash = hash_password(payload.new_password)
+
+    async with db.transaction():
+        await db.execute(
+            'UPDATE "user" SET password_hash = $1, activated_at = $2 WHERE user_id = $3',
+            password_hash,
+            now,
+            row["user_id"],
+        )
+        await db.execute(
+            """
+            UPDATE account_activation_token
+            SET used_at = $1
+            WHERE token_id = $2
+            """,
+            now,
+            row["token_id"],
+        )
+        await db.execute(
+            """
+            DELETE FROM account_activation_token
+            WHERE user_id = $1
+              AND token_id <> $2
+              AND used_at IS NULL
+            """,
+            row["user_id"],
+            row["token_id"],
+        )
+
+    return {"message": "Account activated successfully"}

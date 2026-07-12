@@ -1,12 +1,16 @@
 """
-Tests for the password reset email service.
+Tests for the password reset / account activation email service.
 """
 
 import smtplib
 
 import pytest
 
-from app.services.email_service import send_email, send_password_reset_email
+from app.services.email_service import (
+    send_account_activation_email,
+    send_email,
+    send_password_reset_email,
+)
 
 
 def test_send_email_console_backend_logs_and_returns_true(monkeypatch, caplog):
@@ -160,7 +164,7 @@ def test_email_backend_explicit_override_wins_over_environment(monkeypatch):
     assert called.get("used") is True
 
 
-def test_send_password_reset_email_includes_url_and_expiry(monkeypatch):
+def test_send_password_reset_email_includes_code_and_expiry(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "development")
     monkeypatch.delenv("EMAIL_BACKEND", raising=False)
 
@@ -180,12 +184,45 @@ def test_send_password_reset_email_includes_url_and_expiry(monkeypatch):
 
     result = email_service.send_password_reset_email(
         "instructor@example.com",
-        "http://localhost:5173/reset-password?token=abc123",
+        "123456",
         30,
     )
 
     assert result is True
     assert captured["to_email"] == "instructor@example.com"
     assert "reset" in captured["subject"].lower()
-    assert "http://localhost:5173/reset-password?token=abc123" in captured["text_body"]
+    assert "123456" in captured["text_body"]
     assert "30 minutes" in captured["text_body"]
+
+
+def test_send_account_activation_email_includes_code_link_and_expiry(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    captured = {}
+
+    def _fake_send_email(to_email, subject, text_body):
+        captured["to_email"] = to_email
+        captured["subject"] = subject
+        captured["text_body"] = text_body
+        return True
+
+    monkeypatch.setattr(
+        "app.services.email_service.send_email", _fake_send_email
+    )
+
+    from app.services import email_service
+
+    result = email_service.send_account_activation_email(
+        "instructor@example.com",
+        "654321",
+        1440,
+        "http://localhost:5173/activate-account?email=instructor%40example.com",
+    )
+
+    assert result is True
+    assert captured["to_email"] == "instructor@example.com"
+    assert "activat" in captured["subject"].lower()
+    assert "654321" in captured["text_body"]
+    assert "1440 minutes" in captured["text_body"]
+    assert "http://localhost:5173/activate-account?email=instructor%40example.com" in captured["text_body"]

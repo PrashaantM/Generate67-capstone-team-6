@@ -19,9 +19,9 @@ def test_password_reset_request_sends_email_for_active_instructor(client, monkey
 
     captured = {}
 
-    def _fake_send_password_reset_email(to_email, reset_url, expiry_minutes):
+    def _fake_send_password_reset_email(to_email, otp_code, expiry_minutes):
         captured["to_email"] = to_email
-        captured["reset_url"] = reset_url
+        captured["otp_code"] = otp_code
         captured["expiry_minutes"] = expiry_minutes
         return True
 
@@ -37,7 +37,8 @@ def test_password_reset_request_sends_email_for_active_instructor(client, monkey
 
     assert response.status_code == 200
     assert captured["to_email"] == "instructor@example.com"
-    assert "token=" in captured["reset_url"]
+    assert len(captured["otp_code"]) == 6
+    assert captured["otp_code"].isdigit()
     assert captured["expiry_minutes"] > 0
 
 
@@ -107,9 +108,9 @@ def test_password_reset_request_still_returns_generic_success_when_email_deliver
     assert response.status_code == 200
     body = response.json()
     assert "password reset instructions" in body["message"].lower()
-    # A valid token was still issued even though delivery failed.
-    assert body["reset_url"]
-    assert "token=" in body["reset_url"]
+    # A valid code was still issued even though delivery failed.
+    assert body["dev_otp"]
+    assert len(body["dev_otp"]) == 6
 
 
 def test_password_reset_request_invalid_email_format_returns_422(client):

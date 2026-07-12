@@ -26,7 +26,7 @@ function renderProvider() {
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
 })
 
 // --- login ---
@@ -35,14 +35,14 @@ it('login stores JWT successfully', () => {
   const token = makeJwt({ sub: '1' })
   renderProvider()
   act(() => capturedAuth.login(token, 'admin'))
-  expect(localStorage.getItem('token')).toBe(token)
+  expect(sessionStorage.getItem('token')).toBe(token)
 })
 
 it('login stores role successfully', () => {
   const token = makeJwt({ sub: '1' })
   renderProvider()
   act(() => capturedAuth.login(token, 'admin'))
-  expect(localStorage.getItem('role')).toBe('admin')
+  expect(sessionStorage.getItem('role')).toBe('admin')
 })
 
 it('auth state updates after login', () => {
@@ -57,33 +57,33 @@ it('auth state updates after login', () => {
 
 it('logout clears JWT', () => {
   const token = makeJwt({ sub: '123' })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'admin')
   renderProvider()
   act(() => capturedAuth.logout())
-  expect(localStorage.getItem('token')).toBeNull()
+  expect(sessionStorage.getItem('token')).toBeNull()
 })
 
 it('logout clears role', () => {
   const token = makeJwt({ sub: '123' })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'admin')
   renderProvider()
   act(() => capturedAuth.logout())
-  expect(localStorage.getItem('role')).toBeNull()
+  expect(sessionStorage.getItem('role')).toBeNull()
 })
 
 // --- refresh / restore ---
 
-it('refresh restores JWT from localStorage', () => {
+it('refresh restores JWT from sessionStorage', () => {
   const token = makeJwt({ sub: '123' })
-  localStorage.setItem('token', token)
+  sessionStorage.setItem('token', token)
   renderProvider()
   expect(capturedAuth.token).toBe(token)
 })
 
-it('refresh restores role from localStorage', () => {
-  localStorage.setItem('role', 'admin')
+it('refresh restores role from sessionStorage', () => {
+  sessionStorage.setItem('role', 'admin')
   renderProvider()
   expect(capturedAuth.role).toBe('admin')
 })
@@ -92,18 +92,18 @@ it('refresh restores role from localStorage', () => {
 
 it('expired token invalidates session', async () => {
   const expired = makeJwt({ exp: Math.floor(Date.now() / 1000) - 3600 })
-  localStorage.setItem('token', expired)
+  sessionStorage.setItem('token', expired)
   renderProvider()
   await waitFor(() => expect(capturedAuth.token).toBeNull())
 })
 
 it('expired token logs user out', async () => {
   const expired = makeJwt({ exp: Math.floor(Date.now() / 1000) - 3600 })
-  localStorage.setItem('token', expired)
-  localStorage.setItem('role', 'admin')
+  sessionStorage.setItem('token', expired)
+  sessionStorage.setItem('role', 'admin')
   renderProvider()
   await waitFor(() => {
-    expect(localStorage.getItem('token')).toBeNull()
-    expect(localStorage.getItem('role')).toBeNull()
+    expect(sessionStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('role')).toBeNull()
   })
 })
