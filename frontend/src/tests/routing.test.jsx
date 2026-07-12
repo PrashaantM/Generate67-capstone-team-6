@@ -78,7 +78,7 @@ it('login route renders successfully', () => {
 
 it('forgot password route renders successfully', () => {
   renderAt('/forgot-password')
-  expect(screen.getByRole('button', { name: 'Send Reset Link' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
 })
 
 it('reset password route renders successfully', () => {
