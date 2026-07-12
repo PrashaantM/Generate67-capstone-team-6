@@ -1,4 +1,5 @@
 import React from "react"
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
@@ -87,28 +88,38 @@ function getPageTitle(pathname) {
   return PAGE_TITLES[pathname] ?? 'ExamForge'
 }
 
-function decodePayload(token) {
-  const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-  return JSON.parse(atob(part))
+function getInitials(user) {
+  if (!user) return '??'
+  const first = user.first_name?.[0] ?? ''
+  const last = user.last_name?.[0] ?? ''
+  return (first + last).toUpperCase() || '??'
 }
 
-function getInitials(token) {
-  try {
-    const payload = decodePayload(token)
-    const email = payload.sub || payload.email || ''
-    return email.slice(0, 2).toUpperCase() || '??'
-  } catch {
-    return '??'
-  }
-}
+function ProfilePopup({ user, roleLabel, onClose }) {
+  return (
+    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="profile-title" onClick={onClose}>
+      <div className={styles.profileModal} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.profileModalHeader}>
+          <div className={styles.userAvatar}>{getInitials(user)}</div>
+          <div>
+            <h2 id="profile-title" className={styles.profileModalTitle}>
+              {user ? `${user.first_name} ${user.last_name}` : 'Account'}
+            </h2>
+            <span className={styles.profileModalRole}>{roleLabel}</span>
+          </div>
+        </div>
 
-function getEmail(token) {
-  try {
-    const payload = decodePayload(token)
-    return payload.sub || payload.email || 'User'
-  } catch {
-    return 'User'
-  }
+        <div className={styles.profileField}>
+          <div className={styles.label}>Email</div>
+          <div className={styles.profileValue}>{user?.email ?? '—'}</div>
+        </div>
+
+        <button className={styles.profileCloseBtn} onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -116,13 +127,14 @@ function getEmail(token) {
 /* ------------------------------------------------------------------ */
 
 export default function Layout() {
-  const { role, token, logout } = useAuth()
+  const { role, user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const [showProfile, setShowProfile] = useState(false)
 
   const navGroups = role === 'admin' ? ADMIN_NAV : INSTRUCTOR_NAV
-  const initials = token ? getInitials(token) : '??'
-  const email = token ? getEmail(token) : ''
+  const initials = getInitials(user)
+  const email = user?.email ?? ''
   const roleLabel = role === 'admin' ? 'Administrator' : 'Instructor'
   const pageTitle = getPageTitle(location.pathname)
 
@@ -164,16 +176,27 @@ export default function Layout() {
         </nav>
 
         <div className={styles.sidebarBottom}>
-          <div className={styles.userAvatar}>{initials}</div>
-          <div className={styles.userInfo}>
-            <div className={styles.userName}>{email}</div>
-            <div className={styles.userRole}>{roleLabel}</div>
-          </div>
+          <button
+            type="button"
+            className={styles.profileTrigger}
+            onClick={() => setShowProfile(true)}
+            aria-haspopup="dialog"
+          >
+            <div className={styles.userAvatar}>{initials}</div>
+            <div className={styles.userInfo}>
+              <div className={styles.userName}>{email}</div>
+              <div className={styles.userRole}>{roleLabel}</div>
+            </div>
+          </button>
           <button className={styles.logoutBtn} onClick={handleLogout}>
             Log out
           </button>
         </div>
       </aside>
+
+      {showProfile && (
+        <ProfilePopup user={user} roleLabel={roleLabel} onClose={() => setShowProfile(false)} />
+      )}
 
       {/* --------------------------- main --------------------------- */}
       <div className={styles.mainArea}>

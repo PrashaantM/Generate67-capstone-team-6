@@ -16,6 +16,10 @@ function isTokenExpired(token) {
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem('token'))
   const [role, setRole] = useState(() => localStorage.getItem('role'))
+  const [user, setUser] = useState(() => {
+    const stored = localStorage.getItem('user')
+    return stored ? JSON.parse(stored) : null
+  })
 
   useEffect(() => {
     if (token && isTokenExpired(token)) {
@@ -23,22 +27,26 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  function login(newToken, newRole) {
+  function login(newToken, newRole, newUser) {
     localStorage.setItem('token', newToken)
     localStorage.setItem('role', newRole)
+    localStorage.setItem('user', JSON.stringify(newUser))
     setToken(newToken)
     setRole(newRole)
+    setUser(newUser)
   }
 
   function logout() {
     localStorage.removeItem('token')
     localStorage.removeItem('role')
+    localStorage.removeItem('user')
     setToken(null)
     setRole(null)
+    setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ token, role, login, logout }}>
+    <AuthContext.Provider value={{ token, role, user, login, logout }}>
       {children}
     </AuthContext.Provider>
   )
