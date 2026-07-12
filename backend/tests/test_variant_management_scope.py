@@ -103,18 +103,14 @@ class TestVariantManagementScope:
 
         assert response.status_code == 200
 
-    def test_regenerate_variants_allowed(self, client):
-        mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = _owner_side_effect()
+    def test_regenerate_variants_not_allowed(self, client):
+        response = client.patch(
+            "/api/v1/exams/10/variants",
+            headers=INSTRUCTOR_HEADERS,
+            json={"count": 2, "strategy": "both"},
+        )
 
-        with db_override(mock_db):
-            response = client.patch(
-                "/api/v1/exams/10/variants",
-                headers=INSTRUCTOR_HEADERS,
-                json={"count": 2, "strategy": "both"},
-            )
-
-        assert response.status_code != 405
+        assert response.status_code == 405
 
     def test_patch_single_variant_not_allowed(self, client):
         mock_db = AsyncMock()

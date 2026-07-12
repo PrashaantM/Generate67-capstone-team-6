@@ -1,0 +1,535 @@
+"""
+Automatic exam question selection from linked question pools.
+
+Issue #5 Sub-tasks 5.1–5.2: parametric exam construction.
+Implements FR4.1 pool substitution driven by UR2.9 exam_construction_config.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any
+
+import asyncpg
+
+DIFFICULTY_LEVELS = ("easy", "medium", "hard")
+DEFAULT_MARKS_BY_DIFFICULTY: dict[str, Decimal] = {
+    "easy": Decimal("1"),
+    "medium": Decimal("2"),
+    "hard": Decimal("3"),
+}
+
+
+@dataclass(frozen=True)
+class QuestionSelection:
+    question_id: int
+    difficulty: str
+    marks: Decimal
+    is_mandatory: bool
+    question_text: str | None = None
+
+
+@dataclass
+class ValidationResult:
+    is_valid: bool
+    required: dict[str, int] = field(default_factory=dict)
+    available: dict[str, int] = field(default_factory=dict)
+    missing: dict[str, int] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+class NoPoolsLinkedError(LookupError):
+    """Raised when an exam has no linked question pools (FR4.1 prerequisite)."""
+
+
+class MissingConstructionConfigError(LookupError):
+    """Raised when exam_construction_config is missing or incomplete."""
+
+
+class InsufficientQuestionsError(ValueError):
+    """Raised when linked pools cannot satisfy the UR2.9 difficulty distribution."""
+
+    def __init__(self, required: dict[str, int], available: dict[str, int]):
+        self.required = required
+        self.available = available
+        missing = {
+            level: required[level] - available.get(level, 0)
+            for level in DIFFICULTY_LEVELS
+            if required.get(level, 0) > available.get(level, 0)
+        }
+        parts = [f"need {count} more {level}" for level, count in missing.items()]
+        message = "Insufficient questions for difficulty distribution"
+        if parts:
+            message += ": " + ", ".join(parts)
+        super().__init__(message)
+
+
+def _parse_jsonb(value: Any) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        return json.loads(value)
+    return dict(value)
+
+
+def _empty_difficulty_counts() -> dict[str, int]:
+    return {level: 0 for level in DIFFICULTY_LEVELS}
+
+
+def normalize_distribution(distribution: dict[str, Any]) -> dict[str, int]:
+    normalized = _empty_difficulty_counts()
+    for level in DIFFICULTY_LEVELS:
+        raw = distribution.get(level, 0)
+        normalized[level] = int(raw) if raw is not None else 0
+    return normalized
+
+
+def calculate_marks_by_difficulty(
+    difficulty: str,
+    marks_by_difficulty: dict[str, Decimal] | None = None,
+) -> Decimal:
+    lookup = marks_by_difficulty or DEFAULT_MARKS_BY_DIFFICULTY
+    return lookup.get(difficulty, Decimal("1"))
+
+
+def apply_difficulty_distribution(
+    available_by_difficulty: dict[str, list[dict[str, Any]]],
+    distribution: dict[str, int],
+    rng: random.Random,
+) -> list[dict[str, Any]]:
+    selected: list[dict[str, Any]] = []
+    for level in DIFFICULTY_LEVELS:
+        count = distribution.get(level, 0)
+        if count <= 0:
+            continue
+        pool = available_by_difficulty.get(level, [])
+        if len(pool) < count:
+            raise InsufficientQuestionsError(distribution, {level: len(pool)})
+        selected.extend(rng.sample(pool, count))
+    return selected
+
+
+async def _fetch_construction_config(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> dict[str, Any]:
+    row = await db.fetchrow(
+        """
+        SELECT
+            exam_id,
+            number_of_versions,
+            questions_per_exam,
+            shuffle_questions,
+            shuffle_answers,
+            difficulty_distribution
+        FROM exam_construction_config
+        WHERE exam_id = $1
+        """,
+        exam_id,
+    )
+    if not row:
+        raise MissingConstructionConfigError(
+            f"No construction config found for exam {exam_id}"
+        )
+    config = dict(row)
+    config["difficulty_distribution"] = normalize_distribution(
+        _parse_jsonb(config.get("difficulty_distribution"))
+    )
+    return config
+
+
+async def _fetch_linked_pools(db: asyncpg.Connection, exam_id: int) -> list[dict[str, Any]]:
+    rows = await db.fetch(
+        """
+        SELECT
+            p.pool_id,
+            p.exam_id,
+            p.bank_id,
+            p.questions_to_draw,
+            p.difficulty_distribution,
+            qb.bank_name
+        FROM exam_question_pool p
+        JOIN question_bank qb ON qb.bank_id = p.bank_id
+        WHERE p.exam_id = $1
+        ORDER BY p.pool_id
+        """,
+        exam_id,
+    )
+    pools = []
+    for row in rows:
+        pool = dict(row)
+        pool["difficulty_distribution"] = normalize_distribution(
+            _parse_jsonb(pool.get("difficulty_distribution"))
+        )
+        pools.append(pool)
+    return pools
+
+
+async def _fetch_mandatory_questions(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> list[dict[str, Any]]:
+    rows = await db.fetch(
+        """
+        SELECT
+            eq.question_id,
+            eq.question_number,
+            eq.marks,
+            q.difficulty,
+            q.question_text
+        FROM exam_question eq
+        JOIN question q ON q.question_id = eq.question_id
+        WHERE eq.exam_id = $1
+          AND eq.is_mandatory = TRUE
+        ORDER BY eq.question_number
+        """,
+        exam_id,
+    )
+    return [dict(row) for row in rows]
+
+
+async def _fetch_available_questions_from_pools(
+    db: asyncpg.Connection,
+    exam_id: int,
+    *,
+    exclude_question_ids: set[int],
+) -> dict[str, list[dict[str, Any]]]:
+    rows = await db.fetch(
+        """
+        SELECT DISTINCT ON (q.question_id)
+            q.question_id,
+            q.question_text,
+            q.difficulty,
+            q.usage_count
+        FROM exam_question_pool ep
+        JOIN question_bank_question qbq ON qbq.bank_id = ep.bank_id
+        JOIN question q ON q.question_id = qbq.question_id
+        WHERE ep.exam_id = $1
+          AND q.status = 'active'
+          AND q.difficulty IS NOT NULL
+          AND q.question_id != ALL($2::int[])
+        ORDER BY q.question_id, q.usage_count ASC, q.question_id ASC
+        """,
+        exam_id,
+        list(exclude_question_ids),
+    )
+
+    grouped = {level: [] for level in DIFFICULTY_LEVELS}
+    for row in rows:
+        difficulty = row["difficulty"]
+        if difficulty in grouped:
+            grouped[difficulty].append(dict(row))
+    return grouped
+
+
+def _validate_distribution_against_config(
+    distribution: dict[str, int],
+    questions_per_exam: int,
+) -> list[str]:
+    errors: list[str] = []
+    total = sum(distribution.values())
+    if total != questions_per_exam:
+        errors.append(
+            f"Difficulty distribution ({total}) must equal questions_per_exam "
+            f"({questions_per_exam})."
+        )
+    for level in DIFFICULTY_LEVELS:
+        if distribution.get(level, 0) < 0:
+            errors.append(f"{level} count cannot be negative.")
+    return errors
+
+
+def _remaining_distribution_after_mandatory(
+    distribution: dict[str, int],
+    mandatory_by_difficulty: dict[str, int],
+) -> dict[str, int]:
+    remaining = _empty_difficulty_counts()
+    for level in DIFFICULTY_LEVELS:
+        remaining[level] = max(0, distribution.get(level, 0) - mandatory_by_difficulty.get(level, 0))
+    return remaining
+
+
+def _mandatory_difficulty_errors(mandatory_rows: list[dict[str, Any]]) -> list[str]:
+    errors: list[str] = []
+    for row in mandatory_rows:
+        difficulty = row.get("difficulty")
+        if difficulty not in DIFFICULTY_LEVELS:
+            errors.append(
+                f"Mandatory question {row['question_id']} must have difficulty "
+                f"easy, medium, or hard."
+            )
+    return errors
+
+
+async def validate_question_pool(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> ValidationResult:
+    result = ValidationResult(is_valid=True)
+
+    try:
+        config = await _fetch_construction_config(db, exam_id)
+    except MissingConstructionConfigError as exc:
+        result.is_valid = False
+        result.errors.append(str(exc))
+        return result
+
+    pools = await _fetch_linked_pools(db, exam_id)
+    if not pools:
+        result.is_valid = False
+        result.errors.append(
+            "At least one question pool must be linked to the exam."
+        )
+        return result
+
+    distribution = config["difficulty_distribution"]
+    questions_per_exam = int(config["questions_per_exam"])
+    result.errors.extend(_validate_distribution_against_config(distribution, questions_per_exam))
+    if result.errors:
+        result.is_valid = False
+        return result
+
+    mandatory = await _fetch_mandatory_questions(db, exam_id)
+    mandatory_ids = {row["question_id"] for row in mandatory}
+    mandatory_by_difficulty = _empty_difficulty_counts()
+    result.errors.extend(_mandatory_difficulty_errors(mandatory))
+    if result.errors:
+        result.is_valid = False
+        return result
+
+    for row in mandatory:
+        difficulty = row["difficulty"]
+        mandatory_by_difficulty[difficulty] += 1
+
+    available_grouped = await _fetch_available_questions_from_pools(
+        db,
+        exam_id,
+        exclude_question_ids=mandatory_ids,
+    )
+    remaining = _remaining_distribution_after_mandatory(distribution, mandatory_by_difficulty)
+
+    result.required = remaining
+    result.available = {level: len(available_grouped.get(level, [])) for level in DIFFICULTY_LEVELS}
+    result.missing = {
+        level: max(0, remaining[level] - result.available[level])
+        for level in DIFFICULTY_LEVELS
+    }
+
+    if any(result.missing[level] > 0 for level in DIFFICULTY_LEVELS):
+        result.is_valid = False
+        result.errors.append(
+            InsufficientQuestionsError(remaining, result.available).__str__()
+        )
+    else:
+        for level in DIFFICULTY_LEVELS:
+            if remaining[level] > 0 and remaining[level] == result.available[level]:
+                result.warnings.append(
+                    f"Using all {remaining[level]} available {level} questions from linked pools."
+                )
+
+    return result
+
+
+async def select_questions_by_criteria(
+    db: asyncpg.Connection,
+    exam_id: int,
+    *,
+    seed: str | int | None = None,
+    marks_by_difficulty: dict[str, Decimal] | None = None,
+) -> list[QuestionSelection]:
+    validation = await validate_question_pool(db, exam_id)
+    if not validation.is_valid:
+        if validation.errors:
+            raise ValueError(validation.errors[0])
+        raise InsufficientQuestionsError(validation.required, validation.available)
+
+    config = await _fetch_construction_config(db, exam_id)
+    distribution = config["difficulty_distribution"]
+    rng = random.Random(seed)
+
+    mandatory_rows = await _fetch_mandatory_questions(db, exam_id)
+    mandatory_ids = {row["question_id"] for row in mandatory_rows}
+    mandatory_by_difficulty = _empty_difficulty_counts()
+    selections: list[QuestionSelection] = []
+
+    mandatory_errors = _mandatory_difficulty_errors(mandatory_rows)
+    if mandatory_errors:
+        raise ValueError(mandatory_errors[0])
+
+    for row in mandatory_rows:
+        difficulty = row["difficulty"]
+        mandatory_by_difficulty[difficulty] += 1
+        selections.append(
+            QuestionSelection(
+                question_id=row["question_id"],
+                difficulty=difficulty,
+                marks=Decimal(str(row["marks"])),
+                is_mandatory=True,
+                question_text=row.get("question_text"),
+            )
+        )
+
+    remaining = _remaining_distribution_after_mandatory(distribution, mandatory_by_difficulty)
+    available_grouped = await _fetch_available_questions_from_pools(
+        db,
+        exam_id,
+        exclude_question_ids=mandatory_ids,
+    )
+
+    try:
+        sampled = apply_difficulty_distribution(available_grouped, remaining, rng)
+    except InsufficientQuestionsError as exc:
+        raise InsufficientQuestionsError(exc.required, exc.available) from exc
+
+    marks_lookup = marks_by_difficulty or DEFAULT_MARKS_BY_DIFFICULTY
+    for row in sampled:
+        difficulty = row["difficulty"]
+        selections.append(
+            QuestionSelection(
+                question_id=row["question_id"],
+                difficulty=difficulty,
+                marks=calculate_marks_by_difficulty(difficulty, marks_lookup),
+                is_mandatory=False,
+                question_text=row.get("question_text"),
+            )
+        )
+
+    return selections
+
+
+async def update_question_usage(
+    db: asyncpg.Connection,
+    question_ids: list[int],
+    exam_id: int,
+) -> None:
+    if not question_ids:
+        return
+    await db.execute(
+        """
+        UPDATE question
+        SET usage_count = usage_count + 1,
+            last_used_in_exam_id = $2
+        WHERE question_id = ANY($1::int[])
+        """,
+        question_ids,
+        exam_id,
+    )
+
+
+async def clear_non_mandatory_questions(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> int:
+    result = await db.execute(
+        """
+        DELETE FROM exam_question
+        WHERE exam_id = $1 AND is_mandatory = FALSE
+        """,
+        exam_id,
+    )
+    return int(result.split()[-1]) if result else 0
+
+
+async def auto_generate_exam_questions(
+    db: asyncpg.Connection,
+    exam_id: int,
+    *,
+    seed: str | int | None = None,
+    marks_by_difficulty: dict[str, Decimal] | None = None,
+    clear_existing_non_mandatory: bool = False,
+) -> dict[str, Any]:
+    """
+    Select questions from linked pools and attach them to the exam.
+
+    Uses exam_construction_config as the source of truth for UR2.9 parameters.
+    Mandatory questions already on the exam are preserved and counted toward the
+    difficulty distribution.
+    """
+    async with db.transaction():
+        if clear_existing_non_mandatory:
+            await clear_non_mandatory_questions(db, exam_id)
+
+        selections = await select_questions_by_criteria(
+            db,
+            exam_id,
+            seed=seed,
+            marks_by_difficulty=marks_by_difficulty,
+        )
+
+        mandatory_existing = {s.question_id for s in selections if s.is_mandatory}
+        to_attach = [s for s in selections if not s.is_mandatory]
+
+        max_number_row = await db.fetchrow(
+            """
+            SELECT COALESCE(MAX(question_number), 0) AS max_num
+            FROM exam_question
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+        next_number = int(max_number_row["max_num"]) + 1
+
+        added_count = 0
+        attached_ids: list[int] = []
+        for offset, selection in enumerate(to_attach):
+            inserted = await db.fetchrow(
+                """
+                INSERT INTO exam_question (
+                    exam_id,
+                    question_id,
+                    question_number,
+                    marks,
+                    is_mandatory
+                )
+                VALUES ($1, $2, $3, $4, FALSE)
+                ON CONFLICT (exam_id, question_id) DO NOTHING
+                RETURNING question_id
+                """,
+                exam_id,
+                selection.question_id,
+                next_number + offset,
+                selection.marks,
+            )
+            if inserted is not None:
+                added_count += 1
+                attached_ids.append(int(inserted["question_id"]))
+
+        if attached_ids:
+            await update_question_usage(db, attached_ids, exam_id)
+
+        total_marks_row = await db.fetchrow(
+            """
+            SELECT COALESCE(SUM(marks), 0) AS total_marks
+            FROM exam_question
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+        total_marks = Decimal(str(total_marks_row["total_marks"]))
+        await db.execute(
+            """
+            UPDATE exam
+            SET total_marks = $2
+            WHERE exam_id = $1
+            """,
+            exam_id,
+            total_marks,
+        )
+
+    breakdown = _empty_difficulty_counts()
+    for selection in selections:
+        breakdown[selection.difficulty] += 1
+
+    return {
+        "exam_id": exam_id,
+        "questions_added": added_count,
+        "mandatory_questions": len(mandatory_existing),
+        "difficulty_breakdown": breakdown,
+        "total_questions": len(selections),
+        "total_marks": float(total_marks),
+        "selected_question_ids": [s.question_id for s in selections],
+    }

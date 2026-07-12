@@ -9,12 +9,7 @@ VariantStatus = Literal["generated", "finalized", "exported"]
 
 class GenerateVariantsRequest(BaseModel):
     count: int = Field(..., ge=1, le=100)
-    strategy: VariantStrategy
-
-
-class RegenerateVariantsRequest(BaseModel):
-    count: int = Field(..., ge=1, le=100)
-    strategy: VariantStrategy
+    strategy: VariantStrategy = "both"
 
 
 class VariantResponse(BaseModel):
@@ -23,6 +18,7 @@ class VariantResponse(BaseModel):
     variant_label: str
     status: VariantStatus
     generated_at: datetime
+    version_number: int | None = None
 
 
 class VariantAnswerOptionDetail(BaseModel):
@@ -74,13 +70,6 @@ class VariantAnswerKeyResponse(BaseModel):
 
 
 class GenerateVariantsResponse(BaseModel):
-    exam_id: int
-    count: int
-    strategy: VariantStrategy
-    variants: list[VariantResponse]
-
-
-class RegenerateVariantsResponse(BaseModel):
     exam_id: int
     count: int
     strategy: VariantStrategy
