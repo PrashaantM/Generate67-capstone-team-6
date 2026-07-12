@@ -92,7 +92,7 @@ def _active_bank_side_effect(owner_id: int = 1):
     async def side(query, *args):
         if "FROM question_bank" in query and "status = 'active'" in query:
             if args[1] == owner_id:
-                return {"bank_id": args[0]}
+                return {"bank_id": args[0], "course_status": "active"}
             return None
         if "INSERT INTO question" in query:
             question_id = getattr(side, "next_id", 10)

@@ -11,6 +11,7 @@ import {
   updateBankStatus,
   deleteQuestionBank,
 } from '../api/question_bank'
+import { fetchCourse } from '../api/courses'
 import QuestionBanks from '../pages/QuestionBanks'
 
 vi.mock('../api/question_bank', () => ({
@@ -19,6 +20,10 @@ vi.mock('../api/question_bank', () => ({
   updateQuestionBank: vi.fn(),
   updateBankStatus: vi.fn(),
   deleteQuestionBank: vi.fn(),
+}))
+
+vi.mock('../api/courses', () => ({
+  fetchCourse: vi.fn(),
 }))
 
 const BANK = { bank_id: 1, bank_name: 'Midterm Bank', course_id: 1, status: 'active' }
@@ -34,7 +39,10 @@ function renderPage(initialEntry = '/courses/1/banks') {
   )
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
+})
 
 describe('QuestionBanks page', () => {
   it('renders bank list after loading', async () => {
@@ -42,6 +50,25 @@ describe('QuestionBanks page', () => {
     renderPage()
     expect(await screen.findByText('Midterm Bank')).toBeInTheDocument()
     expect(fetchQuestionBanks).toHaveBeenCalledWith('1')
+  })
+
+  it('disables New Question Bank and shows a notice when the course is archived', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'archived' } })
+    renderPage()
+
+    await screen.findByText('Midterm Bank')
+    expect(await screen.findByText('Archived course cannot be edited')).toBeInTheDocument()
+    expect(screen.getByText('+ New Question Bank')).toBeDisabled()
+  })
+
+  it('does not show the archived notice for an active course', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    renderPage()
+
+    await screen.findByText('Midterm Bank')
+    expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
+    expect(screen.getByText('+ New Question Bank')).not.toBeDisabled()
   })
 
   it('renders the question count for each bank', async () => {

@@ -318,6 +318,29 @@ it('unarchives an archived course offering', async () => {
   })
 })
 
+it('disables offering actions when the course is archived but the offering is still active', async () => {
+  fetchCourse.mockResolvedValue({ data: { ...course, status: 'archived' } })
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{ ...offerings[0], status: 'active' }],
+  })
+
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
+})
+
+it('does not disable offering actions when both the course and offering are active', async () => {
+  renderCourseDetail()
+
+  await screen.findByText('Winter Term 1 2026')
+
+  expect(screen.getByRole('button', { name: 'Edit' })).not.toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Archive' })).not.toBeDisabled()
+})
+
 it('allows multiple terms to be selected for an offering', async () => {
   const user = userEvent.setup()
   createCourseOffering.mockResolvedValue({ data: offerings[0] })

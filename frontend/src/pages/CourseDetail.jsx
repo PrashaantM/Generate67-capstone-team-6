@@ -143,6 +143,8 @@ export default function CourseDetail() {
     return <p role="alert">{error}</p>
   }
 
+  const isCourseArchived = course.status === 'archived'
+
   const activeOfferings = offerings.filter(
     (offering) => offering.status === 'active'
   )
@@ -171,7 +173,9 @@ export default function CourseDetail() {
 
         <div className={styles.titleRow}>
           <h1>{course.course_name}</h1>
-          <span className={styles.badge}>{course.status}</span>
+          <span className={isCourseArchived ? styles.archivedBadge : styles.activeBadge}>
+            {course.status}
+          </span>
         </div>
 
         <p>
@@ -188,7 +192,7 @@ export default function CourseDetail() {
           </p>
         </div>
 
-        {course.status === 'active' && (
+        {!isCourseArchived && (
           <button
             type="button"
             className={styles.primaryButton}
@@ -204,6 +208,7 @@ export default function CourseDetail() {
         emptyMessage="No active offerings yet."
         courseId={courseId}
         offerings={activeOfferings}
+        courseArchived={isCourseArchived}
         saving={saving}
         onEdit={openEditOfferingModal}
         onArchive={handleArchiveOffering}
@@ -216,6 +221,7 @@ export default function CourseDetail() {
         courseId={courseId}
         offerings={archivedOfferings}
         archived
+        courseArchived={isCourseArchived}
         saving={saving}
         onEdit={openEditOfferingModal}
         onArchive={handleArchiveOffering}

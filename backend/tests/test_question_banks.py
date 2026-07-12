@@ -14,7 +14,7 @@ from app.routers.question_banks import router
 class QuestionBankFakePool:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         if "LOWER(TRIM(bank_name))" in query:
             return None
         if "INSERT" in query:
@@ -133,6 +133,30 @@ def test_create_question_bank_invalid_status(status):
     assert response.status_code == 422
 
 
+class QuestionBankFakePoolArchivedCourse:
+    async def fetchrow(self, query, *args):
+        if "FROM Course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "archived"}
+        return None
+
+    async def execute(self, _query, *_args):
+        return "INSERT 1"
+
+
+def test_create_question_bank_rejects_archived_course():
+    app.dependency_overrides[get_db] = lambda: QuestionBankFakePoolArchivedCourse()
+    try:
+        response = client.post(
+            "/api/v1/banks",
+            json={"course_id": 1, "bank_name": "TestBank1"},
+        )
+    finally:
+        app.dependency_overrides[get_db] = lambda: fake_pool
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
 # Test for list question_banks
 def test_list_question_banks_valid():
     course_id = 1
@@ -162,7 +186,7 @@ def test_list_question_banks_invalid_course_id():
 class QuestionBankFakePoolEmpty:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
 
     async def fetch(self, _query, *args):
         return []
@@ -189,7 +213,7 @@ def test_list_question_banks_valid_empty():
 class QuestionBankFakePoolUpdate:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         if "LOWER(TRIM(bank_name))" in query:
             return None
         bank_name, description, status, bank_id, user_id, course_id = args
@@ -219,7 +243,7 @@ updateclient = TestClient(updateapp)
 class QuestionBankFakePoolDuplicateName:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         if "LOWER(TRIM(bank_name))" in query:
             return {"bank_id": 99}
         return None
@@ -326,7 +350,7 @@ class QuestionBankFakePoolStatusUpdate:
             self.last_query = query
             self.last_args = args
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         return {
             "bank_id": args[1],
             "status": args[0],
@@ -391,7 +415,7 @@ def test_update_question_bank_status_invalid_course_id():
 class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         return None
 
 invalid_bank_owner_app = FastAPI()
@@ -430,7 +454,7 @@ class QuestionBankFakePoolCrossCourse:
     # bank belongs to a different course. Mirrors the real SQL returning None.
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         # UPDATE: args = (bank_name, description, status, bank_id, user_id, course_id)
         # DELETE: args = (bank_id, user_id, course_id)
         return None
@@ -612,7 +636,7 @@ class QuestionBankFakePoolFilter:
 
     async def fetchrow(self, query, *args):
         if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1]}
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
 
     async def fetch(self, _query, *args):
         _course_id, _user_id, status, difficulty, topic, learning_outcome = args
