@@ -331,7 +331,8 @@ def auth_headers(role="instructor"):
 
 class TestResultUpload:
     def setup_method(self):
-        self.client = TestClient(get_test_app())
+        self.pool = FakePool()
+        self.client = TestClient(get_test_app(self.pool))
 
     def test_upload_results_processes_valid_csv(self):
         csv_data = (
