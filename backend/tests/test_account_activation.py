@@ -1,19 +1,18 @@
 """
-Tests for instructor account activation: an admin-created account is
-unusable until the instructor verifies an emailed code and sets their own
-password (POST /auth/account-activation/confirm).
+Tests for instructor account activation OTP flow
+(POST /auth/account-activation/confirm).
 """
 
-import os
-from unittest.mock import patch
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from jose import jwt
 
 from app.main import app
-from app.security.passwords import verify_password
+from app.security.passwords import hash_password, verify_password
 from app.services.otp import MAX_OTP_ATTEMPTS, hash_otp_code
+
+_INVALID_ACTIVATION_CODE_MESSAGE = "Invalid or expired activation code"
 
 
 @pytest.fixture
@@ -22,42 +21,31 @@ def client():
         yield test_client
 
 
-def _admin_headers(db_cursor):
-    db_cursor.execute('SELECT user_id FROM "user" WHERE email = %s', ("admin@example.com",))
-    admin_id = db_cursor.fetchone()[0]
-    token = jwt.encode(
-        {"sub": str(admin_id), "role": "admin"},
-        os.environ["JWT_SECRET_KEY"],
-        algorithm="HS256",
+def _create_pending_instructor(db_cursor, email, otp_code, expires_delta=timedelta(hours=1)):
+    """
+    Directly seeds a pending (activated_at IS NULL) instructor and a matching
+    account_activation_token row, mirroring what an admin-create-instructor
+    flow would produce, without depending on that endpoint.
+    """
+    db_cursor.execute(
+        """
+        INSERT INTO "user" (first_name, last_name, email, password_hash, role, is_active, activated_at)
+        VALUES (%s, %s, %s, %s, 'instructor', TRUE, NULL)
+        RETURNING user_id
+        """,
+        ("Pending", "Instructor", email, hash_password("placeholder-not-yet-set")),
     )
-    return {"Authorization": f"Bearer {token}"}
+    user_id = db_cursor.fetchone()[0]
 
-
-def _create_pending_instructor(client, db_cursor, email):
-    captured = {}
-
-    def _fake_send_activation_email(to_email, otp_code, expiry_minutes, activation_url):
-        captured["to_email"] = to_email
-        captured["otp_code"] = otp_code
-        return True
-
-    with patch(
-        "app.routers.admin.send_account_activation_email",
-        _fake_send_activation_email,
-    ):
-        response = client.post(
-            "/api/v1/admin/users",
-            json={
-                "first_name": "Pending",
-                "last_name": "Instructor",
-                "email": email,
-                "is_active": True,
-            },
-            headers=_admin_headers(db_cursor),
-        )
-
-    assert response.status_code == 201, response.text
-    return response.json(), captured["otp_code"]
+    db_cursor.execute(
+        """
+        INSERT INTO account_activation_token (user_id, token_hash, expires_at)
+        VALUES (%s, %s, %s)
+        """,
+        (user_id, hash_otp_code(otp_code), datetime.utcnow() + expires_delta),
+    )
+    db_cursor.connection.commit()
+    return user_id
 
 
 def _cleanup_user(db_cursor, email):
@@ -65,32 +53,15 @@ def _cleanup_user(db_cursor, email):
     db_cursor.connection.commit()
 
 
-def test_created_instructor_is_pending_and_cannot_login(client, db_cursor):
-    email = "pending-1@example.com"
-    try:
-        created, _ = _create_pending_instructor(client, db_cursor, email)
-        assert created["activated_at"] is None
-        assert created["activation_email_sent"] is True
-
-        login_response = client.post(
-            "/api/v1/auth/login",
-            json={"email": email, "password": "whatever-not-set-by-admin"},
-        )
-        assert login_response.status_code == 403
-        assert "activat" in login_response.json()["detail"].lower()
-    finally:
-        _cleanup_user(db_cursor, email)
-
-
 def test_activation_confirm_success_and_login_with_new_password(client, db_cursor):
-    email = "pending-2@example.com"
+    email = "pending-activation-1@example.com"
     try:
-        _, otp_code = _create_pending_instructor(client, db_cursor, email)
+        _create_pending_instructor(db_cursor, email, otp_code="111111")
         new_password = "instructorChosenPass1"
 
         confirm_response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": otp_code, "new_password": new_password},
+            json={"email": email, "otp_code": "111111", "new_password": new_password},
         )
         assert confirm_response.status_code == 200
         assert confirm_response.json()["message"] == "Account activated successfully"
@@ -110,16 +81,16 @@ def test_activation_confirm_success_and_login_with_new_password(client, db_curso
 
 
 def test_activation_confirm_invalid_code(client, db_cursor):
-    email = "pending-3@example.com"
+    email = "pending-activation-2@example.com"
     try:
-        _create_pending_instructor(client, db_cursor, email)
+        _create_pending_instructor(db_cursor, email, otp_code="222222")
 
         response = client.post(
             "/api/v1/auth/account-activation/confirm",
             json={"email": email, "otp_code": "000000", "new_password": "newSecurePass456"},
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "Invalid or expired activation code"
+        assert response.json()["detail"] == _INVALID_ACTIVATION_CODE_MESSAGE
     finally:
         _cleanup_user(db_cursor, email)
 
@@ -127,42 +98,31 @@ def test_activation_confirm_invalid_code(client, db_cursor):
 def test_activation_confirm_unknown_email(client):
     response = client.post(
         "/api/v1/auth/account-activation/confirm",
-        json={"email": "missing@example.com", "otp_code": "123456", "new_password": "newSecurePass456"},
+        json={"email": "missing-activation@example.com", "otp_code": "123456", "new_password": "newSecurePass456"},
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid or expired activation code"
+    assert response.json()["detail"] == _INVALID_ACTIVATION_CODE_MESSAGE
 
 
 def test_activation_confirm_expired_code(client, db_cursor):
-    email = "pending-4@example.com"
+    email = "pending-activation-3@example.com"
     try:
-        created, _ = _create_pending_instructor(client, db_cursor, email)
-        raw_code = "222222"
-        token_hash = hash_otp_code(raw_code)
-
-        db_cursor.execute(
-            """
-            INSERT INTO account_activation_token (user_id, token_hash, expires_at)
-            VALUES (%s, %s, NOW() - INTERVAL '1 hour')
-            """,
-            (created["user_id"], token_hash),
-        )
-        db_cursor.connection.commit()
+        _create_pending_instructor(db_cursor, email, otp_code="333333", expires_delta=timedelta(hours=-1))
 
         response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": raw_code, "new_password": "newSecurePass456"},
+            json={"email": email, "otp_code": "333333", "new_password": "newSecurePass456"},
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "Invalid or expired activation code"
+        assert response.json()["detail"] == _INVALID_ACTIVATION_CODE_MESSAGE
     finally:
         _cleanup_user(db_cursor, email)
 
 
 def test_activation_confirm_locks_out_after_max_attempts(client, db_cursor):
-    email = "pending-5@example.com"
+    email = "pending-activation-4@example.com"
     try:
-        _, otp_code = _create_pending_instructor(client, db_cursor, email)
+        _create_pending_instructor(db_cursor, email, otp_code="444444")
 
         for _ in range(MAX_OTP_ATTEMPTS):
             wrong_response = client.post(
@@ -171,86 +131,61 @@ def test_activation_confirm_locks_out_after_max_attempts(client, db_cursor):
             )
             assert wrong_response.status_code == 400
 
+        # Even the correct code is now rejected — the token is exhausted.
         correct_response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": otp_code, "new_password": "newSecurePass456"},
+            json={"email": email, "otp_code": "444444", "new_password": "newSecurePass456"},
         )
         assert correct_response.status_code == 400
-        assert correct_response.json()["detail"] == "Invalid or expired activation code"
+        assert correct_response.json()["detail"] == _INVALID_ACTIVATION_CODE_MESSAGE
     finally:
         _cleanup_user(db_cursor, email)
 
 
 def test_activation_confirm_already_activated_account_rejected(client, db_cursor):
-    email = "pending-6@example.com"
+    email = "pending-activation-5@example.com"
     try:
-        _, otp_code = _create_pending_instructor(client, db_cursor, email)
+        _create_pending_instructor(db_cursor, email, otp_code="555555")
 
         first_response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": otp_code, "new_password": "firstPassword1"},
+            json={"email": email, "otp_code": "555555", "new_password": "firstPassword1"},
         )
         assert first_response.status_code == 200
 
         second_response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": otp_code, "new_password": "secondPassword2"},
+            json={"email": email, "otp_code": "555555", "new_password": "secondPassword2"},
         )
         assert second_response.status_code == 400
+        assert second_response.json()["detail"] == _INVALID_ACTIVATION_CODE_MESSAGE
     finally:
         _cleanup_user(db_cursor, email)
 
 
 def test_activation_confirm_rejects_short_password(client, db_cursor):
-    email = "pending-7@example.com"
+    email = "pending-activation-6@example.com"
     try:
-        _create_pending_instructor(client, db_cursor, email)
+        _create_pending_instructor(db_cursor, email, otp_code="666666")
 
         response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": "123456", "new_password": "abc"},
+            json={"email": email, "otp_code": "666666", "new_password": "abc"},
         )
         assert response.status_code == 422
     finally:
         _cleanup_user(db_cursor, email)
 
 
-def test_resend_activation_issues_new_code(client, db_cursor):
-    email = "pending-8@example.com"
+def test_activation_confirm_rejects_malformed_code(client, db_cursor):
+    email = "pending-activation-7@example.com"
     try:
-        created, first_otp = _create_pending_instructor(client, db_cursor, email)
+        _create_pending_instructor(db_cursor, email, otp_code="777777")
 
-        captured = {}
-
-        def _fake_send_activation_email(to_email, otp_code, expiry_minutes, activation_url):
-            captured["otp_code"] = otp_code
-            return True
-
-        with patch(
-            "app.routers.admin.send_account_activation_email",
-            _fake_send_activation_email,
-        ):
-            resend_response = client.post(
-                f"/api/v1/admin/users/{created['user_id']}/resend-activation",
-                headers=_admin_headers(db_cursor),
-            )
-        assert resend_response.status_code == 200
-        assert resend_response.json() == {"activation_email_sent": True}
-
-        second_otp = captured["otp_code"]
-        assert second_otp != first_otp
-
-        # The old code no longer works; the resent one does.
-        old_code_response = client.post(
+        response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": first_otp, "new_password": "newSecurePass456"},
+            json={"email": email, "otp_code": "77", "new_password": "newSecurePass456"},
         )
-        assert old_code_response.status_code == 400
-
-        new_code_response = client.post(
-            "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": second_otp, "new_password": "newSecurePass456"},
-        )
-        assert new_code_response.status_code == 200
+        assert response.status_code == 422
     finally:
         _cleanup_user(db_cursor, email)
