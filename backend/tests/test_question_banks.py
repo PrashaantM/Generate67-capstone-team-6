@@ -12,9 +12,17 @@ from app.routers.question_banks import router
 # Mimics asyncpg connection. fetchrow() dispatches on query content since
 # verify_course_owner adds a Course lookup before every operation.
 class QuestionBankFakePool:
+    def __init__(self):
+        self.fetchrow_queries = []
+
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        self.fetchrow_queries.append(query)
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
         if "LOWER(TRIM(bank_name))" in query:
             return None
         if "INSERT" in query:
@@ -30,8 +38,22 @@ class QuestionBankFakePool:
                 "topics": None,
                 "learning_outcomes": None,
             }
-        if "DELETE" in query:
-            return {"bank_id": args[0]}
+        if (
+            "SELECT bank_id, bank_name, status" in query
+            and "FROM question_bank" in query
+        ):
+            return {
+                "bank_id": args[0],
+                "bank_name": "Bank Name1",
+                "status": "active",
+            }
+
+        if "UPDATE question_bank" in query and "SET status = 'archived'" in query:
+            return {
+                "bank_id": args[0],
+                "bank_name": "Bank Name1",
+                "status": "archived",
+            }
 
     async def fetch(self, _query, *args):
         course_id, user_id = args[0], args[1]
@@ -135,7 +157,7 @@ def test_create_question_bank_invalid_status(status):
 
 class QuestionBankFakePoolArchivedCourse:
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
+        if "FROM course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1], "status": "archived"}
         return None
 
@@ -154,7 +176,9 @@ def test_create_question_bank_rejects_archived_course():
         app.dependency_overrides[get_db] = lambda: fake_pool
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Archived courses cannot be modified"
+    assert response.json()["detail"] == (
+        "Question banks cannot be modified under an archived course"
+    )
 
 
 # Test for list question_banks
@@ -185,8 +209,12 @@ def test_list_question_banks_invalid_course_id():
 
 class QuestionBankFakePoolEmpty:
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
 
     async def fetch(self, _query, *args):
         return []
@@ -212,8 +240,12 @@ def test_list_question_banks_valid_empty():
 
 class QuestionBankFakePoolUpdate:
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
         if "LOWER(TRIM(bank_name))" in query:
             return None
         bank_name, description, status, bank_id, user_id, course_id = args
@@ -242,8 +274,12 @@ updateclient = TestClient(updateapp)
 
 class QuestionBankFakePoolDuplicateName:
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
         if "LOWER(TRIM(bank_name))" in query:
             return {"bank_id": 99}
         return None
@@ -335,6 +371,25 @@ def test_delete_question_bank_valid():
     assert response.status_code == 204
 
 
+def test_delete_question_bank_archives_instead_of_deleting():
+    fake_pool.fetchrow_queries.clear()
+
+    response = client.delete("/api/v1/banks/1?course_id=1")
+
+    assert response.status_code == 204
+    assert any(
+        "UPDATE question_bank" in query
+        and "SET status = 'archived'" in query
+        and "status <> 'archived'" in query
+        and "RETURNING bank_id, bank_name, status" in query
+        for query in fake_pool.fetchrow_queries
+    )
+    assert all(
+        "DELETE FROM question_bank" not in query
+        for query in fake_pool.fetchrow_queries
+    )
+
+
 def test_delete_question_bank_invalid_bank_id():
     response = client.delete("/api/v1/banks/abc?course_id=1")
     assert response.status_code == 422
@@ -349,8 +404,12 @@ class QuestionBankFakePoolStatusUpdate:
         if "UPDATE question_bank" in query:
             self.last_query = query
             self.last_args = args
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
         return {
             "bank_id": args[1],
             "status": args[0],
@@ -382,7 +441,7 @@ def test_update_question_bank_status_valid(status):
 
 class QuestionBankFakePoolStatusUpdateInvalidCourseOwner:
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
+        if "FROM course" in query:
             return None
         return {
             "bank_id": args[1],
@@ -398,13 +457,13 @@ invalid_status_updateapp.dependency_overrides[require_instructor] = (
 )
 invalid_update_status_client = TestClient(invalid_status_updateapp)
 
-def test_update_question_bank_status_invalid_course_owner():
+def test_update_question_bank_status_missing_or_unowned_course_returns_404():
     bank_id = 1
     course_id = 1
     response = invalid_update_status_client.patch(
         f"/api/v1/banks/{bank_id}/status?course_id={course_id}", json={"status": "archived"}
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 def test_update_question_bank_status_invalid_course_id():
     response = update_status_client.patch(
@@ -414,8 +473,12 @@ def test_update_question_bank_status_invalid_course_id():
 
 class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
         return None
 
 invalid_bank_owner_app = FastAPI()
@@ -453,8 +516,12 @@ class QuestionBankFakePoolCrossCourse:
     # but the bank's WHERE (... AND course_id = $n) finds no row because the
     # bank belongs to a different course. Mirrors the real SQL returning None.
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
         # UPDATE: args = (bank_name, description, status, bank_id, user_id, course_id)
         # DELETE: args = (bank_id, user_id, course_id)
         return None
@@ -493,9 +560,9 @@ def test_delete_question_bank_not_found():
 
 class QuestionBankFakePoolNoCourse:
     # Instructor does NOT own the supplied course.
-    # verify_course_owner's lookup returns None -> raises 403 before any write.
+    # Ownership-filtered lookup returns None -> returns 404 before any write.
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
+        if "FROM course" in query:
             return None
         return None
 
@@ -509,11 +576,11 @@ nocourseapp.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role"
 nocourseclient = TestClient(nocourseapp)
 
 
-def test_create_question_bank_unauthorized_course():
-    # Instructor does not own course 999 -> verify_course_owner -> 403.
+def test_create_question_bank_missing_or_unowned_course_returns_404():
+    # Instructor does not own course 999 -> ownership lookup -> 404.
     create_payload = {"course_id": 999, "bank_name": "TestBank1"}
     response = nocourseclient.post("/api/v1/banks", json=create_payload)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 def test_update_question_bank_status_valid_query():
     bank_id = 1
@@ -635,8 +702,12 @@ class QuestionBankFakePoolFilter:
     ]
 
     async def fetchrow(self, query, *args):
-        if "FROM Course" in query:
-            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "FROM course" in query:
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
 
     async def fetch(self, _query, *args):
         _course_id, _user_id, status, difficulty, topic, learning_outcome = args
@@ -696,3 +767,50 @@ def test_list_question_banks_combined_filters_exclude_non_matching():
     # Bank 2 is archived -> excluded.
     # Only bank 3 matches every filter.
     assert [bank["bank_id"] for bank in data] == [3]
+
+class QuestionBankAlreadyArchivedPool:
+    def __init__(self):
+        self.audit_writes = 0
+
+    async def fetchrow(self, query, *args):
+        if "from course" in query.lower():
+            return {
+                "course_id": args[0],
+                "created_by_user_id": args[1],
+                "status": "active",
+            }
+
+        if "SELECT bank_id, status" in query:
+            return {
+                "bank_id": args[0],
+                "status": "archived",
+            }
+
+        return None
+
+    async def execute(self, query, *_args):
+        if "INSERT INTO audit_log" in query:
+            self.audit_writes += 1
+        return "INSERT 1"
+
+
+already_archived_app = FastAPI()
+already_archived_pool = QuestionBankAlreadyArchivedPool()
+already_archived_app.dependency_overrides[get_db] = (
+    lambda: already_archived_pool
+)
+already_archived_app.include_router(router, prefix="/api/v1")
+already_archived_app.dependency_overrides[require_instructor] = (
+    lambda: {"sub": 1, "role": "instructor"}
+)
+already_archived_client = TestClient(already_archived_app)
+
+
+def test_delete_question_bank_rejects_already_archived_bank():
+    response = already_archived_client.delete(
+        "/api/v1/banks/1?course_id=1"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Question bank is already archived"
+    assert already_archived_pool.audit_writes == 0
