@@ -125,7 +125,7 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
-  it('places question pools below availability and labels mixed banks and questions', async () => {
+  it('places availability and generation actions before question pools', async () => {
     render(
       <ExamAutoGenerationPanel
         examId="5"
@@ -148,10 +148,12 @@ describe('ExamAutoGenerationPanel', () => {
 
     const availabilityHeading = await screen.findByText('Pool Availability')
     const poolsHeading = screen.getByText('Question Pools')
+    const actions = screen.getByRole('button', { name: 'Generate exam draft' }).parentElement
     const availabilitySection = availabilityHeading.closest('section')
     const poolsSection = poolsHeading.closest('section')
 
-    expect(availabilitySection.nextElementSibling).toBe(poolsSection)
+    expect(availabilitySection.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(actions.compareDocumentPosition(poolsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(availabilitySection).toHaveTextContent(
       'Banks available to link: 0 easy · 0 medium · 0 hard · 1 mixed'
     )
