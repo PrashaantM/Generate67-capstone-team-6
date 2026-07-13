@@ -134,7 +134,7 @@ export default function Layout() {
 
   const navGroups = role === 'admin' ? ADMIN_NAV : INSTRUCTOR_NAV
   const initials = getInitials(user)
-  const email = user?.email ?? ''
+  const displayName = user ? `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() : ''
   const roleLabel = role === 'admin' ? 'Administrator' : 'Instructor'
   const pageTitle = getPageTitle(location.pathname)
 
@@ -184,7 +184,7 @@ export default function Layout() {
           >
             <div className={styles.userAvatar}>{initials}</div>
             <div className={styles.userInfo}>
-              <div className={styles.userName}>{email}</div>
+              <div className={styles.userName}>{displayName}</div>
               <div className={styles.userRole}>{roleLabel}</div>
             </div>
           </button>

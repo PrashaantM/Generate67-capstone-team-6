@@ -230,7 +230,7 @@ it('clicking the profile trigger opens the popup with user details', () => {
     user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
   })
 
-  fireEvent.click(screen.getByRole('button', { name: /jane@example.com/i }))
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
 
   const dialog = screen.getByRole('dialog')
   const dialogContent = within(dialog)
@@ -247,7 +247,7 @@ it('closing the profile popup via the close button hides it', () => {
     user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
   })
 
-  fireEvent.click(screen.getByRole('button', { name: /jane@example.com/i }))
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
   expect(screen.queryByRole('dialog')).toBeNull()
