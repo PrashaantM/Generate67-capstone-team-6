@@ -1,11 +1,15 @@
 import json
 from datetime import datetime, timezone
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor, require_owner
 from app.database import get_db
 from app.schemas.exam_questions import (
     AvailableQuestionResponse,
+    ExamAutoGenerateRequest,
+    ExamAutoGenerateResponse,
     ExamConstructionConfigResponse,
     ExamConstructionConfigUpdate,
     ExamQuestionBulkCreate,
@@ -14,6 +18,19 @@ from app.schemas.exam_questions import (
     ExamQuestionReorder,
     ExamQuestionResponse,
     ExamQuestionUpdate,
+    PoolAvailabilityResponse,
+    PoolInfoResponse,
+    QuestionPreviewItem,
+    SelectionPreviewResponse,
+)
+from app.services.audit_log import write_audit_log
+from app.services.exam_auto_generation import (
+    DIFFICULTY_LEVELS,
+    InsufficientQuestionsError,
+    MissingConstructionConfigError,
+    auto_generate_exam_questions,
+    select_questions_by_criteria,
+    validate_question_pool,
 )
 
 
@@ -78,6 +95,74 @@ def _require_draft_exam(exam: dict) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="Exam must be in draft status",
         )
+
+
+def _marks_by_difficulty_from_payload(
+    payload: ExamAutoGenerateRequest,
+) -> dict[str, Decimal] | None:
+    if payload.marks_by_difficulty is None:
+        return None
+    return {
+        level: Decimal(str(payload.marks_by_difficulty[level]))
+        for level in payload.marks_by_difficulty
+    }
+
+
+def _selection_preview_from_validation(
+    validation,
+    selections,
+) -> SelectionPreviewResponse:
+    questions_by_difficulty = {level: 0 for level in DIFFICULTY_LEVELS}
+    total_marks = Decimal("0")
+    sample_questions: list[QuestionPreviewItem] = []
+
+    for selection in selections:
+        questions_by_difficulty[selection.difficulty] += 1
+        total_marks += selection.marks
+        sample_questions.append(
+            QuestionPreviewItem(
+                question_id=selection.question_id,
+                difficulty=selection.difficulty,
+                marks=float(selection.marks),
+                is_mandatory=selection.is_mandatory,
+                question_text=selection.question_text,
+            )
+        )
+
+    return SelectionPreviewResponse(
+        is_valid=validation.is_valid,
+        total_questions=sum(questions_by_difficulty.values()),
+        total_marks=float(total_marks),
+        questions_by_difficulty=questions_by_difficulty,
+        available_by_difficulty=validation.available,
+        required_by_difficulty=validation.required,
+        sample_questions=sample_questions,
+        warnings=validation.warnings,
+        errors=validation.errors,
+    )
+
+
+async def _raise_auto_generation_error(exc: Exception) -> None:
+    if isinstance(exc, InsufficientQuestionsError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": str(exc),
+                "required": exc.required,
+                "available": exc.available,
+            },
+        ) from exc
+
+    if isinstance(exc, MissingConstructionConfigError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=str(exc),
+    ) from exc
 
 
 async def _fetch_exam_question_rows(
@@ -487,6 +572,200 @@ async def remove_exam_question_pool(
         )
 
     return None
+
+
+@router.get(
+    "/{exam_id}/pool-availability",
+    response_model=PoolAvailabilityResponse,
+)
+async def get_pool_availability(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Inspect linked question pools and whether UR2.9 criteria can be satisfied.
+    """
+    await _require_owned_exam(db, exam_id, current_user)
+
+    validation = await validate_question_pool(db, exam_id)
+
+    config_row = await db.fetchrow(
+        """
+        SELECT questions_per_exam, difficulty_distribution
+        FROM exam_construction_config
+        WHERE exam_id = $1
+        """,
+        exam_id,
+    )
+
+    if config_row:
+        questions_per_exam = int(config_row["questions_per_exam"])
+        distribution = _normalize_construction_config(dict(config_row))[
+            "difficulty_distribution"
+        ]
+    else:
+        questions_per_exam = 0
+        distribution = {}
+
+    pool_rows = await db.fetch(
+        """
+        SELECT
+            p.pool_id,
+            p.bank_id,
+            qb.bank_name,
+            p.questions_to_draw
+        FROM exam_question_pool p
+        JOIN exam e ON e.exam_id = p.exam_id
+        JOIN question_bank qb ON qb.bank_id = p.bank_id
+        WHERE p.exam_id = $1
+          AND e.created_by_user_id = $2
+        ORDER BY qb.bank_name, p.pool_id
+        """,
+        exam_id,
+        int(current_user["sub"]),
+    )
+
+    linked_pools = [
+        PoolInfoResponse(
+            pool_id=row["pool_id"],
+            bank_id=row["bank_id"],
+            bank_name=row["bank_name"],
+            questions_to_draw=row["questions_to_draw"],
+        )
+        for row in pool_rows
+    ]
+
+    return PoolAvailabilityResponse(
+        exam_id=exam_id,
+        questions_per_exam=questions_per_exam,
+        difficulty_distribution=distribution,
+        linked_pools=linked_pools,
+        total_available=sum(validation.available.values()),
+        available_by_difficulty=validation.available,
+        required_by_difficulty=validation.required,
+        is_valid=validation.is_valid,
+        warnings=validation.warnings,
+        errors=validation.errors,
+    )
+
+
+@router.post(
+    "/{exam_id}/preview-selection",
+    response_model=SelectionPreviewResponse,
+)
+async def preview_question_selection(
+    exam_id: int,
+    payload: ExamAutoGenerateRequest | None = None,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Dry-run automatic question selection without attaching questions to the exam.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+    request = payload or ExamAutoGenerateRequest()
+
+    validation = await validate_question_pool(db, exam_id)
+    if not validation.is_valid:
+        return _selection_preview_from_validation(validation, [])
+
+    try:
+        selections = await select_questions_by_criteria(
+            db,
+            exam_id,
+            seed=request.randomization_seed,
+            marks_by_difficulty=_marks_by_difficulty_from_payload(request),
+        )
+    except (InsufficientQuestionsError, MissingConstructionConfigError, ValueError) as exc:
+        await _raise_auto_generation_error(exc)
+
+    return _selection_preview_from_validation(validation, selections)
+
+
+@router.post(
+    "/{exam_id}/auto-generate",
+    response_model=ExamAutoGenerateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def auto_generate_exam(
+    exam_id: int,
+    payload: ExamAutoGenerateRequest | None = None,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Automatically select questions from linked pools and attach them to a draft exam.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+    request = payload or ExamAutoGenerateRequest()
+
+    existing_non_mandatory = await db.fetchval(
+        """
+        SELECT COUNT(*)
+        FROM exam_question
+        WHERE exam_id = $1 AND is_mandatory = FALSE
+        """,
+        exam_id,
+    )
+
+    if existing_non_mandatory and not request.clear_existing_non_mandatory:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Exam already has {existing_non_mandatory} non-mandatory question(s). "
+                "Remove them or set clear_existing_non_mandatory=true before auto-generating."
+            ),
+        )
+
+    try:
+        result = await auto_generate_exam_questions(
+            db,
+            exam_id,
+            seed=request.randomization_seed,
+            marks_by_difficulty=_marks_by_difficulty_from_payload(request),
+            clear_existing_non_mandatory=request.clear_existing_non_mandatory,
+        )
+    except (InsufficientQuestionsError, MissingConstructionConfigError, ValueError) as exc:
+        await write_audit_log(
+            db,
+            action="exam.auto_generate",
+            success=False,
+            actor_user_id=instructor_id,
+            target_type="exam",
+            target_id=exam_id,
+            details=str(exc),
+        )
+        await _raise_auto_generation_error(exc)
+
+    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+
+    await write_audit_log(
+        db,
+        action="exam.auto_generate",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam",
+        target_id=exam_id,
+        details=(
+            f"Added {result['questions_added']} question(s); "
+            f"total {result['total_questions']}"
+        ),
+    )
+
+    return ExamAutoGenerateResponse(
+        exam_id=exam_id,
+        questions_added=result["questions_added"],
+        mandatory_questions=result["mandatory_questions"],
+        total_questions=result["total_questions"],
+        total_marks=result["total_marks"],
+        difficulty_breakdown=result["difficulty_breakdown"],
+        questions=questions,
+    )
+
 
 @router.get(
     "/{exam_id}/questions",

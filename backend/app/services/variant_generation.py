@@ -9,6 +9,7 @@ import random
 import asyncpg
 
 from app.schemas.variants import VariantResponse, VariantStrategy
+from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_shuffle import (
     AnswerOptionData,
     ExamQuestionData,
@@ -26,7 +27,9 @@ class NoExamQuestionsError(ValueError):
     pass
 
 
-class VariantsAlreadyExistError(ValueError):
+class VariantRegenerationBlockedError(ValueError):
+    """Raised when replacing variants would destroy referenced history."""
+
     pass
 
 
@@ -35,7 +38,8 @@ _EXAM_QUESTIONS_SQL = """
         eq.exam_question_id,
         eq.question_number,
         ao.answer_option_id,
-        ao.default_label
+        ao.default_label,
+        ao.is_correct
     FROM exam_question eq
     JOIN question q ON q.question_id = eq.question_id
     JOIN answer_option ao ON ao.question_id = q.question_id
@@ -58,6 +62,7 @@ def _group_exam_questions(rows) -> list[ExamQuestionData]:
             AnswerOptionData(
                 answer_option_id=row["answer_option_id"],
                 default_label=row["default_label"],
+                is_correct=row["is_correct"],
             )
         )
 
@@ -79,22 +84,50 @@ async def fetch_exam_questions(db: asyncpg.Connection, exam_id: int) -> list[Exa
     return _group_exam_questions(rows)
 
 
+async def create_generation_session(
+    db: asyncpg.Connection,
+    exam_id: int,
+    count: int,
+    strategy: VariantStrategy,
+    user_id: int,
+) -> int:
+    row = await db.fetchrow(
+        """
+        INSERT INTO variant_generation_session (
+            exam_id,
+            count,
+            strategy,
+            generated_by_user_id
+        )
+        VALUES ($1, $2, $3, $4)
+        RETURNING generation_id
+        """,
+        exam_id,
+        count,
+        strategy,
+        user_id,
+    )
+    return row["generation_id"]
+
+
 async def _persist_plans(
     db: asyncpg.Connection,
     exam_id: int,
     plans: list[GeneratedVariantPlan],
+    generation_id: int,
 ) -> list[VariantResponse]:
     variants: list[VariantResponse] = []
 
     for plan in plans:
         variant_row = await db.fetchrow(
             """
-            INSERT INTO exam_variant (exam_id, variant_label, status)
-            VALUES ($1, $2, 'generated')
+            INSERT INTO exam_variant (exam_id, variant_label, status, generation_id)
+            VALUES ($1, $2, 'generated', $3)
             RETURNING variant_id, exam_id, variant_label, status, generated_at
             """,
             exam_id,
             plan.variant_label,
+            generation_id,
         )
 
         for question in plan.questions:
@@ -133,6 +166,47 @@ async def _persist_plans(
     return variants
 
 
+async def ensure_variants_can_be_replaced(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> None:
+    """
+    Prevent destructive regeneration once generated variants are referenced.
+
+    Existing assignments and uploaded results must continue pointing to the
+    exact variants and answer mappings originally used.
+    """
+
+    dependency = await db.fetchrow(
+        """
+        SELECT dependency_type
+        FROM (
+            SELECT 'variant assignment' AS dependency_type
+            FROM student_variant_assignment sva
+            WHERE sva.exam_id = $1
+
+            UNION ALL
+
+            SELECT 'uploaded result' AS dependency_type
+            FROM student_exam_result ser
+            JOIN result_upload ru
+              ON ru.upload_id = ser.upload_id
+            WHERE ru.exam_id = $1
+        ) dependencies
+        LIMIT 1
+        """,
+        exam_id,
+    )
+
+    if dependency is not None:
+        dependency_type = dependency["dependency_type"]
+        raise VariantRegenerationBlockedError(
+            "Variants cannot be regenerated because this exam has "
+            f"an existing {dependency_type}. Preserve the current variants "
+            "and create a new exam or generation history entry instead."
+        )
+
+
 async def generate_variants_for_exam(
     db: asyncpg.Connection,
     exam_id: int,
@@ -141,9 +215,10 @@ async def generate_variants_for_exam(
     *,
     replace_existing: bool = False,
     rng: random.Random | None = None,
+    user_id: int | None = None,
 ) -> list[VariantResponse]:
     exam_row = await db.fetchrow(
-        "SELECT status FROM exam WHERE exam_id = $1",
+        "SELECT status, created_by_user_id FROM exam WHERE exam_id = $1",
         exam_id,
     )
     if exam_row is None:
@@ -151,6 +226,9 @@ async def generate_variants_for_exam(
 
     if exam_row["status"] != "finalized":
         raise ExamNotFinalizedError("Variants can only be generated for finalized exams")
+
+    if user_id is None:
+        user_id = exam_row["created_by_user_id"]
 
     exam_questions = await fetch_exam_questions(db, exam_id)
     if not exam_questions:
@@ -163,15 +241,24 @@ async def generate_variants_for_exam(
 
     async with db.transaction():
         if replace_existing:
-            await db.execute("DELETE FROM exam_variant WHERE exam_id = $1", exam_id)
-        else:
-            exists = await db.fetchval(
-                "SELECT 1 FROM exam_variant WHERE exam_id = $1 LIMIT 1",
+            await lock_exam_history(db, exam_id)
+            await ensure_variants_can_be_replaced(db, exam_id)
+            await db.execute(
+                "DELETE FROM exam_variant WHERE exam_id = $1",
                 exam_id,
             )
-            if exists:
-                raise VariantsAlreadyExistError(
-                    "Variants already exist for this exam; use regenerate to replace them"
-                )
 
-        return await _persist_plans(db, exam_id, plans)
+        generation_id = await create_generation_session(
+            db,
+            exam_id,
+            count,
+            strategy,
+            user_id,
+        )
+
+        return await _persist_plans(
+            db,
+            exam_id,
+            plans,
+            generation_id,
+        )

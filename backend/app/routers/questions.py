@@ -105,8 +105,15 @@ def _default_label(index: int) -> str:
     return chr(ord("A") + index)
 
 
-async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id: int):
-    """Return a question only when it belongs to the instructor's bank."""
+async def _get_owned_question(
+    db,
+    bank_id: int,
+    question_id: int,
+    instructor_id: int,
+    *,
+    require_mutable: bool = False,
+):
+    """Validate instructor -> course -> bank -> question ownership and lifecycle."""
 
     question = await db.fetchrow(
         """
@@ -116,15 +123,20 @@ async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id:
             q.difficulty,
             q.topic,
             q.learning_outcome,
-            q.status
+            q.status,
+            qb.status AS bank_status,
+            c.status AS course_status
         FROM question q
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
         JOIN question_bank qb
           ON qb.bank_id = qbq.bank_id
+        JOIN course c
+          ON c.course_id = qb.course_id
         WHERE qb.bank_id = $1
           AND q.question_id = $2
           AND qb.created_by_user_id = $3
+          AND c.created_by_user_id = $3
         """,
         bank_id,
         question_id,
@@ -137,19 +149,48 @@ async def _get_owned_question(db, bank_id: int, question_id: int, instructor_id:
             detail="Question not found",
         )
 
-    return question
+    result = dict(question)
+
+    if require_mutable:
+        if result["course_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Questions cannot be modified under an archived course",
+            )
+
+        if result["bank_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived question banks are read-only",
+            )
+
+    return result
+
+
+def _ensure_question_course_is_active(question_row) -> None:
+    """Blocks management actions on a question whose parent course is archived."""
+    if question_row["course_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be modified",
+        )
 
 
 async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
-    """Return bank row when it is active and owned by the instructor."""
+    """Validate instructor -> course -> active bank parent chain."""
 
     bank = await db.fetchrow(
         """
-        SELECT bank_id
-        FROM question_bank
-        WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND status = 'active'
+        SELECT
+            qb.bank_id,
+            qb.status AS bank_status,
+            c.status AS course_status
+        FROM question_bank qb
+        JOIN course c
+          ON c.course_id = qb.course_id
+        WHERE qb.bank_id = $1
+          AND qb.created_by_user_id = $2
+          AND c.created_by_user_id = $2
         """,
         bank_id,
         instructor_id,
@@ -161,7 +202,21 @@ async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
             detail="Question bank not found",
         )
 
-    return bank
+    result = dict(bank)
+
+    if result["course_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Questions cannot be created under an archived course",
+        )
+
+    if result["bank_status"] != "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived question banks are read-only",
+        )
+
+    return result
 
 
 async def _get_question_tags(db, question_id: int) -> list[str]:
@@ -487,6 +542,7 @@ async def update_question(
             bank_id,
             question_id,
             instructor_id,
+            require_mutable=True,
         )
 
         if question_row["status"] == "archived":
@@ -494,6 +550,8 @@ async def update_question(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Archived questions cannot be modified",
             )
+
+        _ensure_question_course_is_active(question_row)
 
         changes_exam_content = replace_options or "question_text" in updates
 
@@ -608,12 +666,14 @@ async def archive_question(
 
     instructor_id = int(current_user["sub"])
 
-    await _get_owned_question(
+    question_row = await _get_owned_question(
         db,
         bank_id,
         question_id,
         instructor_id,
+        require_mutable=True,
     )
+    _ensure_question_course_is_active(question_row)
 
     await db.execute(
         """
@@ -653,7 +713,13 @@ async def add_question_tag(
 
     instructor_id = int(current_user["sub"])
 
-    await _get_owned_question(db, bank_id, question_id, instructor_id)
+    await _get_owned_question(
+        db,
+        bank_id,
+        question_id,
+        instructor_id,
+        require_mutable=True,
+    )
 
     inserted = await db.fetchrow(
         """
@@ -698,7 +764,13 @@ async def remove_question_tag(
     instructor_id = int(current_user["sub"])
     normalized_tag = tag.strip().lower()
 
-    await _get_owned_question(db, bank_id, question_id, instructor_id)
+    await _get_owned_question(
+        db,
+        bank_id,
+        question_id,
+        instructor_id,
+        require_mutable=True,
+    )
 
     deleted = await db.fetchrow(
         """

@@ -137,6 +137,44 @@ it('reorderExamQuestions patches the reorder endpoint', () => {
 })
 
 
+it('fetchExams sends connected workflow filters', async () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
+  const { fetchExams } = await import('../api/client')
+
+  await fetchExams({
+    status: 'finalized',
+    course_id: 7,
+    offering_id: 9,
+    limit: 25,
+    offset: 50,
+  })
+
+  expect(spy).toHaveBeenCalledWith('/exams', {
+    params: {
+      status: 'finalized',
+      course_id: 7,
+      offering_id: 9,
+      limit: 25,
+      offset: 50,
+    },
+  })
+
+  spy.mockRestore()
+})
+
+it('fetchExams keeps legacy string status support', async () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
+  const { fetchExams } = await import('../api/client')
+
+  await fetchExams('archived')
+
+  expect(spy).toHaveBeenCalledWith('/exams', {
+    params: { status: 'archived' },
+  })
+
+  spy.mockRestore()
+})
+
 it('fetchExams calls the exam list endpoint', () => {
   const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
 

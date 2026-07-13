@@ -27,6 +27,7 @@ export default function CourseOfferingModal({
   courseId,
   offering = null,
   saving,
+  error = '',
   onClose,
   onSubmit,
 }) {
@@ -119,6 +120,8 @@ export default function CourseOfferingModal({
               onChange={(event) => updateForm('end_date', event.target.value)}
             />
           </label>
+
+          {error && <p className={styles.error} role="alert">{error}</p>}
 
           <div className={styles.modalActions}>
             <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={saving}>

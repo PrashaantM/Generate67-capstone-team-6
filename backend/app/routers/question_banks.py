@@ -3,6 +3,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth_utils import require_instructor
+from app.routers.courses import ensure_course_is_active
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -19,19 +20,87 @@ from app.services.audit_log import write_audit_log
 router = APIRouter(prefix="/banks", tags=["questions"])
 
 
-async def verify_course_owner(db, course_id: int, user_id: int):
+async def verify_course_owner(
+    db,
+    course_id: int,
+    user_id: int,
+    *,
+    require_active: bool = False,
+) -> dict:
+    """
+    Validate course ownership without disclosing another instructor's course.
+
+    Archived courses remain readable, but child mutations cannot continue
+    beneath them.
+    """
     owner = await db.fetchrow(
         """
-        SELECT *
-        FROM Course
-        WHERE course_id = $1 AND
-            created_by_user_id = $2;
+        SELECT course_id, created_by_user_id, status
+        FROM course
+        WHERE course_id = $1
+          AND created_by_user_id = $2
         """,
         course_id,
         user_id,
     )
+
     if not owner:
-        raise HTTPException(status_code=403, detail="Not authorized to access this course")
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    result = dict(owner)
+
+    if require_active and result["status"] == "archived":
+        raise HTTPException(
+            status_code=409,
+            detail="Question banks cannot be modified under an archived course",
+        )
+
+    return result
+
+
+async def ensure_question_bank_name_is_unique(
+    db,
+    course_id: int,
+    user_id: int,
+    bank_name: str,
+    bank_id: int | None = None,
+) -> None:
+    if bank_id is None:
+        existing = await db.fetchrow(
+            """
+            SELECT bank_id
+            FROM question_bank
+            WHERE course_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND status != 'archived'
+            """,
+            course_id,
+            user_id,
+            bank_name,
+        )
+    else:
+        existing = await db.fetchrow(
+            """
+            SELECT bank_id
+            FROM question_bank
+            WHERE course_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND bank_id != $4
+              AND status != 'archived'
+            """,
+            course_id,
+            user_id,
+            bank_name,
+            bank_id,
+        )
+
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail="A question bank with this name already exists for this course",
+        )
 
 
 # Create question bank with Course_id
@@ -42,7 +111,19 @@ async def create_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    await verify_course_owner(db, question_bank.course_id, user_id)
+    await verify_course_owner(
+        db,
+        question_bank.course_id,
+        user_id,
+        require_active=True,
+    )
+
+    await ensure_question_bank_name_is_unique(
+        db,
+        question_bank.course_id,
+        user_id,
+        question_bank.bank_name,
+    )
 
     row = await db.fetchrow(
         """
@@ -116,7 +197,21 @@ async def update_question_bank(
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
-    await verify_course_owner(db, course_id, user_id)
+    await verify_course_owner(
+        db,
+        course_id,
+        user_id,
+        require_active=True,
+    )
+
+    if payload.bank_name is not None:
+        await ensure_question_bank_name_is_unique(
+            db,
+            course_id,
+            user_id,
+            payload.bank_name,
+            bank_id,
+        )
 
     row = await db.fetchrow(
         """
@@ -141,7 +236,7 @@ async def update_question_bank(
     return dict(row)
 
 
-# Delete Question Bank
+# Archive Question Bank
 @router.delete("/{bank_id}", status_code=204)
 async def delete_question_bank(
     bank_id: int,
@@ -149,30 +244,66 @@ async def delete_question_bank(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
+    """
+    Preserve the bank and its linked questions by archiving instead of deleting.
+
+    Keeping the row prevents historical exam questions, exports, variants, and
+    results from losing their source-bank relationship.
+    """
+
     user_id = int(current_user["sub"])
-    await verify_course_owner(db, course_id, user_id)
+    await verify_course_owner(
+        db,
+        course_id,
+        user_id,
+        require_active=True,
+    )
 
     row = await db.fetchrow(
         """
-        DELETE FROM question_bank
-        WHERE bank_id = $1 AND created_by_user_id = $2 AND course_id = $3
-        RETURNING bank_id
+        UPDATE question_bank
+        SET status = 'archived'
+        WHERE bank_id = $1
+          AND created_by_user_id = $2
+          AND course_id = $3
+          AND status <> 'archived'
+        RETURNING bank_id, bank_name, status
         """,
         bank_id,
         user_id,
-        course_id
+        course_id,
     )
 
     if row is None:
-        raise HTTPException(status_code=404, detail="Question bank not found")
+        existing = await db.fetchrow(
+            """
+            SELECT bank_id, status
+            FROM question_bank
+            WHERE bank_id = $1
+              AND created_by_user_id = $2
+              AND course_id = $3
+            """,
+            bank_id,
+            user_id,
+            course_id,
+        )
+
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Question bank not found")
+
+        raise HTTPException(
+            status_code=409,
+            detail="Question bank is already archived",
+        )
 
     await write_audit_log(
         db,
-        action="question_bank.delete",
+        action="question_bank.archive",
         success=True,
         actor_user_id=user_id,
         target_type="question_bank",
-        target_id=bank_id,
+        target_id=row["bank_id"],
+        target_label=row["bank_name"],
     )
 
 # Update Question Bank Status (archive / unarchive)
@@ -185,7 +316,12 @@ async def update_question_bank_status(
     db = Depends(get_db),
 ):
     user_id = int(current_user.get("sub"))
-    await verify_course_owner(db, course_id,user_id)
+    await verify_course_owner(
+        db,
+        course_id,
+        user_id,
+        require_active=True,
+    )
     row = await db.fetchrow(
         """
         UPDATE question_bank

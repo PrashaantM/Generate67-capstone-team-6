@@ -139,3 +139,74 @@ class ExamConstructionConfigResponse(BaseModel):
     shuffle_answers: bool
     difficulty_distribution: dict[str, int]
     updated_at: datetime
+
+
+class ExamAutoGenerateRequest(BaseModel):
+    randomization_seed: str | int | None = None
+    clear_existing_non_mandatory: bool = False
+    marks_by_difficulty: dict[str, float] | None = None
+
+    @model_validator(mode="after")
+    def validate_marks_by_difficulty(self):
+        if self.marks_by_difficulty is None:
+            return self
+
+        allowed_difficulties = {"easy", "medium", "hard"}
+        unknown = set(self.marks_by_difficulty) - allowed_difficulties
+        if unknown:
+            raise ValueError(
+                "marks_by_difficulty can only include easy, medium, and hard"
+            )
+        if any(value <= 0 for value in self.marks_by_difficulty.values()):
+            raise ValueError("marks_by_difficulty values must be positive")
+        return self
+
+
+class QuestionPreviewItem(BaseModel):
+    question_id: int
+    difficulty: Literal["easy", "medium", "hard"]
+    marks: float
+    is_mandatory: bool
+    question_text: str | None = None
+
+
+class SelectionPreviewResponse(BaseModel):
+    is_valid: bool
+    total_questions: int
+    total_marks: float
+    questions_by_difficulty: dict[str, int]
+    available_by_difficulty: dict[str, int]
+    required_by_difficulty: dict[str, int]
+    sample_questions: list[QuestionPreviewItem]
+    warnings: list[str]
+    errors: list[str]
+
+
+class PoolInfoResponse(BaseModel):
+    pool_id: int
+    bank_id: int
+    bank_name: str
+    questions_to_draw: int | None = None
+
+
+class PoolAvailabilityResponse(BaseModel):
+    exam_id: int
+    questions_per_exam: int
+    difficulty_distribution: dict[str, int]
+    linked_pools: list[PoolInfoResponse]
+    total_available: int
+    available_by_difficulty: dict[str, int]
+    required_by_difficulty: dict[str, int]
+    is_valid: bool
+    warnings: list[str]
+    errors: list[str]
+
+
+class ExamAutoGenerateResponse(BaseModel):
+    exam_id: int
+    questions_added: int
+    mandatory_questions: int
+    total_questions: int
+    total_marks: float
+    difficulty_breakdown: dict[str, int]
+    questions: list[ExamQuestionResponse]

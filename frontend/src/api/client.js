@@ -12,6 +12,45 @@ export function setUnauthorizedHandler(handler) {
   _onUnauthorized = handler
 }
 
+export function getBackendErrorMessage(error, fallback = 'Something went wrong.') {
+  const detail = error?.response?.data?.detail
+
+  if (typeof detail === 'string') {
+    return detail
+  }
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') {
+          return item
+        }
+
+        if (typeof item?.msg === 'string') {
+          return item.msg
+        }
+
+        if (typeof item?.message === 'string') {
+          return item.message
+        }
+
+        return null
+      })
+      .filter(Boolean)
+      .join('\n')
+  }
+
+  if (typeof detail?.message === 'string') {
+    return detail.message
+  }
+
+  if (typeof error?.response?.data?.message === 'string') {
+    return error.response.data.message
+  }
+
+  return fallback
+}
+
 client.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('token')
   if (token) {
@@ -104,13 +143,19 @@ export default client
 
 
 // --- EXAM MANAGEMENT API ---
-export async function fetchExams(status = null) {
+export async function fetchExams(filters = null) {
   try {
-    // Pass params as part of the config object
-    const response = await client.get('/exams', { params: status ? { status } : {} });
-    return response;
+    const params = typeof filters === 'string'
+      ? { status: filters }
+      : Object.fromEntries(
+          Object.entries(filters || {}).filter(
+            ([, value]) => value !== null && value !== undefined && value !== ''
+          )
+        )
+
+    return await client.get('/exams', { params })
   } catch (error) {
-    throw error; // Re-throw so your UI component can handle the error
+    throw error
   }
 }
 
