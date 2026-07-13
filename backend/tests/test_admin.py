@@ -117,7 +117,6 @@ class TestCreateInstructor:
         "first_name": "Jane",
         "last_name": "Smith",
         "email": "j.smith@university.edu",
-        "password": "securepass1",
         "department": "Computer Science",
         "is_active": True,
     }
@@ -132,7 +131,18 @@ class TestCreateInstructor:
         "department": "Computer Science",
         "last_login": None,
         "created_at": "2026-06-11T00:00:00",
+        "activated_at": None,
     }
+
+    @pytest.fixture(autouse=True)
+    def _mock_activation_email(self):
+        # Account creation always issues an activation email; stub it out so
+        # these DB-mocked tests never touch the network regardless of the
+        # machine's real EMAIL_BACKEND/SMTP config.
+        with patch(
+            "app.routers.admin.send_account_activation_email", return_value=True
+        ) as mock_send:
+            yield mock_send
 
     def _row_fetchrow(self, created_row=None):
         row = created_row or self.CREATED_ROW
@@ -146,7 +156,7 @@ class TestCreateInstructor:
 
     def test_creates_instructor_returns_201(self, client):
         mock_db = _make_mock_db(fetchrow_side_effect=self._row_fetchrow())
-        with db_override(mock_db), patch("app.routers.admin.hash_password", return_value="$2b$hashed"):
+        with db_override(mock_db):
             response = client.post(
                 "/api/v1/admin/users",
                 json=self.NEW_INSTRUCTOR,
@@ -157,9 +167,12 @@ class TestCreateInstructor:
         body = response.json()
         assert body["email"] == "j.smith@university.edu"
         assert body["role"] == "instructor"
+        assert body["activated_at"] is None
+        assert body["activation_email_sent"] is True
         assert "password_hash" not in body
+        assert "password" not in body
 
-    def test_password_is_hashed_not_stored_plain(self, client):
+    def test_creates_instructor_with_random_unusable_password(self, client, _mock_activation_email):
         captured = {}
 
         async def fake_fetchrow(query, *args):
@@ -168,16 +181,41 @@ class TestCreateInstructor:
             captured["password_arg"] = args[3]
             return {**self.CREATED_ROW, "department": None}
 
-        mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = fake_fetchrow
+        mock_db = _make_mock_db(fetchrow_side_effect=fake_fetchrow)
 
-        fake_hash = "$2b$12$fakehashedvalue"
-        with db_override(mock_db), patch("app.routers.admin.hash_password", return_value=fake_hash) as mock_hash:
+        with db_override(mock_db), patch(
+            "app.routers.admin.hash_password", wraps=lambda raw: f"hashed:{raw}"
+        ) as mock_hash:
             client.post("/api/v1/admin/users", json=self.NEW_INSTRUCTOR, headers=ADMIN_HEADERS)
 
-        mock_hash.assert_called_once_with("securepass1")
-        assert captured.get("password_arg") == fake_hash
-        assert captured["password_arg"] != "securepass1"
+        # The admin never supplies a password anymore — the account gets a
+        # securely random, unusable one until the instructor activates.
+        mock_hash.assert_called_once()
+        raw_password = mock_hash.call_args.args[0]
+        assert len(raw_password) >= 32
+        assert captured.get("password_arg") == f"hashed:{raw_password}"
+
+    def test_creates_instructor_issues_activation_email(self, client, _mock_activation_email):
+        mock_db = _make_mock_db(fetchrow_side_effect=self._row_fetchrow())
+        with db_override(mock_db), patch("app.routers.admin.hash_password", return_value="$2b$hashed"):
+            client.post("/api/v1/admin/users", json=self.NEW_INSTRUCTOR, headers=ADMIN_HEADERS)
+
+        _mock_activation_email.assert_called_once()
+        assert _mock_activation_email.call_args.args[0] == "j.smith@university.edu"
+
+    def test_activation_email_failure_still_returns_201(self, client):
+        mock_db = _make_mock_db(fetchrow_side_effect=self._row_fetchrow())
+        with db_override(mock_db), patch(
+            "app.routers.admin.send_account_activation_email", return_value=False
+        ), patch("app.routers.admin.hash_password", return_value="$2b$hashed"):
+            response = client.post(
+                "/api/v1/admin/users",
+                json=self.NEW_INSTRUCTOR,
+                headers=ADMIN_HEADERS,
+            )
+
+        assert response.status_code == 201
+        assert response.json()["activation_email_sent"] is False
 
     def test_duplicate_email_returns_409(self, client):
         mock_db = _make_mock_db(fetchrow_return={"user_id": 5})
@@ -211,15 +249,6 @@ class TestCreateInstructor:
         )
         assert response.status_code == 422
 
-    def test_password_too_short_returns_422(self, client):
-        payload = {**self.NEW_INSTRUCTOR, "password": "short"}
-        response = client.post(
-            "/api/v1/admin/users",
-            json=payload,
-            headers=ADMIN_HEADERS,
-        )
-        assert response.status_code == 422
-
     def test_invalid_email_format_returns_422(self, client):
         payload = {**self.NEW_INSTRUCTOR, "email": "not-an-email"}
         response = client.post(
@@ -247,6 +276,46 @@ class TestCreateInstructor:
 
 
 # ---------------------------------------------------------------------------
+# POST /api/v1/admin/users/{user_id}/resend-activation
+# ---------------------------------------------------------------------------
+
+class TestResendActivation:
+    PENDING_ROW = {"user_id": 10, "email": "j.smith@university.edu"}
+
+    def test_resends_activation_for_pending_instructor(self, client):
+        mock_db = _make_mock_db(fetchrow_return=self.PENDING_ROW)
+        with db_override(mock_db), patch(
+            "app.routers.admin.send_account_activation_email", return_value=True
+        ) as mock_send:
+            response = client.post(
+                "/api/v1/admin/users/10/resend-activation",
+                headers=ADMIN_HEADERS,
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"activation_email_sent": True}
+        mock_send.assert_called_once()
+        assert mock_send.call_args.args[0] == "j.smith@university.edu"
+
+    def test_unknown_or_already_activated_returns_404(self, client):
+        mock_db = _make_mock_db(fetchrow_side_effect=lambda *args, **kwargs: None)
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/admin/users/999/resend-activation",
+                headers=ADMIN_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+    def test_instructor_cannot_resend_activation(self, client):
+        response = client.post(
+            "/api/v1/admin/users/10/resend-activation",
+            headers=INSTRUCTOR_HEADERS,
+        )
+        assert response.status_code == 403
+
+
+# ---------------------------------------------------------------------------
 # GET /api/v1/admin/users – list instructors
 # ---------------------------------------------------------------------------
 
@@ -262,6 +331,7 @@ class TestListInstructors:
             "department": None,
             "last_login": None,
             "created_at": "2026-01-01T00:00:00",
+            "activated_at": "2026-01-01T00:00:00",
         }
     ]
 

@@ -8,6 +8,10 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database import get_db
+from app.schemas.account_activation import (
+    AccountActivationConfirmRequest,
+    AccountActivationConfirmResponse,
+)
 from app.schemas.auth import LoginRequest, LoginResponse
 from app.schemas.password_reset import (
     PasswordResetConfirmRequest,
@@ -19,7 +23,7 @@ from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
 from app.services.email_service import send_password_reset_email
-from app.services.otp import MAX_OTP_ATTEMPTS, generate_otp_code, hash_otp_code
+from app.services.otp import generate_otp_code, hash_otp_code, verify_and_lock_otp
 from app.services.password_reset import (
     is_development_environment,
     reset_token_expires_at,
@@ -36,6 +40,7 @@ _PASSWORD_RESET_REQUEST_MESSAGE = (
     "password reset instructions have been sent."
 )
 _INVALID_RESET_CODE_MESSAGE = "Invalid or expired verification code"
+_INVALID_ACTIVATION_CODE_MESSAGE = "Invalid or expired activation code"
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -45,7 +50,8 @@ async def login(
 ):
     user = await db.fetchrow(
         """
-        SELECT user_id, first_name, last_name, email, password_hash, role, is_active
+        SELECT user_id, first_name, last_name, email, password_hash, role,
+               is_active, activated_at
         FROM "user"
         WHERE email = $1
         """,
@@ -81,6 +87,23 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
+        )
+
+    if user["activated_at"] is None:
+        await write_audit_log(
+            db,
+            action="auth.login.failure",
+            success=False,
+            actor_user_id=user["user_id"],
+            actor_email=user["email"],
+            target_type="user",
+            target_id=user["user_id"],
+            target_label=user["email"],
+            details="not_activated",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account has not been activated yet. Check your email for an activation code.",
         )
 
     if not verify_password(
@@ -222,43 +245,14 @@ async def confirm_password_reset(
         detail=_INVALID_RESET_CODE_MESSAGE,
     )
 
-    # The row is locked for the duration of this transaction so concurrent
-    # guesses against the same code serialize instead of all reading the
-    # same pre-increment attempt_count and bypassing the lockout.
-    async with db.transaction():
-        row = await db.fetchrow(
-            """
-            SELECT prt.token_id, prt.token_hash, prt.expires_at, prt.used_at,
-                   prt.attempt_count, u.user_id, u.role, u.is_active
-            FROM password_reset_token prt
-            JOIN "user" u ON u.user_id = prt.user_id
-            WHERE u.email = $1
-            ORDER BY prt.created_at DESC
-            LIMIT 1
-            FOR UPDATE OF prt
-            """,
-            payload.email,
-        )
-
-        valid = (
-            row is not None
-            and row["used_at"] is None
-            and row["expires_at"] > now
-            and row["role"] == "instructor"
-            and row["is_active"]
-            and row["attempt_count"] < MAX_OTP_ATTEMPTS
-        )
-        otp_matches = valid and hash_otp_code(payload.otp_code) == row["token_hash"]
-
-        if valid and not otp_matches:
-            await db.execute(
-                """
-                UPDATE password_reset_token
-                SET attempt_count = attempt_count + 1
-                WHERE token_id = $1
-                """,
-                row["token_id"],
-            )
+    row, otp_matches = await verify_and_lock_otp(
+        db,
+        table="password_reset_token",
+        email=payload.email,
+        otp_code=payload.otp_code,
+        now=now,
+        extra_valid=lambda row: row["role"] == "instructor" and row["is_active"],
+    )
 
     if not otp_matches:
         raise invalid
@@ -292,3 +286,70 @@ async def confirm_password_reset(
         )
 
     return {"message": "Password updated successfully"}
+
+
+@router.post(
+    "/account-activation/confirm",
+    response_model=AccountActivationConfirmResponse,
+)
+async def confirm_account_activation(
+    payload: AccountActivationConfirmRequest,
+    db=Depends(get_db),
+):
+    """
+    Complete activation of an admin-created instructor account: verify the
+    emailed code and set the instructor's own password.
+    """
+    now = datetime.utcnow()
+
+    invalid = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=_INVALID_ACTIVATION_CODE_MESSAGE,
+    )
+
+    row, otp_matches = await verify_and_lock_otp(
+        db,
+        table="account_activation_token",
+        email=payload.email,
+        otp_code=payload.otp_code,
+        now=now,
+        extra_valid=lambda row: (
+            row["role"] == "instructor"
+            and row["is_active"]
+            and row["activated_at"] is None
+        ),
+    )
+
+    if not otp_matches:
+        raise invalid
+
+    password_hash = hash_password(payload.new_password)
+
+    async with db.transaction():
+        await db.execute(
+            'UPDATE "user" SET password_hash = $1, activated_at = $2 WHERE user_id = $3',
+            password_hash,
+            now,
+            row["user_id"],
+        )
+        await db.execute(
+            """
+            UPDATE account_activation_token
+            SET used_at = $1
+            WHERE token_id = $2
+            """,
+            now,
+            row["token_id"],
+        )
+        await db.execute(
+            """
+            DELETE FROM account_activation_token
+            WHERE user_id = $1
+              AND token_id <> $2
+              AND used_at IS NULL
+            """,
+            row["user_id"],
+            row["token_id"],
+        )
+
+    return {"message": "Account activated successfully"}

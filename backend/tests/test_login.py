@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.main import app
+from app.security.passwords import hash_password
 
 
 @pytest.fixture
@@ -95,6 +96,36 @@ def test_deactivated_user(client):
 
     assert response.status_code == 403
     assert response.json()["detail"] == "User account is inactive"
+
+
+def test_pending_instructor_cannot_login(client, db_cursor):
+    """An admin-created instructor who hasn't completed activation yet is blocked."""
+    db_cursor.execute(
+        """
+        INSERT INTO "user" (first_name, last_name, email, password_hash, role, is_active, activated_at)
+        VALUES ('Pending', 'Instructor', 'pending-login-test@example.com', %s, 'instructor', TRUE, NULL)
+        """,
+        (hash_password("password123"),),
+    )
+    db_cursor.connection.commit()
+
+    try:
+        response = client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "pending-login-test@example.com",
+                "password": "password123",
+            },
+        )
+
+        assert response.status_code == 403
+        assert "activat" in response.json()["detail"].lower()
+    finally:
+        db_cursor.execute(
+            'DELETE FROM "user" WHERE email = %s',
+            ("pending-login-test@example.com",),
+        )
+        db_cursor.connection.commit()
 
 
 def test_invalid_email_format(client):

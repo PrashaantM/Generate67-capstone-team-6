@@ -1,0 +1,158 @@
+import React, { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import client from '../api/client'
+import styles from './LoginPage.module.css'
+
+export default function ActivateAccountPage() {
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+
+  const [email, setEmail] = useState(searchParams.get('email') || '')
+  const [otpCode, setOtpCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [errors, setErrors] = useState({})
+  const [serverError, setServerError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+
+    const newErrors = {}
+    if (!email) newErrors.email = 'Email is required'
+    if (!otpCode) newErrors.otpCode = 'Activation code is required'
+    else if (!/^\d{6}$/.test(otpCode)) newErrors.otpCode = 'Enter the 6-digit code'
+    if (!password) newErrors.password = 'New password is required'
+    if (password && password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters'
+    }
+    if (!confirmPassword) newErrors.confirmPassword = 'Please confirm your password'
+    if (password && confirmPassword && password !== confirmPassword) {
+      newErrors.confirmPassword = 'Passwords do not match'
+    }
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors)
+      return
+    }
+
+    setErrors({})
+    setServerError('')
+    setSuccessMessage('')
+
+    try {
+      const response = await client.post('/auth/account-activation/confirm', {
+        email,
+        otp_code: otpCode,
+        new_password: password,
+      })
+      setSuccessMessage(response.data.message)
+      setTimeout(() => navigate('/login'), 1500)
+    } catch (err) {
+      if (err.response?.status === 400) {
+        setServerError(
+          `${err.response.data.detail || 'Invalid or expired activation code'}. Contact your administrator for a new one.`
+        )
+      } else if (err.response?.status === 422) {
+        setServerError('Please enter a valid email, code, and password of at least 8 characters.')
+      } else {
+        setServerError('Server error. Please try again.')
+      }
+    }
+  }
+
+  return (
+    <div className={styles.loginScreen}>
+      <div className={styles.bgCircles} />
+      <div className={styles.loginCard}>
+        <div className={styles.loginLogo}>
+          <div className={styles.loginLogoIcon}>EF</div>
+          <div className={styles.loginLogoName}>
+            Exam<span>Forge</span>
+          </div>
+        </div>
+
+        <p className={styles.loginSubtitle}>
+          Enter the activation code sent to your email along with a new password to finish setting up your account.
+        </p>
+
+        <form onSubmit={handleSubmit}>
+          <div className={styles.formGroup}>
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              aria-label="Email"
+              placeholder="you@university.edu"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            {errors.email && (
+              <span role="alert" className={styles.fieldError}>{errors.email}</span>
+            )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="otpCode">Activation Code</label>
+            <input
+              id="otpCode"
+              type="text"
+              inputMode="numeric"
+              aria-label="Activation Code"
+              placeholder="123456"
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value)}
+            />
+            {errors.otpCode && (
+              <span role="alert" className={styles.fieldError}>{errors.otpCode}</span>
+            )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="password">New Password</label>
+            <input
+              id="password"
+              type="password"
+              aria-label="New Password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {errors.password && (
+              <span role="alert" className={styles.fieldError}>{errors.password}</span>
+            )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="confirmPassword">Confirm Password</label>
+            <input
+              id="confirmPassword"
+              type="password"
+              aria-label="Confirm Password"
+              placeholder="••••••••"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+            {errors.confirmPassword && (
+              <span role="alert" className={styles.fieldError}>{errors.confirmPassword}</span>
+            )}
+          </div>
+
+          {serverError && (
+            <p role="alert" className={styles.serverError}>{serverError}</p>
+          )}
+          {successMessage && (
+            <p role="status" className={styles.successMessage}>{successMessage}</p>
+          )}
+
+          <button type="submit" className={styles.submitBtn}>
+            Activate Account
+          </button>
+        </form>
+
+        <p className={styles.loginHint}>
+          <Link to="/login">Back to sign in</Link>
+        </p>
+      </div>
+    </div>
+  )
+}
