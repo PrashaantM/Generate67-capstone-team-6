@@ -33,6 +33,11 @@ export default function ExamDetailPage() {
   }, [loadExam])
 
   async function handleFinalizeExam() {
+    const confirmed = window.confirm(
+      'Finalize this exam? Structural edits will be locked, and this cannot be undone from the UI.'
+    )
+    if (!confirmed) return
+
     setFinalizing(true)
     setActionError(null)
     try {

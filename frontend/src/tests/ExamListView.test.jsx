@@ -291,4 +291,16 @@ describe('ExamListView Component', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('shows Open Exam Detail for draft exams and navigates to detail', async () => {
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    openMenu('Math Final')
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Open exam detail for Math Final' })
+    )
+
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
+  })
+
 })

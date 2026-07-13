@@ -71,6 +71,7 @@ describe('ExamDetailPage', () => {
   })
 
   it('shows finalize action for draft exams and refreshes status', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
     fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
     finalizeExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'finalized' })
 
@@ -79,9 +80,22 @@ describe('ExamDetailPage', () => {
     const finalizeButton = await screen.findByRole('button', { name: 'Finalize Exam' })
     fireEvent.click(finalizeButton)
 
+    expect(window.confirm).toHaveBeenCalledOnce()
     await waitFor(() => {
       expect(finalizeExam).toHaveBeenCalledWith('5')
     })
     expect(await screen.findByText(/finalized/i)).toBeInTheDocument()
+  })
+
+  it('does not finalize when confirmation is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+    fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
+
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Finalize Exam' }))
+
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(finalizeExam).not.toHaveBeenCalled()
   })
 })
