@@ -1,0 +1,466 @@
+"""PostgreSQL concurrency coverage for destructive history mutations."""
+
+import asyncio
+import random
+from io import BytesIO
+
+import asyncpg
+import pytest
+from fastapi import HTTPException, UploadFile
+
+from app.database import DATABASE_URL
+from app.routers.question_banks import delete_question_bank
+from app.routers.results import upload_exam_results
+from app.routers.variant_assignments import upsert_variant_assignment
+from app.schemas.variant_assignments import VariantAssignmentUpsert
+from app.services.exam_history_lock import lock_exam_history
+from app.services.variant_generation import (
+    VariantRegenerationBlockedError,
+    generate_variants_for_exam,
+)
+from tests.integration.conftest import auth_headers
+from tests.integration.test_results_import_versioning import (
+    _correct_option_label,
+    _upsert_and_enroll_student,
+)
+from tests.integration.test_variant_generation import (
+    _seed_finalized_exam_with_questions,
+)
+
+
+async def _connect_many(count: int):
+    assert DATABASE_URL is not None
+    return [await asyncpg.connect(DATABASE_URL) for _ in range(count)]
+
+
+async def _close_many(connections) -> None:
+    await asyncio.gather(
+        *(connection.close() for connection in connections),
+        return_exceptions=True,
+    )
+
+
+async def _wait_until_lock_wait(
+    observer: asyncpg.Connection,
+    blocked_pid: int,
+    *,
+    timeout: float = 3.0,
+) -> None:
+    async def waiting() -> None:
+        while True:
+            state = await observer.fetchrow(
+                """
+                SELECT wait_event_type, wait_event
+                FROM pg_stat_activity
+                WHERE pid = $1
+                """,
+                blocked_pid,
+            )
+            if state is not None and state["wait_event_type"] == "Lock":
+                return
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(waiting(), timeout=timeout)
+
+
+def _seed_exam_variant(
+    api_client,
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    headers, exam_id = _seed_finalized_exam_with_questions(
+        api_client,
+        db_connection,
+        instructor_user,
+        offering_id,
+        question_count=1,
+    )
+    response = api_client.post(
+        f"/api/v1/exams/{exam_id}/generate-variants",
+        headers=headers,
+        json={"count": 1, "strategy": "answers"},
+    )
+    assert response.status_code == 201, response.text
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT variant_id
+            FROM exam_variant
+            WHERE exam_id = %s
+            ORDER BY variant_id
+            LIMIT 1
+            """,
+            (exam_id,),
+        )
+        variant_id = cursor.fetchone()[0]
+
+    return exam_id, variant_id
+
+
+@pytest.mark.asyncio
+async def test_regeneration_and_assignment_upsert_are_serialized(
+    api_client,
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    exam_id, old_variant_id = _seed_exam_variant(
+        api_client,
+        db_connection,
+        instructor_user,
+        offering_id,
+    )
+    student_id = _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "lock-assign-100001",
+        "Ada",
+        "Lovelace",
+        "ada-lock@example.com",
+    )
+
+    blocker, regeneration_db, assignment_db, observer = await _connect_many(4)
+    blocker_transaction = blocker.transaction()
+    tasks = []
+    released = False
+
+    try:
+        await blocker_transaction.start()
+        await lock_exam_history(blocker, exam_id)
+
+        regeneration_task = asyncio.create_task(
+            generate_variants_for_exam(
+                regeneration_db,
+                exam_id,
+                1,
+                "answers",
+                replace_existing=True,
+                rng=random.Random(7),
+                user_id=instructor_user,
+            )
+        )
+        tasks.append(regeneration_task)
+        await _wait_until_lock_wait(observer, regeneration_db.get_server_pid())
+
+        assignment_task = asyncio.create_task(
+            upsert_variant_assignment(
+                exam_id=exam_id,
+                student_id=student_id,
+                payload=VariantAssignmentUpsert(variant_id=old_variant_id),
+                current_user={"sub": str(instructor_user), "role": "instructor"},
+                db=assignment_db,
+            )
+        )
+        tasks.append(assignment_task)
+        await _wait_until_lock_wait(observer, assignment_db.get_server_pid())
+
+        assert not regeneration_task.done()
+        assert not assignment_task.done()
+
+        await blocker_transaction.commit()
+        released = True
+
+        regeneration_result, assignment_result = await asyncio.wait_for(
+            asyncio.gather(
+                regeneration_task,
+                assignment_task,
+                return_exceptions=True,
+            ),
+            timeout=5.0,
+        )
+
+        assignment_count = await observer.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM student_variant_assignment
+            WHERE exam_id = $1
+              AND student_id = $2
+            """,
+            exam_id,
+            student_id,
+        )
+        old_variant_exists = await observer.fetchval(
+            "SELECT EXISTS(SELECT 1 FROM exam_variant WHERE variant_id = $1)",
+            old_variant_id,
+        )
+
+        if isinstance(assignment_result, BaseException):
+            assert isinstance(assignment_result, HTTPException)
+            assert assignment_result.status_code == 404
+            assert not isinstance(regeneration_result, BaseException)
+            assert assignment_count == 0
+            assert old_variant_exists is False
+        else:
+            assert isinstance(
+                regeneration_result,
+                VariantRegenerationBlockedError,
+            )
+            assert assignment_count == 1
+            assert old_variant_exists is True
+    finally:
+        if not released:
+            await blocker_transaction.rollback()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await _close_many((blocker, regeneration_db, assignment_db, observer))
+
+
+@pytest.mark.asyncio
+async def test_regeneration_and_result_import_are_serialized(
+    api_client,
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    exam_id, old_variant_id = _seed_exam_variant(
+        api_client,
+        db_connection,
+        instructor_user,
+        offering_id,
+    )
+    _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "lock-result-100001",
+        "Grace",
+        "Hopper",
+        "grace-lock@example.com",
+    )
+    correct_label = _correct_option_label(db_connection, old_variant_id)
+    csv_data = (
+        "student_number,first_name,last_name,email,variant_label,variant_id,q1\n"
+        f"lock-result-100001,Grace,Hopper,grace-lock@example.com,1,"
+        f"{old_variant_id},{correct_label}\n"
+    )
+    upload = UploadFile(
+        file=BytesIO(csv_data.encode("utf-8")),
+        filename="concurrent-results.csv",
+    )
+
+    blocker, regeneration_db, results_db, observer = await _connect_many(4)
+    blocker_transaction = blocker.transaction()
+    tasks = []
+    released = False
+
+    try:
+        await blocker_transaction.start()
+        await lock_exam_history(blocker, exam_id)
+
+        regeneration_task = asyncio.create_task(
+            generate_variants_for_exam(
+                regeneration_db,
+                exam_id,
+                1,
+                "answers",
+                replace_existing=True,
+                rng=random.Random(11),
+                user_id=instructor_user,
+            )
+        )
+        tasks.append(regeneration_task)
+        await _wait_until_lock_wait(observer, regeneration_db.get_server_pid())
+
+        results_task = asyncio.create_task(
+            upload_exam_results(
+                exam_id=exam_id,
+                file=upload,
+                current_user={"sub": str(instructor_user), "role": "instructor"},
+                db=results_db,
+            )
+        )
+        tasks.append(results_task)
+        await _wait_until_lock_wait(observer, results_db.get_server_pid())
+
+        assert not regeneration_task.done()
+        assert not results_task.done()
+
+        await blocker_transaction.commit()
+        released = True
+
+        regeneration_result, results_result = await asyncio.wait_for(
+            asyncio.gather(
+                regeneration_task,
+                results_task,
+                return_exceptions=True,
+            ),
+            timeout=5.0,
+        )
+
+        result_count = await observer.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM student_exam_result ser
+            JOIN result_upload ru ON ru.upload_id = ser.upload_id
+            WHERE ru.exam_id = $1
+            """,
+            exam_id,
+        )
+        upload_status = await observer.fetchval(
+            """
+            SELECT status
+            FROM result_upload
+            WHERE exam_id = $1
+              AND file_name = 'concurrent-results.csv'
+            ORDER BY upload_id DESC
+            LIMIT 1
+            """,
+            exam_id,
+        )
+        old_variant_exists = await observer.fetchval(
+            "SELECT EXISTS(SELECT 1 FROM exam_variant WHERE variant_id = $1)",
+            old_variant_id,
+        )
+
+        if isinstance(results_result, BaseException):
+            assert isinstance(results_result, HTTPException)
+            assert results_result.status_code == 400
+            assert not isinstance(regeneration_result, BaseException)
+            assert result_count == 0
+            assert upload_status == "failed"
+            assert old_variant_exists is False
+        else:
+            assert isinstance(
+                regeneration_result,
+                VariantRegenerationBlockedError,
+            )
+            assert result_count == 1
+            assert upload_status == "processed"
+            assert old_variant_exists is True
+    finally:
+        if not released:
+            await blocker_transaction.rollback()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await upload.close()
+        await _close_many((blocker, regeneration_db, results_db, observer))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_question_bank_archive_writes_one_audit_record(
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO question_bank (
+                course_id,
+                created_by_user_id,
+                bank_name,
+                status
+            )
+            VALUES (%s, %s, %s, 'active')
+            RETURNING bank_id
+            """,
+            (course_id, instructor_user, "Concurrent Archive Bank"),
+        )
+        bank_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    blocker, first_db, second_db, observer = await _connect_many(4)
+    blocker_transaction = blocker.transaction()
+    tasks = []
+    released = False
+
+    try:
+        await blocker_transaction.start()
+        await blocker.fetchrow(
+            "SELECT bank_id FROM question_bank WHERE bank_id = $1 FOR UPDATE",
+            bank_id,
+        )
+
+        first_task = asyncio.create_task(
+            delete_question_bank(
+                bank_id=bank_id,
+                course_id=course_id,
+                current_user={"sub": str(instructor_user), "role": "instructor"},
+                db=first_db,
+            )
+        )
+        tasks.append(first_task)
+        await _wait_until_lock_wait(observer, first_db.get_server_pid())
+
+        second_task = asyncio.create_task(
+            delete_question_bank(
+                bank_id=bank_id,
+                course_id=course_id,
+                current_user={"sub": str(instructor_user), "role": "instructor"},
+                db=second_db,
+            )
+        )
+        tasks.append(second_task)
+        await _wait_until_lock_wait(observer, second_db.get_server_pid())
+
+        assert not first_task.done()
+        assert not second_task.done()
+
+        await blocker_transaction.commit()
+        released = True
+
+        results = await asyncio.wait_for(
+            asyncio.gather(first_task, second_task, return_exceptions=True),
+            timeout=5.0,
+        )
+
+        successes = [result for result in results if result is None]
+        failures = [result for result in results if isinstance(result, BaseException)]
+
+        assert len(successes) == 1
+        assert len(failures) == 1
+        assert isinstance(failures[0], HTTPException)
+        assert failures[0].status_code == 409
+        assert failures[0].detail == "Question bank is already archived"
+
+        bank_status = await observer.fetchval(
+            "SELECT status FROM question_bank WHERE bank_id = $1",
+            bank_id,
+        )
+        audit_count = await observer.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM audit_log
+            WHERE action = 'question_bank.archive'
+              AND target_type = 'question_bank'
+              AND target_id = $1
+              AND actor_user_id = $2
+            """,
+            bank_id,
+            instructor_user,
+        )
+
+        assert bank_status == "archived"
+        assert audit_count == 1
+
+    finally:
+        if not released:
+            await blocker_transaction.rollback()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if not observer.is_closed():
+            await observer.execute(
+                """
+                DELETE FROM audit_log
+                WHERE action = 'question_bank.archive'
+                  AND target_type = 'question_bank'
+                  AND target_id = $1
+                """,
+                bank_id,
+            )
+        await _close_many((blocker, first_db, second_db, observer))

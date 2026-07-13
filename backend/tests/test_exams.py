@@ -60,6 +60,7 @@ def _sample_offering_row(user_id: int = 1, offering_id: int = 2):
         "term": "Winter",
         "year": 2026,
         "status": "active",
+        "offering_status": "active",
         "course_status": "active",
     }
 
@@ -363,6 +364,131 @@ def test_update_exam_rejects_invalid_status(client):
         json={
             "status": "published",
         },
+    )
+
+    assert response.status_code == 422
+
+
+def test_finalized_exam_cannot_be_structurally_updated(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+    mock_db.fetchrow.return_value = finalized
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"exam_title": "Changed"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Finalized exams cannot be structurally modified"
+    )
+
+
+def test_finalized_exam_can_be_archived(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+
+    mock_db.fetchrow.side_effect = [finalized, archived]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "archived"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "archived"
+
+
+def test_archived_exam_cannot_be_updated(client):
+    mock_db = _make_mock_db()
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    mock_db.fetchrow.return_value = archived
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"instructions": "Changed"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived exams cannot be modified"
+
+def test_list_exams_supports_course_reverse_lookup(client):
+    mock_db = _make_mock_db(fetch_return=[_sample_exam_row(1)])
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/exams?course_id=7",
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    query, *args = mock_db.fetch.await_args.args
+    assert "JOIN course_offering co" in query
+    assert "co.course_id = $3" in query
+    assert args == [1, None, 7, None, None, 0]
+
+
+def test_list_exams_supports_offering_reverse_lookup(client):
+    mock_db = _make_mock_db(fetch_return=[_sample_exam_row(1)])
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/exams?offering_id=9",
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    query, *args = mock_db.fetch.await_args.args
+    assert "e.offering_id = $4" in query
+    assert args == [1, None, None, 9, None, 0]
+
+
+def test_list_exams_supports_bounded_pagination(client):
+    mock_db = _make_mock_db(fetch_return=[])
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/exams?status=finalized&limit=25&offset=50",
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+    query, *args = mock_db.fetch.await_args.args
+    assert "LIMIT COALESCE($5::int" in query
+    assert "OFFSET $6::int" in query
+    assert args == [1, "finalized", None, None, 25, 50]
+
+
+def test_list_exams_rejects_limit_above_maximum(client):
+    response = client.get(
+        "/api/v1/exams?limit=201",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 422
+
+
+def test_list_exams_rejects_negative_offset(client):
+    response = client.get(
+        "/api/v1/exams?offset=-1",
+        headers=auth_headers(),
     )
 
     assert response.status_code == 422

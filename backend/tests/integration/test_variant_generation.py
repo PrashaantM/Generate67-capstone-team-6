@@ -69,6 +69,14 @@ def _seed_finalized_exam_with_questions(
     for index in range(1, question_count + 1)
   ]
   _attach_questions_to_exam(db_connection, exam["exam_id"], question_ids)
+
+  with db_connection.cursor() as cursor:
+    cursor.execute(
+      "UPDATE exam SET total_marks = %s WHERE exam_id = %s",
+      (question_count, exam["exam_id"]),
+    )
+  db_connection.commit()
+
   _finalize_exam(api_client, headers, exam["exam_id"])
   return headers, exam["exam_id"]
 
