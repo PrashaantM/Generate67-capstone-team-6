@@ -191,3 +191,54 @@ def enrollment_conflict_http(exc: RosterEnrollmentConflictError) -> HTTPExceptio
         status_code=status.HTTP_409_CONFLICT,
         detail=exc.detail,
     )
+
+
+async def ensure_student_can_leave_roster(
+    db: Any,
+    offering_id: int,
+    student_id: int,
+) -> None:
+    """Block roster removal when the student is tied to variants or results."""
+    assigned = await db.fetchrow(
+        """
+        SELECT 1
+        FROM student_variant_assignment sva
+        JOIN exam e ON e.exam_id = sva.exam_id
+        WHERE e.offering_id = $1
+          AND sva.student_id = $2
+        LIMIT 1
+        """,
+        offering_id,
+        student_id,
+    )
+    if assigned is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Cannot remove this student because they have variant assignments "
+                "for an exam in this offering"
+            ),
+        )
+
+    has_results = await db.fetchrow(
+        """
+        SELECT 1
+        FROM student_exam_result ser
+        JOIN result_upload ru ON ru.upload_id = ser.upload_id
+        JOIN exam e ON e.exam_id = ru.exam_id
+        WHERE e.offering_id = $1
+          AND ser.student_id = $2
+        LIMIT 1
+        """,
+        offering_id,
+        student_id,
+    )
+    if has_results is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Cannot remove this student because uploaded results exist "
+                "for an exam in this offering"
+            ),
+        )
+
