@@ -419,14 +419,16 @@ export default function ExamBuilderPage () {
         </div>
 
         <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => setShowParameters(current => !current)}
-            disabled={saving}
-          >
-            {showParameters ? 'Hide Exam Parameters' : 'Edit Exam Parameters'}
-          </button>
+          {examStatus !== 'finalized' && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setShowParameters(current => !current)}
+              disabled={saving}
+            >
+              {showParameters ? 'Hide Exam Parameters' : 'Edit Exam Parameters'}
+            </button>
+          )}
           <button
             type="button"
             className={styles.secondary}

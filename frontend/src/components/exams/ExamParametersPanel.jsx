@@ -213,7 +213,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       <div className={styles.header}>
         <div><h2 id="parameter-controls-heading">Exam Parameters</h2></div>
         <div className={styles.actions}>
-          <button type="button" onClick={() => setEditing(!editing)} disabled={finalized}>{editing ? 'Cancel' : 'Edit Parameters'}</button>
+          {!finalized && <button type="button" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit Parameters'}</button>}
           <button type="button" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide History' : 'View History'}</button>
         </div>
       </div>
@@ -235,8 +235,11 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         {validationError && <p className={styles.error}>{validationError}</p>}
         <div className={styles.actions}><button type="button" onClick={generateSeed}>Generate Random Seed</button><button type="button" onClick={save} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Confirm and Save'}</button></div>
       </div>}
-      <div className={styles.actions}><select aria-label="Load preset" defaultValue="" onChange={loadPreset}><option value="">Load preset...</option>{allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}</select><button type="button" onClick={savePreset} disabled={finalized}>Save as Preset</button><button type="button" onClick={resetDefaults} disabled={finalized}>Reset Defaults</button><button type="button" onClick={exportConfig}>Export Config</button><button type="button" onClick={() => fileRef.current?.click()}>Import Config</button><input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} /></div>
-      {presets.length > 0 && <div className={styles.presetList}>{presets.map((preset) => <div key={preset.preset_id}><span>{preset.name}</span><button type="button" onClick={() => applyPreset(preset.preset_id)} disabled={finalized}>Apply</button><button type="button" onClick={() => removePreset(preset.preset_id)}>Delete</button></div>)}</div>}
+      <div className={styles.actions}>
+        {!finalized && <><select aria-label="Load preset" defaultValue="" onChange={loadPreset}><option value="">Load preset...</option>{allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}</select><button type="button" onClick={savePreset}>Save as Preset</button><button type="button" onClick={resetDefaults}>Reset Defaults</button><button type="button" onClick={() => fileRef.current?.click()}>Import Config</button><input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} /></>}
+        <button type="button" onClick={exportConfig}>Export Config</button>
+      </div>
+      {!finalized && presets.length > 0 && <div className={styles.presetList}>{presets.map((preset) => <div key={preset.preset_id}><span>{preset.name}</span><button type="button" onClick={() => applyPreset(preset.preset_id)}>Apply</button><button type="button" onClick={() => removePreset(preset.preset_id)}>Delete</button></div>)}</div>}
       {showHistory && <><div className={styles.actions}><button type="button" onClick={exportHistory} disabled={!history.length}>Export History CSV</button></div><ol className={styles.history}>{history.map((entry) => <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>)}</ol></>}
     </section>
   )

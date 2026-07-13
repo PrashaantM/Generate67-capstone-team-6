@@ -17,7 +17,6 @@ import { fetchQuestionBanks } from '../../api/question_bank'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
 import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
-import MarksAssignmentConfig from './MarksAssignmentConfig'
 import QuestionPoolSelector from './QuestionPoolSelector'
 import {
   DEFAULT_MARKS_BY_DIFFICULTY,
@@ -455,12 +454,9 @@ export default function ExamAutoGenerationPanel({
             onQuestionsPerExamChange={updateQuestionsPerExam}
             onDistributionChange={updateDistribution}
             availability={availability}
-            compact
-          />
-
-          <MarksAssignmentConfig
             marksByDifficulty={marksByDifficulty}
             onMarksChange={updateMarks}
+            markErrors={markErrors}
             compact
           />
         </div>

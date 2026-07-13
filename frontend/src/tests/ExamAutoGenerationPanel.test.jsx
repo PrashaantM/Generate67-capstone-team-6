@@ -159,8 +159,8 @@ describe('ExamAutoGenerationPanel', () => {
     const mandatorySection = mandatoryHeading.closest('section')
 
     expect(availabilitySection.compareDocumentPosition(difficultySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(difficultySection.compareDocumentPosition(marksSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(marksSection.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(marksHeading.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(marksSection).toBe(difficultySection)
     expect(actions.compareDocumentPosition(mandatorySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(availabilitySection).toHaveTextContent(
       'Banks available to link: 0 easy · 0 medium · 0 hard · 1 mixed'

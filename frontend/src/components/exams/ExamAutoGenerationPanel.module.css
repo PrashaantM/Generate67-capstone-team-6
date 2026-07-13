@@ -21,6 +21,27 @@
   padding: 0;
 }
 
+.configurationRows {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.marksSubheading {
+  margin: 0;
+}
+
+.configurationFieldGrid {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .configurationFieldGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .section h3 {
   margin: 0 0 0.35rem;
 }
