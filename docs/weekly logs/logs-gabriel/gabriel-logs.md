@@ -4,6 +4,30 @@
 
 <br><br>
 
+## July 12, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 08:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Parametric exam controls, exam auto-generation, lifecycle/data-integrity safeguards, frontend branch cleanup, and teammate PR reviews
+* **Associated Project Board Tasks:** [Task IDs: #10, #323, #324, #392, #393]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented backend parameter controls | [#10.1, #10.4] | 02:00 | Completed | L | Added persisted randomization seed and shuffle strategy configuration, parameter-change history, audit records, random-seed generation, preset schemas/routes, preset application, and database migration support. |
+| Implemented frontend parameter controls | [#10.2, #10.3, #10.5, #10.6] | 02:00 | Completed | L | Added the exam parameter panel with draft-only editing, validation, confirmation before save, seed management, shuffle-strategy controls, history display, CSV export, built-in/custom presets, reset defaults, and JSON import/export. |
+| Rebuilt and cleaned the parametric exam frontend branch | [#392, #393] | 01:00 | Completed | L | Rebuilt the frontend branch from the current backend/dev baseline to remove duplicated backend files and keep the change set frontend-only. Restored the lean branch at commit `6f6fbf0` before layering the parameter-controls work. |
+| Reviewed auto-generation PRs #392 and #393 | [#392, #393] | 01:00 | Completed | L | Reviewed transaction safety, rollback behavior, async integration-test configuration, authorization, audit logging, and finalized-exam preview behavior. Requested atomic mutation handling, executable integration tests, and additional rollback and access-control coverage. |
+| Reviewed lifecycle-guard and backend refactor work | [#323, #324] | 00:45 | Completed | M | Compared the teammate branch with `dev`, checked lifecycle protections and authorization chains, and documented remaining results-import fixture regressions caused by roster/email validation. |
+| Validated backend and integration changes | [#323, #324, #393] | 00:45 | Completed | L | Ran focused backend and auto-generation verification, distinguishing passing tests from setup errors and identifying the remaining environment/fixture issues for follow-up. |
+| Validated frontend parameter-controls changes | [#10] | 00:30 | Completed | M | Ran focused `ExamDetailPage` tests successfully and confirmed the production frontend build completed successfully. |
+| Reviewed and coordinated additional teammate fixes | [N/A] | 00:00 | Completed | S | Reviewed merged account, authentication, import, and data-integrity changes for conflicts and regression risk while coordinating branch ancestry and clean PR scope. |
+
 ## July 11, 2026 daily log
 
 ### Time Reporting
