@@ -45,7 +45,7 @@
 .alertError {
   color: var(--red);
   background: var(--red-light);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--red-light);
   border-radius: var(--radius-sm);
 }
 

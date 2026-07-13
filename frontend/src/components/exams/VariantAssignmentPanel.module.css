@@ -51,13 +51,17 @@
   border: 1px solid var(--border);
 }
 
+.btnSecondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
 .btnDanger {
   background: var(--red);
   color: #fff;
 }
 
 .btnDanger:hover:not(:disabled) {
-  background: #dc2626;
+  background: var(--red-h);
 }
 
 .btn:disabled {
@@ -79,13 +83,13 @@
 .alertError {
   background: var(--red-light);
   color: var(--red);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--red-light);
 }
 
 .alertSuccess {
   background: var(--green-light);
   color: var(--green);
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--green-light);
 }
 
 .tableWrap {

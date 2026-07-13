@@ -37,7 +37,7 @@
 }
 
 .row:hover {
-  background: var(--surface-2, #f9fafb);
+  background: var(--surface-hover);
 }
 
 .row:focus-visible {
@@ -63,18 +63,18 @@
 }
 
 .scheduled {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--amber-light);
+  color: var(--amber);
 }
 
 .in_progress {
-  background: #d1fae5;
-  color: #065f46;
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .completed {
-  background: #f3f4f6;
-  color: #6b7280;
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 /* ── loading skeleton ── */
@@ -90,7 +90,7 @@
   background: linear-gradient(90deg, var(--border) 25%, var(--surface-2) 50%, var(--border) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s infinite;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
 }
 
 @keyframes shimmer {
