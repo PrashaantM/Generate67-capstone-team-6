@@ -186,8 +186,8 @@ export default function InstructorDashboard() {
           label="QUESTION BANKS"
           value={bankCount}
           sub={bankSub}
-          accentColor="#6366f1"
-          iconBg="#ede9fe"
+          accentColor="var(--primary-h)"
+          iconBg="var(--primary-light)"
           subGreen={stats?.question_bank_count > 0}
         />
       </div>

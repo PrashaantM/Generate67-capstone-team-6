@@ -8,6 +8,7 @@ import {
   updateCourse,
 } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
+import StatusBadge from '../components/common/StatusBadge'
 import styles from './Courses.module.css'
 
 const emptyForm = {
@@ -153,9 +154,7 @@ export default function Courses() {
         </div>
 
         <div className={styles.cardFooter}>
-          <span className={archived ? styles.archivedBadge : styles.activeBadge}>
-            {course.status}
-          </span>
+          <StatusBadge status={course.status} />
 
           <div className={styles.actions}>
             {!archived && (
