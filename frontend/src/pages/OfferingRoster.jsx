@@ -6,7 +6,8 @@ import {
   importRosterCsv,
   removeRosterStudent,
 } from '../api/roster'
-import { fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import { getBackendErrorMessage } from '../api/client'
 import styles from './OfferingRoster.module.css'
 
 const EMPTY_FORM = {
@@ -37,6 +38,8 @@ export default function OfferingRoster() {
 
   const [students, setStudents] = useState([])
   const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
+  const [isCourseArchived, setIsCourseArchived] = useState(false)
+  const [isOfferingArchived, setIsOfferingArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -56,18 +59,23 @@ export default function OfferingRoster() {
       setStudents(data)
 
       if (courseId) {
-        const offeringsResponse = await fetchCourseOfferings(courseId)
+        const [courseResponse, offeringsResponse] = await Promise.all([
+          fetchCourse(courseId),
+          fetchCourseOfferings(courseId),
+        ])
         const selectedOffering = offeringsResponse.data.find(
           (offering) => String(offering.offering_id) === String(offeringId)
         )
 
+        setIsCourseArchived(courseResponse.data.status === 'archived')
+
         if (selectedOffering) {
           setOfferingLabel(`${selectedOffering.term} ${selectedOffering.year}`)
+          setIsOfferingArchived(selectedOffering.status === 'archived')
         }
       }
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setLoadError(typeof detail === 'string' ? detail : 'Failed to load roster')
+      setLoadError(getBackendErrorMessage(err, 'Failed to load roster'))
       setStudents([])
     } finally {
       setLoading(false)
@@ -108,14 +116,7 @@ export default function OfferingRoster() {
       setSuccessMessage('Student added to roster.')
       await loadRoster()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      if (typeof detail === 'string') {
-        setActionError(detail)
-      } else if (err.response?.status === 409) {
-        setActionError('Student is already on this roster.')
-      } else {
-        setActionError('Failed to add student.')
-      }
+      setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
     } finally {
       setSubmitting(false)
     }
@@ -129,8 +130,7 @@ export default function OfferingRoster() {
       setSuccessMessage('Student removed from roster.')
       await loadRoster()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setActionError(typeof detail === 'string' ? detail : 'Failed to remove student.')
+      setActionError(getBackendErrorMessage(err, 'Failed to remove student.'))
     }
   }
 
@@ -158,12 +158,17 @@ export default function OfferingRoster() {
       } else if (typeof detail === 'string') {
         setImportErrors([{ row: 0, message: detail }])
       } else {
-        setImportErrors([{ row: 0, message: 'CSV import failed.' }])
+        setImportErrors([{ row: 0, message: getBackendErrorMessage(err, 'CSV import failed.') }])
       }
     } finally {
       setImporting(false)
     }
   }
+
+  const isArchived = isCourseArchived || isOfferingArchived
+  const archivedMessage = isCourseArchived
+    ? 'Archived course cannot be edited'
+    : 'Archived course offering cannot be edited'
 
   return (
     <div className={styles.page}>
@@ -182,10 +187,15 @@ export default function OfferingRoster() {
           <h1 className={styles.title}>Student Roster</h1>
           <p className={styles.subtitle}>{offeringLabel}</p>
         </div>
+        {isArchived && (
+          <div className={`${styles.alert} ${styles.alertError}`} role="alert">
+            {archivedMessage}
+          </div>
+        )}
       </div>
 
-      {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
-      {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}
+      {loadError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{loadError}</div>}
+      {actionError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{actionError}</div>}
       {successMessage && (
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
@@ -244,7 +254,7 @@ export default function OfferingRoster() {
             <button
               type="submit"
               className={`${styles.btn} ${styles.btnPrimary}`}
-              disabled={submitting}
+              disabled={submitting || isArchived}
             >
               {submitting ? 'Adding…' : 'Add Student'}
             </button>
@@ -262,11 +272,12 @@ export default function OfferingRoster() {
               aria-label="CSV file"
               className={styles.fileInput}
               onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
+              disabled={isArchived}
             />
             <button
               type="submit"
               className={`${styles.btn} ${styles.btnSecondary}`}
-              disabled={importing}
+              disabled={importing || isArchived}
             >
               {importing ? 'Importing…' : 'Upload CSV'}
             </button>
@@ -276,7 +287,7 @@ export default function OfferingRoster() {
           </p>
         </form>
         {importErrors.length > 0 && (
-          <div className={`${styles.alert} ${styles.alertError}`} style={{ marginTop: 12 }}>
+          <div className={`${styles.alert} ${styles.alertError}`} style={{ marginTop: 12 }} role="alert">
             <strong>CSV validation failed:</strong>
             <ul className={styles.errorList}>
               {importErrors.map((err) => (

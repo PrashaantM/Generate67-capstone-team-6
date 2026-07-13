@@ -11,11 +11,12 @@ class PasswordResetRequest(BaseModel):
 
 class PasswordResetRequestResponse(BaseModel):
     message: str
-    reset_url: str | None = None
+    dev_otp: str | None = None
 
 
 class PasswordResetConfirmRequest(BaseModel):
-    token: str = Field(min_length=16)
+    email: EmailStr
+    otp_code: str = Field(min_length=6, max_length=6)
     new_password: str = Field(min_length=8)
 
 

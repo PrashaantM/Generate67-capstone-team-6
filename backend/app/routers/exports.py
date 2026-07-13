@@ -42,6 +42,7 @@ _VARIANT_META_SQL = """
     SELECT
         ev.variant_id,
         ev.variant_label,
+        ev.generation_id,
         e.exam_id,
         e.exam_title,
         e.instructions,
@@ -179,6 +180,10 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     # --- Header ---
     story.append(Paragraph(meta["exam_title"], title_style))
     story.append(Paragraph(f"Variant {meta['variant_label']}", subtitle_style))
+    if meta.get("variant_id") is not None:
+        story.append(Paragraph(f"Variant ID: {meta['variant_id']}", subtitle_style))
+    if meta.get("generation_id") is not None:
+        story.append(Paragraph(f"Generation ID: {meta['generation_id']}", subtitle_style))
     if meta.get("exam_date"):
         story.append(Paragraph(f"Date: {meta['exam_date']}", subtitle_style))
     if meta.get("total_marks"):
@@ -248,6 +253,10 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     title_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     sub_parts = [f"Variant {meta['variant_label']}"]
+    if meta.get("variant_id") is not None:
+        sub_parts.append(f"Variant ID: {meta['variant_id']}")
+    if meta.get("generation_id") is not None:
+        sub_parts.append(f"Generation ID: {meta['generation_id']}")
     if meta.get("exam_date"):
         sub_parts.append(f"Date: {meta['exam_date']}")
     if meta.get("total_marks"):

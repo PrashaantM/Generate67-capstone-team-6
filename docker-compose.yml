@@ -56,6 +56,14 @@ services:
       JWT_ALGORITHM:   ${JWT_ALGORITHM}
       ENVIRONMENT:     ${ENVIRONMENT}
       CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost:5173}
+      EMAIL_BACKEND:   ${EMAIL_BACKEND:-}
+      SMTP_HOST:       ${SMTP_HOST:-localhost}
+      SMTP_PORT:       ${SMTP_PORT:-587}
+      SMTP_USERNAME:   ${SMTP_USERNAME:-}
+      SMTP_PASSWORD:   ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS:    ${SMTP_USE_TLS:-true}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@examforge.local}
+      PASSWORD_RESET_TOKEN_EXPIRY_MINUTES:  ${PASSWORD_RESET_TOKEN_EXPIRY_MINUTES:-15}
     volumes:
       # Bind-mount lets uvicorn --reload pick up source changes without rebuilding
       - ./backend:/app

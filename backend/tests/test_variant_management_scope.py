@@ -103,9 +103,9 @@ class TestVariantManagementScope:
 
         assert response.status_code == 200
 
-    def test_regenerate_variants_allowed(self, client):
+    def test_regenerate_variants_route_exists(self, client):
         mock_db = AsyncMock()
-        mock_db.fetchrow.side_effect = _owner_side_effect()
+        mock_db.fetchrow.return_value = None
 
         with db_override(mock_db):
             response = client.patch(
@@ -114,7 +114,10 @@ class TestVariantManagementScope:
                 json={"count": 2, "strategy": "both"},
             )
 
-        assert response.status_code != 405
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Exam not found"
+        mock_db.fetchrow.assert_awaited_once()
+        mock_db.execute.assert_not_awaited()
 
     def test_patch_single_variant_not_allowed(self, client):
         mock_db = AsyncMock()

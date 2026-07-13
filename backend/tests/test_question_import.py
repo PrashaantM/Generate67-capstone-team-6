@@ -90,9 +90,24 @@ def _install_transaction_mock(mock_db):
 
 def _active_bank_side_effect(owner_id: int = 1):
     async def side(query, *args):
+        # questions._get_active_owned_bank now validates the complete
+        # instructor -> course -> question-bank chain and returns lifecycle
+        # state for both parent records.
+        if "FROM question_bank qb" in query and "JOIN course c" in query:
+            requested_owner_id = args[1] if len(args) > 1 else None
+
+            if requested_owner_id != owner_id:
+                return None
+
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "active",
+            }
+
         if "FROM question_bank" in query and "status = 'active'" in query:
             if args[1] == owner_id:
-                return {"bank_id": args[0]}
+                return {"bank_id": args[0], "course_status": "active"}
             return None
         if "INSERT INTO question" in query:
             question_id = getattr(side, "next_id", 10)
@@ -359,6 +374,14 @@ class TestImportQuestionsCsv:
             )
 
         assert response.status_code == 400
+        body = response.json()
+        assert set(body) == {"added", "errors"}
+        assert body["added"] == 0
+        assert isinstance(body["errors"], list)
+        assert body["errors"]
+        assert set(body["errors"][0]) == {"row", "message"}
+        assert body["errors"][0]["row"] == 1
+        assert isinstance(body["errors"][0]["message"], str)
 
     def test_import_does_not_insert_when_validation_fails(self, client):
         mock_db = AsyncMock()
@@ -402,3 +425,42 @@ class TestImportQuestionsCsv:
         body = response.json()
         assert body["added"] == 0
         assert "Unsupported import format" in body["errors"][0]["message"]
+
+
+def test_parser_rejects_duplicate_normalized_headers():
+    csv_content = _csv_bytes(
+        "prompt,option_a,option_b,correct, CORRECT \n"
+        "Question?,yes,no,A,B\n"
+    )
+
+    rows, errors = parse_question_csv(csv_content)
+
+    assert rows == []
+    assert errors[0].row == 1
+    assert "Duplicate column header" in errors[0].message
+
+
+def test_parser_rejects_non_contiguous_option_columns():
+    csv_content = _csv_bytes(
+        "prompt,option_a,option_b,option_c,option_d,correct\n"
+        "Question?,yes,no,,maybe,D\n"
+    )
+
+    rows, errors = parse_question_csv(csv_content)
+
+    assert rows == []
+    assert errors[0].row == 2
+    assert "contiguous" in errors[0].message
+
+
+def test_parser_rejects_row_with_extra_values():
+    csv_content = _csv_bytes(
+        "prompt,option_a,option_b,correct\n"
+        "Question?,yes,no,A,unexpected\n"
+    )
+
+    rows, errors = parse_question_csv(csv_content)
+
+    assert rows == []
+    assert errors[0].row == 2
+    assert "more values" in errors[0].message

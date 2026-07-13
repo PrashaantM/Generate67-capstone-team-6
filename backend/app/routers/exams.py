@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
@@ -9,8 +9,6 @@ from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
-    RegenerateVariantsRequest,
-    RegenerateVariantsResponse,
     VariantAnswerKeyResponse,
     VariantDetailResponse,
     VariantResponse,
@@ -18,7 +16,7 @@ from app.schemas.variants import (
 from app.services.variant_generation import (
     ExamNotFinalizedError,
     NoExamQuestionsError,
-    VariantsAlreadyExistError,
+    VariantRegenerationBlockedError,
     generate_variants_for_exam,
 )
 from app.services.audit_log import write_audit_log
@@ -27,29 +25,33 @@ router = APIRouter(prefix="/exams", tags=["exams"])
 
 _EXAM_OWNER_SELECT = """
     SELECT
-        exam_id,
-        offering_id,
-        created_by_user_id,
-        exam_title,
-        exam_date,
-        instructions,
-        total_marks,
-        status,
-        created_at
-    FROM exam
-    WHERE exam_id = $1
+        e.exam_id,
+        e.offering_id,
+        e.created_by_user_id,
+        e.exam_title,
+        e.exam_date,
+        e.instructions,
+        e.total_marks,
+        e.status,
+        e.created_at,
+        c.status AS course_status
+    FROM exam e
+    JOIN course_offering co ON co.offering_id = e.offering_id
+    JOIN course c ON c.course_id = co.course_id
+    WHERE e.exam_id = $1
 """
 
 _VARIANT_SELECT = """
     SELECT
-        variant_id,
-        exam_id,
-        variant_label,
-        status,
-        generated_at
-    FROM exam_variant
-    WHERE exam_id = $1
-    ORDER BY variant_label
+        ev.variant_id,
+        ev.exam_id,
+        ev.variant_label,
+        ev.status,
+        ev.generated_at,
+        ev.generation_id
+    FROM exam_variant ev
+    WHERE ev.exam_id = $1
+    ORDER BY ev.generated_at ASC, ev.variant_label, ev.variant_id
 """
 
 _VARIANT_DETAIL_SELECT = """
@@ -99,10 +101,21 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
 
 
 
-async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
+async def _require_owned_offering(
+    db,
+    offering_id: int,
+    user_id: int,
+    *,
+    require_active: bool = False,
+) -> dict:
+    """Validate the instructor -> course -> offering relationship chain."""
     row = await db.fetchrow(
         """
-        SELECT co.offering_id
+        SELECT
+            co.offering_id,
+            co.course_id,
+            co.status AS offering_status,
+            c.status AS course_status
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
@@ -118,6 +131,23 @@ async def _require_owned_offering(db, offering_id: int, user_id: int) -> None:
             detail="Course offering not found",
         )
 
+    result = dict(row)
+
+    if require_active:
+        if result["course_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived courses cannot be modified",
+            )
+
+        if result["offering_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived course offerings cannot be modified",
+            )
+
+    return result
+
 
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
@@ -128,6 +158,15 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
         )
     require_owner(row["created_by_user_id"], current_user)
     return dict(row)
+
+
+def _ensure_exam_course_is_active(exam_row: dict) -> None:
+    """Blocks management actions on an exam whose parent course is archived."""
+    if exam_row["course_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be modified",
+        )
 
 
 async def _ensure_exam_title_is_unique(
@@ -190,6 +229,39 @@ def _variants_response(
     return payload
 
 
+async def _fetch_variant_version_map(db, exam_id: int) -> dict:
+    """Map each generation batch to V2, V3, ... (V1 is the original exam)."""
+    rows = await db.fetch(
+        """
+        SELECT generation_id, MIN(generated_at) AS min_at
+        FROM exam_variant
+        WHERE exam_id = $1
+        GROUP BY generation_id
+        ORDER BY min_at
+        """,
+        exam_id,
+    )
+    version_map: dict = {}
+    for index, row in enumerate(rows, start=2):
+        key = row["generation_id"] if row["generation_id"] is not None else "legacy"
+        version_map[key] = index
+    return version_map
+
+
+def _attach_variant_version_numbers(rows, version_map: dict) -> list[dict]:
+    result: list[dict] = []
+    for row in rows:
+        payload = dict(row)
+        key = (
+            payload["generation_id"]
+            if payload.get("generation_id") is not None
+            else "legacy"
+        )
+        payload["version_number"] = version_map.get(key)
+        result.append(payload)
+    return result
+
+
 
 def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
     if exam_date is None:
@@ -203,56 +275,88 @@ def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
         )
 
 
+def _validate_exam_update_lifecycle(
+    existing_exam: dict,
+    exam_update: ExamUpdate,
+) -> None:
+    fields_set = exam_update.model_fields_set
+    current_status = existing_exam["status"]
+
+    if current_status == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived exams cannot be modified",
+        )
+
+    if current_status == "finalized":
+        if fields_set == {"status"} and exam_update.status == "archived":
+            return
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Finalized exams cannot be structurally modified",
+        )
+
+    if (
+        "status" in fields_set
+        and exam_update.status == "draft"
+        and current_status != "draft"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Exam status cannot be reverted to draft",
+        )
+
+
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(
     status: Optional[Literal["draft", "finalized", "archived"]] = None,
+    course_id: int | None = Query(default=None, ge=1),
+    offering_id: int | None = Query(default=None, ge=1),
+    limit: int | None = Query(default=None, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
     """
-    Gets all exams created by the current user, optionally filtered by status.
+    List exams owned by the current user.
+
+    Optional course and offering filters support reverse lookup from the
+    connected course workflow. Pagination is opt-in so existing callers keep
+    receiving the full array unless they explicitly provide ``limit``.
     """
     user_id = int(current_user["sub"])
 
-    if status is None:
-        rows = await db.fetch(
-            """
-            SELECT
-                exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            FROM exam
-            WHERE created_by_user_id = $1
-            ORDER BY created_at DESC
-            """,
-            user_id,
-        )
-    else:
-        rows = await db.fetch(
-            """
-            SELECT
-                exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            FROM exam
-            WHERE created_by_user_id = $1 AND status = $2
-            ORDER BY created_at DESC
-            """,
-            user_id,
-            status,
-        )
+    rows = await db.fetch(
+        """
+        SELECT
+            e.exam_id,
+            e.offering_id,
+            e.created_by_user_id,
+            e.exam_title,
+            e.exam_date,
+            e.instructions,
+            e.total_marks,
+            e.status,
+            e.created_at
+        FROM exam e
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+        WHERE e.created_by_user_id = $1
+          AND ($2::text IS NULL OR e.status = $2::text)
+          AND ($3::int IS NULL OR co.course_id = $3::int)
+          AND ($4::int IS NULL OR e.offering_id = $4::int)
+        ORDER BY e.created_at DESC
+        LIMIT COALESCE($5::int, 2147483647)
+        OFFSET $6::int
+        """,
+        user_id,
+        status,
+        course_id,
+        offering_id,
+        limit,
+        offset,
+    )
 
     return [dict(row) for row in rows]
 
@@ -267,9 +371,15 @@ async def create_exam(
     Create a new exam with draft status.
     """
     user_id = int(current_user["sub"])
-    await _require_owned_offering(db, exam.offering_id, user_id)
 
     _validate_exam_date_not_before_tomorrow(exam.exam_date)
+
+    await _require_owned_offering(
+        db,
+        exam.offering_id,
+        user_id,
+        require_active=True,
+    )
 
     await _ensure_exam_title_is_unique(
         db,
@@ -383,6 +493,8 @@ async def update_exam(
         )
 
     existing_exam = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(existing_exam)
+    _validate_exam_update_lifecycle(existing_exam, exam_update)
 
     if "exam_title" in fields_set:
         await _ensure_exam_title_is_unique(
@@ -476,21 +588,21 @@ async def generate_exam_variants(
 
     Persists rows to exam_variant, variant_question, and variant_answer_option.
     """
-    await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(exam)
+    user_id = int(current_user["sub"])
     try:
         variants = await generate_variants_for_exam(
             db,
             exam_id,
             payload.count,
             payload.strategy,
-            replace_existing=False,
+            user_id=user_id,
         )
     except ExamNotFinalizedError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except NoExamQuestionsError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except VariantsAlreadyExistError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
@@ -507,8 +619,9 @@ async def list_exam_variants(
 ):
     """List generated variants for an owned exam."""
     await _require_owned_exam(db, exam_id, current_user)
+    version_map = await _fetch_variant_version_map(db, exam_id)
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
-    return [dict(row) for row in rows]
+    return _attach_variant_version_numbers(rows, version_map)
 
 
 @router.get(
@@ -674,18 +787,22 @@ async def get_variant_answer_key(
     }
 
 
+
 @router.patch(
     "/{exam_id}/variants",
-    response_model=RegenerateVariantsResponse,
+    response_model=GenerateVariantsResponse,
 )
 async def regenerate_exam_variants(
     exam_id: int,
-    payload: RegenerateVariantsRequest,
+    payload: GenerateVariantsRequest,
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    """Delete existing variants and generate a fresh set."""
-    await _require_owned_exam(db, exam_id, current_user)
+    """Replace existing variants only when no historical references exist."""
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(exam)
+    user_id = int(current_user["sub"])
+
     try:
         variants = await generate_variants_for_exam(
             db,
@@ -693,14 +810,34 @@ async def regenerate_exam_variants(
             payload.count,
             payload.strategy,
             replace_existing=True,
+            user_id=user_id,
         )
     except ExamNotFinalizedError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
     except NoExamQuestionsError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except VariantRegenerationBlockedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
 
-    return RegenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+    return GenerateVariantsResponse(
+        **_variants_response(
+            exam_id,
+            payload.count,
+            payload.strategy,
+            variants,
+        )
     )

@@ -48,8 +48,9 @@ class FakeQuestionDB:
     - answer_option inserts
     """
 
-    def __init__(self, bank_exists: bool = True):
+    def __init__(self, bank_exists: bool = True, course_archived: bool = False):
         self.bank_exists = bank_exists
+        self.course_archived = course_archived
         self.created_options = []
         self.recalculate_stats_calls = []
 
@@ -60,7 +61,11 @@ class FakeQuestionDB:
         if "FROM question_bank" in query:
             if not self.bank_exists:
                 return None
-            return {"bank_id": args[0]}
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "archived" if self.course_archived else "active",
+            }
 
         if "INSERT INTO question" in query:
             return {
@@ -93,9 +98,15 @@ class FakeQuestionDB:
 class FakeQuestionEditDB:
     """Stateful database fake for question update and archive endpoints."""
 
-    def __init__(self, question_exists: bool = True, question_used: bool = False):
+    def __init__(
+        self,
+        question_exists: bool = True,
+        question_used: bool = False,
+        course_archived: bool = False,
+    ):
         self.question_exists = question_exists
         self.question_used = question_used
+        self.course_status = "archived" if course_archived else "active"
         self.archived = False
         self.options_deleted = False
         self.recalculate_stats_calls = []
@@ -106,6 +117,7 @@ class FakeQuestionEditDB:
             "topic": "Arithmetic",
             "learning_outcome": "Basic addition",
             "status": "active",
+            "course_status": "archived" if course_archived else "active",
         }
         self.options = [
             {
@@ -127,7 +139,14 @@ class FakeQuestionEditDB:
 
     async def fetchrow(self, query, *args):
         if "FROM question q" in query:
-            return self.question.copy() if self.question_exists else None
+            if not self.question_exists:
+                return None
+
+            return {
+                **self.question,
+                "bank_status": getattr(self, "bank_status", "active"),
+                "course_status": getattr(self, "course_status", "active"),
+            }
 
         if "UPDATE question" in query:
             fields = query.split("SET ", 1)[1].split("WHERE", 1)[0].split(",")
@@ -223,7 +242,11 @@ class FakeQuestionListDB:
         if "FROM question_bank" in query:
             if not self.bank_exists:
                 return None
-            return {"bank_id": args[0]}
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "active",
+            }
 
         return None
 
@@ -397,6 +420,21 @@ def test_create_question_returns_404_when_bank_not_found_or_not_owned():
     assert response.json()["detail"] == "Question bank not found"
 
 
+def test_create_question_rejects_archived_course():
+    client = build_test_client(FakeQuestionDB(course_archived=True))
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json=VALID_PAYLOAD,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Questions cannot be created under an archived course"
+    )
+
+
 def test_create_question_requires_instructor_authentication():
     client = build_test_client(FakeQuestionDB())
 
@@ -476,6 +514,35 @@ def test_update_question_updates_text_and_metadata():
     assert body["difficulty"] == "medium"
     assert body["topic"] == "Addition"
     assert len(body["answer_options"]) == 2
+
+
+def test_update_question_rejects_archived_course():
+    client = build_test_client(FakeQuestionEditDB(course_archived=True))
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"question_text": "What is 3 + 3?"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Questions cannot be modified under an archived course"
+    )
+
+
+def test_archive_question_rejects_archived_course():
+    client = build_test_client(FakeQuestionEditDB(course_archived=True))
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Questions cannot be modified under an archived course"
+    )
 
 
 def test_update_question_replaces_options_when_unused():
@@ -901,3 +968,32 @@ def test_archive_question_triggers_stats_recalculation():
 
     assert response.status_code == 204
     assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_update_question_rejects_archived_parent_bank():
+    mock_db = FakeQuestionEditDB()
+    mock_db.bank_status = "archived"
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"topic": "Blocked"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived question banks are read-only"
+
+
+def test_archive_question_rejects_archived_parent_course():
+    mock_db = FakeQuestionEditDB()
+    mock_db.course_status = "archived"
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 409
+    assert "archived course" in response.json()["detail"]

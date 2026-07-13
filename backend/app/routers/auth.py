@@ -2,6 +2,7 @@
 Authentication endpoints
 """
 
+import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -17,14 +18,16 @@ from app.schemas.password_reset import (
 from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
+from app.services.email_service import send_password_reset_email
+from app.services.otp import MAX_OTP_ATTEMPTS, generate_otp_code, hash_otp_code
 from app.services.password_reset import (
-    build_reset_url,
-    generate_reset_token,
-    hash_reset_token,
     is_development_environment,
     reset_token_expires_at,
+    reset_token_expiry_minutes,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -32,6 +35,7 @@ _PASSWORD_RESET_REQUEST_MESSAGE = (
     "If an active instructor account exists for that email, "
     "password reset instructions have been sent."
 )
+_INVALID_RESET_CODE_MESSAGE = "Invalid or expired verification code"
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -158,10 +162,10 @@ async def request_password_reset(
         payload.email,
     )
 
-    reset_url = None
+    dev_otp = None
     if user is not None:
-        raw_token = generate_reset_token()
-        token_hash = hash_reset_token(raw_token)
+        otp_code = generate_otp_code()
+        token_hash = hash_otp_code(otp_code)
         expires_at = reset_token_expires_at()
 
         await db.execute(
@@ -182,12 +186,23 @@ async def request_password_reset(
             expires_at,
         )
 
+        email_sent = send_password_reset_email(
+            payload.email,
+            otp_code,
+            reset_token_expiry_minutes(),
+        )
+        if not email_sent:
+            logger.error(
+                "Password reset email delivery failed for user_id=%s",
+                user["user_id"],
+            )
+
         if is_development_environment():
-            reset_url = build_reset_url(raw_token)
+            dev_otp = otp_code
 
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
-        "reset_url": reset_url,
+        "dev_otp": dev_otp,
     }
 
 
@@ -199,38 +214,54 @@ async def confirm_password_reset(
     payload: PasswordResetConfirmRequest,
     db=Depends(get_db),
 ):
-    """Set a new password using a valid, unexpired reset token."""
-    token_hash = hash_reset_token(payload.token)
+    """Set a new password using a valid, unexpired verification code."""
     now = datetime.utcnow()
 
-    row = await db.fetchrow(
-        """
-        SELECT prt.token_id, prt.user_id, prt.expires_at, prt.used_at, u.role, u.is_active
-        FROM password_reset_token prt
-        JOIN "user" u ON u.user_id = prt.user_id
-        WHERE prt.token_hash = $1
-        """,
-        token_hash,
+    invalid = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=_INVALID_RESET_CODE_MESSAGE,
     )
 
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token",
+    # The row is locked for the duration of this transaction so concurrent
+    # guesses against the same code serialize instead of all reading the
+    # same pre-increment attempt_count and bypassing the lockout.
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            SELECT prt.token_id, prt.token_hash, prt.expires_at, prt.used_at,
+                   prt.attempt_count, u.user_id, u.role, u.is_active
+            FROM password_reset_token prt
+            JOIN "user" u ON u.user_id = prt.user_id
+            WHERE u.email = $1
+            ORDER BY prt.created_at DESC
+            LIMIT 1
+            FOR UPDATE OF prt
+            """,
+            payload.email,
         )
 
-    expires_at = row["expires_at"]
-    if row["used_at"] is not None or expires_at <= now:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token",
+        valid = (
+            row is not None
+            and row["used_at"] is None
+            and row["expires_at"] > now
+            and row["role"] == "instructor"
+            and row["is_active"]
+            and row["attempt_count"] < MAX_OTP_ATTEMPTS
         )
+        otp_matches = valid and hash_otp_code(payload.otp_code) == row["token_hash"]
 
-    if row["role"] != "instructor" or not row["is_active"]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token",
-        )
+        if valid and not otp_matches:
+            await db.execute(
+                """
+                UPDATE password_reset_token
+                SET attempt_count = attempt_count + 1
+                WHERE token_id = $1
+                """,
+                row["token_id"],
+            )
+
+    if not otp_matches:
+        raise invalid
 
     password_hash = hash_password(payload.new_password)
 
