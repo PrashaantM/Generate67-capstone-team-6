@@ -868,7 +868,7 @@ async def auto_generate_exam(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Exam already has {existing_non_mandatory} non-mandatory question(s). "
-                "Remove them or set clear_existing_non_mandatory=true before auto-generating."
+                "Generating a new exam will remove them."
             ),
         )
 

@@ -427,8 +427,9 @@ export default function ExamAutoGenerationPanel({
 
       {nonMandatoryAttachedCount > 0 && (
         <p className={styles.warningText}>
-          This draft already has {nonMandatoryAttachedCount} non-mandatory question(s).
-          Generating will require confirmation to replace them.
+          Generating an exam draft will automatically remove the {nonMandatoryAttachedCount}{' '}
+          already selected non-mandatory question(s). Select mandatory questions below or in
+          Tab 3 (Order &amp; Marks).
         </p>
       )}
 
@@ -474,7 +475,7 @@ export default function ExamAutoGenerationPanel({
         <button
           type="button"
           className={styles.primary}
-          onClick={() => handleGenerate()}
+          onClick={() => handleGenerate({ clearExistingNonMandatory: true })}
           disabled={
             disabled ||
             busy ||

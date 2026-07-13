@@ -27,7 +27,19 @@
 }
 
 .marksSubheading {
-  margin: 0;
+  margin: 0.75rem 0 0;
+}
+
+.configurationRows + .meta {
+  margin-top: 0.75rem;
+}
+
+.page > section[aria-labelledby="pools-heading"] {
+  order: -2;
+}
+
+.page > section[aria-labelledby="availability-heading"] {
+  order: -1;
 }
 
 .configurationFieldGrid {
