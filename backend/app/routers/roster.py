@@ -47,35 +47,60 @@ _ROSTER_SELECT = """
 
 
 async def _require_offering_owner(
-    db, offering_id: int, current_user: dict, *, require_active: bool = False
-) -> None:
+    db,
+    offering_id: int,
+    current_user: dict,
+    *,
+    require_active: bool = False,
+) -> dict:
+    """
+    Validate the complete instructor -> course -> offering chain.
+
+    A single ownership-filtered query returns 404 for missing and non-owned
+    offerings so another instructor's data is not disclosed.
+
+    Archived offerings remain readable for historical purposes, while roster
+    mutations require both the course and offering to remain active.
+    """
     row = await db.fetchrow(
         """
-        SELECT c.created_by_user_id, c.status AS course_status
+        SELECT
+            co.offering_id,
+            co.course_id,
+            co.status AS offering_status,
+            c.status AS course_status,
+            c.created_by_user_id
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
+          AND c.created_by_user_id = $2
         """,
         offering_id,
+        int(current_user["sub"]),
     )
 
-    if row is None:
+    if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Offering not found",
         )
 
-    if int(current_user["sub"]) != row["created_by_user_id"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to manage this roster",
-        )
+    result = dict(row)
 
-    if require_active and row["course_status"] == "archived":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Archived courses cannot be modified",
-        )
+    if require_active:
+        if result["course_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived courses cannot be modified",
+            )
+
+        if result["offering_status"] == "archived":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived course offering rosters are read-only",
+            )
+
+    return result
 
 
 def _row_to_response(row) -> dict:
@@ -93,11 +118,47 @@ def _parse_csv_rows(
     if not text:
         return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
-    reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None:
-        return [], [RosterImportRowError(row=1, message="CSV file is empty")]
+    try:
+        reader = csv.DictReader(io.StringIO(text), strict=True)
+        if reader.fieldnames is None:
+            return [], [RosterImportRowError(row=1, message="CSV file is empty")]
 
-    normalized_headers = {name.strip().lower(): name for name in reader.fieldnames if name}
+        normalized_header_names = [
+            name.strip().lower()
+            for name in reader.fieldnames
+            if name is not None
+        ]
+    except csv.Error as exc:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    duplicate_headers = sorted(
+        {
+            name
+            for name in normalized_header_names
+            if normalized_header_names.count(name) > 1
+        }
+    )
+    if duplicate_headers:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=(
+                    "Duplicate column header(s): "
+                    + ", ".join(duplicate_headers)
+                ),
+            )
+        ]
+
+    normalized_headers = {
+        name.strip().lower(): name
+        for name in reader.fieldnames
+        if name is not None
+    }
     missing_columns = [
         column for column in _REQUIRED_CSV_COLUMNS if column not in normalized_headers
     ]
@@ -114,7 +175,26 @@ def _parse_csv_rows(
     seen_numbers: set[str] = set()
     seen_emails: set[str] = set()
 
-    for row_number, raw_row in enumerate(reader, start=2):
+    try:
+        csv_rows = list(reader)
+    except csv.Error as exc:
+        return [], [
+            RosterImportRowError(
+                row=max(reader.line_num, 1),
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    for row_number, raw_row in enumerate(csv_rows, start=2):
+        if None in raw_row:
+            errors.append(
+                RosterImportRowError(
+                    row=row_number,
+                    message="Row contains more values than the CSV header",
+                )
+            )
+            continue
+
         row = {
             column: (raw_row.get(normalized_headers[column]) or "").strip()
             for column in _REQUIRED_CSV_COLUMNS
@@ -233,41 +313,50 @@ async def _validate_enrollment(
     return errors
 
 
-async def _import_rows(db, offering_id: int, rows: list[tuple[int, dict[str, str]]]) -> int:
+async def _import_rows(
+    db,
+    offering_id: int,
+    rows: list[tuple[int, dict[str, str]]],
+) -> int:
+    """
+    Persist rows inside the transaction owned by the route.
+
+    Preflight enrollment validation and writes must share one transaction so a
+    failed row cannot leave students or roster links partially imported.
+    """
     added = 0
 
-    async with db.transaction():
-        for _, row in rows:
-            existing = await db.fetchrow(
-                'SELECT student_id FROM student WHERE student_number = $1',
-                row["student_number"],
-            )
+    for _, row in rows:
+        existing = await db.fetchrow(
+            'SELECT student_id FROM student WHERE student_number = $1',
+            row["student_number"],
+        )
 
-            if existing:
-                student_id = existing["student_id"]
-            else:
-                created = await db.fetchrow(
-                    """
-                    INSERT INTO student (student_number, first_name, last_name, email)
-                    VALUES ($1, $2, $3, $4)
-                    RETURNING student_id
-                    """,
-                    row["student_number"],
-                    row["first_name"],
-                    row["last_name"],
-                    row["email"],
-                )
-                student_id = created["student_id"]
-
-            await db.execute(
+        if existing:
+            student_id = existing["student_id"]
+        else:
+            created = await db.fetchrow(
                 """
-                INSERT INTO offering_roster (offering_id, student_id)
-                VALUES ($1, $2)
+                INSERT INTO student (student_number, first_name, last_name, email)
+                VALUES ($1, $2, $3, $4)
+                RETURNING student_id
                 """,
-                offering_id,
-                student_id,
+                row["student_number"],
+                row["first_name"],
+                row["last_name"],
+                row["email"],
             )
-            added += 1
+            student_id = created["student_id"]
+
+        await db.execute(
+            """
+            INSERT INTO offering_roster (offering_id, student_id)
+            VALUES ($1, $2)
+            """,
+            offering_id,
+            student_id,
+        )
+        added += 1
 
     return added
 
@@ -294,7 +383,12 @@ async def add_roster_entry(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    await _require_offering_owner(
+        db,
+        offering_id,
+        current_user,
+        require_active=True,
+    )
 
     existing_email = await db.fetchrow(
         'SELECT student_number FROM student WHERE lower(email) = lower($1)',
@@ -387,7 +481,27 @@ async def import_roster_csv(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    await _require_offering_owner(
+        db,
+        offering_id,
+        current_user,
+        require_active=True,
+    )
+
+    filename = (file.filename or "").lower()
+    if not filename.endswith(".csv"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=RosterImportResponse(
+                added=0,
+                errors=[
+                    RosterImportRowError(
+                        row=1,
+                        message="Unsupported import format. Upload a CSV file.",
+                    )
+                ],
+            ).model_dump(),
+        )
 
     content = await file.read()
     rows, errors = _parse_csv_rows(content)
@@ -397,14 +511,23 @@ async def import_roster_csv(
             detail=RosterImportResponse(added=0, errors=errors).model_dump(),
         )
 
-    enrollment_errors = await _validate_enrollment(db, offering_id, rows)
-    if enrollment_errors:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=RosterImportResponse(added=0, errors=enrollment_errors).model_dump(),
+    async with db.transaction():
+        enrollment_errors = await _validate_enrollment(
+            db,
+            offering_id,
+            rows,
         )
+        if enrollment_errors:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=RosterImportResponse(
+                    added=0,
+                    errors=enrollment_errors,
+                ).model_dump(),
+            )
 
-    added = await _import_rows(db, offering_id, rows)
+        added = await _import_rows(db, offering_id, rows)
+
     return RosterImportResponse(added=added, errors=[])
 
 
