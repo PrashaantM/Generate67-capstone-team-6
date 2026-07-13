@@ -10,8 +10,7 @@ export default function DifficultyDistributionConfig({
   const total = distributionTotal(distribution)
 
   return (
-    <section className={`${styles.section} ${compact ? styles.compactSection : ''}`} aria-labelledby="distribution-heading">
-      <h3 id="distribution-heading">Difficulty Distribution</h3>
+    <section className={`${styles.section} ${compact ? styles.compactSection : ''}`} aria-label="Difficulty Distribution">
       <p>Set how many questions of each difficulty the auto-generator should select.</p>
 
       <div className={styles.configurationRows}>

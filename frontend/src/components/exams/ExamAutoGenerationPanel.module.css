@@ -72,6 +72,19 @@
   font: inherit;
 }
 
+.configurationFieldGrid .field label,
+.configurationRows > .field label {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+}
+
+.configurationFieldGrid .field input,
+.configurationRows > .field input {
+  width: 100%;
+}
+
 .errorText {
   color: #b91c1c;
   font-size: 0.9rem;

@@ -110,7 +110,7 @@ describe('ExamAutoGenerationPanel', () => {
       />
     )
 
-    expect(await screen.findByText('Difficulty Distribution')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Difficulty Distribution' })).toBeInTheDocument()
     expect(screen.getByText('Question Pools')).toBeInTheDocument()
     expect(screen.getByText('Select Mandatory Questions')).toBeInTheDocument()
 
@@ -148,13 +148,12 @@ describe('ExamAutoGenerationPanel', () => {
 
     const availabilityHeading = await screen.findByText('Pool Availability')
     const marksHeading = screen.getByText('Marks by Difficulty')
-    const difficultyHeading = screen.getByText('Difficulty Distribution')
+    const difficultySection = screen.getByRole('region', { name: 'Difficulty Distribution' })
     const poolsHeading = screen.getByText('Question Pools')
     const mandatoryHeading = screen.getByText('Select Mandatory Questions')
     const actions = screen.getByRole('button', { name: 'Generate exam draft' }).parentElement
     const availabilitySection = availabilityHeading.closest('section')
     const marksSection = marksHeading.closest('section')
-    const difficultySection = difficultyHeading.closest('section')
     const poolsSection = poolsHeading.closest('section')
     const mandatorySection = mandatoryHeading.closest('section')
 
