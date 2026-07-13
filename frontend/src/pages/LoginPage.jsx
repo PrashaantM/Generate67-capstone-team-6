@@ -31,8 +31,8 @@ export default function LoginPage() {
 
     try {
       const response = await client.post('/auth/login', { email, password })
-      const { access_token, role } = response.data
-      login(access_token, role)
+      const { access_token, role, user } = response.data
+      login(access_token, role, user)
       navigate('/dashboard')
     } catch (err) {
       if (err.response?.status === 401) {

@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
 
-class LocalStorageMock {
+class StorageMock {
   constructor() {
     this.store = {}
   }
@@ -24,9 +24,9 @@ class LocalStorageMock {
   }
 }
 
-global.localStorage = new LocalStorageMock()
+global.sessionStorage = new StorageMock()
 
 afterEach(() => {
   cleanup()
-  localStorage.clear()
+  sessionStorage.clear()
 })

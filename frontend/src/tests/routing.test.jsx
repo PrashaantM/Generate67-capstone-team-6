@@ -55,8 +55,8 @@ function makeJwt(payload) {
 }
 
 function renderAt(path, { token, role } = {}) {
-  if (token) localStorage.setItem('token', token)
-  if (role) localStorage.setItem('role', role)
+  if (token) sessionStorage.setItem('token', token)
+  if (role) sessionStorage.setItem('role', role)
   render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
@@ -66,7 +66,7 @@ function renderAt(path, { token, role } = {}) {
   )
 }
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => sessionStorage.clear())
 
 // --- login route ---
 
@@ -78,6 +78,11 @@ it('login route renders successfully', () => {
 it('forgot password route renders successfully', () => {
   renderAt('/forgot-password')
   expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
+})
+
+it('activate account route renders successfully', () => {
+  renderAt('/activate-account?email=instructor%40example.com')
+  expect(screen.getByRole('button', { name: 'Activate Account' })).toBeInTheDocument()
 })
 
 // --- protected routes ---

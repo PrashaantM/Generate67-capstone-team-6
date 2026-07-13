@@ -31,7 +31,7 @@ function renderLoginPage() {
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
   vi.clearAllMocks()
 })
 
