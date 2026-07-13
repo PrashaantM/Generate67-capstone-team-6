@@ -433,6 +433,27 @@ export default function ExamAutoGenerationPanel({
         </p>
       )}
 
+      <QuestionPoolSelector
+        linkedPools={linkedPools.map((pool) => ({
+          ...pool,
+          difficulty: banksById.get(pool.bank_id)?.difficulty ?? null,
+        }))}
+        availableBanks={unlinkedBanks}
+        selectedBankId={selectedBankId}
+        onSelectedBankChange={setSelectedBankId}
+        onLinkPool={handleLinkPool}
+        onUnlinkPool={handleUnlinkPool}
+        linking={busy || disabled}
+      />
+
+      <DifficultyDistributionConfig
+        questionsPerExam={config.questions_per_exam}
+        distribution={config.difficulty_distribution}
+        onQuestionsPerExamChange={updateQuestionsPerExam}
+        onDistributionChange={updateDistribution}
+        availability={availability}
+      />
+
       <MarksAssignmentConfig
         marksByDifficulty={marksByDifficulty}
         onMarksChange={updateMarks}
@@ -462,27 +483,6 @@ export default function ExamAutoGenerationPanel({
           {busy ? 'Generating...' : 'Generate exam draft'}
         </button>
       </div>
-
-      <QuestionPoolSelector
-        linkedPools={linkedPools.map((pool) => ({
-          ...pool,
-          difficulty: banksById.get(pool.bank_id)?.difficulty ?? null,
-        }))}
-        availableBanks={unlinkedBanks}
-        selectedBankId={selectedBankId}
-        onSelectedBankChange={setSelectedBankId}
-        onLinkPool={handleLinkPool}
-        onUnlinkPool={handleUnlinkPool}
-        linking={busy || disabled}
-      />
-
-      <DifficultyDistributionConfig
-        questionsPerExam={config.questions_per_exam}
-        distribution={config.difficulty_distribution}
-        onQuestionsPerExamChange={updateQuestionsPerExam}
-        onDistributionChange={updateDistribution}
-        availability={availability}
-      />
 
       <MandatoryQuestionsSelector
         questions={poolQuestions}

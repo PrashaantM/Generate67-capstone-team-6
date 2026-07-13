@@ -125,7 +125,7 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
-  it('places availability and generation actions before question pools', async () => {
+  it('places difficulty, marks, and generation actions before mandatory questions', async () => {
     render(
       <ExamAutoGenerationPanel
         examId="5"
@@ -148,15 +148,20 @@ describe('ExamAutoGenerationPanel', () => {
 
     const availabilityHeading = await screen.findByText('Pool Availability')
     const marksHeading = screen.getByText('Marks by Difficulty')
+    const difficultyHeading = screen.getByText('Difficulty Distribution')
     const poolsHeading = screen.getByText('Question Pools')
+    const mandatoryHeading = screen.getByText('Mandatory Questions')
     const actions = screen.getByRole('button', { name: 'Generate exam draft' }).parentElement
     const availabilitySection = availabilityHeading.closest('section')
     const marksSection = marksHeading.closest('section')
+    const difficultySection = difficultyHeading.closest('section')
     const poolsSection = poolsHeading.closest('section')
+    const mandatorySection = mandatoryHeading.closest('section')
 
-    expect(availabilitySection.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(availabilitySection.compareDocumentPosition(difficultySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(difficultySection.compareDocumentPosition(marksSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(marksSection.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(actions.compareDocumentPosition(poolsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(actions.compareDocumentPosition(mandatorySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(availabilitySection).toHaveTextContent(
       'Banks available to link: 0 easy · 0 medium · 0 hard · 1 mixed'
     )
