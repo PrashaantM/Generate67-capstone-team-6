@@ -107,3 +107,34 @@ it('expired token logs user out', async () => {
     expect(sessionStorage.getItem('role')).toBeNull()
   })
 })
+
+// --- user object ---
+
+it('login without a user argument does not crash a later remount', () => {
+  const token = makeJwt({ sub: '1' })
+  renderProvider()
+  act(() => capturedAuth.login(token, 'admin'))
+
+  // Previously this stored the literal string "undefined", which threw a
+  // SyntaxError out of JSON.parse on the next mount with no error boundary
+  // to catch it.
+  expect(() => renderProvider()).not.toThrow()
+  expect(capturedAuth.user).toBeNull()
+})
+
+it('malformed stored user does not crash on mount', () => {
+  sessionStorage.setItem('user', 'not valid json')
+  expect(() => renderProvider()).not.toThrow()
+  expect(capturedAuth.user).toBeNull()
+})
+
+it('login stores and restores the user object', () => {
+  const token = makeJwt({ sub: '1' })
+  const user = { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' }
+  renderProvider()
+  act(() => capturedAuth.login(token, 'instructor', user))
+  expect(capturedAuth.user).toEqual(user)
+
+  renderProvider()
+  expect(capturedAuth.user).toEqual(user)
+})

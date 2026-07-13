@@ -1,6 +1,6 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { it, expect, beforeEach } from 'vitest'
 
@@ -21,9 +21,10 @@ function makeJwt(payload) {
   return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
 }
 
-function renderLayout(path = '/', { token, role } = {}) {
+function renderLayout(path = '/', { token, role, user } = {}) {
   if (token) sessionStorage.setItem('token', token)
   if (role) sessionStorage.setItem('role', role)
+  if (user) sessionStorage.setItem('user', JSON.stringify(user))
 
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -208,4 +209,60 @@ it('Results Upload link has correct href', () => {
     'href',
     '/results/upload'
   )
+})
+
+// --- profile popup ---
+
+it('profile popup is hidden until the trigger is clicked', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('clicking the profile trigger opens the popup with user details', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+
+  const dialog = screen.getByRole('dialog')
+  const dialogContent = within(dialog)
+  expect(dialogContent.getByText('Jane Doe')).toBeInTheDocument()
+  expect(dialogContent.getByText('jane@example.com')).toBeInTheDocument()
+  expect(dialogContent.getByText('Instructor')).toBeInTheDocument()
+  expect(dialogContent.getByText('JD')).toBeInTheDocument()
+})
+
+it('closing the profile popup via the close button hides it', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('profile popup shows placeholder initials when no user is stored', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /instructor/i }))
+
+  const dialog = screen.getByRole('dialog')
+  const dialogContent = within(dialog)
+  expect(dialogContent.getByText('??')).toBeInTheDocument()
+  expect(dialogContent.getByText('Account')).toBeInTheDocument()
 })
