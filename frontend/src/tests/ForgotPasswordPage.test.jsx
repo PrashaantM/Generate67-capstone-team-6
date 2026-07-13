@@ -22,29 +22,30 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-it('renders forgot password form', () => {
+it('renders the email step first', () => {
   renderPage()
   expect(screen.getByLabelText('Email')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Send Reset Link' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('Verification Code')).not.toBeInTheDocument()
 })
 
 it('validates missing email', async () => {
   renderPage()
-  fireEvent.submit(screen.getByRole('button', { name: 'Send Reset Link' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Send Verification Code' }).closest('form'))
   expect(await screen.findByText('Email is required')).toBeInTheDocument()
 })
 
-it('submits reset request successfully', async () => {
+it('requests a code and reveals the verification step', async () => {
   client.post.mockResolvedValueOnce({
     data: {
       message: 'If an active instructor account exists for that email, password reset instructions have been sent.',
-      reset_url: 'http://localhost:5173/reset-password?token=abc123',
+      dev_otp: '123456',
     },
   })
 
   renderPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'instructor@example.com' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Send Reset Link' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Send Verification Code' }).closest('form'))
 
   await waitFor(() => {
     expect(client.post).toHaveBeenCalledWith('/auth/password-reset/request', {
@@ -53,16 +54,94 @@ it('submits reset request successfully', async () => {
   })
 
   expect(await screen.findByRole('status')).toHaveTextContent('password reset instructions')
-  expect(screen.getByRole('link', { name: /reset-password/i })).toHaveAttribute(
-    'href',
-    '/reset-password?token=abc123'
-  )
+  expect(screen.getByText('123456')).toBeInTheDocument()
+  expect(screen.getByLabelText('Verification Code')).toBeInTheDocument()
+  expect(screen.getByLabelText('New Password')).toBeInTheDocument()
+  expect(screen.getByLabelText('Confirm Password')).toBeInTheDocument()
 })
 
-it('shows server error on failure', async () => {
+it('shows server error on request failure', async () => {
   client.post.mockRejectedValueOnce({ response: { status: 500 } })
   renderPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'instructor@example.com' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Send Reset Link' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Send Verification Code' }).closest('form'))
   expect(await screen.findByText('Server error. Please try again.')).toBeInTheDocument()
+})
+
+async function goToVerificationStep() {
+  client.post.mockResolvedValueOnce({
+    data: { message: 'Code sent.', dev_otp: null },
+  })
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'instructor@example.com' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Send Verification Code' }).closest('form'))
+  await screen.findByLabelText('Verification Code')
+}
+
+it('validates the verification step fields', async () => {
+  renderPage()
+  await goToVerificationStep()
+
+  fireEvent.submit(screen.getByRole('button', { name: 'Update Password' }).closest('form'))
+
+  expect(await screen.findByText('Verification code is required')).toBeInTheDocument()
+  expect(screen.getByText('New password is required')).toBeInTheDocument()
+  expect(screen.getByText('Please confirm your password')).toBeInTheDocument()
+})
+
+it('submits the code and new password, then shows a success message', async () => {
+  renderPage()
+  await goToVerificationStep()
+
+  client.post.mockResolvedValueOnce({
+    data: { message: 'Password updated successfully' },
+  })
+
+  fireEvent.change(screen.getByLabelText('Verification Code'), { target: { value: '123456' } })
+  fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Update Password' }).closest('form'))
+
+  await waitFor(() => {
+    expect(client.post).toHaveBeenCalledWith('/auth/password-reset/confirm', {
+      email: 'instructor@example.com',
+      otp_code: '123456',
+      new_password: 'newSecurePass1',
+    })
+  })
+
+  expect(await screen.findByText('Password updated successfully')).toBeInTheDocument()
+})
+
+it('shows a server error for an invalid code', async () => {
+  renderPage()
+  await goToVerificationStep()
+
+  client.post.mockRejectedValueOnce({
+    response: { status: 400, data: { detail: 'Invalid or expired verification code' } },
+  })
+
+  fireEvent.change(screen.getByLabelText('Verification Code'), { target: { value: '000000' } })
+  fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Update Password' }).closest('form'))
+
+  expect(await screen.findByText('Invalid or expired verification code')).toBeInTheDocument()
+})
+
+it('resends a code when requested', async () => {
+  renderPage()
+  await goToVerificationStep()
+
+  client.post.mockResolvedValueOnce({
+    data: { message: 'Code resent.', dev_otp: '654321' },
+  })
+
+  fireEvent.click(screen.getByText('Resend code'))
+
+  await waitFor(() => {
+    expect(client.post).toHaveBeenLastCalledWith('/auth/password-reset/request', {
+      email: 'instructor@example.com',
+    })
+  })
+  expect(await screen.findByText('654321')).toBeInTheDocument()
 })
