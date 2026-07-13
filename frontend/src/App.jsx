@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ActivateAccountPage from './pages/ActivateAccountPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorDashboard from './pages/InstructorDashboard'
@@ -82,6 +83,7 @@ export function AppRoutes() {
       {/* public */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/activate-account" element={<ActivateAccountPage />} />
 
       {/* protected */}
       <Route element={<ProtectedRoute />}>

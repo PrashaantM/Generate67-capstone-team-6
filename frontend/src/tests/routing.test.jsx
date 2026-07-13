@@ -80,6 +80,11 @@ it('forgot password route renders successfully', () => {
   expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
 })
 
+it('activate account route renders successfully', () => {
+  renderAt('/activate-account?email=instructor%40example.com')
+  expect(screen.getByRole('button', { name: 'Activate Account' })).toBeInTheDocument()
+})
+
 // --- protected routes ---
 
 it('authenticated users can access protected routes', () => {
