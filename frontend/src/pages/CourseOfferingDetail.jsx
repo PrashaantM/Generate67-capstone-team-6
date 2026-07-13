@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import StatusBadge from '../components/common/StatusBadge'
 import styles from './CourseOfferingDetail.module.css'
 
 export default function CourseOfferingDetail() {
@@ -81,11 +82,9 @@ export default function CourseOfferingDetail() {
         </h1>
         <p>{course.course_name}</p>
         <div className={styles.meta}>
-          <span>Section {offering.section}</span>
-          <span>{offering.start_date || 'No start date'} - {offering.end_date || 'No end date'}</span>
-          <span className={offering.status === 'archived' ? styles.archivedBadge : styles.activeBadge}>
-            {offering.status}
-          </span>
+          <span className={styles.metaPill}>Section {offering.section}</span>
+          <span className={styles.metaPill}>{offering.start_date || 'No start date'} - {offering.end_date || 'No end date'}</span>
+          <StatusBadge status={offering.status} />
         </div>
       </section>
 

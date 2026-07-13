@@ -23,7 +23,7 @@
   max-width: 52rem;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-muted, #6b7280);
+  color: var(--text-2);
 }
 
 .actions {
@@ -42,21 +42,29 @@
   cursor: pointer;
   position: relative;
   pointer-events: auto;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .btnPrimary {
   background: var(--primary);
   color: #fff;
+  box-shadow: var(--shadow-sm);
 }
 
 .btnPrimary:hover:not(:disabled) {
   background: var(--primary-h);
+  box-shadow: var(--shadow);
 }
 
 .btnSecondary {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn:disabled {
@@ -78,13 +86,13 @@
 .alertError {
   background: var(--red-light);
   color: var(--red);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--red-light);
 }
 
 .alertSuccess {
   background: var(--green-light);
   color: var(--green);
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--green-light);
 }
 
 .tableWrap {
@@ -123,7 +131,7 @@
 }
 
 .table tr:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.02));
+  background: var(--surface-hover);
 }
 
 .variantLabel {
@@ -150,7 +158,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(26, 29, 35, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -164,7 +172,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-lg);
   padding: 20px;
 }
 
@@ -236,16 +244,6 @@
   margin-top: 16px;
 }
 
-.issueList {
-  margin: 0.75rem 0 1rem;
-  padding-left: 1.5rem;
-  color: #991b1b;
-}
-
-.issueList li {
-  margin-bottom: 0.35rem;
-}
-
 .modalWide {
   max-width: 760px;
   max-height: 88vh;
@@ -302,14 +300,14 @@
 
 .validationPillValid,
 .questionStatusValid {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .validationPillInvalid,
 .questionStatusInvalid {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--red-light);
+  color: var(--red);
 }
 
 .answerKeyContent {
@@ -321,22 +319,22 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 0.75rem 1rem;
   font-size: 0.9rem;
   font-weight: 700;
 }
 
 .validationBannerValid {
-  border: 1px solid #86efac;
-  background: #f0fdf4;
-  color: #166534;
+  border: 1px solid var(--green-light);
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .validationBannerInvalid {
-  border: 1px solid #fca5a5;
-  background: #fef2f2;
-  color: #991b1b;
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
 }
 
 .validationIcon {
@@ -353,10 +351,10 @@
 }
 
 .issuePanel {
-  border: 1px solid #fca5a5;
-  border-radius: 6px;
-  background: #fef2f2;
-  color: #991b1b;
+  border: 1px solid var(--red-light);
+  border-radius: var(--radius-sm);
+  background: var(--red-light);
+  color: var(--red);
   padding: 0.85rem 1rem;
 }
 
@@ -368,7 +366,7 @@
 .issueList {
   margin: 0.5rem 0 0;
   padding-left: 1.1rem;
-  color: #991b1b;
+  color: var(--red);
 }
 
 .issueList li {
@@ -382,13 +380,13 @@
 
 .questionPreviewCard {
   overflow: hidden;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .questionPreviewInvalid {
-  border-color: #fca5a5;
+  border-color: var(--red-light);
 }
 
 .questionPreviewHeader {
@@ -396,8 +394,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border-bottom: 1px solid #e5e7eb;
-  background: #f9fafb;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
   padding: 0.65rem 0.8rem;
 }
 
@@ -408,15 +406,15 @@
   min-width: 2rem;
   height: 2rem;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--primary-light);
+  color: var(--primary-h);
   font-weight: 900;
 }
 
 .questionPrompt {
   margin: 0;
   padding: 0.8rem 0.8rem 0.65rem;
-  color: #111827;
+  color: var(--text);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -426,7 +424,7 @@
   align-items: center;
   gap: 0.45rem;
   margin: 0 0.8rem 0.75rem;
-  color: #374151;
+  color: var(--text-2);
   font-size: 0.85rem;
 }
 
@@ -436,16 +434,16 @@
 
 .correctLabels {
   border-radius: 999px;
-  background: #dcfce7;
-  color: #166534;
+  background: var(--green-light);
+  color: var(--green);
   padding: 0.2rem 0.55rem;
   font-weight: 800;
 }
 
 .missingAnswer {
   border-radius: 999px;
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--red-light);
+  color: var(--red);
   padding: 0.2rem 0.55rem;
   font-weight: 800;
 }
@@ -462,7 +460,7 @@
   align-items: center;
   min-height: 2rem;
   padding: 0.35rem 0.8rem;
-  color: #111827;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -471,19 +469,19 @@
 }
 
 .correctOption {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .correctMark {
-  color: #047857;
+  color: var(--green);
   font-weight: 900;
 }
 
 .instructionsBox {
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: #f9fafb;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   margin-bottom: 1rem;
   padding: 0.75rem 0.9rem;
 }
@@ -491,7 +489,7 @@
 .instructionsBox span {
   display: block;
   margin-bottom: 0.25rem;
-  color: #374151;
+  color: var(--text-2);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -500,7 +498,7 @@
 
 .instructionsBox p {
   margin: 0;
-  color: #4b5563;
+  color: var(--text-2);
   font-size: 0.9rem;
 }
 
@@ -524,13 +522,13 @@
 }
 
 .answerMappingLabel {
-  color: #166534;
+  color: var(--green);
   font-size: 0.82rem;
   font-weight: 900;
 }
 
 .answerMappingText {
-  color: #14532d;
+  color: var(--green);
   font-size: 0.9rem;
   font-weight: 600;
 }

@@ -13,41 +13,41 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #6b7280;
+  color: var(--text-2);
 }
 
 .title {
   margin: 0 0 0.25rem;
   font-size: 1.5rem;
   font-weight: 800;
-  color: var(--text, #111827);
+  color: var(--text);
 }
 
 .description {
   margin: 0;
   font-size: 0.9rem;
-  color: #6b7280;
+  color: var(--text-2);
 }
 
 .alertError {
   margin-bottom: 1rem;
   padding: 0.75rem 1rem;
-  border-radius: 6px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #dc2626;
+  border-radius: var(--radius-sm);
+  background: var(--red-light);
+  border: 1px solid var(--red-light);
+  color: var(--red);
   font-size: 0.875rem;
 }
 
 .card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-sm);
 }
 
 .fieldGroup {
@@ -59,7 +59,7 @@
 .label {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #374151;
+  color: var(--text-2);
 }
 
 .filterRow {
@@ -71,46 +71,46 @@
 .filterPill {
   padding: 0.25rem 0.75rem;
   border-radius: 9999px;
-  border: 1px solid #d1d5db;
-  background: #f9fafb;
-  color: #374151;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.1s, border-color 0.1s;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .filterPill:hover {
-  background: #f3f4f6;
-  border-color: #9ca3af;
+  background: var(--surface-hover);
+  border-color: var(--text-3);
 }
 
 .filterPillActive {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--primary);
+  border-color: var(--primary);
   color: #fff;
 }
 
 .filterPillActive:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--primary-h);
+  border-color: var(--primary-h);
 }
 
 .select {
   padding: 0.55rem 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   font: inherit;
   font-size: 0.9rem;
-  background: #fff;
-  color: #111827;
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
 }
 
 .select:disabled {
-  background: #f9fafb;
-  color: #9ca3af;
+  background: var(--surface-2);
+  color: var(--text-3);
   cursor: not-allowed;
 }
 
@@ -124,15 +124,15 @@
   display: inline-block;
   padding: 0.2rem 0.6rem;
   border-radius: 9999px;
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--primary-light);
+  color: var(--primary-h);
   font-size: 0.8rem;
   font-weight: 600;
 }
 
 .muted {
   font-size: 0.85rem;
-  color: #6b7280;
+  color: var(--text-2);
 }
 
 .actions {
@@ -145,12 +145,12 @@
 .btnPdf,
 .btnDocx {
   padding: 0.65rem 1.25rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .btnPdf:disabled,
@@ -160,23 +160,27 @@
 }
 
 .btnPdf {
-  background: #dc2626;
+  background: var(--red);
   color: #fff;
-  border: 1px solid #dc2626;
+  border: 1px solid var(--red);
+  box-shadow: var(--shadow-sm);
 }
 
 .btnPdf:not(:disabled):hover {
-  background: #b91c1c;
-  border-color: #b91c1c;
+  background: var(--red-h);
+  border-color: var(--red-h);
+  box-shadow: var(--shadow);
 }
 
 .btnDocx {
-  background: #2563eb;
+  background: var(--primary);
   color: #fff;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .btnDocx:not(:disabled):hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--primary-h);
+  border-color: var(--primary-h);
+  box-shadow: var(--shadow);
 }

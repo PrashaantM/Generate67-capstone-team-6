@@ -1,6 +1,7 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import styles from '../../pages/CourseDetail.module.css'
+import StatusBadge from '../common/StatusBadge'
 
 export default function CourseOfferingCard({
   courseId,
@@ -55,9 +56,7 @@ export default function CourseOfferingCard({
       </div>
 
       <div className={styles.offeringFooter}>
-        <span className={archived ? styles.offeringArchivedBadge : styles.offeringActiveBadge}>
-          {offering.status}
-        </span>
+        <StatusBadge status={offering.status} />
 
         <div className={styles.offeringActions}>
           {!archived && (

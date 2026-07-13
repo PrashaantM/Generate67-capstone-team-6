@@ -11,6 +11,7 @@ import {
 import { getBackendErrorMessage } from '../api/client'
 import CourseOfferingList from '../components/courseOffering/CourseOfferingList'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
+import StatusBadge from '../components/common/StatusBadge'
 import styles from './CourseDetail.module.css'
 
 export default function CourseDetail() {
@@ -173,9 +174,7 @@ export default function CourseDetail() {
 
         <div className={styles.titleRow}>
           <h1>{course.course_name}</h1>
-          <span className={isCourseArchived ? styles.archivedBadge : styles.activeBadge}>
-            {course.status}
-          </span>
+          <StatusBadge status={course.status} />
         </div>
 
         <p>
