@@ -19,6 +19,7 @@ from app.services.variant_generation import (
     VariantRegenerationBlockedError,
     generate_variants_for_exam,
 )
+from app.services.variant_labels import attach_sequential_version_numbers
 from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -227,40 +228,6 @@ def _variants_response(
         "variants": variants,
     }
     return payload
-
-
-async def _fetch_variant_version_map(db, exam_id: int) -> dict:
-    """Map each generation batch to V2, V3, ... (V1 is the original exam)."""
-    rows = await db.fetch(
-        """
-        SELECT generation_id, MIN(generated_at) AS min_at
-        FROM exam_variant
-        WHERE exam_id = $1
-        GROUP BY generation_id
-        ORDER BY min_at
-        """,
-        exam_id,
-    )
-    version_map: dict = {}
-    for index, row in enumerate(rows, start=2):
-        key = row["generation_id"] if row["generation_id"] is not None else "legacy"
-        version_map[key] = index
-    return version_map
-
-
-def _attach_variant_version_numbers(rows, version_map: dict) -> list[dict]:
-    result: list[dict] = []
-    for row in rows:
-        payload = dict(row)
-        key = (
-            payload["generation_id"]
-            if payload.get("generation_id") is not None
-            else "legacy"
-        )
-        payload["version_number"] = version_map.get(key)
-        result.append(payload)
-    return result
-
 
 
 def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
@@ -619,9 +586,8 @@ async def list_exam_variants(
 ):
     """List generated variants for an owned exam."""
     await _require_owned_exam(db, exam_id, current_user)
-    version_map = await _fetch_variant_version_map(db, exam_id)
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
-    return _attach_variant_version_numbers(rows, version_map)
+    return attach_sequential_version_numbers(rows)
 
 
 @router.get(

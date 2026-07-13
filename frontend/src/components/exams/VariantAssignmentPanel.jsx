@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { fetchRoster } from '../../api/roster'
-import { fetchVariants } from '../../api/variants'
+import { fetchVariants, formatVariantDisplayLabel } from '../../api/variants'
 import {
   fetchVariantAssignments,
   upsertVariantAssignment,
@@ -248,7 +248,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
                               onClick={() => handleAssignVariant(student.student_id, variant.variant_id)}
                               disabled={submitting}
                             >
-                              {variant.variant_label}
+                              {formatVariantDisplayLabel(variant)}
                             </button>
                           ))}
                           <button
@@ -262,7 +262,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
                         </div>
                       ) : assignedVariant ? (
                         <span className={styles.variantBadge}>
-                          Variant {assignedVariant.variant_label}
+                          {formatVariantDisplayLabel(assignedVariant)}
                         </span>
                       ) : (
                         <span className={styles.unassigned}>Not assigned</span>

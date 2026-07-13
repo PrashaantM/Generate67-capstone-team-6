@@ -441,6 +441,10 @@ class TestRemoveRosterEntry:
                     "course_status": "active",
                     "created_by_user_id": 2,
                 }
+            if "student_variant_assignment" in query:
+                return None
+            if "student_exam_result" in query:
+                return None
             if "DELETE FROM offering_roster" in query:
                 return {"offering_roster_id": 1}
             return None
@@ -491,6 +495,10 @@ class TestRemoveRosterEntry:
                     "course_status": "active",
                     "created_by_user_id": 2,
                 }
+            if "student_variant_assignment" in query:
+                return None
+            if "student_exam_result" in query:
+                return None
             if "DELETE FROM offering_roster" in query:
                 return None
             return None
@@ -516,6 +524,72 @@ class TestRemoveRosterEntry:
             )
 
         assert response.status_code == 404
+
+    def test_remove_student_with_variant_assignment_returns_409(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "student_variant_assignment" in query:
+                return {"?column?": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/offerings/10/roster/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "variant assignments" in response.json()["detail"]
+
+    def test_remove_student_with_uploaded_results_returns_409(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "student_variant_assignment" in query:
+                return None
+            if "student_exam_result" in query:
+                return {"?column?": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.delete(
+                "/api/v1/offerings/10/roster/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "uploaded results" in response.json()["detail"]
 
 def _csv_bytes(content: str) -> bytes:
     return content.encode("utf-8")

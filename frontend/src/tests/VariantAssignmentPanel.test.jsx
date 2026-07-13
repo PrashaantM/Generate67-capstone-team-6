@@ -16,9 +16,13 @@ vi.mock('../api/roster', () => ({
   fetchRoster: vi.fn(),
 }))
 
-vi.mock('../api/variants', () => ({
-  fetchVariants: vi.fn(),
-}))
+vi.mock('../api/variants', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    fetchVariants: vi.fn(),
+  }
+})
 
 vi.mock('../api/variantAssignments', () => ({
   fetchVariantAssignments: vi.fn(),
@@ -54,12 +58,14 @@ const MOCK_VARIANTS = [
   {
     variant_id: 1,
     variant_label: '1',
+    version_number: 2,
     status: 'generated',
     generated_at: '2026-07-01T10:00:00Z',
   },
   {
     variant_id: 2,
     variant_label: '2',
+    version_number: 3,
     status: 'generated',
     generated_at: '2026-07-01T10:00:00Z',
   },
@@ -114,7 +120,7 @@ describe('VariantAssignmentPanel', () => {
 
     expect(await screen.findByText('S001')).toBeInTheDocument()
     expect(screen.getByText('Alice Smith')).toBeInTheDocument()
-    expect(screen.getByText('Variant 1')).toBeInTheDocument()
+    expect(screen.getByText('V2')).toBeInTheDocument()
 
     expect(screen.getByText('S002')).toBeInTheDocument()
     expect(screen.getByText('Bob Johnson')).toBeInTheDocument()
@@ -182,7 +188,7 @@ describe('VariantAssignmentPanel', () => {
       screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
     await user.click(
-      within(screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })).getByText('2')
+      within(screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })).getByText('V3')
     )
 
     await waitFor(() => {
@@ -214,7 +220,7 @@ describe('VariantAssignmentPanel', () => {
       screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
     const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
-    await user.click(within(picker).getByText('2'))
+    await user.click(within(picker).getByText('V3'))
 
     await waitFor(() => {
       expect(
@@ -315,7 +321,7 @@ describe('VariantAssignmentPanel', () => {
       screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
     const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
-    await user.click(within(picker).getByText('2'))
+    await user.click(within(picker).getByText('V3'))
 
     await waitFor(() => {
       expect(
@@ -343,7 +349,7 @@ describe('VariantAssignmentPanel', () => {
       screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
     const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
-    await user.click(within(picker).getByText('2'))
+    await user.click(within(picker).getByText('V3'))
 
     await waitFor(() => {
       expect(
@@ -383,7 +389,7 @@ describe('VariantAssignmentPanel', () => {
       screen.getByRole('button', { name: 'Change variant for Bob Johnson' })
     )
     const picker = screen.getByRole('group', { name: 'Choose variant for Bob Johnson' })
-    const variantChip = within(picker).getByText('2')
+    const variantChip = within(picker).getByText('V3')
     await user.click(variantChip)
 
     await waitFor(() => {

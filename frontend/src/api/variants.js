@@ -1,5 +1,12 @@
 import client from './client'
 
+export function formatVariantDisplayLabel(variant) {
+  if (variant?.version_number != null) {
+    return `V${variant.version_number}`
+  }
+  return `Variant ${variant.variant_label}`
+}
+
 export function fetchVariants(examId, generationId = null) {
   const params = generationId ? { generation_id: generationId } : {}
   return client.get(`/exams/${examId}/variants`, { params }).then((res) => res.data)

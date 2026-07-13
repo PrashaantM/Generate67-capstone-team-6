@@ -27,6 +27,7 @@ from app.services.roster_enrollment import (
     RosterEnrollmentConflictError,
     StudentEnrollmentInput,
     enroll_student,
+    ensure_student_can_leave_roster,
     enrollment_conflict_http,
     import_enrollment_rows,
     validate_enrollment_rows,
@@ -421,6 +422,7 @@ async def remove_roster_entry(
     current_user: dict = Depends(require_instructor),
 ):
     await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    await ensure_student_can_leave_roster(db, offering_id, student_id)
 
     deleted = await db.fetchrow(
         """
