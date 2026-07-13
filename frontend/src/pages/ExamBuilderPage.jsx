@@ -107,21 +107,19 @@ export default function ExamBuilderPage () {
 
       const offeringId = examResponse.data.offering_id
       const coursesResponse = await fetchCourses()
-      let resolvedCourseId = null
+      const coursesWithOfferings = await Promise.all(
+        coursesResponse.data.map(async course => ({
+          course,
+          offerings: (await fetchCourseOfferings(course.course_id)).data,
+        }))
+      )
+      const matchingCourse = coursesWithOfferings.find(({ offerings }) =>
+        offerings.some(
+          offering => Number(offering.offering_id) === Number(offeringId)
+        )
+      )
 
-      for (const course of coursesResponse.data) {
-        const offeringsResponse = await fetchCourseOfferings(course.course_id)
-        if (
-          offeringsResponse.data.some(
-            (offering) => Number(offering.offering_id) === Number(offeringId)
-          )
-        ) {
-          resolvedCourseId = course.course_id
-          break
-        }
-      }
-
-      setCourseId(resolvedCourseId)
+      setCourseId(matchingCourse?.course.course_id ?? null)
 
       const attachedQuestionIds = new Set(
         attachedResponse.data.map(question => question.question_id)

@@ -161,6 +161,35 @@ it('loads available and attached exam questions', async () => {
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
 })
 
+it('loads course offerings in parallel when resolving the exam course', async () => {
+  let resolveFirstCourse
+  const firstCourseOfferings = new Promise(resolve => {
+    resolveFirstCourse = resolve
+  })
+
+  fetchCourses.mockResolvedValueOnce({
+    data: [
+      { course_id: 1, course_code: 'COSC 121' },
+      { course_id: 2, course_code: 'COSC 222' },
+    ],
+  })
+  fetchCourseOfferings
+    .mockReturnValueOnce(firstCourseOfferings)
+    .mockResolvedValueOnce({ data: [{ offering_id: 33, section: '001' }] })
+
+  renderBuilder()
+
+  await waitFor(() => {
+    expect(fetchCourseOfferings).toHaveBeenCalledTimes(2)
+  })
+  expect(fetchCourseOfferings).toHaveBeenNthCalledWith(1, 1)
+  expect(fetchCourseOfferings).toHaveBeenNthCalledWith(2, 2)
+
+  resolveFirstCourse({ data: [] })
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
+})
+
 it('bulk attaches selected questions with generated question number and default marks', async () => {
   renderBuilder()
 
