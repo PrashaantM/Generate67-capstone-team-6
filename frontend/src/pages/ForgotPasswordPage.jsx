@@ -157,6 +157,9 @@ export default function ForgotPasswordPage() {
                 Development code (visible only in dev mode): <strong>{devOtp}</strong>
               </p>
             )}
+            {serverError && (
+              <p role="alert" className={styles.serverError}>{serverError}</p>
+            )}
 
             <form onSubmit={handleConfirmSubmit}>
               <div className={styles.formGroup}>
