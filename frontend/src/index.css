@@ -1,30 +1,46 @@
 :root {
-  --bg:           #f0f4fa;
+  /* Neutrals — grey & white carry the interface */
+  --bg:           #f7f8fa;
   --surface:      #ffffff;
-  --surface-2:    #e8eef8;
-  --surface-3:    #dde6f5;
-  --border:       #c8d8f0;
-  --border-strong:#a0b8e0;
+  --surface-2:    #eef0f3;
+  --surface-3:    #e2e5ea;
+  --border:       #e2e5ea;
+  --border-strong:#c9cdd6;
 
-  --primary:      #1a56db;
-  --primary-h:    #1447b8;
-  --primary-light:#dbeafe;
-  --primary-mid:  #93c5fd;
+  /* Brand — one highlight, spent only on primary actions, links, focus, selection */
+  --primary:      #2a5fd6;
+  --primary-h:    #1e4fbd;
+  --primary-light:#e8f0fe;
+  --primary-mid:  #c9dcfc;
 
-  --text:         #0f172a;
-  --text-2:       #3d5270;
-  --text-3:       #7a96bc;
+  --text:         #1a1d23;
+  --text-2:       #6b7280;
+  --text-3:       #9aa0ac;
 
-  --green:        #16a34a;
-  --green-light:  #dcfce7;
-  --amber:        #d97706;
-  --amber-light:  #fef3c7;
-  --red:          #dc2626;
-  --red-light:    #fee2e2;
+  --green:        #1c6b3b;
+  --green-light:  #e3f3e8;
+  --amber:        #92620e;
+  --amber-light:  #fbf0dc;
+  --red:          #b3261e;
+  --red-light:    #fce8e6;
 
-  --shadow-sm: 0 1px 3px rgba(26,86,219,0.07), 0 1px 2px rgba(0,0,0,0.04);
-  --shadow:    0 4px 14px rgba(26,86,219,0.10), 0 1px 3px rgba(0,0,0,0.04);
-  --shadow-lg: 0 12px 32px rgba(26,86,219,0.15), 0 4px 8px rgba(0,0,0,0.04);
+  /* Status tags — five distinct, WCAG AA hues (see StatusBadge) */
+  --status-draft-bg:      #e5ebfa; --status-draft-text:      #3e5590;
+  --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
+  --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
+  --status-archived-bg:   #eaeaec; --status-archived-text:   #55585f;
+  --status-results-bg:    #dff3f3; --status-results-text:    #0e6e71;
+
+  /* Interaction feedback — hover is neutral grey, selection is the one blue fill */
+  --surface-hover:          #f2f3f5;
+  --surface-active:         #e9ebef;
+  --surface-selected:       var(--primary-light);
+  --surface-selected-border:var(--primary);
+
+  --shadow-sm:    0 1px 3px rgba(26,29,35,0.08), 0 1px 2px rgba(26,29,35,0.05);
+  --shadow:       0 6px 16px rgba(26,29,35,0.10);
+  --shadow-lg:    0 16px 36px rgba(26,29,35,0.16);
+  --shadow-focus: 0 0 0 3px rgba(42,95,214,0.35);
 
   --radius:    10px;
   --radius-sm: 6px;
@@ -39,6 +55,32 @@ html { font-size: 15px; }
 body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; -webkit-font-smoothing: antialiased; }
 a { text-decoration: none; color: inherit; }
 
+a:focus-visible, button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+  border-radius: var(--radius-sm);
+}
+
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+
+/* Shared interaction feedback: hover = neutral grey + lift, selected = blue fill, press = flatten */
+.clickable {
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+.clickable:hover {
+  background-color: var(--surface-hover);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+.clickable:active {
+  background-color: var(--surface-active);
+  box-shadow: none;
+  transform: translateY(0);
+}
+.clickable.selected {
+  background-color: var(--surface-selected);
+  border-color: var(--surface-selected-border);
+  box-shadow: 0 0 0 1px var(--primary) inset;
+}

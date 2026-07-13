@@ -6,6 +6,7 @@ import {
   updateExam,
 } from '../api/client'
 import styles from './ExamListView.module.css'
+import StatusBadge from '../components/common/StatusBadge'
 
 function getErrorMessage (error) {
   const detail = error.response?.data?.detail
@@ -30,19 +31,6 @@ function formatMarks (value) {
   if (value === 0) return '0'
   if (value === null || value === undefined) return 'N/A'
   return value
-}
-
-function normalizeStatus (status) {
-  if (status === 'finalized') return 'Finalized'
-  if (status === 'published') return 'Published'
-  if (status === 'archived') return 'Archived'
-  return 'Draft'
-}
-
-function getStatusClass (status) {
-  if (status === 'finalized' || status === 'published') return styles.finalized
-  if (status === 'archived') return styles.archived
-  return styles.draft
 }
 
 export default function ExamListView () {
@@ -230,9 +218,8 @@ export default function ExamListView () {
             <div className={styles.stats}>
               <span className={styles.stat}>{counts.total} total</span>
               <span className={styles.stat}>{counts.draft} draft</span>
-              <span className={styles.stat}>
-                {(counts.finalized || 0) + (counts.published || 0)} finalized
-              </span>
+              <span className={styles.stat}>{counts.finalized || 0} finalized</span>
+              <span className={styles.stat}>{counts.published || 0} exported</span>
               <span className={styles.stat}>{counts.archived} archived</span>
             </div>
           </div>
@@ -254,7 +241,7 @@ export default function ExamListView () {
               <option value="all">All statuses</option>
               <option value="draft">Draft</option>
               <option value="finalized">Finalized</option>
-              <option value="published">Published</option>
+              <option value="published">Exported</option>
               <option value="archived">Archived</option>
             </select>
           </div>
@@ -287,9 +274,7 @@ export default function ExamListView () {
                     <td>{formatDate(exam.exam_date)}</td>
                     <td>{formatMarks(exam.total_marks)}</td>
                     <td>
-                      <span className={getStatusClass(exam.status)}>
-                        {normalizeStatus(exam.status)}
-                      </span>
+                      <StatusBadge status={exam.status} />
                     </td>
                     <td className={styles.actionsCell}>
                       <div

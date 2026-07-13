@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import VariantAssignmentPanel from '../components/exams/VariantAssignmentPanel'
+import StatusBadge from '../components/common/StatusBadge'
 import styles from './ExamDetailPage.module.css'
 
 export default function ExamDetailPage() {
@@ -44,10 +45,7 @@ export default function ExamDetailPage() {
         <h1 className={styles.title}>{exam.exam_title}</h1>
         <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
         <p className={styles.meta}>
-          Status:{' '}
-          <span className={exam.status === 'finalized' ? styles.statusFinalized : styles.statusDraft}>
-            {exam.status}
-          </span>
+          Status: <StatusBadge status={exam.status} />
           {exam.exam_date ? ` · Date: ${new Date(exam.exam_date).toLocaleDateString()}` : ''}
         </p>
       </header>

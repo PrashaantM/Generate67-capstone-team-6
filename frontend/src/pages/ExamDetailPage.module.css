@@ -27,15 +27,6 @@
   color: var(--text-3);
 }
 
-.statusFinalized {
-  color: var(--green);
-  font-weight: 700;
-}
-
-.statusDraft {
-  color: var(--text-2);
-}
-
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);

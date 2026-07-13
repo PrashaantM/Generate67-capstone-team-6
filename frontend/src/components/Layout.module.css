@@ -6,7 +6,8 @@
 /* ==================== SIDEBAR ==================== */
 .sidebar {
   width: var(--sidebar-w);
-  background: linear-gradient(180deg, #0f2d6e 0%, #1a3a7a 100%);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   position: fixed;
@@ -14,7 +15,7 @@
   left: 0;
   bottom: 0;
   z-index: 100;
-  box-shadow: 4px 0 20px rgba(15,45,110,0.25);
+  box-shadow: var(--shadow-sm);
 }
 
 .sidebarLogo {
@@ -22,35 +23,34 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
+  border-bottom: 1px solid var(--border);
 }
 
 .sidebarLogoIcon {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #60a5fa);
+  background: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   font-size: 16px;
   font-weight: 800;
-  box-shadow: 0 4px 12px rgba(59,130,246,0.4);
   flex-shrink: 0;
 }
 
 .sidebarLogoText {
   font-size: 17px;
   font-weight: 800;
-  color: #fff;
+  color: var(--text);
   letter-spacing: -0.4px;
 }
 .sidebarLogoText span {
   display: block;
   font-size: 11px;
   font-weight: 400;
-  color: rgba(255,255,255,0.45);
+  color: var(--text-3);
   margin-top: 1px;
   letter-spacing: 0;
 }
@@ -70,7 +70,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: rgba(255,255,255,0.35);
+  color: var(--text-3);
   padding: 4px 12px 8px;
 }
 
@@ -80,21 +80,24 @@
   gap: 10px;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  color: rgba(255,255,255,0.6);
+  border-left: 2px solid transparent;
+  color: var(--text-2);
   font-size: 13.5px;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
   margin-bottom: 2px;
   user-select: none;
   text-decoration: none;
 }
 .navItem:hover {
-  background: rgba(255,255,255,0.08);
-  color: #fff;
+  background: var(--surface-hover);
+  color: var(--text);
 }
 .navItem.active {
-  background: rgba(255,255,255,0.14);
-  color: #fff;
+  background: var(--primary-light);
+  color: var(--primary-h);
+  border-left-color: var(--primary);
+  padding-left: 10px;
   font-weight: 600;
 }
 .navItem.active .navIcon {
@@ -110,7 +113,7 @@
 
 .sidebarBottom {
   padding: 14px 16px;
-  border-top: 1px solid rgba(255,255,255,0.08);
+  border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -120,7 +123,7 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6, #60a5fa);
+  background: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -137,33 +140,33 @@
 .userName {
   font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .userRole {
   font-size: 11px;
-  color: rgba(255,255,255,0.45);
+  color: var(--text-3);
 }
 
 .logoutBtn {
   padding: 6px 12px;
-  border: 1px solid rgba(255,255,255,0.2);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  color: rgba(255,255,255,0.7);
+  color: var(--text-2);
   background: transparent;
   cursor: pointer;
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  transition: all 0.15s;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 .logoutBtn:hover {
-  background: rgba(255,255,255,0.1);
-  color: #fff;
-  border-color: rgba(255,255,255,0.4);
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--text-3);
 }
 
 /* ==================== MAIN ==================== */

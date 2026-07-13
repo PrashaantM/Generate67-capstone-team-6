@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchCourses } from '../api/courses'
 import { fetchQuestionBanks } from '../api/question_bank'
+import StatusBadge from '../components/common/StatusBadge'
 import styles from './QuestionBanks.module.css'
 
 export default function QuestionBanksOverview() {
@@ -36,7 +37,7 @@ export default function QuestionBanksOverview() {
   }, [])
 
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
-  if (error) return <p style={{ padding: '2rem', color: '#dc2626' }}>{error}</p>
+  if (error) return <p style={{ padding: '2rem', color: 'var(--red)' }}>{error}</p>
 
   return (
     <div className={styles.page}>
@@ -53,8 +54,8 @@ export default function QuestionBanksOverview() {
 
       {courseGroups.map(({ course, banks }) => (
         <div key={course.course_id} style={{ marginBottom: '2rem' }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.75rem', color: '#374151' }}>
-            {course.course_name} <span style={{ color: '#9ca3af', fontWeight: 400 }}>({course.course_code})</span>
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--text)' }}>
+            {course.course_name} <span style={{ color: 'var(--text-3)', fontWeight: 400 }}>({course.course_code})</span>
           </h2>
           <div className={styles.grid}>
             {banks.map(bank => (
@@ -71,9 +72,7 @@ export default function QuestionBanksOverview() {
                   {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
                 </div>
                 <div className={styles.cardFooter}>
-                  <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
-                    {bank.status.charAt(0).toUpperCase() + bank.status.slice(1)}
-                  </span>
+                  <StatusBadge status={bank.status} />
                 </div>
               </div>
             ))}

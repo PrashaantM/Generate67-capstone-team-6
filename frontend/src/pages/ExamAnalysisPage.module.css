@@ -147,14 +147,14 @@
 .distributionTrack {
   height: 12px;
   border-radius: 999px;
-  background: #eef2ff;
+  background: var(--primary-light);
   overflow: hidden;
 }
 
 .distributionBar {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #1a56db, #3b82f6);
+  background: var(--primary);
   min-width: 0;
 }
 

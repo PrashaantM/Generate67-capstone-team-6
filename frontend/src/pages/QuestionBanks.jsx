@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
 import { fetchCourse } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
+import StatusBadge from '../components/common/StatusBadge'
 import styles from './QuestionBanks.module.css'
 
 function getErrorMessage(error, fallback) {
@@ -294,10 +295,8 @@ export default function QuestionBanks() {
                   {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
                 </div>
                 <div className={styles.cardFooter}>
-                  <span className={`${styles.badge} ${bank.status === 'active' ? styles.badgeActive : styles.badgeArchived}`}>
-                    {(bank.status || 'active').charAt(0).toUpperCase() + (bank.status || 'active').slice(1)}
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <StatusBadge status={bank.status || 'active'} />
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleEdit(e, bank)}>Edit</button>
                     <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
                       {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
