@@ -433,6 +433,11 @@ export default function ExamAutoGenerationPanel({
         </p>
       )}
 
+      <MarksAssignmentConfig
+        marksByDifficulty={marksByDifficulty}
+        onMarksChange={updateMarks}
+      />
+
       <div className={styles.actions}>
         <button
           type="button"
@@ -483,11 +488,6 @@ export default function ExamAutoGenerationPanel({
         questions={poolQuestions}
         selectedQuestionIds={mandatoryQuestionIds}
         onToggleQuestion={toggleMandatoryQuestion}
-      />
-
-      <MarksAssignmentConfig
-        marksByDifficulty={marksByDifficulty}
-        onMarksChange={updateMarks}
       />
 
       <GenerationPreviewModal

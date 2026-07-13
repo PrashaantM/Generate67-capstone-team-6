@@ -211,7 +211,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   return (
     <section className={styles.panel} aria-labelledby="parameter-controls-heading">
       <div className={styles.header}>
-        <div><h2 id="parameter-controls-heading">Exam Parameters</h2><p className={styles.muted}>UR2.9 configuration and reproducible generation controls.</p></div>
+        <div><h2 id="parameter-controls-heading">Exam Parameters</h2></div>
         <div className={styles.actions}>
           <button type="button" onClick={() => setEditing(!editing)} disabled={finalized}>{editing ? 'Cancel' : 'Edit Parameters'}</button>
           <button type="button" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide History' : 'View History'}</button>
