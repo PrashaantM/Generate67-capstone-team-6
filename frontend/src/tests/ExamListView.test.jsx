@@ -268,7 +268,7 @@ describe('ExamListView Component', () => {
     expect(screen.queryByRole('menuitem', { name: 'Archive Math Final' })).not.toBeInTheDocument()
   })
 
-  it('shows Variants action only for finalized exams and navigates to detail', async () => {
+  it('shows View Exam Details for finalized exams and navigates to detail', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{ ...EXAM, status: 'finalized' }],
     })
@@ -277,30 +277,23 @@ describe('ExamListView Component', () => {
     await screen.findByText('Math Final')
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Math Final' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Generate variants for Math Final' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'View exam details for Math Final' }))
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
   })
 
-  it('hides Variants action for draft exams', async () => {
-    renderWithRouter(<ExamListView />)
-    await screen.findByText('Math Final')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Actions for Math Final' }))
-    expect(
-      screen.queryByRole('menuitem', { name: 'Generate variants for Math Final' })
-    ).not.toBeInTheDocument()
-  })
-
-  it('shows Open Exam Detail for draft exams and navigates to detail', async () => {
+  it('shows View Exam Details for draft exams and navigates to detail', async () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
     openMenu('Math Final')
     fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Open exam detail for Math Final' })
+      screen.getByRole('menuitem', { name: 'View exam details for Math Final' })
     )
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
+    expect(
+      screen.queryByRole('menuitem', { name: 'Generate variants for Math Final' })
+    ).not.toBeInTheDocument()
   })
 
 })

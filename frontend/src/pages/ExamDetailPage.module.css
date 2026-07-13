@@ -48,11 +48,15 @@
   padding: 8px 14px;
   border: none;
   border-radius: var(--radius-sm);
-  background: var(--accent);
+  background: var(--primary);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.finalizeButton:hover:not(:disabled) {
+  background: var(--primary-h);
 }
 
 .finalizeButton:disabled {
@@ -63,6 +67,23 @@
 .finalizeHint {
   font-size: 13px;
   color: var(--text-3);
+}
+
+.backLink {
+  align-self: flex-start;
+  margin-bottom: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.backLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
 }
 
 .panel {

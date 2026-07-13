@@ -57,6 +57,7 @@ describe('ExamDetailPage', () => {
   it('renders exam detail header and variant panel', async () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Back to Exams' })).toBeInTheDocument()
     expect(screen.getByText('Exam #5')).toBeInTheDocument()
     expect(screen.getByText(/finalized/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()

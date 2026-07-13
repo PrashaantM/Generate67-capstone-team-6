@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { fetchExam, finalizeExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
@@ -8,6 +8,7 @@ import styles from './ExamDetailPage.module.css'
 
 export default function ExamDetailPage() {
   const { examId } = useParams()
+  const navigate = useNavigate()
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -34,7 +35,7 @@ export default function ExamDetailPage() {
 
   async function handleFinalizeExam() {
     const confirmed = window.confirm(
-      'Finalize this exam? Structural edits will be locked, and this cannot be undone from the UI.'
+      'Finalize this exam? Structural edits will be locked, and this cannot be undone.'
     )
     if (!confirmed) return
 
@@ -61,6 +62,13 @@ export default function ExamDetailPage() {
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
+        <button
+          type="button"
+          className={styles.backLink}
+          onClick={() => navigate('/exams')}
+        >
+          Back to Exams
+        </button>
         <h1 className={styles.title}>{exam.exam_title}</h1>
         <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
         <p className={styles.meta}>

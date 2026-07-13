@@ -136,7 +136,7 @@ export default function ExamListView () {
     navigate(`/exams/${examId}/build`)
   }
 
-  function handleViewVariants (examId) {
+  function handleOpenExamDetails (examId) {
     navigate(`/exams/${examId}`)
   }
 
@@ -339,32 +339,22 @@ export default function ExamListView () {
                                 >
                                   Edit Metadata
                                 </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={styles.menuItem}
-                                  aria-label={`Open exam detail for ${exam.exam_title}`}
-                                  onClick={() => {
-                                    setOpenMenu(null)
-                                    handleViewVariants(exam.exam_id)
-                                  }}
-                                >
-                                  Open Exam Detail
-                                </button>
                               </>
                             )}
-                            {(exam.status === 'finalized' || exam.status === 'published') && (
+                            {(exam.status === 'draft'
+                              || exam.status === 'finalized'
+                              || exam.status === 'published') && (
                               <button
                                 type="button"
                                 role="menuitem"
                                 className={styles.menuItem}
-                                aria-label={`Generate variants for ${exam.exam_title}`}
+                                aria-label={`View exam details for ${exam.exam_title}`}
                                 onClick={() => {
                                   setOpenMenu(null)
-                                  handleViewVariants(exam.exam_id)
+                                  handleOpenExamDetails(exam.exam_id)
                                 }}
                               >
-                                Generate Variants
+                                View Exam Details
                               </button>
                             )}
                             <button
