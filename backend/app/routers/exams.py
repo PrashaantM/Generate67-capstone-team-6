@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
@@ -311,53 +311,52 @@ def _validate_exam_update_lifecycle(
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(
     status: Optional[Literal["draft", "finalized", "archived"]] = None,
+    course_id: int | None = Query(default=None, ge=1),
+    offering_id: int | None = Query(default=None, ge=1),
+    limit: int | None = Query(default=None, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
     """
-    Gets all exams created by the current user, optionally filtered by status.
+    List exams owned by the current user.
+
+    Optional course and offering filters support reverse lookup from the
+    connected course workflow. Pagination is opt-in so existing callers keep
+    receiving the full array unless they explicitly provide ``limit``.
     """
     user_id = int(current_user["sub"])
 
-    if status is None:
-        rows = await db.fetch(
-            """
-            SELECT
-                exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            FROM exam
-            WHERE created_by_user_id = $1
-            ORDER BY created_at DESC
-            """,
-            user_id,
-        )
-    else:
-        rows = await db.fetch(
-            """
-            SELECT
-                exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            FROM exam
-            WHERE created_by_user_id = $1 AND status = $2
-            ORDER BY created_at DESC
-            """,
-            user_id,
-            status,
-        )
+    rows = await db.fetch(
+        """
+        SELECT
+            e.exam_id,
+            e.offering_id,
+            e.created_by_user_id,
+            e.exam_title,
+            e.exam_date,
+            e.instructions,
+            e.total_marks,
+            e.status,
+            e.created_at
+        FROM exam e
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+        WHERE e.created_by_user_id = $1
+          AND ($2::text IS NULL OR e.status = $2::text)
+          AND ($3::int IS NULL OR co.course_id = $3::int)
+          AND ($4::int IS NULL OR e.offering_id = $4::int)
+        ORDER BY e.created_at DESC
+        LIMIT COALESCE($5::int, 2147483647)
+        OFFSET $6::int
+        """,
+        user_id,
+        status,
+        course_id,
+        offering_id,
+        limit,
+        offset,
+    )
 
     return [dict(row) for row in rows]
 

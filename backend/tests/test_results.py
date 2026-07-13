@@ -510,7 +510,11 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert "CSV missing required columns" in response.json()["detail"]
+        body = response.json()
+        assert set(body) == {"detail"}
+        assert isinstance(body["detail"], str)
+        assert body["detail"].startswith("CSV missing required columns:")
+        assert "variant_label" in body["detail"]
 
     def test_upload_results_rejects_invalid_utf8(self):
         response = self.client.post(
