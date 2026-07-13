@@ -84,33 +84,34 @@ def test_password_reset_confirm_success_and_login_with_new_password(client, db_c
     token = _extract_token_from_reset_url(reset_url)
     new_password = "newSecurePass456"
 
-    confirm_response = client.post(
-        "/api/v1/auth/password-reset/confirm",
-        json={"token": token, "new_password": new_password},
-    )
-    assert confirm_response.status_code == 200
-    assert confirm_response.json()["message"] == "Password updated successfully"
+    try:
+        confirm_response = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={"token": token, "new_password": new_password},
+        )
+        assert confirm_response.status_code == 200
+        assert confirm_response.json()["message"] == "Password updated successfully"
 
-    db_cursor.execute(
-        'SELECT password_hash FROM "user" WHERE email = %s',
-        ("instructor@example.com",),
-    )
-    password_hash = db_cursor.fetchone()[0]
-    assert verify_password(new_password, password_hash)
-    assert not verify_password("password123", password_hash)
+        db_cursor.execute(
+            'SELECT password_hash FROM "user" WHERE email = %s',
+            ("instructor@example.com",),
+        )
+        password_hash = db_cursor.fetchone()[0]
+        assert verify_password(new_password, password_hash)
+        assert not verify_password("password123", password_hash)
 
-    login_response = client.post(
-        "/api/v1/auth/login",
-        json={"email": "instructor@example.com", "password": new_password},
-    )
-    assert login_response.status_code == 200
-
-    # Restore seed password for other tests in the same session.
-    db_cursor.execute(
-        'UPDATE "user" SET password_hash = %s WHERE email = %s',
-        (hash_password("password123"), "instructor@example.com"),
-    )
-    db_cursor.connection.commit()
+        login_response = client.post(
+            "/api/v1/auth/login",
+            json={"email": "instructor@example.com", "password": new_password},
+        )
+        assert login_response.status_code == 200
+    finally:
+        # Restore seed password for other tests in the same session.
+        db_cursor.execute(
+            'UPDATE "user" SET password_hash = %s WHERE email = %s',
+            (hash_password("password123"), "instructor@example.com"),
+        )
+        db_cursor.connection.commit()
 
 
 def test_password_reset_confirm_invalid_token(client):
