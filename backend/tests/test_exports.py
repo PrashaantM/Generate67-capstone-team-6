@@ -10,6 +10,7 @@ Direct unit tests for the builder helpers:
     _build_docx
 """
 
+import io
 import os
 from contextlib import contextmanager
 from datetime import date
@@ -20,6 +21,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jose import jwt
+from pypdf import PdfReader
 
 from app.database import get_db
 from app.routers.exports import _build_docx, _build_pdf, router as exports_router
@@ -370,6 +372,14 @@ class TestBuildPDF:
         ]
         result = _build_pdf(_make_meta(), questions)
         assert isinstance(result, bytes)
+
+    def test_answer_key_starts_on_new_page(self):
+        result = _build_pdf(_make_meta(), _make_questions())
+        pages = PdfReader(io.BytesIO(result)).pages
+
+        assert len(pages) >= 2
+        assert "Answer Key" not in (pages[0].extract_text() or "")
+        assert "Answer Key" in (pages[1].extract_text() or "")
 
 
 # ---------------------------------------------------------------------------

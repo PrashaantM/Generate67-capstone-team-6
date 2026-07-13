@@ -22,6 +22,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
     Paragraph,
+    PageBreak,
     SimpleDocTemplate,
     Spacer,
     Table,
@@ -206,6 +207,7 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         story.append(Spacer(1, 8))
 
     # --- Answer Key ---
+    story.append(PageBreak())
     story.append(Paragraph("Answer Key", answer_key_header_style))
     ak_data = [["Q#", "Answer"]] + [
         [str(q["question_number"]), ", ".join(q["correct_labels"]) or "—"]
