@@ -7,13 +7,13 @@ const resSuccess  = client.interceptors.response.handlers[0].fulfilled
 const resError    = client.interceptors.response.handlers[0].rejected
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
   setUnauthorizedHandler(null)
 })
 
 // --- request interceptor ---
 it('authorization header attached when token exists', () => {
-  localStorage.setItem('token', 'my-token')
+  sessionStorage.setItem('token', 'my-token')
   const result = reqHandler({ headers: {} })
   expect(result.headers.Authorization).toBe('Bearer my-token')
 })
@@ -32,7 +32,7 @@ it('200 responses handled correctly', async () => {
 // --- response interceptor: 401 ---
 it('401 responses trigger logout', async () => {
   const handler = vi.fn()
-  localStorage.setItem('token', 'my-token')
+  sessionStorage.setItem('token', 'my-token')
   setUnauthorizedHandler(handler)
 
   await expect(
@@ -44,7 +44,7 @@ it('401 responses trigger logout', async () => {
 
 it('logout redirects correctly', async () => {
   let redirectTo = null
-  localStorage.setItem('token', 'my-token')
+  sessionStorage.setItem('token', 'my-token')
   setUnauthorizedHandler(() => {
     redirectTo = '/login'
   })
