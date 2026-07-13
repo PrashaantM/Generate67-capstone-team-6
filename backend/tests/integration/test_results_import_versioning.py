@@ -22,6 +22,14 @@ def _seed_single_question_exam(api_client, db_connection, instructor_user, offer
         ["A", "B", "C", "D"],
     )
     _attach_questions_to_exam(db_connection, exam["exam_id"], [question_id])
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE exam SET total_marks = %s WHERE exam_id = %s",
+            (1, exam["exam_id"]),
+        )
+    db_connection.commit()
+
     _finalize_exam(api_client, headers, exam["exam_id"])
     return headers, exam["exam_id"]
 
