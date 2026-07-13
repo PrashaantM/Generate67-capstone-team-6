@@ -207,7 +207,7 @@ it('shows the finalize handoff before variant generation for draft exams', async
   await openReviewStep()
 
   expect(screen.getByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: 'Open Exam Details to Finalize' })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'Open Exam Details to Finalize' })).toHaveLength(1)
 })
 
 it('shows variant generation controls in the builder for finalized exams', async () => {

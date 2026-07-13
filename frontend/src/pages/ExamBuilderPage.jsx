@@ -696,16 +696,6 @@ export default function ExamBuilderPage () {
           )}
 
           <div className={styles.footerActions}>
-            {examStatus !== 'finalized' && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => navigate(`/exams/${examId}/edit`)}
-                disabled={saving}
-              >
-                Open Exam Details to Finalize
-              </button>
-            )}
             <button
               type="button"
               className={styles.primary}
