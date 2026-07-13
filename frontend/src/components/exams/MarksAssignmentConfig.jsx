@@ -5,11 +5,15 @@ import styles from './ExamAutoGenerationPanel.module.css'
 export default function MarksAssignmentConfig({
   marksByDifficulty,
   onMarksChange,
+  compact = false,
 }) {
   const markErrors = validateMarksByDifficulty(marksByDifficulty)
 
   return (
-    <section className={styles.section} aria-labelledby="marks-heading">
+    <section
+      className={`${styles.section} ${compact ? styles.compactSection : ''}`}
+      aria-labelledby="marks-heading"
+    >
       <h3 id="marks-heading">Marks by Difficulty</h3>
       <p>Default marks applied to auto-selected questions by difficulty.</p>
 

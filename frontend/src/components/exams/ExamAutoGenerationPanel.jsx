@@ -446,18 +446,25 @@ export default function ExamAutoGenerationPanel({
         linking={busy || disabled}
       />
 
-      <DifficultyDistributionConfig
-        questionsPerExam={config.questions_per_exam}
-        distribution={config.difficulty_distribution}
-        onQuestionsPerExamChange={updateQuestionsPerExam}
-        onDistributionChange={updateDistribution}
-        availability={availability}
-      />
+      <section className={`${styles.section} ${styles.configurationSection}`} aria-labelledby="generation-config-heading">
+        <h3 id="generation-config-heading">Generation Configuration</h3>
+        <div className={styles.configurationGrid}>
+          <DifficultyDistributionConfig
+            questionsPerExam={config.questions_per_exam}
+            distribution={config.difficulty_distribution}
+            onQuestionsPerExamChange={updateQuestionsPerExam}
+            onDistributionChange={updateDistribution}
+            availability={availability}
+            compact
+          />
 
-      <MarksAssignmentConfig
-        marksByDifficulty={marksByDifficulty}
-        onMarksChange={updateMarks}
-      />
+          <MarksAssignmentConfig
+            marksByDifficulty={marksByDifficulty}
+            onMarksChange={updateMarks}
+            compact
+          />
+        </div>
+      </section>
 
       <div className={styles.actions}>
         <button

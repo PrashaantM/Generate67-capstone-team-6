@@ -12,12 +12,16 @@ export default function DifficultyDistributionConfig({
   onQuestionsPerExamChange,
   onDistributionChange,
   availability,
+  compact = false,
 }) {
   const distributionErrors = validateDistribution(questionsPerExam, distribution)
   const total = distributionTotal(distribution)
 
   return (
-    <section className={styles.section} aria-labelledby="distribution-heading">
+    <section
+      className={`${styles.section} ${compact ? styles.compactSection : ''}`}
+      aria-labelledby="distribution-heading"
+    >
       <h3 id="distribution-heading">Difficulty Distribution</h3>
       <p>
         Set how many questions of each difficulty the auto-generator should select.
