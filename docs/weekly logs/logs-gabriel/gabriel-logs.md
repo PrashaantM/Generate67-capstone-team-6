@@ -17,7 +17,7 @@
 
 #### Detailed Task Breakdown
 
-| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| Task Description | Associated Board Task/Team Feature # | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Implemented backend parameter controls | [#10.1, #10.4] | 02:00 | Completed | L | Added persisted randomization seed and shuffle strategy configuration, parameter-change history, audit records, random-seed generation, preset schemas/routes, preset application, and database migration support. |
 | Implemented frontend parameter controls | [#10.2, #10.3, #10.5, #10.6] | 02:00 | Completed | L | Added the exam parameter panel with draft-only editing, validation, confirmation before save, seed management, shuffle-strategy controls, history display, CSV export, built-in/custom presets, reset defaults, and JSON import/export. |
