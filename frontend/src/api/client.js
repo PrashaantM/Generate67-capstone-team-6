@@ -143,13 +143,19 @@ export default client
 
 
 // --- EXAM MANAGEMENT API ---
-export async function fetchExams(status = null) {
+export async function fetchExams(filters = null) {
   try {
-    // Pass params as part of the config object
-    const response = await client.get('/exams', { params: status ? { status } : {} });
-    return response;
+    const params = typeof filters === 'string'
+      ? { status: filters }
+      : Object.fromEntries(
+          Object.entries(filters || {}).filter(
+            ([, value]) => value !== null && value !== undefined && value !== ''
+          )
+        )
+
+    return await client.get('/exams', { params })
   } catch (error) {
-    throw error; // Re-throw so your UI component can handle the error
+    throw error
   }
 }
 

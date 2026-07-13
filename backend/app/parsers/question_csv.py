@@ -55,21 +55,29 @@ def _parse_correct(correct: str, option_count: int) -> list[int]:
 
 def _extract_options(row: dict[str, str]) -> tuple[list[str], str | None]:
     options: list[str] = []
+    encountered_gap = False
 
     for column in _OPTION_COLUMNS:
         if column not in row:
             if column in ("option_a", "option_b"):
                 return [], f"Missing required field: {column}"
-            break
+            encountered_gap = True
+            continue
 
         value = row[column].strip()
+
         if column in ("option_a", "option_b") and not value:
             return [], f"Missing required field: {column}"
 
         if not value:
-            if len(options) >= 2:
-                break
+            encountered_gap = True
             continue
+
+        if encountered_gap:
+            return [], (
+                "Answer option columns must be contiguous without blank "
+                "or missing columns"
+            )
 
         options.append(value)
 
@@ -156,12 +164,46 @@ def parse_question_csv(
     if not text:
         return [], [QuestionImportRowError(row=1, message="CSV file is empty")]
 
-    reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None:
-        return [], [QuestionImportRowError(row=1, message="CSV file is empty")]
+    try:
+        reader = csv.DictReader(io.StringIO(text), strict=True)
+        if reader.fieldnames is None:
+            return [], [QuestionImportRowError(row=1, message="CSV file is empty")]
+
+        normalized_header_names = [
+            name.strip().lower()
+            for name in reader.fieldnames
+            if name is not None
+        ]
+    except csv.Error as exc:
+        return [], [
+            QuestionImportRowError(
+                row=1,
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    duplicate_headers = sorted(
+        {
+            name
+            for name in normalized_header_names
+            if normalized_header_names.count(name) > 1
+        }
+    )
+    if duplicate_headers:
+        return [], [
+            QuestionImportRowError(
+                row=1,
+                message=(
+                    "Duplicate column header(s): "
+                    + ", ".join(duplicate_headers)
+                ),
+            )
+        ]
 
     normalized_headers = {
-        name.strip().lower(): name for name in reader.fieldnames if name
+        name.strip().lower(): name
+        for name in reader.fieldnames
+        if name is not None
     }
     missing_columns = [
         column for column in _REQUIRED_COLUMNS if column not in normalized_headers
@@ -177,7 +219,26 @@ def parse_question_csv(
     parsed_rows: list[tuple[int, QuestionCreate, dict[str, object]]] = []
     errors: list[QuestionImportRowError] = []
 
-    for row_number, raw_row in enumerate(reader, start=2):
+    try:
+        csv_rows = list(reader)
+    except csv.Error as exc:
+        return [], [
+            QuestionImportRowError(
+                row=max(reader.line_num, 1),
+                message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    for row_number, raw_row in enumerate(csv_rows, start=2):
+        if None in raw_row:
+            errors.append(
+                QuestionImportRowError(
+                    row=row_number,
+                    message="Row contains more values than the CSV header",
+                )
+            )
+            continue
+
         row = {
             column: (raw_row.get(normalized_headers[column]) or "").strip()
             for column in _ALL_KNOWN_COLUMNS

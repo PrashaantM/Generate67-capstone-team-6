@@ -63,6 +63,7 @@ class FakeQuestionDB:
                 return None
             return {
                 "bank_id": args[0],
+                "bank_status": "active",
                 "course_status": "archived" if self.course_archived else "active",
             }
 
@@ -105,6 +106,7 @@ class FakeQuestionEditDB:
     ):
         self.question_exists = question_exists
         self.question_used = question_used
+        self.course_status = "archived" if course_archived else "active"
         self.archived = False
         self.options_deleted = False
         self.recalculate_stats_calls = []
@@ -137,7 +139,14 @@ class FakeQuestionEditDB:
 
     async def fetchrow(self, query, *args):
         if "FROM question q" in query:
-            return self.question.copy() if self.question_exists else None
+            if not self.question_exists:
+                return None
+
+            return {
+                **self.question,
+                "bank_status": getattr(self, "bank_status", "active"),
+                "course_status": getattr(self, "course_status", "active"),
+            }
 
         if "UPDATE question" in query:
             fields = query.split("SET ", 1)[1].split("WHERE", 1)[0].split(",")
@@ -233,7 +242,11 @@ class FakeQuestionListDB:
         if "FROM question_bank" in query:
             if not self.bank_exists:
                 return None
-            return {"bank_id": args[0]}
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "active",
+            }
 
         return None
 
@@ -417,7 +430,9 @@ def test_create_question_rejects_archived_course():
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Archived courses cannot be modified"
+    assert response.json()["detail"] == (
+        "Questions cannot be created under an archived course"
+    )
 
 
 def test_create_question_requires_instructor_authentication():
@@ -511,7 +526,9 @@ def test_update_question_rejects_archived_course():
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Archived courses cannot be modified"
+    assert response.json()["detail"] == (
+        "Questions cannot be modified under an archived course"
+    )
 
 
 def test_archive_question_rejects_archived_course():
@@ -523,7 +540,9 @@ def test_archive_question_rejects_archived_course():
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Archived courses cannot be modified"
+    assert response.json()["detail"] == (
+        "Questions cannot be modified under an archived course"
+    )
 
 
 def test_update_question_replaces_options_when_unused():
@@ -949,3 +968,32 @@ def test_archive_question_triggers_stats_recalculation():
 
     assert response.status_code == 204
     assert mock_db.recalculate_stats_calls == [1]
+
+
+def test_update_question_rejects_archived_parent_bank():
+    mock_db = FakeQuestionEditDB()
+    mock_db.bank_status = "archived"
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"topic": "Blocked"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived question banks are read-only"
+
+
+def test_archive_question_rejects_archived_parent_course():
+    mock_db = FakeQuestionEditDB()
+    mock_db.course_status = "archived"
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 409
+    assert "archived course" in response.json()["detail"]
