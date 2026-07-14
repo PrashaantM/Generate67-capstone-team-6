@@ -57,6 +57,10 @@ function renderCourses() {
   )
 }
 
+async function openCardMenu(user, courseName) {
+  await user.click(screen.getByRole('button', { name: `Actions for ${courseName}` }))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   fetchCourses.mockResolvedValue({ data: courses })
@@ -153,7 +157,8 @@ it('edits an active course', async () => {
   renderCourses()
 
   await screen.findByText('COSC499')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await openCardMenu(user, 'Capstone Project')
+  await user.click(screen.getByRole('menuitem', { name: 'Edit' }))
 
   const nameInput = screen.getByLabelText(/course name/i)
   await user.clear(nameInput)
@@ -183,7 +188,8 @@ it('shows backend validation message when course update fails', async () => {
   renderCourses()
 
   await screen.findByText('COSC499')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await openCardMenu(user, 'Capstone Project')
+  await user.click(screen.getByRole('menuitem', { name: 'Edit' }))
 
   const codeInput = screen.getByLabelText(/course code/i)
   await user.clear(codeInput)
@@ -201,7 +207,8 @@ it('shows fallback message when course update fails without backend detail', asy
   renderCourses()
 
   await screen.findByText('COSC499')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await openCardMenu(user, 'Capstone Project')
+  await user.click(screen.getByRole('menuitem', { name: 'Edit' }))
 
   const nameInput = screen.getByLabelText(/course name/i)
   await user.clear(nameInput)
@@ -219,7 +226,8 @@ it('archives an active course', async () => {
   renderCourses()
 
   await screen.findByText('COSC499')
-  await user.click(screen.getByRole('button', { name: 'Archive' }))
+  await openCardMenu(user, 'Capstone Project')
+  await user.click(screen.getByRole('menuitem', { name: 'Archive' }))
 
   await waitFor(() => {
     expect(archiveCourse).toHaveBeenCalledWith(1)
@@ -236,7 +244,8 @@ it('unarchives an archived course', async () => {
   await user.click(screen.getByRole('button', { name: /archived courses/i }))
 
   await screen.findByText('COSC310')
-  await user.click(screen.getByRole('button', { name: 'Unarchive' }))
+  await openCardMenu(user, 'Software Engineering')
+  await user.click(screen.getByRole('menuitem', { name: 'Unarchive' }))
 
   await waitFor(() => {
     expect(unarchiveCourse).toHaveBeenCalledWith(2)
@@ -293,11 +302,12 @@ it('does not show an archive error inside the offering modal', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Archive' }))
+  await user.click(await screen.findByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   expect(await screen.findByText('Failed to archive this offering.')).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: /\+ create offering/i }))
+  await user.click(screen.getByRole('button', { name: /\+ new offering/i }))
 
   const dialog = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 

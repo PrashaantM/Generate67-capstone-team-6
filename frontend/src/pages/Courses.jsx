@@ -8,6 +8,8 @@ import {
   updateCourse,
 } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
+import StatusBadge from '../components/common/StatusBadge'
+import OverflowMenu from '../components/common/OverflowMenu'
 import styles from './Courses.module.css'
 
 const emptyForm = {
@@ -135,6 +137,24 @@ export default function Courses() {
   const archivedCourses = courses.filter((course) => course.status === 'archived')
 
   function renderCourseCard(course, archived = false) {
+    const menuItems = archived
+      ? [
+          {
+            label: 'Unarchive',
+            onClick: () => handleUnarchive({ stopPropagation() {} }, course.course_id),
+            disabled: saving,
+          },
+        ]
+      : [
+          { label: 'Edit', onClick: () => openEditModal(course) },
+          {
+            label: 'Archive',
+            onClick: () => handleArchive({ stopPropagation() {} }, course.course_id),
+            disabled: saving,
+            danger: true,
+          },
+        ]
+
     return (
       <article
         key={course.course_id}
@@ -146,49 +166,20 @@ export default function Courses() {
           if (event.key === 'Enter') navigate(`/courses/${course.course_id}`)
         }}
       >
-        <div>
+        <div className={styles.cardTop}>
           <div className={styles.cardCode}>{course.course_code}</div>
+          <div onClick={(event) => event.stopPropagation()}>
+            <OverflowMenu label={`Actions for ${course.course_name}`} items={menuItems} />
+          </div>
+        </div>
+
+        <div>
           <h3>{course.course_name}</h3>
           <p>{course.course_description || 'No description added.'}</p>
         </div>
 
         <div className={styles.cardFooter}>
-          <span className={archived ? styles.archivedBadge : styles.activeBadge}>
-            {course.status}
-          </span>
-
-          <div className={styles.actions}>
-            {!archived && (
-              <>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    openEditModal(course)
-                  }}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={(event) => handleArchive(event, course.course_id)}
-                  disabled={saving}
-                >
-                  Archive
-                </button>
-              </>
-            )}
-
-            {archived && (
-              <button
-                type="button"
-                onClick={(event) => handleUnarchive(event, course.course_id)}
-                disabled={saving}
-              >
-                Unarchive
-              </button>
-            )}
-          </div>
+          <StatusBadge status={course.status} />
         </div>
       </article>
     )

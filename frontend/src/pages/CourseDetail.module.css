@@ -4,25 +4,15 @@
   gap: 1.5rem;
 }
 
-.backButton {
-  width: fit-content;
-  border: none;
-  background: transparent;
-  color: #2563eb;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.card,
-.workspaceHeader {
-  border: 1px solid #e2e8f0;
-  border-radius: 1rem;
-  background: white;
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   padding: 1.5rem;
 }
 
 .code {
-  color: #2563eb;
+  color: var(--primary);
   font-weight: 800;
   letter-spacing: 0.05em;
 }
@@ -38,39 +28,8 @@
   margin: 0;
 }
 
-.card p,
-.workspaceHeader p {
-  color: #64748b;
-}
-
-.statusBadge,
-.activeBadge,
-.archivedBadge {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 0.25rem 0.65rem;
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: capitalize;
-}
-
-.activeBadge {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.archivedBadge {
-  background: #e2e8f0;
-  color: #475569;
-}
-
-/* Course Offerings */
-
-.workspaceHeader {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: center;
+.card p {
+  color: var(--text-2);
 }
 
 .primaryButton {
@@ -78,84 +37,216 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 0.75rem;
-  background: #2563eb;
+  border-radius: var(--radius);
+  background: var(--primary);
   color: white;
   font-weight: 700;
   font-size: 0.95rem;
   padding: 0.75rem 1.25rem;
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+  white-space: nowrap;
+}
+
+.primaryButton:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
 }
 
 .secondaryButton {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
-  background: white;
-  color: #111827;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
   font-weight: 600;
   padding: 0.75rem 1.25rem;
   cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.offeringGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 1rem;
+.secondaryButton:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
 }
 
-.offeringCard {
-  border: 1px solid #e2e8f0;
-  border-radius: 1rem;
-  background: white;
-  padding: 1rem;
-}
+/* ── offering selector bar ── */
 
-.clickableOfferingCard {
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.clickableOfferingCard:hover,
-.clickableOfferingCard:focus {
-  border-color: #2563eb;
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
-  outline: none;
-  transform: translateY(-1px);
-}
-
-.offeringTitle {
-  color: #2563eb;
-  font-weight: 800;
-}
-
-.offeringCard p,
-.empty {
-  color: #64748b;
-}
-
-.cardHint {
-  margin-top: 0.75rem;
-  color: #2563eb !important;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.offeringFooter {
+.offeringBar {
   display: flex;
-  justify-content: space-between;
+  align-items: flex-end;
   gap: 1rem;
-  align-items: center;
-  margin-top: 1rem;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 1.25rem 1.5rem;
 }
 
-.offeringFooter button {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.6rem;
-  background: white;
-  color: #111827;
-  padding: 0.65rem 0.9rem;
-  cursor: pointer;
+.offeringSelect {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  min-width: 260px;
+  background: var(--surface);
+  color: var(--text);
 }
+
+.offeringMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.offeringDates {
+  white-space: nowrap;
+}
+
+/* ── three-panel workspace: roster | question banks | exams ── */
+
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.panelHeader h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.panelLoading {
+  color: var(--text-3);
+  font-size: 0.9rem;
+}
+
+.linkButton {
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+/* ── roster list ── */
+
+.rosterList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.rosterRow {
+  padding: 0.6rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.rosterRow:last-child {
+  border-bottom: none;
+}
+
+.rosterName {
+  font-weight: 600;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.rosterSub {
+  color: var(--text-3);
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+/* ── question banks / exams link lists ── */
+
+.linkList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.linkRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 0.6rem 0.4rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+  transition: background-color 140ms ease;
+}
+
+.linkRow:hover {
+  background: var(--surface-hover);
+}
+
+.linkRowTitle {
+  font-weight: 600;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkRowMeta {
+  color: var(--text-3);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .workspaceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── shared modal (offering create/edit, add student) ── */
 
 .overlay {
   position: fixed;
@@ -163,16 +254,16 @@
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(26, 29, 35, 0.5);
   padding: 1rem;
 }
 
 .modal {
   width: min(520px, 100%);
-  border-radius: 1rem;
-  background: white;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   padding: 1.5rem;
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+  box-shadow: var(--shadow-lg);
 }
 
 .modal h2 {
@@ -193,8 +284,8 @@
 }
 
 .form input {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   padding: 0.75rem;
   font: inherit;
 }
@@ -206,34 +297,15 @@
 }
 
 .error {
-  border-radius: 0.75rem;
-  background: #fee2e2;
-  color: #991b1b;
+  border-radius: var(--radius);
+  background: var(--red-light);
+  color: var(--red);
   padding: 0.85rem 1rem;
 }
 
-.offeringActiveBadge,
-.offeringArchivedBadge {
-  border-radius: 999px;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: capitalize;
-}
-
-.offeringActiveBadge {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.offeringArchivedBadge {
-  background: #e2e8f0;
-  color: #475569;
-}
-
 .termFieldset {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   padding: 0.85rem;
 }
 
@@ -249,13 +321,4 @@
   gap: 0.5rem;
   font-weight: 500 !important;
   margin-top: 0.5rem;
-}
-
-.offeringActions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.offeringActions button {
-  cursor: pointer;
 }
