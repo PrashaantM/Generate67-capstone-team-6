@@ -8,6 +8,8 @@ const STATUS_META = {
   results_uploaded: { label: 'Results Uploaded', className: styles.results },
   archived: { label: 'Archived', className: styles.archived },
   active: { label: 'Active', className: styles.finalized },
+  success: { label: 'Success', className: styles.finalized },
+  failed: { label: 'Failed', className: styles.failed },
 }
 
 function formatUnknownStatus (status) {

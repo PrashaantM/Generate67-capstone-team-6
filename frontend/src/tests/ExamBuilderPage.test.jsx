@@ -22,6 +22,13 @@ vi.mock('../api/client', () => ({
   saveExamConstructionConfig: vi.fn(),
   unlinkExamQuestionPool: vi.fn(),
   fetchQuestions: vi.fn(),
+  fetchVariants: vi.fn(),
+  downloadExport: vi.fn(),
+}))
+
+vi.mock('../api/exams', () => ({
+  fetchExam: vi.fn(),
+  finalizeExam: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -44,6 +51,7 @@ vi.mock('../api/variants', () => ({
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
+  downloadExport,
   fetchAvailableExamQuestions,
   fetchExamById,
   fetchExamQuestions,
@@ -51,6 +59,7 @@ import {
   fetchExamQuestionPools,
   fetchPoolAvailability,
   fetchQuestions,
+  fetchVariants as fetchVariantsFromClient,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
@@ -58,6 +67,7 @@ import {
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { fetchQuestionBanks } from '../api/question_bank'
 import { fetchVariants } from '../api/variants'
+import { finalizeExam } from '../api/exams'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
 function renderBuilder(path = '/exams/5/build') {
@@ -115,7 +125,7 @@ beforeEach(() => {
       status: 'draft',
     },
   })
-  fetchVariants.mockResolvedValue({ data: [] })
+  fetchVariants.mockResolvedValue([])
   fetchQuestions.mockResolvedValue({
     data: [
       {
@@ -131,6 +141,9 @@ beforeEach(() => {
   })
   fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_code: 'COSC 121' }] })
   fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 33, section: '001' }] })
+  fetchVariantsFromClient.mockResolvedValue({ data: [] })
+  downloadExport.mockResolvedValue(undefined)
+  finalizeExam.mockResolvedValue({ exam_id: 5, status: 'finalized' })
   fetchAvailableExamQuestions.mockResolvedValue({
     data: [
       {
@@ -565,6 +578,29 @@ it('reviews the exam draft with answer options and warnings', async () => {
   fireEvent.click(screen.getByRole('tab', { name: 'Answer Key Preview' }))
   expect(await screen.findByText('Q1')).toBeInTheDocument()
   expect(screen.getByText('B')).toBeInTheDocument()
+})
+
+it('finalizes the exam draft from the Generate mode', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  renderBuilder()
+
+  expect(await screen.findByText('Existing question')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Generate' }))
+
+  expect(await screen.findByRole('button', { name: 'Finalize Exam' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Variants' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Finalize Exam' }))
+
+  await waitFor(() => {
+    expect(finalizeExam).toHaveBeenCalledWith('5')
+  })
+
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Finalize Exam' })).not.toBeInTheDocument()
+  })
 })
 
 it('shows invalid exam id message', async () => {

@@ -1,0 +1,48 @@
+.page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+}
+
+.section h3 {
+  margin: 0 0 0.35rem;
+}
+
+.section p {
+  margin: 0 0 0.85rem;
+  color: var(--text-2);
+}
+
+.errorText {
+  color: var(--red);
+  margin: 0 0 0.75rem;
+}
+
+.primary {
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

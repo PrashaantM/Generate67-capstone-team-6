@@ -15,6 +15,7 @@ import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
 import ExamSettingsDrawer from '../components/exams/ExamSettingsDrawer'
 import ExamReviewPane from '../components/exams/ExamReviewPane'
+import ExamGeneratePanel from '../components/exams/ExamGeneratePanel'
 import CurrentExamSummaryPane from '../components/exams/CurrentExamSummaryPane'
 import QuestionBrowserPane from '../components/exams/QuestionBrowserPane'
 import QuestionFilterSidebar from '../components/exams/QuestionFilterSidebar'
@@ -29,6 +30,7 @@ const SELECTION_MODE_OPTIONS = [
   { value: 'manual', label: 'Manual Selection' },
   { value: 'auto', label: 'Auto-Generate' },
   { value: 'review', label: 'Review' },
+  { value: 'generate', label: 'Generate' },
 ]
 
 function getErrorMessage (error) {
@@ -600,6 +602,23 @@ export default function ExamBuilderPage () {
             <ExamReviewPane
               attachedQuestions={attachedQuestions}
               examInstructions={examMeta.instructions}
+            />
+          }
+          rightPane={currentExamSummaryPane}
+        />
+      )}
+
+      {!loading && selectionMode === 'generate' && (
+        <QuestionSelectionWorkspace
+          toolbar={modeToggle}
+          rightPaneLabel={`Current Exam (${attachedQuestions.length})`}
+          centerPane={
+            <ExamGeneratePanel
+              examId={examId}
+              examStatus={examMeta.status}
+              onFinalized={() =>
+                setExamMeta(current => ({ ...current, status: 'finalized' }))
+              }
             />
           }
           rightPane={currentExamSummaryPane}
