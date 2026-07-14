@@ -1,14 +1,37 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
+import { MemoryRouter, Routes, Route, useOutletContext } from 'react-router-dom'
 import { it, expect, beforeEach } from 'vitest'
 
 import { AuthProvider } from '../context/AuthContext'
-import Layout from '../components/Layout'
+import Layout, { useSetPageMeta } from '../components/Layout'
 
 function CurrentPath() {
   return <h1>Dashboard</h1>
+}
+
+function PageWithContext() {
+  const { setPageMeta } = useOutletContext()
+  React.useEffect(() => {
+    setPageMeta({
+      title: 'Course Detail',
+      breadcrumb: [{ label: 'Courses', to: '/courses' }, { label: 'Intro to CS' }],
+      sidebarItems: [{ label: 'Roster', to: '/offerings/1/roster' }],
+    })
+    return () => setPageMeta(null)
+  }, [setPageMeta])
+  return <h1>Course page</h1>
+}
+
+function ExamPage() {
+  useSetPageMeta({ title: 'Exam Details' }, [])
+  return <h1>Exam page</h1>
+}
+
+// Simulates a page that hasn't been updated to call useSetPageMeta yet
+function PlainNestedPage() {
+  return <h1>Offering page</h1>
 }
 
 function makeJwt(payload) {
@@ -33,11 +56,13 @@ function renderLayout(path = '/', { token, role, user } = {}) {
           <Route element={<Layout />}>
             <Route path="/dashboard" element={<CurrentPath />} />
             <Route path="/courses" element={<h1>Courses</h1>} />
+            <Route path="/courses/:courseId" element={<PageWithContext />} />
+            <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
             <Route path="/exams" element={<h1>Exams</h1>} />
             <Route path="/exports" element={<h1>Exports</h1>} />
             <Route path="/results/upload" element={<h1>Results Upload</h1>} />
             <Route path="/pair2" element={<h1>Pair 2</h1>} />
-            <Route path="/exams/:examId" element={<h1>Exam page</h1>} />
+            <Route path="/exams/:examId" element={<ExamPage />} />
           </Route>
 
           <Route path="/login" element={<div>Login</div>} />
@@ -51,16 +76,58 @@ beforeEach(() => {
   sessionStorage.clear()
 })
 
-// --- sidebar basics ---
+// --- top nav basics ---
 
-it('sidebar renders successfully', () => {
+it('primary navigation renders in the top bar', () => {
   renderLayout('/dashboard')
-  expect(screen.getByRole('navigation', { name: /sidebar/i })).toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument()
 })
 
 it('route outlet displays active page content', () => {
   renderLayout('/dashboard')
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+it('shows the Capstone brand, never the old product name', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByText('Capstone')).toBeInTheDocument()
+  expect(screen.queryByText(/examforge/i)).toBeNull()
+})
+
+// --- contextual sidebar: hidden by default, shown when a page opts in ---
+
+it('no contextual sidebar on top-level pages with no page meta', () => {
+  renderLayout('/dashboard')
+  expect(screen.queryByRole('complementary', { name: /section navigation/i })).toBeNull()
+})
+
+it('contextual sidebar with breadcrumb and back button appears when a page opts in', () => {
+  renderLayout('/courses/1')
+
+  const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
+  expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+  expect(within(sidebar).getByText('Intro to CS')).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Roster' })).toBeInTheDocument()
+})
+
+it('nested pages get a back button and a generic breadcrumb even before they opt in', () => {
+  renderLayout('/courses/1/offerings/2')
+
+  const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
+  expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Course Detail' })).toHaveAttribute('href', '/courses/1')
+  expect(within(sidebar).getByText('Offering Detail')).toBeInTheDocument()
+})
+
+it('document title reflects the active page', async () => {
+  renderLayout('/exams/5', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+  })
+
+  await waitFor(() => expect(document.title).toBe('Exam Details · Capstone'))
 })
 
 // --- navigation links ---
@@ -80,15 +147,6 @@ it('active navigation state updates correctly', () => {
     'aria-current',
     'page'
   )
-})
-
-it('shows exam details title on exam routes', () => {
-  renderLayout('/exams/5', {
-    token: makeJwt({ sub: '1', role: 'instructor' }),
-    role: 'instructor',
-  })
-
-  expect(screen.getByText('Exam Details')).toBeInTheDocument()
 })
 
 // --- admin menu visibility ---
