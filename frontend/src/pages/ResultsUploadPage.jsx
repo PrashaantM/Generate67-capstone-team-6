@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { getBackendErrorMessage } from "../api/client"
+import Papa from "papaparse"
+import { fetchExams, getBackendErrorMessage } from "../api/client"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
+import CsvPreviewTable from "../components/common/CsvPreviewTable"
+import StatusBadge from "../components/common/StatusBadge"
+import { validateCsvPreview } from "../utils/csvPreviewValidation"
 import styles from "./ResultsUploadPage.module.css"
 
 function formatUploadDate(uploadDate) {
@@ -18,14 +22,25 @@ function formatUploadDate(uploadDate) {
 export default function ResultsUploadPage() {
   const navigate = useNavigate()
 
+  const [exams, setExams] = useState([])
+  const [examsLoading, setExamsLoading] = useState(true)
   const [examId, setExamId] = useState("")
   const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const [isDragging, setIsDragging] = useState(false)
   const [uploadResult, setUploadResult] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const [uploadHistory, setUploadHistory] = useState([])
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
   const [fileInputKey, setFileInputKey] = useState(0)
+
+  useEffect(() => {
+    fetchExams()
+      .then((res) => setExams(res.data || []))
+      .catch(() => setExams([]))
+      .finally(() => setExamsLoading(false))
+  }, [])
 
   useEffect(() => {
     if (!examId) {
@@ -52,11 +67,57 @@ export default function ResultsUploadPage() {
     }
   }, [examId, historyRefreshToken])
 
+  function handleFileSelected(selectedFile) {
+    setFile(selectedFile)
+    setUploadResult(null)
+    setErrorMessage("")
+
+    if (!selectedFile) {
+      setPreview(null)
+      return
+    }
+
+    Papa.parse(selectedFile, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => {
+        setPreview({
+          headers: results.meta.fields || [],
+          rows: results.data,
+          totalRowCount: results.data.length,
+        })
+      },
+      error: () => {
+        setPreview(null)
+      },
+    })
+  }
+
+  function handleDragOver(event) {
+    event.preventDefault()
+    setIsDragging(true)
+  }
+
+  function handleDragLeave(event) {
+    event.preventDefault()
+    setIsDragging(false)
+  }
+
+  function handleDrop(event) {
+    event.preventDefault()
+    setIsDragging(false)
+
+    const droppedFile = event.dataTransfer.files?.[0]
+    if (droppedFile) {
+      handleFileSelected(droppedFile)
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
 
     if (!examId || !file) {
-      setErrorMessage("Please enter an exam ID and choose a CSV file.")
+      setErrorMessage("Please choose an exam and a CSV file.")
       return
     }
 
@@ -68,10 +129,11 @@ export default function ResultsUploadPage() {
       const result = await uploadExamResults(Number(examId), file)
       setUploadResult(result)
       setFile(null)
+      setPreview(null)
       setFileInputKey((key) => key + 1)
     } catch (error) {
       setErrorMessage(
-        getBackendErrorMessage(error, "Unable to upload results. Check the exam ID, variants, and CSV columns.")
+        getBackendErrorMessage(error, "Unable to upload results. Check the selected exam, variant labels, and CSV columns.")
       )
     } finally {
       setIsUploading(false)
@@ -85,29 +147,68 @@ export default function ResultsUploadPage() {
     }
   }
 
+  const validationChecks = preview
+    ? validateCsvPreview(preview.headers, preview.totalRowCount)
+    : []
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
         <h1>Result Upload</h1>
-        <p>Upload CSV result files linked to exam variants.</p>
+        <p>
+          Upload a CSV of student answers for an exam so they can be graded against that exam's
+          variants and turned into analysis.
+        </p>
       </header>
 
       <div className={styles.grid}>
         <section className={styles.uploadCard}>
-          <h2>Upload Results</h2>
-
           <form onSubmit={handleSubmit} className={styles.form}>
-            <label>
-              Exam ID
-              <input
-                type="number"
-                value={examId}
-                onChange={(event) => setExamId(event.target.value)}
-                placeholder="Example: 1"
-              />
+            <div className={styles.stepHeading}>
+              <span className={styles.stepNum}>1</span>
+              <h2>Choose the exam</h2>
+            </div>
+            <p className={styles.stepHint}>
+              Results are matched to this exam's finalized variants, so pick the exam these
+              students actually sat.
+            </p>
+
+            <label htmlFor="exam-select">
+              Exam
+              {examsLoading ? (
+                <p className={styles.muted}>Loading exams…</p>
+              ) : (
+                <select
+                  id="exam-select"
+                  value={examId}
+                  onChange={(event) => setExamId(event.target.value)}
+                >
+                  <option value="">— Select an exam —</option>
+                  {exams.map((exam) => (
+                    <option key={exam.exam_id} value={exam.exam_id}>
+                      {exam.exam_title} {exam.status !== 'finalized' ? `(${exam.status})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
 
-            <label className={styles.fileDrop}>
+            <div className={styles.stepHeading}>
+              <span className={styles.stepNum}>2</span>
+              <h2>Upload the results CSV</h2>
+            </div>
+            <p className={styles.stepHint}>
+              Every row needs a <code>variant_label</code> matching one of this exam's generated
+              variants — that's how we know which answer key to grade each student against. Rows
+              with a variant_label that doesn't exist on this exam will fail to import.
+            </p>
+
+            <label
+              className={`${styles.fileDrop} ${isDragging ? styles.fileDropActive : ""}`}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
               <strong>Drop CSV file here or click to browse</strong>
               <small>
                 q1...qN should contain selected answer labels, such as A, B, C,
@@ -117,11 +218,31 @@ export default function ResultsUploadPage() {
                 key={fileInputKey}
                 type="file"
                 accept=".csv"
-                onChange={(event) => setFile(event.target.files[0])}
+                onChange={(event) => handleFileSelected(event.target.files[0])}
               />
             </label>
 
             {file && <p className={styles.selectedFile}>Selected: {file.name}</p>}
+
+            {preview && (
+              <div className={styles.previewSection}>
+                <CsvPreviewTable
+                  headers={preview.headers}
+                  rows={preview.rows}
+                  totalRowCount={preview.totalRowCount}
+                />
+                <ul className={styles.checklist}>
+                  {validationChecks.map((check) => (
+                    <li
+                      key={check.message}
+                      className={check.ok ? styles.checkOk : styles.checkWarn}
+                    >
+                      {check.ok ? "✓" : "⚠"} {check.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {errorMessage && <p className={styles.error} role="alert">{errorMessage}</p>}
 
@@ -158,32 +279,39 @@ export default function ResultsUploadPage() {
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}>
             <h2>Upload History</h2>
-            {!examId && <p>Enter an exam ID to see its upload history.</p>}
+            {!examId && <p className={styles.infoCardText}>Choose an exam to see its upload history.</p>}
             {examId && uploadHistory.length === 0 && (
-              <p>No uploads yet for this exam.</p>
+              <p className={styles.infoCardText}>No uploads yet for this exam.</p>
             )}
             {uploadHistory.length > 0 && (
-              <div className={`${styles.historyRow} ${styles.historyHeaderRow}`}>
-                <span>File Name</span>
-                <span>Uploaded At</span>
-                <span>Status</span>
-              </div>
+              <>
+                <table className={styles.historyTable}>
+                  <thead>
+                    <tr>
+                      <th>File Name</th>
+                      <th>Uploaded At</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {uploadHistory.map((upload) => (
+                      <tr key={upload.upload_id}>
+                        <td>{upload.file_name}</td>
+                        <td>{formatUploadDate(upload.upload_date)}</td>
+                        <td>
+                          <StatusBadge status={upload.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className={styles.infoCardText}>
+                  <strong>Success</strong> means every row imported and is ready for analysis.
+                  <strong> Failed</strong> means the whole file was rejected — nothing partial gets
+                  imported — so fix the reported row(s) and re-upload.
+                </p>
+              </>
             )}
-            {uploadHistory.map((upload) => (
-              <div className={styles.historyRow} key={upload.upload_id}>
-                <span>{upload.file_name}</span>
-                <span>{formatUploadDate(upload.upload_date)}</span>
-                <span
-                  className={
-                    upload.status === "failed"
-                      ? styles.failedBadge
-                      : styles.badge
-                  }
-                >
-                  {upload.status}
-                </span>
-              </div>
-            ))}
           </section>
 
           <section className={styles.infoCard}>
