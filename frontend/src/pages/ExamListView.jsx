@@ -7,6 +7,7 @@ import {
   updateExam,
 } from '../api/client'
 import styles from './ExamListView.module.css'
+import StatusBadge from '../components/common/StatusBadge'
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -20,19 +21,6 @@ function formatMarks (value) {
   if (value === 0) return '0'
   if (value === null || value === undefined) return 'N/A'
   return value
-}
-
-function normalizeStatus (status) {
-  if (status === 'finalized') return 'Finalized'
-  if (status === 'published') return 'Published'
-  if (status === 'archived') return 'Archived'
-  return 'Draft'
-}
-
-function getStatusClass (status) {
-  if (status === 'finalized' || status === 'published') return styles.finalized
-  if (status === 'archived') return styles.archived
-  return styles.draft
 }
 
 export default function ExamListView () {
@@ -50,6 +38,7 @@ export default function ExamListView () {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [openMenu, setOpenMenu] = useState(null)
+  const [menuPosition, setMenuPosition] = useState(null)
   const tableRef = useRef(null)
 
   const offeringIds = useMemo(() => {
@@ -114,9 +103,39 @@ export default function ExamListView () {
         setOpenMenu(null)
       }
     }
+    function closeMenu () {
+      setOpenMenu(null)
+    }
     document.addEventListener('pointerdown', handlePointerDown)
-    return () => document.removeEventListener('pointerdown', handlePointerDown)
+    tableRef.current?.closest(`.${styles.tableWrap}`)?.addEventListener('scroll', closeMenu)
+    window.addEventListener('resize', closeMenu)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      tableRef.current?.closest(`.${styles.tableWrap}`)?.removeEventListener('scroll', closeMenu)
+      window.removeEventListener('resize', closeMenu)
+    }
   }, [openMenu])
+
+  const MENU_HEIGHT_ESTIMATE = 200
+
+  function toggleMenu (event, examId) {
+    if (openMenu === examId) {
+      setOpenMenu(null)
+      return
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect()
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUpward = spaceBelow < MENU_HEIGHT_ESTIMATE && rect.top > MENU_HEIGHT_ESTIMATE
+
+    setMenuPosition({
+      openUpward,
+      top: openUpward ? undefined : rect.bottom + 4,
+      bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
+      right: window.innerWidth - rect.right,
+    })
+    setOpenMenu(examId)
+  }
 
   function handleEdit (examId) {
     navigate(`/exams/${examId}/edit`)
@@ -225,9 +244,8 @@ export default function ExamListView () {
             <div className={styles.stats}>
               <span className={styles.stat}>{counts.total} total</span>
               <span className={styles.stat}>{counts.draft} draft</span>
-              <span className={styles.stat}>
-                {(counts.finalized || 0) + (counts.published || 0)} finalized
-              </span>
+              <span className={styles.stat}>{counts.finalized || 0} finalized</span>
+              <span className={styles.stat}>{counts.published || 0} exported</span>
               <span className={styles.stat}>{counts.archived} archived</span>
             </div>
           </div>
@@ -249,7 +267,7 @@ export default function ExamListView () {
               <option value="all">All statuses</option>
               <option value="draft">Draft</option>
               <option value="finalized">Finalized</option>
-              <option value="published">Published</option>
+              <option value="published">Exported</option>
               <option value="archived">Archived</option>
             </select>
           </div>
@@ -284,9 +302,7 @@ export default function ExamListView () {
                     <td>{formatDate(exam.exam_date)}</td>
                     <td>{formatMarks(exam.total_marks)}</td>
                     <td>
-                      <span className={getStatusClass(exam.status)}>
-                        {normalizeStatus(exam.status)}
-                      </span>
+                      <StatusBadge status={exam.status} />
                     </td>
                     <td className={styles.actionsCell}>
                       <div
@@ -300,17 +316,21 @@ export default function ExamListView () {
                           aria-haspopup="menu"
                           aria-expanded={openMenu === exam.exam_id}
                           disabled={saving}
-                          onClick={() =>
-                            setOpenMenu(prev =>
-                              prev === exam.exam_id ? null : exam.exam_id
-                            )
-                          }
+                          onClick={(event) => toggleMenu(event, exam.exam_id)}
                         >
                           ⋮
                         </button>
 
-                        {openMenu === exam.exam_id && (
-                          <div className={styles.menu} role="menu">
+                        {openMenu === exam.exam_id && menuPosition && (
+                          <div
+                            className={styles.menu}
+                            role="menu"
+                            style={{
+                              top: menuPosition.top,
+                              bottom: menuPosition.bottom,
+                              right: menuPosition.right,
+                            }}
+                          >
                             {exam.status === 'draft' && (
                               <>
                                 <button

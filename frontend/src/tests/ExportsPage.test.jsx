@@ -1,6 +1,6 @@
 import React from 'react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 import ExportsPage from '../pages/ExportsPage'
@@ -58,14 +58,17 @@ describe('ExportsPage — rendering', () => {
     expect(await screen.findByRole('heading', { name: /export exam/i })).toBeInTheDocument()
   })
 
-  it('renders the UR2.11 eyebrow label', async () => {
-    renderPage()
-    expect(await screen.findByText('UR2.11')).toBeInTheDocument()
-  })
-
   it('renders the description text', async () => {
     renderPage()
-    expect(await screen.findByText(/exports include an answer key appendix/i)).toBeInTheDocument()
+    expect(await screen.findByText(/answer key included at the end of the file/i)).toBeInTheDocument()
+  })
+
+  it('renders the how-exporting-works explainer sidebar', async () => {
+    renderPage()
+    const heading = await screen.findByText('How exporting works')
+    const sidebar = heading.closest('aside')
+    expect(within(sidebar).getByText('Status')).toBeInTheDocument()
+    expect(within(sidebar).getByText('Variant')).toBeInTheDocument()
   })
 
   it('renders the exam selector label', async () => {
