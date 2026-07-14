@@ -1,0 +1,122 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.alertError,
+.alertSuccess {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.alertError {
+  background: var(--red-light);
+  border: 1px solid var(--red-light);
+  color: var(--red);
+}
+
+.alertSuccess {
+  background: var(--green-light);
+  border: 1px solid var(--green-light);
+  color: var(--green);
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.select {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.9rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.select:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.variantMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.muted {
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.btnPdf,
+.btnDocx {
+  padding: 0.65rem 1.1rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.btnPdf:disabled,
+.btnDocx:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btnPdf {
+  background: var(--red);
+  color: #fff;
+  border: 1px solid var(--red);
+  box-shadow: var(--shadow-sm);
+}
+
+.btnPdf:not(:disabled):hover {
+  background: var(--red-h);
+  border-color: var(--red-h);
+  box-shadow: var(--shadow);
+}
+
+.btnDocx {
+  background: var(--primary);
+  color: #fff;
+  border: 1px solid var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.btnDocx:not(:disabled):hover {
+  background: var(--primary-h);
+  border-color: var(--primary-h);
+  box-shadow: var(--shadow);
+}

@@ -31,6 +31,12 @@ import {
 import { fetchQuestionBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
 import { validateDistribution } from '../components/exams/autoGenerationUtils'
+import useExamConstructionConfig from '../hooks/useExamConstructionConfig'
+
+function ExamAutoGenerationPanelHarness (props) {
+  const constructionConfig = useExamConstructionConfig(props.examId)
+  return <ExamAutoGenerationPanel {...props} constructionConfig={constructionConfig} />
+}
 
 const baseAvailability = {
   exam_id: 5,
@@ -91,7 +97,7 @@ describe('autoGenerationUtils', () => {
 describe('ExamAutoGenerationPanel', () => {
   it('renders auto-generation sections and validates distribution inline', async () => {
     render(
-      <ExamAutoGenerationPanel
+      <ExamAutoGenerationPanelHarness
         examId="5"
         courseId={1}
         availableQuestions={[
@@ -127,7 +133,7 @@ describe('ExamAutoGenerationPanel', () => {
 
   it('places question pools below availability and labels mixed banks and questions', async () => {
     render(
-      <ExamAutoGenerationPanel
+      <ExamAutoGenerationPanelHarness
         examId="5"
         courseId={1}
         availableQuestions={[
@@ -162,7 +168,7 @@ describe('ExamAutoGenerationPanel', () => {
 
   it('opens preview modal when preview selection succeeds', async () => {
     render(
-      <ExamAutoGenerationPanel
+      <ExamAutoGenerationPanelHarness
         examId="5"
         courseId={1}
         availableQuestions={[]}

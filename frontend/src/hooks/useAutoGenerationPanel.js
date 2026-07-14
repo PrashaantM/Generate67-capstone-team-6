@@ -3,13 +3,11 @@ import {
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
   deleteExamQuestion,
-  fetchExamConstructionConfig,
   fetchExamQuestionPools,
   fetchPoolAvailability,
   getBackendErrorMessage,
   linkExamQuestionPool,
   previewExamSelection,
-  saveExamConstructionConfig,
   unlinkExamQuestionPool,
   updateExam,
 } from '../api/client'
@@ -19,16 +17,7 @@ import {
   DIFFICULTY_LEVELS,
   validateDistribution,
   validateMarksByDifficulty,
-  emptyDistribution,
 } from '../components/exams/autoGenerationUtils'
-
-const DEFAULT_CONFIG = {
-  number_of_versions: 1,
-  questions_per_exam: 10,
-  shuffle_questions: true,
-  shuffle_answers: true,
-  difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
-}
 
 export default function useAutoGenerationPanel ({
   examId,
@@ -38,8 +27,17 @@ export default function useAutoGenerationPanel ({
   onGenerated,
   onError,
   disabled = false,
+  constructionConfig,
 }) {
-  const [config, setConfig] = useState(DEFAULT_CONFIG)
+  const {
+    config,
+    loading: configLoading,
+    updateDistribution,
+    updateQuestionsPerExam,
+    persistConfig: persistSharedConfig,
+    reloadConfig,
+  } = constructionConfig
+
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
@@ -47,7 +45,7 @@ export default function useAutoGenerationPanel ({
   const [availability, setAvailability] = useState(null)
   const [mandatoryQuestionIds, setMandatoryQuestionIds] = useState([])
   const [preview, setPreview] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [poolsLoading, setPoolsLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [previewLoading, setPreviewLoading] = useState(false)
 
@@ -124,35 +122,14 @@ export default function useAutoGenerationPanel ({
   }, [examId])
 
   const loadPanelData = useCallback(async () => {
-    setLoading(true)
+    setPoolsLoading(true)
     onError('')
 
     try {
-      const [configResponse, poolsResponse, banksResponse] = await Promise.all([
-        fetchExamConstructionConfig(examId).catch((error) => {
-          if (error.response?.status === 404) {
-            return { data: null }
-          }
-          throw error
-        }),
+      const [poolsResponse, banksResponse] = await Promise.all([
         fetchExamQuestionPools(examId),
         courseId ? fetchQuestionBanks(courseId) : Promise.resolve({ data: [] }),
       ])
-
-      if (configResponse.data) {
-        setConfig({
-          number_of_versions: configResponse.data.number_of_versions,
-          questions_per_exam: configResponse.data.questions_per_exam,
-          shuffle_questions: configResponse.data.shuffle_questions,
-          shuffle_answers: configResponse.data.shuffle_answers,
-          difficulty_distribution: {
-            ...emptyDistribution(),
-            ...configResponse.data.difficulty_distribution,
-          },
-        })
-      } else {
-        setConfig(DEFAULT_CONFIG)
-      }
 
       setLinkedPools(poolsResponse.data)
       setAvailableBanks(banksResponse.data || [])
@@ -160,7 +137,7 @@ export default function useAutoGenerationPanel ({
     } catch (error) {
       onError(getBackendErrorMessage(error, 'Unable to load auto-generation settings.'))
     } finally {
-      setLoading(false)
+      setPoolsLoading(false)
     }
   }, [courseId, examId, onError, refreshAvailability])
 
@@ -171,24 +148,6 @@ export default function useAutoGenerationPanel ({
   useEffect(() => {
     loadPanelData()
   }, [loadPanelData])
-
-  function updateDistribution (level, value) {
-    setConfig((current) => ({
-      ...current,
-      difficulty_distribution: {
-        ...current.difficulty_distribution,
-        [level]: Math.max(0, Number(value) || 0),
-      },
-    }))
-  }
-
-  function updateQuestionsPerExam (value) {
-    const nextCount = Math.max(1, Number(value) || 1)
-    setConfig((current) => ({
-      ...current,
-      questions_per_exam: nextCount,
-    }))
-  }
 
   function updateMarks (level, value) {
     setMarksByDifficulty((current) => ({
@@ -206,7 +165,7 @@ export default function useAutoGenerationPanel ({
   }
 
   async function persistConfig () {
-    await saveExamConstructionConfig(examId, config)
+    await persistSharedConfig()
     await refreshAvailability()
   }
 
@@ -371,7 +330,7 @@ export default function useAutoGenerationPanel ({
   }
 
   return {
-    loading,
+    loading: configLoading || poolsLoading,
     busy,
     previewLoading,
     disabled,
@@ -402,5 +361,6 @@ export default function useAutoGenerationPanel ({
     handlePreview,
     handleGenerate,
     handlePreviewConfirm,
+    reloadConfig,
   }
 }

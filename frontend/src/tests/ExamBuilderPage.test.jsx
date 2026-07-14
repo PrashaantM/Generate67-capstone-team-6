@@ -21,6 +21,7 @@ vi.mock('../api/client', () => ({
   previewExamSelection: vi.fn(),
   saveExamConstructionConfig: vi.fn(),
   unlinkExamQuestionPool: vi.fn(),
+  fetchQuestions: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -32,6 +33,14 @@ vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
 }))
 
+vi.mock('../api/variants', () => ({
+  fetchVariants: vi.fn(),
+  generateVariants: vi.fn(),
+  fetchVariantDetail: vi.fn(),
+  fetchVariantAnswerKey: vi.fn(),
+  formatVariantDisplayLabel: vi.fn(variant => `Version ${variant?.version_number ?? ''}`),
+}))
+
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
@@ -41,12 +50,14 @@ import {
   fetchExamConstructionConfig,
   fetchExamQuestionPools,
   fetchPoolAvailability,
+  fetchQuestions,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { fetchQuestionBanks } from '../api/question_bank'
+import { fetchVariants } from '../api/variants'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
 function renderBuilder(path = '/exams/5/build') {
@@ -94,7 +105,30 @@ const secondAttachedQuestion = {
 beforeEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
-  fetchExamById.mockResolvedValue({ data: { exam_id: 5, offering_id: 33 } })
+  fetchExamById.mockResolvedValue({
+    data: {
+      exam_id: 5,
+      offering_id: 33,
+      exam_title: 'Midterm Draft',
+      exam_date: '',
+      instructions: '',
+      status: 'draft',
+    },
+  })
+  fetchVariants.mockResolvedValue({ data: [] })
+  fetchQuestions.mockResolvedValue({
+    data: [
+      {
+        question_id: 7,
+        bank_id: 3,
+        question_text: 'Existing question',
+        answer_options: [
+          { answer_option_id: 1, option_text: 'Option A', default_label: 'A', is_correct: false },
+          { answer_option_id: 2, option_text: 'Option B', default_label: 'B', is_correct: true },
+        ],
+      },
+    ],
+  })
   fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_code: 'COSC 121' }] })
   fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 33, section: '001' }] })
   fetchAvailableExamQuestions.mockResolvedValue({
@@ -479,6 +513,58 @@ it('keeps the current exam summary visible when switching to auto-generate mode'
 
   expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
   expect(screen.getByText('Existing question')).toBeInTheDocument()
+})
+
+it('opens the settings drawer and saves edited exam details', async () => {
+  renderBuilder()
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+
+  expect(await screen.findByRole('dialog', { name: 'Exam Settings' })).toBeInTheDocument()
+  expect(screen.getByText('Versions & Shuffle')).toBeInTheDocument()
+  expect(screen.getByText('Variants')).toBeInTheDocument()
+
+  const titleInput = screen.getByLabelText('Exam Title')
+  expect(titleInput).toHaveValue('Midterm Draft')
+
+  fireEvent.change(titleInput, { target: { value: 'Updated Title' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save Details' }))
+
+  await waitFor(() => {
+    expect(updateExam).toHaveBeenCalledWith('5', {
+      exam_title: 'Updated Title',
+      exam_date: null,
+      instructions: null,
+    })
+  })
+
+  expect(await screen.findByText('Exam details saved.')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+  expect(screen.queryByRole('dialog', { name: 'Exam Settings' })).not.toBeInTheDocument()
+})
+
+it('reviews the exam draft with answer options and warnings', async () => {
+  renderBuilder()
+
+  expect(await screen.findByText('Existing question')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Review' }))
+
+  expect(await screen.findByRole('heading', { name: 'Review Exam' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('no instructions set')
+
+  expect(await screen.findByText('Option A')).toBeInTheDocument()
+  expect(screen.queryByText('✓ Correct')).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Instructor Preview' }))
+  expect(await screen.findByText(/Correct/)).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Answer Key Preview' }))
+  expect(await screen.findByText('Q1')).toBeInTheDocument()
+  expect(screen.getByText('B')).toBeInTheDocument()
 })
 
 it('shows invalid exam id message', async () => {

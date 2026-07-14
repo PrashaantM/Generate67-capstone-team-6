@@ -12,6 +12,11 @@ import {
   fetchCourses,
 } from '../api/courses'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
+import ExamSettingsForm, {
+  getTomorrowDateString,
+  isBeforeTomorrow,
+  normalizeExamDateValue,
+} from '../components/exams/ExamSettingsForm'
 import styles from './ExamListView.module.css'
 
 const WIZARD_STEPS = [
@@ -22,29 +27,6 @@ const WIZARD_STEPS = [
 
 function getErrorMessage (error) {
   return getBackendErrorMessage(error, error.message || 'Unable to complete the request. Please try again.')
-}
-
-function formatDateInputValue (date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function getTomorrowDateString () {
-  const tomorrow = new Date()
-  tomorrow.setHours(0, 0, 0, 0)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  return formatDateInputValue(tomorrow)
-}
-
-function isBeforeTomorrow (dateValue, tomorrowDate) {
-  return Boolean(dateValue) && dateValue < tomorrowDate
-}
-
-function normalizeExamDateValue (dateValue, tomorrowDate) {
-  if (!dateValue) return ''
-  return isBeforeTomorrow(dateValue, tomorrowDate) ? tomorrowDate : dateValue
 }
 
 export default function ExamCreatePage ({ mode = 'create' }) {
@@ -303,17 +285,6 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           <p className={styles.muted}>Loading exam context...</p>
         ) : (
           <form className={styles.form} onSubmit={handleSubmit}>
-            <label className={styles.field} htmlFor="exam-title">
-              Exam Title
-              <input
-                id="exam-title"
-                className={styles.input}
-                value={form.exam_title}
-                onChange={event => updateField('exam_title', event.target.value)}
-                placeholder="Example: COSC 499 Midterm Draft"
-              />
-            </label>
-
             <label className={styles.field} htmlFor="offering-id">
               Course Offering
               <select
@@ -340,19 +311,6 @@ export default function ExamCreatePage ({ mode = 'create' }) {
               )}
             </label>
 
-            <label className={styles.field} htmlFor="exam-date">
-              Exam Date
-              <input
-                id="exam-date"
-                className={styles.input}
-                type="date"
-                min={tomorrowDate}
-                value={normalizeExamDateValue(form.exam_date, tomorrowDate)}
-                onChange={event => updateExamDate(event.target.value)}
-                onBlur={event => updateExamDate(event.target.value)}
-              />
-            </label>
-
             <label className={styles.field} htmlFor="total-marks">
               Initial Total Marks
               <input
@@ -366,17 +324,15 @@ export default function ExamCreatePage ({ mode = 'create' }) {
               />
             </label>
 
-            <label className={styles.field} htmlFor="instructions">
-              Instructions
-              <textarea
-                id="instructions"
-                className={styles.textarea}
-                value={form.instructions}
-                onChange={event => updateField('instructions', event.target.value)}
-                placeholder="Optional exam instructions for students."
-                rows={5}
-              />
-            </label>
+            <ExamSettingsForm
+              examTitle={form.exam_title}
+              examDate={form.exam_date}
+              instructions={form.instructions}
+              tomorrowDate={tomorrowDate}
+              onTitleChange={value => updateField('exam_title', value)}
+              onDateChange={updateExamDate}
+              onInstructionsChange={value => updateField('instructions', value)}
+            />
 
             <div className={styles.formActions}>
               <button

@@ -24,6 +24,7 @@ export default function ExamAutoGenerationPanel ({
   onGenerated,
   onError,
   disabled = false,
+  constructionConfig,
   children = defaultLayout,
 }) {
   const panel = useAutoGenerationPanel({
@@ -34,6 +35,7 @@ export default function ExamAutoGenerationPanel ({
     onGenerated,
     onError,
     disabled,
+    constructionConfig,
   })
 
   if (panel.loading) {
