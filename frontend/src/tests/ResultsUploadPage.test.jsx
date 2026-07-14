@@ -23,6 +23,8 @@ vi.mock("../api/client", async () => {
 })
 
 const EXAM = { exam_id: 1, exam_title: 'Midterm', status: 'finalized' }
+const DRAFT_EXAM = { exam_id: 2, exam_title: 'Draft Quiz', status: 'draft' }
+const ARCHIVED_EXAM = { exam_id: 3, exam_title: 'Old Exam', status: 'archived' }
 
 function renderPage() {
   render(
@@ -316,5 +318,42 @@ describe("ResultsUploadPage", () => {
     await waitFor(() => {
       expect(getResultUploadHistory).toHaveBeenCalledTimes(2)
     })
+  })
+
+  it("only lists finalized exams and excludes draft or archived exams", async () => {
+    fetchExams.mockResolvedValueOnce({ data: [EXAM, DRAFT_EXAM, ARCHIVED_EXAM] })
+
+    renderPage()
+
+    const select = await screen.findByLabelText(/exam/i)
+    expect(within(select).getByText("Midterm")).toBeInTheDocument()
+    expect(within(select).queryByText(/Draft Quiz/)).not.toBeInTheDocument()
+    expect(within(select).queryByText(/Old Exam/)).not.toBeInTheDocument()
+  })
+
+  it("shows an empty state when no eligible exams exist", async () => {
+    fetchExams.mockResolvedValueOnce({ data: [DRAFT_EXAM, ARCHIVED_EXAM] })
+
+    renderPage()
+
+    expect(
+      await screen.findByText(
+        /no eligible exams\. an exam must be finalized and have generated variants before results can be uploaded\./i
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText(/exam/i)).not.toBeInTheDocument()
+  })
+
+  it("surfaces a load error when fetching exams fails", async () => {
+    fetchExams.mockRejectedValueOnce({
+      response: { data: { detail: "Unable to reach the exam service." } },
+    })
+
+    renderPage()
+
+    expect(
+      await screen.findByRole("alert")
+    ).toHaveTextContent("Unable to reach the exam service.")
+    expect(screen.queryByLabelText(/exam/i)).not.toBeInTheDocument()
   })
 })

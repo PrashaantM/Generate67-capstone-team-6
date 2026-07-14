@@ -24,6 +24,7 @@ export default function ResultsUploadPage() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(true)
+  const [examsError, setExamsError] = useState("")
   const [examId, setExamId] = useState("")
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -36,9 +37,13 @@ export default function ResultsUploadPage() {
   const [fileInputKey, setFileInputKey] = useState(0)
 
   useEffect(() => {
+    setExamsError("")
     fetchExams()
       .then((res) => setExams(res.data || []))
-      .catch(() => setExams([]))
+      .catch((error) => {
+        setExams([])
+        setExamsError(getBackendErrorMessage(error, "Unable to load exams. Please try again."))
+      })
       .finally(() => setExamsLoading(false))
   }, [])
 
@@ -151,6 +156,8 @@ export default function ResultsUploadPage() {
     ? validateCsvPreview(preview.headers, preview.totalRowCount)
     : []
 
+  const eligibleExams = exams.filter((exam) => exam.status === "finalized")
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -177,6 +184,13 @@ export default function ResultsUploadPage() {
               Exam
               {examsLoading ? (
                 <p className={styles.muted}>Loading exams…</p>
+              ) : examsError ? (
+                <p className={styles.error} role="alert">{examsError}</p>
+              ) : eligibleExams.length === 0 ? (
+                <p className={styles.muted}>
+                  No eligible exams. An exam must be finalized and have generated variants
+                  before results can be uploaded.
+                </p>
               ) : (
                 <select
                   id="exam-select"
@@ -184,9 +198,9 @@ export default function ResultsUploadPage() {
                   onChange={(event) => setExamId(event.target.value)}
                 >
                   <option value="">— Select an exam —</option>
-                  {exams.map((exam) => (
+                  {eligibleExams.map((exam) => (
                     <option key={exam.exam_id} value={exam.exam_id}>
-                      {exam.exam_title} {exam.status !== 'finalized' ? `(${exam.status})` : ''}
+                      {exam.exam_title}
                     </option>
                   ))}
                 </select>
