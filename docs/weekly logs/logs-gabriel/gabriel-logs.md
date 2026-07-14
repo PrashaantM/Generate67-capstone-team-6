@@ -4,11 +4,35 @@
 
 <br><br>
 
+## July 13, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 07:35:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Parametric exam controls, exam auto-generation workflow, finalized-exam safeguards, export/variant-panel cleanup, teammate branch reviews, reviewer follow-up, and branch integration
+* **Associated Project Board Tasks:** [Task IDs: #10, #382, #399, #404]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task/Team Feature # | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Integrated parameter and variant controls into the exam builder | [#10] | 01:13 | Completed | L | Exposed the parameter-management and variant controls in the exam builder while keeping the workflow aligned with the existing auto-generation experience. |
+| Reorganized and simplified the auto-generation workflow | [#10, #404] | 01:13 | Completed | L | Moved generation actions into a clearer order, combined configuration cards, aligned generation fields, simplified replacement behavior, and removed the duplicate finalize action. |
+| Added finalized-exam lifecycle safeguards | [#399] | 00:43 | Completed | M | Made parameter controls read-only for finalized exams and verified that draft-only actions remain unavailable after finalization. |
+| Addressed frontend review feedback | [#10, #404] | 00:43 | Completed | M | Updated the exam-builder integration and expanded frontend API/page tests to cover the requested behavior and prevent regressions. |
+| Fixed parametric-controls review issues | [#10] | 01:13 | Completed | L | Preserved shuffle strategy and randomization seed values during preview/generation saves, added regression coverage, and changed duplicate preset creation to return a controlled `409 Conflict`. |
+| Repaired export and variant-panel branch scope | [N/A] | 00:28 | Completed | M | Fixed the export-page break, restored the variant assignment panel after branch cleanup, and narrowed the refactor branch to its intended scope. |
+| Rebased, tested, and coordinated the final review branch | [#10, #404] | 00:27 | Completed | M | Updated `dev` after PR #404 merged, rebased `fix/parametric-exam-controls`, resolved branch ancestry, ran 61 related backend tests and 446 frontend tests, and force-pushed the reviewed branch safely with lease protection. |
+| Reviewed teammate branches in `test-merge` | [#382 and related work] | 01:35 | Completed | L | Reviewed teammate branch changes through `test-merge`, including #382 and related work, refreshed the latest remote tips, checked merge and regression risks, and provided concise fix-oriented feedback. |
+
 ## July 12, 2026 daily log
 
 ### Time Reporting
 
-* **Total Hours:** 08:00:00
+* **Total Hours:** 07:45:00
 
 ### Tasks & Features Overview
 
@@ -20,7 +44,7 @@
 | Task Description | Associated Board Task/Team Feature # | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Implemented backend parameter controls | [#10.1, #10.4] | 02:00 | Completed | L | Added persisted randomization seed and shuffle strategy configuration, parameter-change history, audit records, random-seed generation, preset schemas/routes, preset application, and database migration support. |
-| Implemented frontend parameter controls | [#10.2, #10.3, #10.5, #10.6] | 02:00 | Completed | L | Added the exam parameter panel with draft-only editing, validation, confirmation before save, seed management, shuffle-strategy controls, history display, CSV export, built-in/custom presets, reset defaults, and JSON import/export. |
+| Implemented frontend parameter controls | [#10.2, #10.3, #10.5, #10.6] | 01:45 | Completed | L | Added the exam parameter panel with draft-only editing, validation, confirmation before save, seed management, shuffle-strategy controls, history display, CSV export, built-in/custom presets, reset defaults, and JSON import/export. |
 | Rebuilt and cleaned the parametric exam frontend branch | [#392, #393] | 01:00 | Completed | L | Rebuilt the frontend branch from the current backend/dev baseline to remove duplicated backend files and keep the change set frontend-only. Restored the lean branch at commit `6f6fbf0` before layering the parameter-controls work. |
 | Reviewed auto-generation PRs #392 and #393 | [#392, #393] | 01:00 | Completed | L | Reviewed transaction safety, rollback behavior, async integration-test configuration, authorization, audit logging, and finalized-exam preview behavior. Requested atomic mutation handling, executable integration tests, and additional rollback and access-control coverage. |
 | Reviewed lifecycle-guard and backend refactor work | [#323, #324] | 00:45 | Completed | M | Compared the teammate branch with `dev`, checked lifecycle protections and authorization chains, and documented remaining results-import fixture regressions caused by roster/email validation. |
