@@ -50,6 +50,7 @@ class FakeAvailableQuestionsDB:
                 "learning_outcome": "Understand iteration",
                 "status": "active",
                 "option_count": 4,
+                "usage_count": 2,
             }
         ]
         self.fetch_queries = []
@@ -112,6 +113,7 @@ def test_instructor_can_list_available_questions_for_owned_exam():
             "learning_outcome": "Understand iteration",
             "status": "active",
             "option_count": 4,
+            "usage_count": 2,
         }
     ]
 
@@ -149,6 +151,7 @@ def test_available_questions_response_contains_frontend_metadata():
     assert question["learning_outcome"] == "Understand iteration"
     assert question["status"] == "active"
     assert question["option_count"] == 4
+    assert question["usage_count"] == 2
 
 
 def test_available_questions_returns_404_when_exam_not_found():
