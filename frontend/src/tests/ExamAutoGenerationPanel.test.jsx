@@ -22,11 +22,13 @@ vi.mock('../api/question_bank', () => ({
 }))
 
 import {
+  autoGenerateExamQuestions,
   fetchExamConstructionConfig,
   fetchExamQuestionPools,
   fetchPoolAvailability,
   previewExamSelection,
   saveExamConstructionConfig,
+  updateExam,
 } from '../api/client'
 import { fetchQuestionBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
@@ -53,6 +55,8 @@ beforeEach(() => {
       questions_per_exam: 10,
       shuffle_questions: true,
       shuffle_answers: true,
+      shuffle_strategy: 'questions',
+      randomization_seed: '0123456789abcdef',
       difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
     },
   })
@@ -64,6 +68,10 @@ beforeEach(() => {
   })
   fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
   saveExamConstructionConfig.mockResolvedValue({ data: {} })
+  autoGenerateExamQuestions.mockResolvedValue({
+    data: { total_marks: 18 },
+  })
+  updateExam.mockResolvedValue({ data: {} })
   previewExamSelection.mockResolvedValue({
     data: {
       is_valid: true,
@@ -184,9 +192,43 @@ describe('ExamAutoGenerationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Preview selection' }))
 
     await waitFor(() => {
-      expect(saveExamConstructionConfig).toHaveBeenCalled()
+      expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
+        number_of_versions: 1,
+        questions_per_exam: 10,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        shuffle_strategy: 'questions',
+        randomization_seed: '0123456789abcdef',
+        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+      })
       expect(previewExamSelection).toHaveBeenCalled()
       expect(screen.getByText('Generation Preview')).toBeInTheDocument()
+    })
+  })
+
+  it('preserves randomization settings when generating an exam', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(saveExamConstructionConfig).toHaveBeenCalledWith(
+        '5',
+        expect.objectContaining({
+          shuffle_strategy: 'questions',
+          randomization_seed: '0123456789abcdef',
+        })
+      )
+      expect(autoGenerateExamQuestions).toHaveBeenCalled()
     })
   })
 })

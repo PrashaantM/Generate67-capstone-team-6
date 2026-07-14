@@ -28,10 +28,16 @@ async def create_exam_preset(
         """
         INSERT INTO exam_parameter_preset (created_by_user_id, name, configuration)
         VALUES ($1, $2, $3::jsonb)
+        ON CONFLICT (created_by_user_id, name) DO NOTHING
         RETURNING preset_id, created_by_user_id, name, configuration, created_at, updated_at
         """,
         int(current_user["sub"]), payload.name.strip(), json.dumps(configuration),
     )
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A preset with this name already exists",
+        )
     return dict(row)
 
 

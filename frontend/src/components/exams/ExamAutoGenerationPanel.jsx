@@ -32,6 +32,8 @@ const DEFAULT_CONFIG = {
   questions_per_exam: 10,
   shuffle_questions: true,
   shuffle_answers: true,
+  shuffle_strategy: 'both',
+  randomization_seed: null,
   difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
 }
 
@@ -152,6 +154,8 @@ export default function ExamAutoGenerationPanel({
           questions_per_exam: configResponse.data.questions_per_exam,
           shuffle_questions: configResponse.data.shuffle_questions,
           shuffle_answers: configResponse.data.shuffle_answers,
+          shuffle_strategy: configResponse.data.shuffle_strategy,
+          randomization_seed: configResponse.data.randomization_seed,
           difficulty_distribution: {
             ...emptyDistribution(),
             ...configResponse.data.difficulty_distribution,
