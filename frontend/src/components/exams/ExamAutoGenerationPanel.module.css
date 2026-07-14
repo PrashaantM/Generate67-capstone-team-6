@@ -4,10 +4,10 @@
 }
 
 .section {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 1rem 1.25rem;
-  background: #fff;
+  background: var(--surface);
 }
 
 .section h3 {
@@ -16,7 +16,7 @@
 
 .section p {
   margin: 0 0 0.85rem;
-  color: #4b5563;
+  color: var(--text-2);
 }
 
 .grid {
@@ -34,32 +34,32 @@
 
 .field input,
 .field select {
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.65rem;
   font: inherit;
 }
 
 .errorText {
-  color: #b91c1c;
+  color: var(--red);
   font-size: 0.9rem;
   margin: 0.35rem 0 0;
 }
 
 .warningText {
-  color: #92400e;
+  color: var(--amber);
   font-size: 0.9rem;
   margin: 0.35rem 0 0;
 }
 
 .successText {
-  color: #166534;
+  color: var(--green);
   font-size: 0.9rem;
 }
 
 .section .bankSummary {
   margin-bottom: 0.75rem;
-  color: #374151;
+  color: var(--text-2);
 }
 
 .poolList,
@@ -74,13 +74,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   padding: 0.65rem 0.75rem;
 }
 
 .meta {
-  color: #6b7280;
+  color: var(--text-2);
   font-size: 0.9rem;
 }
 
@@ -104,29 +104,46 @@
 .primary,
 .secondary,
 .danger {
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
   padding: 0.65rem 1rem;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .primary {
-  border: 1px solid #2563eb;
-  background: #2563eb;
+  border: 1px solid var(--primary);
+  background: var(--primary);
   color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
 }
 
 .secondary {
-  border: 1px solid #9ca3af;
-  background: #fff;
-  color: #111827;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
 }
 
 .danger {
-  border: 1px solid #dc2626;
-  background: #fff;
-  color: #dc2626;
+  border: 1px solid var(--red);
+  background: var(--surface);
+  color: var(--red);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--red-light);
+  box-shadow: var(--shadow-sm);
 }
 
 .primary:disabled,
@@ -143,8 +160,8 @@
 }
 
 .availabilityCell {
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   padding: 0.65rem;
   text-align: center;
 }
@@ -154,48 +171,16 @@
   font-size: 1.1rem;
 }
 
-.modalBackdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(17, 24, 39, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  z-index: 40;
-}
-
-.modal {
-  width: min(720px, 100%);
-  max-height: 85vh;
-  overflow: auto;
-  background: #fff;
-  border-radius: 10px;
-  padding: 1.25rem;
-}
-
-.modalHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.modalHeader h3 {
-  margin: 0;
-}
-
 .previewList {
   margin: 0;
   padding-left: 1.25rem;
 }
 
 .inlineErrors {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
-  border-radius: 6px;
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+  border-radius: var(--radius-sm);
   padding: 0.75rem 1rem;
 }
 

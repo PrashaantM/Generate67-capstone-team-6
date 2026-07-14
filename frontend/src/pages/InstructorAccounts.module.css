@@ -79,26 +79,6 @@
   flex-wrap: wrap;
 }
 
-.filterTab {
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.filterTab:hover { border-color: var(--primary); color: var(--primary); }
-
-.activeTab {
-  background: var(--primary-light);
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
 /* ── table ── */
 .tableWrapper {
   background: var(--surface);

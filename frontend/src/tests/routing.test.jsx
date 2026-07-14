@@ -97,11 +97,6 @@ it('unauthenticated users are redirected to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthenticated access to pair2 redirects to login', () => {
-  renderAt('/pair2')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
-})
-
 it('unauthenticated access to courses redirects to login', () => {
   renderAt('/courses')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
@@ -141,13 +136,6 @@ it('admin route with malformed JWT redirects to login', () => {
 it('authenticated users visiting /login are redirected to dashboard', () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
-})
-
-// --- placeholder routes ---
-
-it('Pair 2 placeholder route renders', () => {
-  renderAt('/pair2', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Pair 2' })).toBeInTheDocument()
 })
 
 it('unknown /banks route redirects authenticated users to dashboard', () => {

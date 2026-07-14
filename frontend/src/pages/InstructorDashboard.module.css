@@ -9,7 +9,7 @@
 .headerRow {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 16px;
 }
@@ -34,79 +34,82 @@
   margin-top: 4px;
 }
 
-.actionButton {
+/* ── CTA row ── */
+.ctaRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.primaryCta {
   background: var(--primary);
   color: #fff;
   border: none;
   border-radius: var(--radius);
-  padding: 8px 18px;
+  padding: 10px 20px;
   font-family: var(--font);
   font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.primaryCta:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.secondaryCta {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 9px 16px;
+  font-family: var(--font);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.actionButton:hover {
-  background: var(--primary-h);
+.secondaryCta:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
 }
 
-/* ── stat grid ── */
+/* ── stat strip ── */
 .statGrid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
+  gap: 16px;
 }
 
-/* ── stat card ── */
 .statCard {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-top: 4px solid var(--accent-color);
+  border-top: 3px solid var(--accent-color);
   border-radius: var(--radius);
-  padding: 24px;
+  padding: 16px 18px;
   box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.statHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 .statLabel {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--text-3);
-}
-
-.statIcon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  flex-shrink: 0;
+  margin-bottom: 6px;
 }
 
 .statValue {
-  font-size: 36px;
+  font-size: 26px;
   font-weight: 800;
   color: var(--text);
   line-height: 1;
-  letter-spacing: -1px;
-}
-
-.statSub {
-  font-size: 13px;
-  font-weight: 500;
+  letter-spacing: -0.5px;
 }
 
 /* ── error banner ── */
@@ -139,6 +142,50 @@
 .retryBtn:hover {
   background: var(--red);
   color: #fff;
+}
+
+/* ── main grid: recent exams + sidebar ── */
+.mainGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+
+.sidebarColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.analyticsTeaser {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.analyticsTeaser:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow);
+}
+
+.analyticsTeaserTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.analyticsTeaserDesc {
+  font-size: 12.5px;
+  color: var(--text-2);
 }
 
 /* ── getting started ── */
@@ -176,13 +223,25 @@
   align-items: flex-start;
   gap: 14px;
   flex: 1;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  margin: -8px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.gsStep:hover {
+  background: var(--surface-hover);
 }
 
 .gsDivider {
   width: 32px;
   height: 2px;
   background: var(--border);
-  margin-top: 18px;
+  margin-top: 26px;
   flex-shrink: 0;
 }
 
@@ -191,7 +250,7 @@
   height: 32px;
   border-radius: 50%;
   background: var(--primary-light);
-  color: var(--primary);
+  color: var(--primary-h);
   font-size: 14px;
   font-weight: 800;
   display: flex;
@@ -248,25 +307,14 @@
   color: var(--text-3);
 }
 
-/* ── details grid (summary cards) ── */
-.detailsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-}
-
 /* ── responsive ── */
 @media (max-width: 1100px) {
-  .statGrid    { grid-template-columns: repeat(2, 1fr); }
-  .detailsGrid { grid-template-columns: repeat(2, 1fr); }
+  .statGrid { grid-template-columns: repeat(2, 1fr); }
+  .mainGrid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
-  .detailsGrid { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 600px) {
-  .statGrid { grid-template-columns: 1fr; }
-  .gsSteps  { flex-direction: column; }
+  .statGrid  { grid-template-columns: 1fr; }
+  .gsSteps   { flex-direction: column; }
   .gsDivider { width: 2px; height: 20px; margin: 0 0 0 15px; }
 }

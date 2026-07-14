@@ -42,3 +42,9 @@
   background: var(--status-results-bg);
   color: var(--status-results-text);
 }
+
+/* Unknown/unrecognized status values — neutral, not mistaken for Draft */
+.unknown {
+  background: var(--surface-2);
+  color: var(--text-2);
+}

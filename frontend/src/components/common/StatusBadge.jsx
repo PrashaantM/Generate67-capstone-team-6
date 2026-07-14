@@ -10,12 +10,23 @@ const STATUS_META = {
   active: { label: 'Active', className: styles.finalized },
 }
 
+function formatUnknownStatus (status) {
+  if (!status) return 'Unknown'
+  return String(status)
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
 export default function StatusBadge ({ status, label }) {
-  const meta = STATUS_META[status] || STATUS_META.draft
+  const meta = STATUS_META[status]
+  const className = meta ? meta.className : styles.unknown
+  const displayLabel = label || meta?.label || formatUnknownStatus(status)
+
   return (
-    <span className={`${styles.badge} ${meta.className}`}>
+    <span className={`${styles.badge} ${className}`}>
       <span className={styles.dot} />
-      {label || meta.label}
+      {displayLabel}
     </span>
   )
 }

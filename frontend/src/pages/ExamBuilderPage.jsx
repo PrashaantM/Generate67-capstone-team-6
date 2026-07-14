@@ -13,7 +13,13 @@ import {
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
+import Tabs from '../components/common/Tabs'
 import styles from './ExamBuilderPage.module.css'
+
+const SELECTION_MODE_OPTIONS = [
+  { value: 'manual', label: 'Manual Selection' },
+  { value: 'auto', label: 'Auto-Generate' },
+]
 
 function getErrorMessage (error) {
   const detail = error.response?.data?.detail
@@ -483,27 +489,14 @@ export default function ExamBuilderPage () {
 
       {!loading && activeStep === 'select' && (
         <>
-          <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectionMode === 'manual'}
-              className={selectionMode === 'manual' ? styles.modeActive : styles.modeButton}
-              onClick={() => setSelectionMode('manual')}
+          <div className={styles.modeToggle}>
+            <Tabs
+              value={selectionMode}
+              onChange={setSelectionMode}
+              options={SELECTION_MODE_OPTIONS}
+              ariaLabel="Question selection mode"
               disabled={saving}
-            >
-              Manual Selection
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectionMode === 'auto'}
-              className={selectionMode === 'auto' ? styles.modeActive : styles.modeButton}
-              onClick={() => setSelectionMode('auto')}
-              disabled={saving}
-            >
-              Auto-Generate
-            </button>
+            />
           </div>
 
           {selectionMode === 'manual' ? (

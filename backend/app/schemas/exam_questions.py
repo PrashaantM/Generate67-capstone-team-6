@@ -20,6 +20,7 @@ class AvailableQuestionResponse(BaseModel):
     learning_outcome: str | None = None
     status: Literal["active"]
     option_count: int
+    usage_count: int = 0
 
 
 class ExamQuestionCreate(BaseModel):
