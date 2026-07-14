@@ -12,6 +12,8 @@ import {
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
+import ExamParametersPanel from '../components/exams/ExamParametersPanel'
+import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
 import styles from './ExamBuilderPage.module.css'
 
@@ -62,6 +64,8 @@ export default function ExamBuilderPage () {
   const [activeStep, setActiveStep] = useState('select')
   const [selectionMode, setSelectionMode] = useState('manual')
   const [courseId, setCourseId] = useState(null)
+  const [examStatus, setExamStatus] = useState(null)
+  const [showParameters, setShowParameters] = useState(false)
   const [availableQuestions, setAvailableQuestions] = useState([])
   const [attachedQuestions, setAttachedQuestions] = useState([])
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([])
@@ -106,6 +110,7 @@ export default function ExamBuilderPage () {
       ])
 
       const offeringId = examResponse.data.offering_id
+      setExamStatus(examResponse.data.status || 'draft')
       const coursesResponse = await fetchCourses()
       const coursesWithOfferings = await Promise.all(
         coursesResponse.data.map(async course => ({
@@ -414,6 +419,16 @@ export default function ExamBuilderPage () {
         </div>
 
         <div className={styles.headerActions}>
+          {examStatus !== 'finalized' && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setShowParameters(current => !current)}
+              disabled={saving}
+            >
+              {showParameters ? 'Hide Exam Parameters' : 'Edit Exam Parameters'}
+            </button>
+          )}
           <button
             type="button"
             className={styles.secondary}
@@ -436,6 +451,13 @@ export default function ExamBuilderPage () {
           )}
         </div>
       </div>
+
+      {showParameters && (
+        <ExamParametersPanel
+          examId={examId}
+          examStatus={examStatus || 'draft'}
+        />
+      )}
 
       <ExamWizardSteps
         activeStep={activeStep}
@@ -684,6 +706,29 @@ export default function ExamBuilderPage () {
             </button>
           </div>
         </section>
+      )}
+
+      {!loading && activeStep === 'review' && (
+        examStatus === 'finalized' ? (
+          <ExamVariantPanel examId={examId} examStatus={examStatus} />
+        ) : (
+          <section className={styles.panel} aria-labelledby="variant-controls-heading">
+            <div className={styles.panelHeader}>
+              <div>
+                <h2 id="variant-controls-heading">Exam Variants</h2>
+                <p>Finalize this exam before generating variants.</p>
+              </div>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => navigate(`/exams/${examId}/edit`)}
+                disabled={saving}
+              >
+                Open Exam Details to Finalize
+              </button>
+            </div>
+          </section>
+        )
       )}
     </div>
   )

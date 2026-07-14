@@ -243,3 +243,31 @@ export function previewExamSelection(examId, payload = {}) {
 export function autoGenerateExamQuestions(examId, payload = {}) {
   return client.post(`/exams/${examId}/auto-generate`, payload)
 }
+
+export function patchExamConstructionConfig(examId, payload) {
+  return client.patch(`/exams/${examId}/construction-config`, payload)
+}
+
+export function generateExamRandomizationSeed(examId) {
+  return client.post(`/exams/${examId}/construction-config/random-seed`)
+}
+
+export function fetchExamParameterHistory(examId) {
+  return client.get(`/exams/${examId}/parameter-history`)
+}
+
+export function fetchExamPresets() {
+  return client.get('/exam-presets')
+}
+
+export function createExamPreset(payload) {
+  return client.post('/exam-presets', payload)
+}
+
+export function deleteExamPreset(presetId) {
+  return client.delete(`/exam-presets/${presetId}`)
+}
+
+export function applyExamPreset(examId, presetId) {
+  return client.post(`/exams/${examId}/apply-preset/${presetId}`)
+}

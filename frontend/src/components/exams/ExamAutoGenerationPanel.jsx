@@ -17,7 +17,6 @@ import { fetchQuestionBanks } from '../../api/question_bank'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
 import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
-import MarksAssignmentConfig from './MarksAssignmentConfig'
 import QuestionPoolSelector from './QuestionPoolSelector'
 import {
   DEFAULT_MARKS_BY_DIFFICULTY,
@@ -33,6 +32,8 @@ const DEFAULT_CONFIG = {
   questions_per_exam: 10,
   shuffle_questions: true,
   shuffle_answers: true,
+  shuffle_strategy: 'both',
+  randomization_seed: null,
   difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
 }
 
@@ -153,6 +154,8 @@ export default function ExamAutoGenerationPanel({
           questions_per_exam: configResponse.data.questions_per_exam,
           shuffle_questions: configResponse.data.shuffle_questions,
           shuffle_answers: configResponse.data.shuffle_answers,
+          shuffle_strategy: configResponse.data.shuffle_strategy,
+          randomization_seed: configResponse.data.randomization_seed,
           difficulty_distribution: {
             ...emptyDistribution(),
             ...configResponse.data.difficulty_distribution,
@@ -426,6 +429,14 @@ export default function ExamAutoGenerationPanel({
         </section>
       )}
 
+      {nonMandatoryAttachedCount > 0 && (
+        <p className={styles.warningText}>
+          Generating an exam draft will automatically remove the {nonMandatoryAttachedCount}{' '}
+          already selected non-mandatory question(s). Select mandatory questions below or in
+          Tab 3 (Order &amp; Marks).
+        </p>
+      )}
+
       <QuestionPoolSelector
         linkedPools={linkedPools.map((pool) => ({
           ...pool,
@@ -439,31 +450,22 @@ export default function ExamAutoGenerationPanel({
         linking={busy || disabled}
       />
 
-      <DifficultyDistributionConfig
-        questionsPerExam={config.questions_per_exam}
-        distribution={config.difficulty_distribution}
-        onQuestionsPerExamChange={updateQuestionsPerExam}
-        onDistributionChange={updateDistribution}
-        availability={availability}
-      />
-
-      <MandatoryQuestionsSelector
-        questions={poolQuestions}
-        selectedQuestionIds={mandatoryQuestionIds}
-        onToggleQuestion={toggleMandatoryQuestion}
-      />
-
-      <MarksAssignmentConfig
-        marksByDifficulty={marksByDifficulty}
-        onMarksChange={updateMarks}
-      />
-
-      {nonMandatoryAttachedCount > 0 && (
-        <p className={styles.warningText}>
-          This draft already has {nonMandatoryAttachedCount} non-mandatory question(s).
-          Generating will require confirmation to replace them.
-        </p>
-      )}
+      <section className={`${styles.section} ${styles.configurationSection}`} aria-labelledby="generation-config-heading">
+        <h3 id="generation-config-heading">Generation Configuration</h3>
+        <div className={styles.configurationGrid}>
+          <DifficultyDistributionConfig
+            questionsPerExam={config.questions_per_exam}
+            distribution={config.difficulty_distribution}
+            onQuestionsPerExamChange={updateQuestionsPerExam}
+            onDistributionChange={updateDistribution}
+            availability={availability}
+            marksByDifficulty={marksByDifficulty}
+            onMarksChange={updateMarks}
+            markErrors={markErrors}
+            compact
+          />
+        </div>
+      </section>
 
       <div className={styles.actions}>
         <button
@@ -477,7 +479,7 @@ export default function ExamAutoGenerationPanel({
         <button
           type="button"
           className={styles.primary}
-          onClick={() => handleGenerate()}
+          onClick={() => handleGenerate({ clearExistingNonMandatory: true })}
           disabled={
             disabled ||
             busy ||
@@ -489,6 +491,12 @@ export default function ExamAutoGenerationPanel({
           {busy ? 'Generating...' : 'Generate exam draft'}
         </button>
       </div>
+
+      <MandatoryQuestionsSelector
+        questions={poolQuestions}
+        selectedQuestionIds={mandatoryQuestionIds}
+        onToggleQuestion={toggleMandatoryQuestion}
+      />
 
       <GenerationPreviewModal
         preview={preview}

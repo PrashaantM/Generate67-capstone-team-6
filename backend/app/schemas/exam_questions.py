@@ -108,6 +108,11 @@ class ExamConstructionConfigUpdate(BaseModel):
     questions_per_exam: int = Field(..., gt=0)
     shuffle_questions: bool = True
     shuffle_answers: bool = True
+    shuffle_strategy: Literal["both", "questions", "answers"] | None = None
+    randomization_seed: str | None = Field(
+        default=None, min_length=16, max_length=64,
+        pattern=r"^[0-9a-fA-F]+$",
+    )
     difficulty_distribution: dict[str, int] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -130,6 +135,36 @@ class ExamConstructionConfigUpdate(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def normalize_shuffle_strategy(self):
+        if self.shuffle_strategy is not None:
+            self.shuffle_questions = self.shuffle_strategy in {"both", "questions"}
+            self.shuffle_answers = self.shuffle_strategy in {"both", "answers"}
+        return self
+
+
+class ExamConstructionConfigPatch(BaseModel):
+    number_of_versions: int | None = Field(default=None, gt=0, le=100)
+    questions_per_exam: int | None = Field(default=None, gt=0)
+    shuffle_questions: bool | None = None
+    shuffle_answers: bool | None = None
+    shuffle_strategy: Literal["both", "questions", "answers"] | None = None
+    difficulty_distribution: dict[str, int] | None = None
+    randomization_seed: str | None = Field(
+        default=None, min_length=16, max_length=64,
+        pattern=r"^[0-9a-fA-F]+$",
+    )
+
+    @model_validator(mode="after")
+    def validate_distribution(self):
+        if self.difficulty_distribution is not None:
+            unknown = set(self.difficulty_distribution) - {"easy", "medium", "hard"}
+            if unknown:
+                raise ValueError("difficulty_distribution can only include easy, medium, and hard")
+            if any(value < 0 for value in self.difficulty_distribution.values()):
+                raise ValueError("difficulty_distribution values must be non-negative")
+        return self
+
 
 class ExamConstructionConfigResponse(BaseModel):
     exam_id: int
@@ -137,6 +172,8 @@ class ExamConstructionConfigResponse(BaseModel):
     questions_per_exam: int
     shuffle_questions: bool
     shuffle_answers: bool
+    shuffle_strategy: Literal["both", "questions", "answers"]
+    randomization_seed: str | None = None
     difficulty_distribution: dict[str, int]
     updated_at: datetime
 

@@ -22,11 +22,13 @@ vi.mock('../api/question_bank', () => ({
 }))
 
 import {
+  autoGenerateExamQuestions,
   fetchExamConstructionConfig,
   fetchExamQuestionPools,
   fetchPoolAvailability,
   previewExamSelection,
   saveExamConstructionConfig,
+  updateExam,
 } from '../api/client'
 import { fetchQuestionBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
@@ -53,6 +55,8 @@ beforeEach(() => {
       questions_per_exam: 10,
       shuffle_questions: true,
       shuffle_answers: true,
+      shuffle_strategy: 'questions',
+      randomization_seed: '0123456789abcdef',
       difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
     },
   })
@@ -64,6 +68,10 @@ beforeEach(() => {
   })
   fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
   saveExamConstructionConfig.mockResolvedValue({ data: {} })
+  autoGenerateExamQuestions.mockResolvedValue({
+    data: { total_marks: 18 },
+  })
+  updateExam.mockResolvedValue({ data: {} })
   previewExamSelection.mockResolvedValue({
     data: {
       is_valid: true,
@@ -110,9 +118,9 @@ describe('ExamAutoGenerationPanel', () => {
       />
     )
 
-    expect(await screen.findByText('Difficulty Distribution')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Difficulty Distribution' })).toBeInTheDocument()
     expect(screen.getByText('Question Pools')).toBeInTheDocument()
-    expect(screen.getByText('Mandatory Questions')).toBeInTheDocument()
+    expect(screen.getByText('Select Mandatory Questions')).toBeInTheDocument()
 
     fireEvent.change(document.getElementById('distribution-easy'), {
       target: { value: '1' },
@@ -125,7 +133,7 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
-  it('places question pools below availability and labels mixed banks and questions', async () => {
+  it('places difficulty, marks, and generation actions before mandatory questions', async () => {
     render(
       <ExamAutoGenerationPanel
         examId="5"
@@ -147,11 +155,20 @@ describe('ExamAutoGenerationPanel', () => {
     )
 
     const availabilityHeading = await screen.findByText('Pool Availability')
+    const marksHeading = screen.getByText('Marks by Difficulty')
+    const difficultySection = screen.getByRole('region', { name: 'Difficulty Distribution' })
     const poolsHeading = screen.getByText('Question Pools')
+    const mandatoryHeading = screen.getByText('Select Mandatory Questions')
+    const actions = screen.getByRole('button', { name: 'Generate exam draft' }).parentElement
     const availabilitySection = availabilityHeading.closest('section')
+    const marksSection = marksHeading.closest('section')
     const poolsSection = poolsHeading.closest('section')
+    const mandatorySection = mandatoryHeading.closest('section')
 
-    expect(availabilitySection.nextElementSibling).toBe(poolsSection)
+    expect(availabilitySection.compareDocumentPosition(difficultySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(marksHeading.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(marksSection).toBe(difficultySection)
+    expect(actions.compareDocumentPosition(mandatorySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(availabilitySection).toHaveTextContent(
       'Banks available to link: 0 easy · 0 medium · 0 hard · 1 mixed'
     )
@@ -175,9 +192,43 @@ describe('ExamAutoGenerationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Preview selection' }))
 
     await waitFor(() => {
-      expect(saveExamConstructionConfig).toHaveBeenCalled()
+      expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
+        number_of_versions: 1,
+        questions_per_exam: 10,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        shuffle_strategy: 'questions',
+        randomization_seed: '0123456789abcdef',
+        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+      })
       expect(previewExamSelection).toHaveBeenCalled()
       expect(screen.getByText('Generation Preview')).toBeInTheDocument()
+    })
+  })
+
+  it('preserves randomization settings when generating an exam', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(saveExamConstructionConfig).toHaveBeenCalledWith(
+        '5',
+        expect.objectContaining({
+          shuffle_strategy: 'questions',
+          randomization_seed: '0123456789abcdef',
+        })
+      )
+      expect(autoGenerateExamQuestions).toHaveBeenCalled()
     })
   })
 })

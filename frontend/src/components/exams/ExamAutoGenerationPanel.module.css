@@ -10,6 +10,50 @@
   background: #fff;
 }
 
+.configurationGrid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.compactSection {
+  border: 0;
+  padding: 0;
+}
+
+.configurationRows {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.marksSubheading {
+  margin: 0.75rem 0 0;
+}
+
+.configurationRows + .meta {
+  margin-top: 0.75rem;
+}
+
+.page > section[aria-labelledby="pools-heading"] {
+  order: -2;
+}
+
+.page > section[aria-labelledby="availability-heading"] {
+  order: -1;
+}
+
+.configurationFieldGrid {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .configurationFieldGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .section h3 {
   margin: 0 0 0.35rem;
 }
@@ -38,6 +82,19 @@
   border-radius: 6px;
   padding: 0.5rem 0.65rem;
   font: inherit;
+}
+
+.configurationFieldGrid .field label,
+.configurationRows > .field label {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+}
+
+.configurationFieldGrid .field input,
+.configurationRows > .field input {
+  width: 100%;
 }
 
 .errorText {

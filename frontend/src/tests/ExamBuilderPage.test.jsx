@@ -7,6 +7,15 @@ vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamQuestions: vi.fn(),
   fetchExamById: vi.fn(),
+  fetchExamConstructionConfig: vi.fn(),
+  fetchExamParameterHistory: vi.fn(),
+  fetchExamPresets: vi.fn(),
+  patchExamConstructionConfig: vi.fn(),
+  createExamPreset: vi.fn(),
+  deleteExamPreset: vi.fn(),
+  applyExamPreset: vi.fn(),
+  generateExamRandomizationSeed: vi.fn(),
+  getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
   bulkAttachExamQuestions: vi.fn(),
   deleteExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
@@ -19,11 +28,21 @@ vi.mock('../api/courses', () => ({
   fetchCourseOfferings: vi.fn(),
 }))
 
+vi.mock('../api/variants', () => ({
+  fetchVariants: vi.fn(() => Promise.resolve([])),
+  generateVariants: vi.fn(),
+  fetchVariantDetail: vi.fn(),
+  fetchVariantAnswerKey: vi.fn(),
+}))
+
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamById,
+  fetchExamConstructionConfig,
+  fetchExamParameterHistory,
+  fetchExamPresets,
   fetchExamQuestions,
   reorderExamQuestions,
   updateExam,
@@ -159,6 +178,47 @@ it('loads available and attached exam questions', async () => {
 
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
+})
+
+it('opens exam parameter controls from the builder route', async () => {
+  fetchExamConstructionConfig.mockResolvedValue({
+    data: {
+      number_of_versions: 1,
+      questions_per_exam: 10,
+      shuffle_strategy: 'both',
+      randomization_seed: null,
+      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+    },
+  })
+  fetchExamParameterHistory.mockResolvedValue({ data: [] })
+  fetchExamPresets.mockResolvedValue({ data: [] })
+
+  renderBuilder()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Exam Parameters' }))
+
+  expect(await screen.findByRole('heading', { name: 'Exam Parameters' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Parameters' }))
+  expect(screen.getByLabelText('Questions per exam')).toHaveValue(10)
+})
+
+it('shows the finalize handoff before variant generation for draft exams', async () => {
+  renderBuilder()
+  await openReviewStep()
+
+  expect(screen.getByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Open Exam Details to Finalize' })).toHaveLength(1)
+})
+
+it('shows variant generation controls in the builder for finalized exams', async () => {
+  fetchExamById.mockResolvedValueOnce({
+    data: { exam_id: 5, offering_id: 33, status: 'finalized' },
+  })
+
+  renderBuilder()
+  await openReviewStep()
+
+  expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
 it('loads course offerings in parallel when resolving the exam course', async () => {

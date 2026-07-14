@@ -11,6 +11,7 @@ from app.schemas.exam_questions import (
     ExamAutoGenerateRequest,
     ExamAutoGenerateResponse,
     ExamConstructionConfigResponse,
+    ExamConstructionConfigPatch,
     ExamConstructionConfigUpdate,
     ExamQuestionBulkCreate,
     ExamQuestionPoolCreate,
@@ -32,6 +33,8 @@ from app.services.exam_auto_generation import (
     select_questions_by_criteria,
     validate_question_pool,
 )
+from app.services.randomization import generate_random_seed
+from app.schemas.exam_presets import ParameterChangeResponse
 
 
 router = APIRouter(prefix="/exams", tags=["exam-questions"])
@@ -76,7 +79,27 @@ def _normalize_construction_config(row: dict) -> dict:
         distribution = json.loads(distribution)
 
     config["difficulty_distribution"] = distribution
+    config.setdefault("randomization_seed", None)
+    if not config.get("shuffle_strategy"):
+        if config.get("shuffle_questions") and config.get("shuffle_answers"):
+            config["shuffle_strategy"] = "both"
+        elif config.get("shuffle_questions"):
+            config["shuffle_strategy"] = "questions"
+        else:
+            config["shuffle_strategy"] = "answers"
     return config
+
+
+def _config_snapshot(config: dict) -> dict:
+    return {
+        "number_of_versions": config["number_of_versions"],
+        "questions_per_exam": config["questions_per_exam"],
+        "shuffle_questions": config["shuffle_questions"],
+        "shuffle_answers": config["shuffle_answers"],
+        "shuffle_strategy": config.get("shuffle_strategy", "both"),
+        "randomization_seed": config.get("randomization_seed"),
+        "difficulty_distribution": config.get("difficulty_distribution") or {},
+    }
 
 
 def _normalize_question_pool(row: dict) -> dict:
@@ -317,6 +340,8 @@ async def get_exam_construction_config(
             questions_per_exam,
             shuffle_questions,
             shuffle_answers,
+            shuffle_strategy,
+            randomization_seed,
             difficulty_distribution,
             updated_at
         FROM exam_construction_config
@@ -334,6 +359,8 @@ async def get_exam_construction_config(
         "questions_per_exam": 0,
         "shuffle_questions": True,
         "shuffle_answers": True,
+        "shuffle_strategy": "both",
+        "randomization_seed": None,
         "difficulty_distribution": {},
         "updated_at": datetime.now(timezone.utc),
     }
@@ -358,6 +385,16 @@ async def save_exam_construction_config(
     exam = await _require_owned_exam(db, exam_id, current_user)
     _require_draft_exam(exam)
 
+    old_row = await db.fetchrow(
+        "SELECT * FROM exam_construction_config WHERE exam_id = $1", exam_id
+    )
+    old_config = _normalize_construction_config(old_row) if old_row else None
+    old_snapshot = _config_snapshot(old_config) if old_config else None
+    strategy = payload.shuffle_strategy or (
+        "both" if payload.shuffle_questions and payload.shuffle_answers
+        else "questions" if payload.shuffle_questions else "answers"
+    )
+
     row = await db.fetchrow(
         """
         INSERT INTO exam_construction_config (
@@ -366,16 +403,20 @@ async def save_exam_construction_config(
             questions_per_exam,
             shuffle_questions,
             shuffle_answers,
+            shuffle_strategy,
+            randomization_seed,
             difficulty_distribution,
             updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6::jsonb, CURRENT_TIMESTAMP)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, CURRENT_TIMESTAMP)
         ON CONFLICT (exam_id)
         DO UPDATE SET
             number_of_versions = EXCLUDED.number_of_versions,
             questions_per_exam = EXCLUDED.questions_per_exam,
             shuffle_questions = EXCLUDED.shuffle_questions,
             shuffle_answers = EXCLUDED.shuffle_answers,
+            shuffle_strategy = EXCLUDED.shuffle_strategy,
+            randomization_seed = EXCLUDED.randomization_seed,
             difficulty_distribution = EXCLUDED.difficulty_distribution,
             updated_at = CURRENT_TIMESTAMP
         RETURNING
@@ -384,6 +425,8 @@ async def save_exam_construction_config(
             questions_per_exam,
             shuffle_questions,
             shuffle_answers,
+            shuffle_strategy,
+            randomization_seed,
             difficulty_distribution,
             updated_at
         """,
@@ -392,10 +435,118 @@ async def save_exam_construction_config(
         payload.questions_per_exam,
         payload.shuffle_questions,
         payload.shuffle_answers,
+        strategy,
+        payload.randomization_seed,
         json.dumps(payload.difficulty_distribution),
     )
+    new_config = _normalize_construction_config(row)
+    if old_snapshot != _config_snapshot(new_config):
+        actor = int(current_user["sub"])
+        for parameter_name in _config_snapshot(new_config):
+            old_value = (old_snapshot or _config_snapshot(new_config)).get(parameter_name)
+            new_value = _config_snapshot(new_config).get(parameter_name)
+            if old_value != new_value:
+                await db.execute(
+                    """
+                    INSERT INTO exam_parameter_change_log
+                    (exam_id, changed_by_user_id, parameter_name, old_value, new_value, change_reason)
+                    VALUES ($1, $2, $3, $4, $5, $6)
+                    """,
+                    exam_id, actor, parameter_name, json.dumps(old_value),
+                    json.dumps(new_value), "construction config updated",
+                )
+        await write_audit_log(
+            db, action="exam.construction_config.update", success=True,
+            actor_user_id=actor, target_type="exam", target_id=exam_id,
+            details=json.dumps({"before": old_config, "after": new_config}, default=str),
+        )
+    return new_config
 
-    return _normalize_construction_config(row)
+
+@router.patch(
+    "/{exam_id}/construction-config",
+    response_model=ExamConstructionConfigResponse,
+)
+async def patch_exam_construction_config(
+    exam_id: int,
+    payload: ExamConstructionConfigPatch,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Partially update draft-only construction parameters with audit history."""
+    await _require_owned_exam(db, exam_id, current_user)
+    row = await db.fetchrow(
+        "SELECT * FROM exam_construction_config WHERE exam_id = $1", exam_id
+    )
+    current = _normalize_construction_config(row) if row else {
+        "number_of_versions": 1,
+        "questions_per_exam": 1,
+        "shuffle_questions": True,
+        "shuffle_answers": True,
+        "shuffle_strategy": "both",
+        "randomization_seed": None,
+        "difficulty_distribution": {},
+    }
+    updates = payload.model_dump(exclude_unset=True)
+    current.update(updates)
+    if payload.shuffle_strategy:
+        current["shuffle_questions"] = payload.shuffle_strategy in {"both", "questions"}
+        current["shuffle_answers"] = payload.shuffle_strategy in {"both", "answers"}
+    if sum((current.get("difficulty_distribution") or {}).values()) > current["questions_per_exam"]:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="difficulty_distribution total cannot exceed questions_per_exam",
+        )
+    full = ExamConstructionConfigUpdate(**current)
+    return await save_exam_construction_config(exam_id, full, current_user, db)
+
+
+@router.get(
+    "/{exam_id}/parameter-history",
+    response_model=list[ParameterChangeResponse],
+)
+async def get_parameter_history(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Return the authenticated owner's construction-parameter audit timeline."""
+    await _require_owned_exam(db, exam_id, current_user)
+    rows = await db.fetch(
+        """
+        SELECT change_id, exam_id, changed_by_user_id, changed_at,
+               parameter_name, old_value, new_value, change_reason
+        FROM exam_parameter_change_log
+        WHERE exam_id = $1
+        ORDER BY changed_at DESC, change_id DESC
+        """,
+        exam_id,
+    )
+    return [dict(row) for row in rows]
+
+
+@router.post("/{exam_id}/construction-config/random-seed")
+async def create_randomization_seed(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Generate and persist a new seed for an owned draft exam."""
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+    seed = generate_random_seed()
+    row = await db.fetchrow(
+        "SELECT * FROM exam_construction_config WHERE exam_id = $1", exam_id
+    )
+    current = _normalize_construction_config(row) if row else {
+        "number_of_versions": 1, "questions_per_exam": 1,
+        "shuffle_questions": True, "shuffle_answers": True,
+        "shuffle_strategy": "both", "difficulty_distribution": {},
+    }
+    current["randomization_seed"] = seed
+    full = ExamConstructionConfigUpdate(**current)
+    await save_exam_construction_config(exam_id, full, current_user, db)
+    return {"randomization_seed": seed}
 
 
 @router.get(
@@ -717,7 +868,7 @@ async def auto_generate_exam(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Exam already has {existing_non_mandatory} non-mandatory question(s). "
-                "Remove them or set clear_existing_non_mandatory=true before auto-generating."
+                "Generating a new exam will remove them."
             ),
         )
 

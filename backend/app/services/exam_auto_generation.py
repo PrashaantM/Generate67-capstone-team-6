@@ -125,6 +125,8 @@ async def _fetch_construction_config(
             questions_per_exam,
             shuffle_questions,
             shuffle_answers,
+            shuffle_strategy,
+            randomization_seed,
             difficulty_distribution
         FROM exam_construction_config
         WHERE exam_id = $1
@@ -348,6 +350,8 @@ async def select_questions_by_criteria(
         raise InsufficientQuestionsError(validation.required, validation.available)
 
     config = await _fetch_construction_config(db, exam_id)
+    if seed is None:
+        seed = config.get("randomization_seed")
     distribution = config["difficulty_distribution"]
     rng = random.Random(seed)
 

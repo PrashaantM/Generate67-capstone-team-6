@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { fetchExam, finalizeExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
+import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import VariantAssignmentPanel from '../components/exams/VariantAssignmentPanel'
 import styles from './ExamDetailPage.module.css'
 
@@ -95,6 +96,10 @@ export default function ExamDetailPage() {
         )}
         {actionError && <div className={styles.alertError}>{actionError}</div>}
       </header>
+
+      <section className={styles.panel}>
+        <ExamParametersPanel examId={examId} examStatus={exam.status} />
+      </section>
 
       <section className={styles.panel}>
         <ExamVariantPanel examId={examId} examStatus={exam.status} />
