@@ -1,3 +1,193 @@
+## 7/10 - 7/13
+
+### Timesheet
+Clockify report
+![alt text](kohei-12-clockify.png)
+- Total hours this cycle: 11:34:29
+
+### Current Tasks (Provide sufficient detail)
+
+  * #336 Fix: Allow adding student to different course offerings at the same course
+      * Investigated the reported bug where a student on one offering's roster couldn't be added to another offering of the same course. On verification it no longer reproduced, and no fixing commit could be found. Closed as not planned (not reproducible), to reopen if it resurfaces.
+
+  * #337 Fix: replace dummy Upload History with real result upload data (PR#381)
+      * The results upload page showed 3 hardcoded Upload History rows not tied to any API call. Replaced them with real upload history data from the backend. Closes #337 (merged via PR#381).
+
+  * #340 Make archived courses read-only (PR#387)
+      * Archiving a course didn't actually block edits to its children (Offerings, Exams, Question Banks, Questions, Roster): direct API calls bypassing the UI still succeeded. Added backend enforcement so write endpoints on question_banks, exams, questions, and roster return 409 "Archived courses cannot be modified" when the parent course is archived, plus matching frontend disable + notice UI on Roster and Question Banks. Also fixed two bugs: unarchiving a course left its offerings stuck archived (now cascades them back to active), and the Course Detail badge stayed green when archived (now switches to gray). Part of parent #339. Merged via PR#387, closes #340.
+
+  * Review: Exam variant generation combined (PR#390, Issue#4)
+      * Reviewed the combined variant-generation PR. Flagged an inconsistency where the same variant showed a different version label in the list vs. its Preview/Answer Key modals, and suggested using the server-side version_number in both. The PR was merged by another reviewer while my review was still in progress, so the comment stands as a post-merge note rather than a blocking review.
+
+  * Review: Parametric exam schema and service (PR#392, Issue#5)
+      * Reviewed the parametric exam schema and auto-generation service (sub-tasks 5.1/5.2). Requested changes on two backend inconsistencies: (1) for a mandatory question with no difficulty set, validate_question_pool only warned (and over-counted the pool draw, still reporting valid) while select_questions_by_criteria raised: same input, opposite outcomes; (2) added_count and usage_count were incremented even when ON CONFLICT DO NOTHING skipped the insert, over-reporting questions added and inflating usage_count for re-selected questions, which skews future low-usage selection. Both fixed (shared validation helper plus INSERT ... RETURNING); approved and merged.
+
+  * Review: Add finalize exam action on exam detail page (PR#399)
+      * Reviewed the Finalize Exam UI over several rounds. First: the new Finalize button was unreachable for draft exams (no menu entry point, URL-only). After a draft entry point was added, flagged three more: an undefined CSS var (--accent) left the button nearly invisible; the same destination carried two different labels depending on status; and the confirm wording ("cannot be undone from the UI") was developer-facing and misleading, since the backend rejects reverting outright. Also noted the missing Back to Exams link as a non-blocker. All addressed; approved and merged.
+
+  * Review: Add outbound email delivery service, console/SMTP backends (PR#405, Issue#373)
+      * Reviewed the outbound email delivery service (console backend for dev/CI, SMTP for production, selected via EMAIL_BACKEND). Confirmed it correctly avoids hitting a real SMTP server in development and that the service was well tested. Approved and merged, no changes requested.
+
+  * Review: Password reset OTP (PR#406, Issue#374)
+      * Reviewed the switch from link-based password reset to a 6-digit OTP. Requested changes on a test that permanently mutates the shared instructor@example.com password and only restores it if every prior assertion passes: an early assertion failure would skip the restore and leave the seed password changed, breaking other tests. Asked for try/finally so the restore always runs. Fixed; approved and merged.
+
+  * Review: Password reset UI (PR#407, Issue#408)
+      * Reviewed the two-step forgot-password UI for the OTP flow. Requested changes: a failed "Resend code" surfaced its error only in the Step 1 (email) view, but the Resend link lives in Step 2 (code entry), so a failed resend gave no visible feedback (confirmed by stopping the backend and clicking Resend). Asked to render the error in Step 2 as well. Fixed; approved and merged.
+
+  * Review: Account activation (PR#414, Issue#409)
+      * Reviewed the backend account-activation endpoint reusing the OTP system. Requested changes: neither confirm_account_activation nor the account_activation_token path through verify_and_lock_otp had any test coverage (that helper was only exercised indirectly via the password-reset path). Coverage added; approved and merged.
+
+  * Review: Admin instructor accounts (PR#416, Issue#411)
+      * Reviewed the admin-managed instructor account creation that wires up the activation flow (admin no longer sets a password; the instructor activates via an emailed code). Approved and merged.
+
+  * Review: Profile popup (PR#418, Issue#413)
+      * Reviewed the sidebar profile popup. Requested a change: the sidebar avatar showed initials (from first/last name) but the adjacent text showed the email, so they didn't correspond, whereas the popup correctly pairs the initials with the full name. Suggested showing the name in the sidebar row to match the initials. Fixed; approved and merged.
+
+  * Team meeting: Before Peer testing
+      * Split into two groups ahead of peer testing: one reviewing the remaining open PRs, the other preparing the peer testing documents. Joined the PR review group. The group also did a final review of the peer testing documents together.
+
+  * Team meeting: Review PRs and move on to next bugs
+      * Team meeting to review the open PRs together and decide which bugs to pick up next.
+
+### Progress Update (since 7/10)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>#336 Fix: Add student to multiple offerings (same course)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>#337 Fix: Real Upload History data (PR#381)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>#340 Make archived courses read-only (PR#387)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Parametric exam schema & service (PR#392)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Finalize exam action (PR#399)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Outbound email delivery service (PR#405)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Password reset OTP (PR#406)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Password reset UI (PR#407)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Account activation (PR#414)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Admin instructor accounts (PR#416)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Profile popup (PR#418)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Team meeting: Before Peer testing
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Team meeting: Review PRs and move on to next bugs
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+**Reflection**
+
+The plan for this cycle was to clear my assigned bugs and demo a bug-free build at peer testing. That was only partially met. Of my three assigned issues, #337 (real Upload History data) went smoothly, and #340 (archived courses read-only) was completed on schedule. #336 (adding a student to multiple offerings of the same course) could not be reproduced on verification and no fixing commit was found, so it was closed as not planned. Aside from #336, the assigned work was fixed on time as planned.
+
+#340 was the hardest call. When a course is archived, its children (course offerings, student roster, exams, question banks, questions) should all become read-only, but each behaved differently. Student roster was the only one that could be made read-only cleanly. Question banks are scoped by course_id only (not per offering), so the fix was to disable new question bank creation at the course level and reject write endpoints with 409 on the backend; questions remain viewable. Exams could not follow the same page-level pattern, since the exam list is a single integrated view spanning all courses/offerings rather than one scoped page, so that was deferred to a follow-up.
+
+What didn't go well: the open PRs were not all reviewed and merged as planned. They dragged on until Monday night, which left time only for the critical bugs. The UI/UX-level bugs are still unfixed.
+
+**Retrospective**
+
+The main process change this cycle was on code review, which hadn't been working well before: a PR I had reviewed turned out to have an error I'd missed. For PRs with a large line count, I first had AI review the code and explain what it does, then read the code myself and asked the AI targeted questions about the parts that looked risky to confirm them. Where manual testing was possible, I ran through various edge cases to check the system didn't break and handled them correctly, and verified the test cases covered those paths too. I did a lot of review this cycle, and this approach made it more thorough than before.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+Act on the feedback from next week's activities and work through the remaining known issues. Two main sources of work:
+
+- Identify and implement improvements based on the results of Tuesday's peer testing and the sponsor town hall (where we can ask the sponsor questions directly).
+- Work through the current list of bugs and the outstanding UI/UX issues that were deprioritized this cycle in favor of the critical fixes.
+
+---
+
 ## 7/7 - 7/9
 
 ### Timesheet
