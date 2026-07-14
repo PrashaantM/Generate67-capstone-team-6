@@ -1,5 +1,5 @@
 import React from "react"
-import { useState } from 'react'
+import { useState, createContext, useContext, useEffect, useMemo } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
@@ -23,39 +23,19 @@ function NavIcon({ path }) {
   )
 }
 
-const INSTRUCTOR_NAV = [
-  {
-    section: 'Overview',
-    items: [
-      { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
-    ],
-  },
-  {
-    section: 'Teaching',
-    items: [
-      { label: 'Courses', to: '/courses', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
-      // NEW EXAM LINK
-      {label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'},
-      { label: 'Exports', to: '/exports', icon: 'M10 3v9m0 0l-3-3m3 3l3-3M4 15v1a2 2 0 002 2h8a2 2 0 002-2v-1' },
-      { label: 'Results Upload', to: '/results/upload', icon: 'M4 4h12v12H4zM7 8h6M7 11h6M7 14h3' },
-    ],
-  },
+const INSTRUCTOR_LINKS = [
+  { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
+  { label: 'Courses', to: '/courses', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
+  { label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+  { label: 'Question Banks', to: '/question-banks', icon: 'M4 4h12v12H4zM7 8h6M7 11h6M7 14h3' },
+  { label: 'Exports', to: '/exports', icon: 'M10 3v9m0 0l-3-3m3 3l3-3M4 15v1a2 2 0 002 2h8a2 2 0 002-2v-1' },
+  { label: 'Results Upload', to: '/results/upload', icon: 'M10 17V7m0 0l-4 4m4-4l4 4M4 3h12' },
 ]
 
-const ADMIN_NAV = [
-  {
-    section: 'Overview',
-    items: [
-      { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
-    ],
-  },
-  {
-    section: 'Management',
-    items: [
-      { label: 'Instructor Accounts', to: '/admin/instructors', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
-      { label: 'Permissions', to: '/admin/permissions', icon: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' },
-    ],
-  },
+const ADMIN_LINKS = [
+  { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
+  { label: 'Instructor Accounts', to: '/admin/instructors', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+  { label: 'Permissions', to: '/admin/permissions', icon: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' },
 ]
 
 const PAGE_TITLES = {
@@ -64,11 +44,12 @@ const PAGE_TITLES = {
   '/question-banks': 'Question Banks',
   '/exams': 'Exam Management',
   '/exports': 'Exports',
+  '/results/upload': 'Results Upload',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/permissions': 'Permissions',
 }
 
-function getPageTitle(pathname) {
+function getDefaultTitle(pathname) {
   if (pathname.startsWith('/offerings/') && pathname.endsWith('/roster')) {
     return 'Student Roster'
   }
@@ -85,7 +66,60 @@ function getPageTitle(pathname) {
     return 'Question Banks'
   }
 
-  return PAGE_TITLES[pathname] ?? 'ExamForge'
+  return PAGE_TITLES[pathname] ?? 'Capstone'
+}
+
+const TOP_LEVEL_PATHS = new Set([...INSTRUCTOR_LINKS, ...ADMIN_LINKS].map((l) => l.to))
+
+// Generic back/breadcrumb trail for any nested route whose own page hasn't
+// opted into useSetPageMeta yet (e.g. real course/exam titles). Pages can
+// override this with real entity names once they're wired up.
+function getDefaultBreadcrumb(pathname) {
+  const segments = pathname.split('/').filter(Boolean)
+
+  if (segments[0] === 'courses' && segments.length >= 2) {
+    const courseId = segments[1]
+    const crumbs = [{ label: 'Courses', to: '/courses' }]
+    if (segments[2] === 'banks') {
+      crumbs.push({ label: 'Question Banks' })
+    } else if (segments[2] === 'offerings') {
+      crumbs.push({ label: 'Course Detail', to: `/courses/${courseId}` })
+      crumbs.push({ label: 'Offering Detail' })
+    } else {
+      crumbs.push({ label: 'Course Detail' })
+    }
+    return crumbs
+  }
+
+  if (segments[0] === 'banks' && segments.length >= 2) {
+    return [{ label: 'Question Banks', to: '/question-banks' }, { label: 'Question Bank Detail' }]
+  }
+
+  if (segments[0] === 'offerings' && segments[2] === 'roster') {
+    return [{ label: 'Courses', to: '/courses' }, { label: 'Student Roster' }]
+  }
+
+  if (segments[0] === 'exams' && segments.length >= 2) {
+    const examId = segments[1]
+    const crumbs = [{ label: 'Exams', to: '/exams' }]
+    if (segments[1] === 'new') {
+      crumbs.push({ label: 'New Exam' })
+    } else if (segments[2] === 'edit') {
+      crumbs.push({ label: 'Exam Details', to: `/exams/${examId}` })
+      crumbs.push({ label: 'Edit Exam' })
+    } else if (segments[2] === 'build') {
+      crumbs.push({ label: 'Exam Details', to: `/exams/${examId}` })
+      crumbs.push({ label: 'Exam Builder' })
+    } else if (segments[2] === 'analysis') {
+      crumbs.push({ label: 'Exam Details', to: `/exams/${examId}` })
+      crumbs.push({ label: 'Exam Analysis' })
+    } else {
+      crumbs.push({ label: 'Exam Details' })
+    }
+    return crumbs
+  }
+
+  return []
 }
 
 function getInitials(user) {
@@ -123,6 +157,27 @@ function ProfilePopup({ user, roleLabel, onClose }) {
 }
 
 /* ------------------------------------------------------------------ */
+/*             page -> layout contextual metadata (sidebar)           */
+/* ------------------------------------------------------------------ */
+/*
+ * Pages opt into a contextual sidebar (breadcrumb trail beyond the
+ * current page, and/or a list of links scoped to the active section)
+ * by calling useSetPageMeta from within the page component. Pages that
+ * don't call it get no sidebar at all, so the content area gets the
+ * full window width instead of reserving space nothing is using.
+ */
+const PageMetaContext = createContext(null)
+
+export function useSetPageMeta(meta, deps = []) {
+  const setPageMeta = useContext(PageMetaContext)
+  useEffect(() => {
+    setPageMeta?.(meta)
+    return () => setPageMeta?.(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+/* ------------------------------------------------------------------ */
 /*                              layout                                */
 /* ------------------------------------------------------------------ */
 
@@ -131,51 +186,54 @@ export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [showProfile, setShowProfile] = useState(false)
+  const [pageMeta, setPageMeta] = useState(null)
 
-  const navGroups = role === 'admin' ? ADMIN_NAV : INSTRUCTOR_NAV
+  const navLinks = role === 'admin' ? ADMIN_LINKS : INSTRUCTOR_LINKS
   const initials = getInitials(user)
   const displayName = user ? `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() : ''
   const roleLabel = role === 'admin' ? 'Administrator' : 'Instructor'
-  const pageTitle = getPageTitle(location.pathname)
+  const isTopLevel = TOP_LEVEL_PATHS.has(location.pathname)
+  const breadcrumb = pageMeta?.breadcrumb ?? (isTopLevel ? [] : getDefaultBreadcrumb(location.pathname))
+  const sidebarItems = pageMeta?.sidebarItems ?? []
+  const showSidebar = !isTopLevel || sidebarItems.length > 0
+  const title = pageMeta?.title ?? getDefaultTitle(location.pathname)
+
+  useEffect(() => {
+    document.title = title === 'Capstone' ? 'Capstone' : `${title} · Capstone`
+  }, [title])
 
   function handleLogout() {
     logout()
     navigate('/login')
   }
 
+  const outletContext = useMemo(() => ({ setPageMeta }), [])
+
   return (
     <div className={styles.shell}>
-      {/* -------------------------- sidebar -------------------------- */}
-      <aside className={styles.sidebar}>
-        <div className={styles.sidebarLogo}>
-          <div className={styles.sidebarLogoIcon}>EF</div>
-          <div className={styles.sidebarLogoText}>
-            ExamForge
-            <span>{roleLabel}</span>
-          </div>
+      {/* -------------------------- top bar -------------------------- */}
+      <header className={styles.topbar}>
+        <div className={styles.brand}>
+          <div className={styles.brandIcon}>C</div>
+          <span className={styles.brandText}>Capstone</span>
         </div>
 
-        <nav aria-label="Sidebar" className={styles.sidebarNav}>
-          {navGroups.map(({ section, items }) => (
-            <div key={section} className={styles.navSection}>
-              <div className={styles.navSectionLabel}>{section}</div>
-              {items.map(({ label, to, icon }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  className={({ isActive }) =>
-                    `${styles.navItem}${isActive ? ' ' + styles.active : ''}`
-                  }
-                >
-                  <NavIcon path={icon} />
-                  {label}
-                </NavLink>
-              ))}
-            </div>
+        <nav aria-label="Primary" className={styles.topNav}>
+          {navLinks.map(({ label, to, icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                `${styles.navItem}${isActive ? ' ' + styles.active : ''}`
+              }
+            >
+              <NavIcon path={icon} />
+              {label}
+            </NavLink>
           ))}
         </nav>
 
-        <div className={styles.sidebarBottom}>
+        <div className={styles.topbarRight}>
           <button
             type="button"
             className={styles.profileTrigger}
@@ -192,19 +250,66 @@ export default function Layout() {
             Log out
           </button>
         </div>
-      </aside>
+      </header>
 
       {showProfile && (
         <ProfilePopup user={user} roleLabel={roleLabel} onClose={() => setShowProfile(false)} />
       )}
 
-      {/* --------------------------- main --------------------------- */}
-      <div className={styles.mainArea}>
-        <header className={styles.topbar}>
-          <div className={styles.topbarTitle}>{pageTitle}</div>
-        </header>
-        <main className={styles.contentArea}>
-          <Outlet />
+      {/* --------------------------- body ----------------------------- */}
+      <div className={styles.body}>
+        {showSidebar && (
+          <aside className={styles.sidebar} aria-label="Section navigation">
+            <button type="button" className={styles.backBtn} onClick={() => navigate(-1)}>
+              <NavIcon path="M12 15l-5-5 5-5M7 10h8" />
+              Back
+            </button>
+
+            {breadcrumb.length > 0 && (
+              <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+                {breadcrumb.map((crumb, i) => (
+                  <div key={i} className={styles.breadcrumbItem}>
+                    {crumb.to ? (
+                      <NavLink to={crumb.to} className={styles.breadcrumbLink}>{crumb.label}</NavLink>
+                    ) : (
+                      <span className={styles.breadcrumbCurrent}>{crumb.label}</span>
+                    )}
+                  </div>
+                ))}
+              </nav>
+            )}
+
+            {sidebarItems.length > 0 && (
+              <div className={styles.sidebarSection}>
+                <div className={styles.navSectionLabel}>{pageMeta?.sidebarTitle ?? 'On this page'}</div>
+                {sidebarItems.map(({ label, to, icon, onClick }) => (
+                  onClick ? (
+                    <button key={label} type="button" className={styles.sidebarNavItem} onClick={onClick}>
+                      {icon && <NavIcon path={icon} />}
+                      {label}
+                    </button>
+                  ) : (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      className={({ isActive }) =>
+                        `${styles.sidebarNavItem}${isActive ? ' ' + styles.active : ''}`
+                      }
+                    >
+                      {icon && <NavIcon path={icon} />}
+                      {label}
+                    </NavLink>
+                  )
+                ))}
+              </div>
+            )}
+          </aside>
+        )}
+
+        <main className={`${styles.contentArea}${showSidebar ? '' : ' ' + styles.contentAreaFull}`}>
+          <PageMetaContext.Provider value={setPageMeta}>
+            <Outlet context={outletContext} />
+          </PageMetaContext.Provider>
         </main>
       </div>
     </div>
