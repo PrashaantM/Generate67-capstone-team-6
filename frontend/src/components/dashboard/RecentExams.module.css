@@ -4,13 +4,24 @@
   border-radius: var(--radius);
   padding: 24px;
   box-shadow: var(--shadow-sm);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px 0;
 }
 
 .heading {
   font-size: 16px;
   font-weight: 600;
   color: var(--text);
-  margin: 0 0 16px 0;
+  margin: 0;
 }
 
 .list {
@@ -19,6 +30,8 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .row {
@@ -104,21 +117,15 @@
   color: #fff;
 }
 
-/* ── footer ── */
-
-.footer {
-  margin-top: 16px;
-  text-align: right;
-}
-
 .viewAllLink {
   background: none;
   border: none;
   color: var(--primary);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   padding: 0;
+  white-space: nowrap;
 }
 
 .viewAllLink:hover {

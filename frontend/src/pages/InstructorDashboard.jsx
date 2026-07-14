@@ -110,19 +110,10 @@ export default function InstructorDashboard () {
           )}
         </div>
 
-        {/* ── primary + secondary CTAs ── */}
+        {/* ── primary CTA (an action, not a nav shortcut — those live in the top bar) ── */}
         <div className={styles.ctaRow}>
           <button type="button" className={styles.primaryCta} onClick={() => navigate('/exams/new')}>
             + Create New Exam
-          </button>
-          <button type="button" className={styles.secondaryCta} onClick={() => navigate('/question-banks')}>
-            Question Bank
-          </button>
-          <button type="button" className={styles.secondaryCta} onClick={() => navigate('/results/upload')}>
-            Import Results
-          </button>
-          <button type="button" className={styles.secondaryCta} onClick={() => navigate('/exams')}>
-            Analytics
           </button>
         </div>
       </div>
@@ -143,35 +134,21 @@ export default function InstructorDashboard () {
         <StatCard label="Question Banks" value={bankCount} accentColor="var(--primary-h)" />
       </div>
 
-      {/* ── recent/draft exams + course overview ── */}
+      {/* ── recent/draft exams, upcoming exams, active courses — three equal columns that fill the rest of the window ── */}
       {!loading && !error && (
         <div className={styles.mainGrid}>
           <RecentExams />
-          <div className={styles.sidebarColumn}>
-            <CourseSummaryCard courses={stats?.courses ?? []} />
-            <button
-              type="button"
-              className={styles.analyticsTeaser}
-              onClick={() => navigate('/exams')}
-            >
-              <span className={styles.analyticsTeaserTitle}>View Analytics →</span>
-              <span className={styles.analyticsTeaserDesc}>
-                See score breakdowns and question performance for any finalized exam.
-              </span>
-            </button>
-          </div>
+          <UpcomingExams />
+          <CourseSummaryCard courses={stats?.courses ?? []} />
         </div>
       )}
-
-      {/* ── upcoming exams detail list ── */}
-      <UpcomingExams />
 
       {/* ── getting started (first-time instructors only) ── */}
       {isFirstTime && (
         <div className={styles.gettingStarted}>
           <h2 className={styles.gsTitle}>Getting Started</h2>
           <p className={styles.gsDesc}>
-            Follow these three steps to run your first exam with Exam Forge.
+            Follow these three steps to run your first exam with Capstone.
           </p>
           <div className={styles.gsSteps}>
             <button type="button" className={styles.gsStep} onClick={() => navigate('/courses')}>

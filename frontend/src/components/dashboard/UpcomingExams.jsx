@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { fetchUpcomingExams } from '../../api/client'
 import styles from './UpcomingExams.module.css'
 
-const MAX_VISIBLE_EXAMS = 5
-
 const STATUS_LABEL = {
   scheduled: 'Scheduled',
   'in-progress': 'In Progress',
@@ -56,11 +54,16 @@ export default function UpcomingExams() {
     load()
   }, [load])
 
-  const visibleExams = exams.slice(0, MAX_VISIBLE_EXAMS)
-
   return (
     <section className={styles.section} aria-label="Upcoming exams">
-      <h2 className={styles.heading}>Upcoming Exams</h2>
+      <div className={styles.headingRow}>
+        <h2 className={styles.heading}>Upcoming Exams</h2>
+        {!loading && !error && exams.length > 0 && (
+          <button type="button" className={styles.viewAllLink} onClick={() => navigate('/exams')}>
+            View all
+          </button>
+        )}
+      </div>
 
       {loading && (
         <div className={styles.skeleton} aria-busy="true" aria-label="Loading upcoming exams">
@@ -82,46 +85,25 @@ export default function UpcomingExams() {
       )}
 
       {!loading && !error && exams.length > 0 && (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th className={styles.th}>Exam</th>
-              <th className={styles.th}>Date</th>
-              <th className={styles.th}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleExams.map((exam) => (
-              <tr
-                key={exam.exam_id}
-                className={styles.row}
-                onClick={() => navigate(`/exams/${exam.exam_id}`)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && navigate(`/exams/${exam.exam_id}`)}
-                aria-label={`View exam: ${exam.exam_title}`}
-              >
-                <td className={styles.td}>{exam.exam_title}</td>
-                <td className={styles.td}>{formatDate(exam.exam_date)}</td>
-                <td className={styles.td}>
-                  <StatusBadge status={exam.display_status} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      {!loading && !error && exams.length > MAX_VISIBLE_EXAMS && (
-        <div className={styles.footer}>
-          <button
-            type="button"
-            className={styles.viewAllLink}
-            onClick={() => navigate('/exams')}
-          >
-            View all {exams.length} exams
-          </button>
-        </div>
+        <ul className={styles.list}>
+          {exams.map((exam) => (
+            <li
+              key={exam.exam_id}
+              className={styles.row}
+              onClick={() => navigate(`/exams/${exam.exam_id}`)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && navigate(`/exams/${exam.exam_id}`)}
+              aria-label={`View exam: ${exam.exam_title}`}
+            >
+              <div className={styles.rowMain}>
+                <span className={styles.title}>{exam.exam_title}</span>
+                <span className={styles.date}>{formatDate(exam.exam_date)}</span>
+              </div>
+              <StatusBadge status={exam.display_status} />
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )

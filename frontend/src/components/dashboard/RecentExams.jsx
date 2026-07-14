@@ -5,8 +5,6 @@ import StatusBadge from '../common/StatusBadge'
 import EmptyState from '../common/EmptyState'
 import styles from './RecentExams.module.css'
 
-const MAX_VISIBLE_EXAMS = 5
-
 function sortRecentFirst (exams) {
   return [...exams].sort((a, b) => {
     if (a.status === 'draft' && b.status !== 'draft') return -1
@@ -39,11 +37,16 @@ export default function RecentExams () {
     load()
   }, [load])
 
-  const visibleExams = exams.slice(0, MAX_VISIBLE_EXAMS)
-
   return (
     <section className={styles.section} aria-label="Recent and draft exams">
-      <h2 className={styles.heading}>Recent &amp; Draft Exams</h2>
+      <div className={styles.headingRow}>
+        <h2 className={styles.heading}>Recent &amp; Draft Exams</h2>
+        {!loading && !error && exams.length > 0 && (
+          <button type="button" className={styles.viewAllLink} onClick={() => navigate('/exams')}>
+            View all
+          </button>
+        )}
+      </div>
 
       {loading && (
         <div className={styles.skeleton} aria-busy="true" aria-label="Loading recent exams">
@@ -71,7 +74,7 @@ export default function RecentExams () {
 
       {!loading && !error && exams.length > 0 && (
         <ul className={styles.list}>
-          {visibleExams.map((exam) => (
+          {exams.map((exam) => (
             <li
               key={exam.exam_id}
               className={styles.row}
@@ -86,18 +89,6 @@ export default function RecentExams () {
             </li>
           ))}
         </ul>
-      )}
-
-      {!loading && !error && exams.length > MAX_VISIBLE_EXAMS && (
-        <div className={styles.footer}>
-          <button
-            type="button"
-            className={styles.viewAllLink}
-            onClick={() => navigate('/exams')}
-          >
-            View all {exams.length} exams
-          </button>
-        </div>
       )}
     </section>
   )

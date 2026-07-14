@@ -123,12 +123,13 @@ describe('populated screen', () => {
     expect(await screen.findByRole('button', { name: /create new exam/i })).toBeInTheDocument()
   })
 
-  it('renders secondary CTAs for question bank, results, and analytics', async () => {
+  it('does not duplicate the top nav with its own shortcut buttons', async () => {
     renderPage()
     await screen.findByText('3')
-    expect(screen.getByRole('button', { name: 'Question Bank' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Results' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Analytics' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Question Bank' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Results' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/view analytics/i)).not.toBeInTheDocument()
   })
 
   it('does not show the Getting Started wizard when data is populated', async () => {
