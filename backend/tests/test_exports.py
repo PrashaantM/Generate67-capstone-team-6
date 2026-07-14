@@ -1,5 +1,5 @@
 """
-Unit tests for the export endpoints (UR2.11 — PDF and DOCX download).
+Unit tests for the export endpoints (UR2.11 — PDF and DOCX download)...
 
 Endpoints under test:
     GET /api/v1/exports/{exam_id}/variants/{variant_id}/pdf
