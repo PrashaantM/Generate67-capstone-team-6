@@ -1,5 +1,8 @@
 # Admin-only endpoints for managing instructor accounts
 
+import logging
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_admin
@@ -7,19 +10,72 @@ from app.database import get_db
 from app.schemas.admin import (
     AdminStatsResponse,
     CreateInstructorRequest,
+    CreateInstructorResponse,
     InstructorResponse,
+    ResendActivationResponse,
     UpdateInstructorRequest,
 )
 from app.schemas.audit_log import AuditLogListResponse, AuditLogResponse
 from app.security.passwords import hash_password
+from app.services.account_activation import (
+    activation_code_expires_at,
+    activation_code_expiry_minutes,
+    build_activation_url,
+)
 from app.services.audit_log import write_audit_log
+from app.services.email_service import send_account_activation_email
+from app.services.otp import generate_otp_code, hash_otp_code
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
+async def _write_activation_code(db, user_id: int) -> str:
+    """
+    (Re)issue an activation code row for a pending instructor: invalidate
+    any outstanding code and store a fresh one. Returns the raw code —
+    sending it is a separate step (see _email_activation_code) so callers
+    can choose not to do it inside a DB transaction: SMTP can be slow, and
+    holding a transaction open for it risks exhausting the connection pool.
+    """
+    otp_code = generate_otp_code()
+    token_hash = hash_otp_code(otp_code)
+    expires_at = activation_code_expires_at()
+
+    await db.execute(
+        """
+        DELETE FROM account_activation_token
+        WHERE user_id = $1
+          AND used_at IS NULL
+        """,
+        user_id,
+    )
+    await db.execute(
+        """
+        INSERT INTO account_activation_token (user_id, token_hash, expires_at)
+        VALUES ($1, $2, $3)
+        """,
+        user_id,
+        token_hash,
+        expires_at,
+    )
+
+    return otp_code
+
+
+def _email_activation_code(email: str, otp_code: str) -> bool:
+    return send_account_activation_email(
+        email,
+        otp_code,
+        activation_code_expiry_minutes(),
+        build_activation_url(email),
+    )
+
+
 @router.post(
     "/users",
-    response_model=InstructorResponse,
+    response_model=CreateInstructorResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def create_instructor(
@@ -38,26 +94,41 @@ async def create_instructor(
         )
 
     admin_id = int(current_user["sub"])
-    password_hash = hash_password(payload.password)
+    # Instructors set their own password during activation, so the admin never
+    # sees or chooses one — this hash is unusable until then.
+    placeholder_password_hash = hash_password(secrets.token_urlsafe(32))
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO "user"
-            (first_name, last_name, email, password_hash, role,
-             is_active, department, created_by_user_id)
-        VALUES ($1, $2, $3, $4, 'instructor', $5, $6, $7)
-        RETURNING
-            user_id, first_name, last_name, email, role,
-            is_active, department, last_login, created_at
-        """,
-        payload.first_name,
-        payload.last_name,
-        payload.email,
-        password_hash,
-        payload.is_active,
-        payload.department,
-        admin_id,
-    )
+    # The user row and its activation code must be created atomically —
+    # otherwise a failure while issuing the code (e.g. a transient DB error)
+    # would leave a committed instructor account with no way to activate it.
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            INSERT INTO "user"
+                (first_name, last_name, email, password_hash, role,
+                 is_active, department, created_by_user_id, activated_at)
+            VALUES ($1, $2, $3, $4, 'instructor', $5, $6, $7, NULL)
+            RETURNING
+                user_id, first_name, last_name, email, role,
+                is_active, department, last_login, created_at, activated_at
+            """,
+            payload.first_name,
+            payload.last_name,
+            payload.email,
+            placeholder_password_hash,
+            payload.is_active,
+            payload.department,
+            admin_id,
+        )
+
+        otp_code = await _write_activation_code(db, row["user_id"])
+
+    activation_email_sent = _email_activation_code(row["email"], otp_code)
+    if not activation_email_sent:
+        logger.error(
+            "Activation email delivery failed for user_id=%s",
+            row["user_id"],
+        )
 
     await write_audit_log(
         db,
@@ -69,7 +140,48 @@ async def create_instructor(
         target_label=row["email"],
     )
 
-    return dict(row)
+    return {**dict(row), "activation_email_sent": activation_email_sent}
+
+
+@router.post(
+    "/users/{user_id}/resend-activation",
+    response_model=ResendActivationResponse,
+)
+async def resend_activation(
+    user_id: int,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    row = await db.fetchrow(
+        """
+        SELECT user_id, email
+        FROM "user"
+        WHERE user_id = $1
+          AND role = 'instructor'
+          AND activated_at IS NULL
+        """,
+        user_id,
+    )
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pending instructor account not found",
+        )
+
+    otp_code = await _write_activation_code(db, row["user_id"])
+    activation_email_sent = _email_activation_code(row["email"], otp_code)
+
+    await write_audit_log(
+        db,
+        action="admin.instructor.resend_activation",
+        success=activation_email_sent,
+        actor_user_id=int(current_user["sub"]),
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=row["email"],
+    )
+
+    return {"activation_email_sent": activation_email_sent}
 
 
 @router.get("/users", response_model=list[InstructorResponse])
@@ -81,7 +193,7 @@ async def list_instructors(
         """
         SELECT
             user_id, first_name, last_name, email, role,
-            is_active, department, last_login, created_at
+            is_active, department, last_login, created_at, activated_at
         FROM "user"
         WHERE role = 'instructor'
         ORDER BY created_at DESC
@@ -116,7 +228,7 @@ async def update_instructor(
         WHERE user_id = $1
         RETURNING
             user_id, first_name, last_name, email, role,
-            is_active, department, last_login, created_at
+            is_active, department, last_login, created_at, activated_at
         """,
         user_id,
         *updates.values(),
@@ -173,13 +285,16 @@ async def get_admin_stats(
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
+    # Bucketing must match InstructorAccounts.jsx's deriveStatus(): pending
+    # means "not yet activated", not "never logged in" — an instructor can
+    # activate their account and not log in again for a while.
     row = await db.fetchrow(
         """
         SELECT
-            COUNT(*)                                                     AS instructor_count,
-            COUNT(*) FILTER (WHERE is_active = TRUE AND last_login IS NULL)  AS pending_count,
-            COUNT(*) FILTER (WHERE is_active = TRUE AND last_login IS NOT NULL) AS active_count,
-            COUNT(*) FILTER (WHERE is_active = FALSE)                    AS inactive_count
+            COUNT(*)                                                       AS instructor_count,
+            COUNT(*) FILTER (WHERE is_active = TRUE AND activated_at IS NULL)     AS pending_count,
+            COUNT(*) FILTER (WHERE is_active = TRUE AND activated_at IS NOT NULL) AS active_count,
+            COUNT(*) FILTER (WHERE is_active = FALSE)                      AS inactive_count
         FROM "user"
         WHERE role = 'instructor'
         """

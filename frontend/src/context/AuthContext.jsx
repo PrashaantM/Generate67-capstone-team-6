@@ -14,8 +14,20 @@ function isTokenExpired(token) {
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem('token'))
-  const [role, setRole] = useState(() => localStorage.getItem('role'))
+  // sessionStorage (not localStorage) so each browser tab holds its own
+  // session — logging in as a different role/user in another tab doesn't
+  // clobber this one.
+  const [token, setToken] = useState(() => sessionStorage.getItem('token'))
+  const [role, setRole] = useState(() => sessionStorage.getItem('role'))
+  const [user, setUser] = useState(() => {
+    const stored = sessionStorage.getItem('user')
+    if (!stored) return null
+    try {
+      return JSON.parse(stored)
+    } catch {
+      return null
+    }
+  })
 
   useEffect(() => {
     if (token && isTokenExpired(token)) {
@@ -23,22 +35,26 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  function login(newToken, newRole) {
-    localStorage.setItem('token', newToken)
-    localStorage.setItem('role', newRole)
+  function login(newToken, newRole, newUser = null) {
+    sessionStorage.setItem('token', newToken)
+    sessionStorage.setItem('role', newRole)
+    sessionStorage.setItem('user', JSON.stringify(newUser))
     setToken(newToken)
     setRole(newRole)
+    setUser(newUser)
   }
 
   function logout() {
-    localStorage.removeItem('token')
-    localStorage.removeItem('role')
+    sessionStorage.removeItem('token')
+    sessionStorage.removeItem('role')
+    sessionStorage.removeItem('user')
     setToken(null)
     setRole(null)
+    setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ token, role, login, logout }}>
+    <AuthContext.Provider value={{ token, role, user, login, logout }}>
       {children}
     </AuthContext.Provider>
   )

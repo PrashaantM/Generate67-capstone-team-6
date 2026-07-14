@@ -1,5 +1,5 @@
 import { it, expect, beforeEach, vi } from 'vitest'
-import client, { setUnauthorizedHandler } from '../api/client'
+import client, { getBackendErrorMessage, setUnauthorizedHandler } from '../api/client'
 
 // Access the interceptor handlers registered when client.js was first imported
 const reqHandler  = client.interceptors.request.handlers[0].fulfilled
@@ -7,13 +7,13 @@ const resSuccess  = client.interceptors.response.handlers[0].fulfilled
 const resError    = client.interceptors.response.handlers[0].rejected
 
 beforeEach(() => {
-  localStorage.clear()
+  sessionStorage.clear()
   setUnauthorizedHandler(null)
 })
 
 // --- request interceptor ---
 it('authorization header attached when token exists', () => {
-  localStorage.setItem('token', 'my-token')
+  sessionStorage.setItem('token', 'my-token')
   const result = reqHandler({ headers: {} })
   expect(result.headers.Authorization).toBe('Bearer my-token')
 })
@@ -32,7 +32,7 @@ it('200 responses handled correctly', async () => {
 // --- response interceptor: 401 ---
 it('401 responses trigger logout', async () => {
   const handler = vi.fn()
-  localStorage.setItem('token', 'my-token')
+  sessionStorage.setItem('token', 'my-token')
   setUnauthorizedHandler(handler)
 
   await expect(
@@ -44,7 +44,7 @@ it('401 responses trigger logout', async () => {
 
 it('logout redirects correctly', async () => {
   let redirectTo = null
-  localStorage.setItem('token', 'my-token')
+  sessionStorage.setItem('token', 'my-token')
   setUnauthorizedHandler(() => {
     redirectTo = '/login'
   })
@@ -64,6 +64,18 @@ it('network errors handled gracefully', async () => {
 it('server errors propagated correctly', async () => {
   const err = { response: { status: 500, data: 'Internal Server Error' } }
   await expect(resError(err)).rejects.toEqual(err)
+})
+
+it('uses the fallback for a generic not found backend detail', () => {
+  const error = {
+    response: {
+      status: 404,
+      data: { detail: ' Not Found ' },
+    },
+  }
+
+  expect(getBackendErrorMessage(error, 'Unable to load the requested item.'))
+    .toBe('Unable to load the requested item.')
 })
 
 // --- exam builder API helpers ---

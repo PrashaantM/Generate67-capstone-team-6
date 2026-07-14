@@ -23,6 +23,15 @@ from app.schemas.roster import (
     RosterImportResponse,
     RosterImportRowError,
 )
+from app.services.roster_enrollment import (
+    RosterEnrollmentConflictError,
+    StudentEnrollmentInput,
+    enroll_student,
+    ensure_student_can_leave_roster,
+    enrollment_conflict_http,
+    import_enrollment_rows,
+    validate_enrollment_rows,
+)
 
 router = APIRouter(prefix="/offerings", tags=["roster"])
 
@@ -263,54 +272,7 @@ async def _validate_enrollment(
     offering_id: int,
     rows: list[tuple[int, dict[str, str]]],
 ) -> list[RosterImportRowError]:
-    errors: list[RosterImportRowError] = []
-
-    for csv_row_number, row in rows:
-        existing_email = await db.fetchrow(
-            'SELECT student_number FROM student WHERE lower(email) = lower($1)',
-            row["email"],
-        )
-        if existing_email and existing_email["student_number"] != row["student_number"]:
-            errors.append(
-                RosterImportRowError(
-                    row=csv_row_number,
-                    message="Email already in use by a different student",
-                )
-            )
-
-        existing = await db.fetchrow(
-            'SELECT student_id, email FROM student WHERE student_number = $1',
-            row["student_number"],
-        )
-        if existing is None:
-            continue
-
-        if existing["email"].lower() != row["email"].lower():
-            errors.append(
-                RosterImportRowError(
-                    row=csv_row_number,
-                    message="student_number already exists with a different email",
-                )
-            )
-            continue
-
-        already_enrolled = await db.fetchrow(
-            """
-            SELECT offering_roster_id FROM offering_roster
-            WHERE offering_id = $1 AND student_id = $2
-            """,
-            offering_id,
-            existing["student_id"],
-        )
-        if already_enrolled:
-            errors.append(
-                RosterImportRowError(
-                    row=csv_row_number,
-                    message="Student is already on this roster",
-                )
-            )
-
-    return errors
+    return await validate_enrollment_rows(db, offering_id, rows)
 
 
 async def _import_rows(
@@ -324,41 +286,7 @@ async def _import_rows(
     Preflight enrollment validation and writes must share one transaction so a
     failed row cannot leave students or roster links partially imported.
     """
-    added = 0
-
-    for _, row in rows:
-        existing = await db.fetchrow(
-            'SELECT student_id FROM student WHERE student_number = $1',
-            row["student_number"],
-        )
-
-        if existing:
-            student_id = existing["student_id"]
-        else:
-            created = await db.fetchrow(
-                """
-                INSERT INTO student (student_number, first_name, last_name, email)
-                VALUES ($1, $2, $3, $4)
-                RETURNING student_id
-                """,
-                row["student_number"],
-                row["first_name"],
-                row["last_name"],
-                row["email"],
-            )
-            student_id = created["student_id"]
-
-        await db.execute(
-            """
-            INSERT INTO offering_roster (offering_id, student_id)
-            VALUES ($1, $2)
-            """,
-            offering_id,
-            student_id,
-        )
-        added += 1
-
-    return added
+    return await import_enrollment_rows(db, offering_id, rows)
 
 
 @router.get("/{offering_id}/roster", response_model=list[RosterEntryResponse])
@@ -390,64 +318,19 @@ async def add_roster_entry(
         require_active=True,
     )
 
-    existing_email = await db.fetchrow(
-        'SELECT student_number FROM student WHERE lower(email) = lower($1)',
-        str(payload.email),
-    )
-    if existing_email and existing_email["student_number"] != payload.student_number:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Email already in use by a different student",
+    try:
+        student_id = await enroll_student(
+            db,
+            offering_id,
+            StudentEnrollmentInput(
+                student_number=payload.student_number,
+                first_name=payload.first_name,
+                last_name=payload.last_name,
+                email=str(payload.email),
+            ),
         )
-
-    existing = await db.fetchrow(
-        'SELECT student_id, email FROM student WHERE student_number = $1',
-        payload.student_number,
-    )
-
-    if existing:
-        if existing["email"].lower() != str(payload.email).lower():
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="student_number already exists with a different email",
-            )
-        student_id = existing["student_id"]
-    else:
-        created = await db.fetchrow(
-            """
-            INSERT INTO student (student_number, first_name, last_name, email)
-            VALUES ($1, $2, $3, $4)
-            RETURNING student_id
-            """,
-            payload.student_number,
-            payload.first_name,
-            payload.last_name,
-            str(payload.email),
-        )
-        student_id = created["student_id"]
-
-    already_enrolled = await db.fetchrow(
-        """
-        SELECT offering_roster_id FROM offering_roster
-        WHERE offering_id = $1 AND student_id = $2
-        """,
-        offering_id,
-        student_id,
-    )
-    if already_enrolled:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Student is already on this roster",
-        )
-
-    await db.execute(
-        """
-        INSERT INTO offering_roster (offering_id, student_id)
-        VALUES ($1, $2)
-        """,
-        offering_id,
-        student_id,
-    )
+    except RosterEnrollmentConflictError as exc:
+        raise enrollment_conflict_http(exc) from exc
 
     row = await db.fetchrow(
         """
@@ -539,6 +422,7 @@ async def remove_roster_entry(
     current_user: dict = Depends(require_instructor),
 ):
     await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    await ensure_student_can_leave_roster(db, offering_id, student_id)
 
     deleted = await db.fetchrow(
         """

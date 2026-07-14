@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { fetchRoster } from '../../api/roster'
-import { fetchVariants } from '../../api/variants'
+import { fetchVariants, formatVariantDisplayLabel } from '../../api/variants'
+import { getBackendErrorMessage } from '../../api/client'
 import {
   fetchVariantAssignments,
   upsertVariantAssignment,
@@ -42,8 +43,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
       setVariants(variantsData)
       setAssignments(assignmentsData)
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setLoadError(typeof detail === 'string' ? detail : 'Failed to load data')
+      setLoadError(getBackendErrorMessage(err, 'Failed to load data'))
       setStudents([])
       setVariants([])
       setAssignments([])
@@ -85,13 +85,12 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
       setSuccessMessage('Variant assigned successfully.')
       setEditingStudentId(null)
     } catch (err) {
-      const detail = err.response?.data?.detail
       if (err.response?.status === 403) {
         setActionError('You do not have permission to manage variant assignments for this exam.')
       } else if (err.response?.status === 404) {
         setActionError('Student not found on offering roster or variant does not belong to this exam.')
       } else {
-        setActionError(typeof detail === 'string' ? detail : 'Failed to assign variant.')
+        setActionError(getBackendErrorMessage(err, 'Failed to assign variant.'))
       }
     } finally {
       setSubmitting(false)
@@ -107,11 +106,10 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
       setAssignments((current) => current.filter((a) => a.student_id !== studentId))
       setSuccessMessage('Variant assignment removed.')
     } catch (err) {
-      const detail = err.response?.data?.detail
       if (err.response?.status === 404) {
         setActionError('Assignment not found.')
       } else {
-        setActionError(typeof detail === 'string' ? detail : 'Failed to remove assignment.')
+        setActionError(getBackendErrorMessage(err, 'Failed to remove assignment.'))
       }
     } finally {
       setSubmitting(false)
@@ -248,7 +246,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
                               onClick={() => handleAssignVariant(student.student_id, variant.variant_id)}
                               disabled={submitting}
                             >
-                              {variant.variant_label}
+                              {formatVariantDisplayLabel(variant)}
                             </button>
                           ))}
                           <button
@@ -262,7 +260,7 @@ export default function VariantAssignmentPanel({ examId, offeringId, examStatus 
                         </div>
                       ) : assignedVariant ? (
                         <span className={styles.variantBadge}>
-                          Variant {assignedVariant.variant_label}
+                          {formatVariantDisplayLabel(assignedVariant)}
                         </span>
                       ) : (
                         <span className={styles.unassigned}>Not assigned</span>

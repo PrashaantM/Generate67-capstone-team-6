@@ -4,6 +4,7 @@ activation, so the two email/verification flows stay structurally identical.
 """
 
 import hashlib
+import inspect
 import secrets
 from datetime import datetime
 from typing import Awaitable, Callable
@@ -71,8 +72,13 @@ async def verify_and_lock_otp(
             and row["used_at"] is None
             and row["expires_at"] > now
             and row["attempt_count"] < MAX_OTP_ATTEMPTS
-            and extra_valid(row)
         )
+        if valid:
+            extra_result = extra_valid(row)
+            if inspect.isawaitable(extra_result):
+                extra_result = await extra_result
+            valid = bool(extra_result)
+
         otp_matches = valid and hash_otp_code(otp_code) == row["token_hash"]
 
         if valid and not otp_matches:

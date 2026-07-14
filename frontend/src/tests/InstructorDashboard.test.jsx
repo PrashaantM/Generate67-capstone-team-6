@@ -59,15 +59,15 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  localStorage.clear()
+  sessionStorage.clear()
   // Provide a logged-in instructor token so AuthProvider and greeting don't crash
   const token = makeJwt({
     sub: 'sarah@example.com',
     role: 'instructor',
     exp: Math.floor(Date.now() / 1000) + 3600,
   })
-  localStorage.setItem('token', token)
-  localStorage.setItem('role', 'instructor')
+  sessionStorage.setItem('token', token)
+  sessionStorage.setItem('role', 'instructor')
   client.get.mockResolvedValue({ data: POPULATED_STATS })
   // UpcomingExams renders inside the dashboard; keep it quiet in these tests
   fetchUpcomingExams.mockResolvedValue({ data: { exams: [], timestamp: '2026-07-05T12:00:00Z' } })

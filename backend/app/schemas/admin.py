@@ -12,7 +12,6 @@ class CreateInstructorRequest(BaseModel):
     first_name: str
     last_name: str
     email: EmailStr
-    password: str
     department: Optional[str] = None
     is_active: bool = True
 
@@ -22,13 +21,6 @@ class CreateInstructorRequest(BaseModel):
         if not v.strip():
             raise ValueError("must not be blank")
         return v.strip()
-
-    @field_validator("password")
-    @classmethod
-    def password_min_length(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("must be at least 8 characters")
-        return v
 
     @field_validator("department")
     @classmethod
@@ -48,6 +40,15 @@ class InstructorResponse(BaseModel):
     department: Optional[str]
     last_login: Optional[datetime]
     created_at: datetime
+    activated_at: Optional[datetime]
+
+
+class CreateInstructorResponse(InstructorResponse):
+    activation_email_sent: bool
+
+
+class ResendActivationResponse(BaseModel):
+    activation_email_sent: bool
 
 
 class UpdateInstructorRequest(BaseModel):

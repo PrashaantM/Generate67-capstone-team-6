@@ -3,24 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   duplicateExam,
   fetchExams,
+  getBackendErrorMessage,
   updateExam,
 } from '../api/client'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
 
-function getErrorMessage (error) {
-  const detail = error.response?.data?.detail
-
-  if (typeof detail === 'string') return detail
-
-  if (Array.isArray(detail)) {
-    return detail
-      .map(item => item.msg || item.message)
-      .filter(Boolean)
-      .join(' ')
-  }
-
-  return 'Failed to load exams. Please try again.'
+function getErrorMessage (error, fallback) {
+  return getBackendErrorMessage(error, fallback)
 }
 
 function formatDate (value) {
@@ -93,7 +83,7 @@ export default function ExamListView () {
       const response = await fetchExams()
       setExams(response.data || [])
     } catch (requestError) {
-      setError(getErrorMessage(requestError))
+      setError(getErrorMessage(requestError, 'Unable to load exams. Refresh the page and try again.'))
     } finally {
       setLoading(false)
     }
@@ -124,7 +114,7 @@ export default function ExamListView () {
     navigate(`/exams/${examId}/build`)
   }
 
-  function handleViewVariants (examId) {
+  function handleOpenExamDetails (examId) {
     navigate(`/exams/${examId}`)
   }
 
@@ -139,7 +129,12 @@ export default function ExamListView () {
       const response = await duplicateExam(examId)
       navigate(`/exams/${response.data.exam_id}/edit`)
     } catch (requestError) {
-      setError(getErrorMessage(requestError))
+      setError(
+        getErrorMessage(
+          requestError,
+          'Unable to duplicate this exam. It may have been deleted or you may no longer have access.'
+        )
+      )
     } finally {
       setSaving(false)
     }
@@ -161,7 +156,7 @@ export default function ExamListView () {
       }
       await loadExams()
     } catch (requestError) {
-      setError(getErrorMessage(requestError))
+      setError(getErrorMessage(requestError, 'Unable to archive this exam. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -259,6 +254,7 @@ export default function ExamListView () {
             <table className={styles.table} data-testid="exam-table" ref={tableRef}>
               <thead>
                 <tr>
+                  <th scope="col" className={styles.serialCell}>#</th>
                   <th>Exam</th>
                   <th>Date</th>
                   <th>Total Marks</th>
@@ -268,8 +264,9 @@ export default function ExamListView () {
               </thead>
 
               <tbody>
-                {filteredExams.map(exam => (
+                {filteredExams.map((exam, index) => (
                   <tr key={exam.exam_id}>
+                    <td className={styles.serialCell}>{index + 1}</td>
                     <td>{exam.exam_title}</td>
                     <td>{formatDate(exam.exam_date)}</td>
                     <td>{formatMarks(exam.total_marks)}</td>
@@ -326,18 +323,20 @@ export default function ExamListView () {
                                 </button>
                               </>
                             )}
-                            {(exam.status === 'finalized' || exam.status === 'published') && (
+                            {(exam.status === 'draft'
+                              || exam.status === 'finalized'
+                              || exam.status === 'published') && (
                               <button
                                 type="button"
                                 role="menuitem"
                                 className={styles.menuItem}
-                                aria-label={`Generate variants for ${exam.exam_title}`}
+                                aria-label={`View exam details for ${exam.exam_title}`}
                                 onClick={() => {
                                   setOpenMenu(null)
-                                  handleViewVariants(exam.exam_id)
+                                  handleOpenExamDetails(exam.exam_id)
                                 }}
                               >
-                                Generate Variants
+                                View Exam Details
                               </button>
                             )}
                             <button

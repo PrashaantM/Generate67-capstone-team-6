@@ -6,6 +6,7 @@ import { it, expect, beforeEach, vi } from 'vitest'
 vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamQuestions: vi.fn(),
+  fetchExamById: vi.fn(),
   bulkAttachExamQuestions: vi.fn(),
   deleteExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
@@ -13,15 +14,22 @@ vi.mock('../api/client', () => ({
   updateExamQuestion: vi.fn(),
 }))
 
+vi.mock('../api/courses', () => ({
+  fetchCourses: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
+}))
+
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
   fetchAvailableExamQuestions,
+  fetchExamById,
   fetchExamQuestions,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
 function renderBuilder(path = '/exams/5/build') {
@@ -75,6 +83,9 @@ const secondAttachedQuestion = {
 beforeEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
+  fetchExamById.mockResolvedValue({ data: { exam_id: 5, offering_id: 33 } })
+  fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_code: 'COSC 121' }] })
+  fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 33, section: '001' }] })
   fetchAvailableExamQuestions.mockResolvedValue({
     data: [
       {
@@ -148,6 +159,35 @@ it('loads available and attached exam questions', async () => {
 
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
+})
+
+it('loads course offerings in parallel when resolving the exam course', async () => {
+  let resolveFirstCourse
+  const firstCourseOfferings = new Promise(resolve => {
+    resolveFirstCourse = resolve
+  })
+
+  fetchCourses.mockResolvedValueOnce({
+    data: [
+      { course_id: 1, course_code: 'COSC 121' },
+      { course_id: 2, course_code: 'COSC 222' },
+    ],
+  })
+  fetchCourseOfferings
+    .mockReturnValueOnce(firstCourseOfferings)
+    .mockResolvedValueOnce({ data: [{ offering_id: 33, section: '001' }] })
+
+  renderBuilder()
+
+  await waitFor(() => {
+    expect(fetchCourseOfferings).toHaveBeenCalledTimes(2)
+  })
+  expect(fetchCourseOfferings).toHaveBeenNthCalledWith(1, 1)
+  expect(fetchCourseOfferings).toHaveBeenNthCalledWith(2, 2)
+
+  resolveFirstCourse({ data: [] })
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
 })
 
 it('bulk attaches selected questions with generated question number and default marks', async () => {

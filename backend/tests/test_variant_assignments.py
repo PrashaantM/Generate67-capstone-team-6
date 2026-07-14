@@ -48,6 +48,13 @@ ASSIGNMENT_ROW = {
     "assigned_at": "2026-06-18T12:00:00",
 }
 
+VARIANT_ROW = {
+    "variant_id": 3,
+    "variant_label": "1",
+    "generated_at": "2026-06-18T11:00:00",
+    "generation_id": 1,
+}
+
 
 def make_instructor_token(user_id: int = 2) -> str:
     return jwt.encode({"sub": str(user_id), "role": "instructor"}, SECRET_KEY, algorithm="HS256")
@@ -65,6 +72,16 @@ async def fake_transaction():
 def make_mock_db():
     db = AsyncMock()
     db.transaction = MagicMock(side_effect=fake_transaction)
+
+    async def fetch_side(query, *args):
+        # list assignments + enrich call both use db.fetch
+        if "FROM exam_variant" in query:
+            return [VARIANT_ROW]
+        if "FROM student_variant_assignment" in query:
+            return [ASSIGNMENT_ROW]
+        return []
+
+    db.fetch.side_effect = fetch_side
     return db
 
 
@@ -92,7 +109,7 @@ def client():
 
 @pytest.fixture(autouse=True)
 def _default_db():
-    with db_override(AsyncMock()):
+    with db_override(make_mock_db()):
         yield
 
 
@@ -134,7 +151,6 @@ class TestListVariantAssignments:
     def test_instructor_lists_assignments(self, client):
         mock_db = make_mock_db()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
-        mock_db.fetch.return_value = [ASSIGNMENT_ROW]
 
         with db_override(mock_db):
             response = client.get("/api/v1/exams/10/variant-assignments", headers=INSTRUCTOR_HEADERS)
@@ -144,6 +160,7 @@ class TestListVariantAssignments:
         assert len(body) == 1
         assert body[0]["variant_label"] == "1"
         assert body[0]["student_number"] == "12345678"
+        assert body[0]["version_number"] == 2
 
     def test_other_instructor_returns_404(self, client):
         mock_db = make_mock_db()

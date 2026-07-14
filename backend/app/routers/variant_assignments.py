@@ -15,6 +15,7 @@ from app.schemas.variant_assignments import (
     VariantAssignmentUpsert,
 )
 from app.services.exam_history_lock import lock_exam_history
+from app.services.variant_labels import attach_sequential_version_numbers
 
 router = APIRouter(prefix="/exams", tags=["variant-assignments"])
 
@@ -170,6 +171,28 @@ async def _fetch_assignment(db, assignment_id: int) -> dict:
     return dict(row)
 
 
+async def _enrich_assignments_with_version_numbers(db, exam_id: int, rows) -> list[dict]:
+    variant_rows = await db.fetch(
+        """
+        SELECT variant_id, variant_label, generated_at, generation_id
+        FROM exam_variant
+        WHERE exam_id = $1
+        """,
+        exam_id,
+    )
+    version_by_id = {
+        row["variant_id"]: row["version_number"]
+        for row in attach_sequential_version_numbers(variant_rows)
+    }
+
+    enriched: list[dict] = []
+    for row in rows:
+        payload = dict(row)
+        payload["version_number"] = version_by_id.get(payload["variant_id"])
+        enriched.append(payload)
+    return enriched
+
+
 @router.get(
     "/{exam_id}/variant-assignments",
     response_model=list[VariantAssignmentResponse],
@@ -187,7 +210,7 @@ async def list_variant_assignments(
         "ORDER BY s.last_name, s.first_name, s.student_number",
         exam_id,
     )
-    return [dict(row) for row in rows]
+    return await _enrich_assignments_with_version_numbers(db, exam_id, rows)
 
 
 @router.put(
@@ -228,7 +251,13 @@ async def upsert_variant_assignment(
             payload.variant_id,
         )
 
-        return await _fetch_assignment(db, row["assignment_id"])
+        return (
+            await _enrich_assignments_with_version_numbers(
+                db,
+                exam_id,
+                [await _fetch_assignment(db, row["assignment_id"])],
+            )
+        )[0]
 
 
 @router.delete(
