@@ -1,0 +1,205 @@
+.page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.section {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  background: #fff;
+}
+
+.section h3 {
+  margin: 0 0 0.35rem;
+}
+
+.section p {
+  margin: 0 0 0.85rem;
+  color: #4b5563;
+}
+
+.grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+}
+
+.errorText {
+  color: #b91c1c;
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0;
+}
+
+.warningText {
+  color: #92400e;
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0;
+}
+
+.successText {
+  color: #166534;
+  font-size: 0.9rem;
+}
+
+.section .bankSummary {
+  margin-bottom: 0.75rem;
+  color: #374151;
+}
+
+.poolList,
+.questionList {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.poolRow,
+.questionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 0.65rem 0.75rem;
+}
+
+.meta {
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.poolActions {
+  align-items: flex-end;
+  margin-top: 0;
+}
+
+.poolField {
+  flex: 1 1 260px;
+  min-width: min(260px, 100%);
+}
+
+.primary,
+.secondary,
+.danger {
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+}
+
+.primary {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.secondary {
+  border: 1px solid #9ca3af;
+  background: #fff;
+  color: #111827;
+}
+
+.danger {
+  border: 1px solid #dc2626;
+  background: #fff;
+  color: #dc2626;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.availabilityGrid {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.availabilityCell {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 0.65rem;
+  text-align: center;
+}
+
+.availabilityCell strong {
+  display: block;
+  font-size: 1.1rem;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 40;
+}
+
+.modal {
+  width: min(720px, 100%);
+  max-height: 85vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.modalHeader h3 {
+  margin: 0;
+}
+
+.previewList {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.inlineErrors {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.inlineErrors ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}

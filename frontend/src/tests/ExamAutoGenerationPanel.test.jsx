@@ -1,0 +1,183 @@
+import React from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../api/client', () => ({
+  autoGenerateExamQuestions: vi.fn(),
+  bulkAttachExamQuestions: vi.fn(),
+  deleteExamQuestion: vi.fn(),
+  fetchExamConstructionConfig: vi.fn(),
+  fetchExamQuestionPools: vi.fn(),
+  fetchPoolAvailability: vi.fn(),
+  getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+  linkExamQuestionPool: vi.fn(),
+  previewExamSelection: vi.fn(),
+  saveExamConstructionConfig: vi.fn(),
+  unlinkExamQuestionPool: vi.fn(),
+  updateExam: vi.fn(),
+}))
+
+vi.mock('../api/question_bank', () => ({
+  fetchQuestionBanks: vi.fn(),
+}))
+
+import {
+  fetchExamConstructionConfig,
+  fetchExamQuestionPools,
+  fetchPoolAvailability,
+  previewExamSelection,
+  saveExamConstructionConfig,
+} from '../api/client'
+import { fetchQuestionBanks } from '../api/question_bank'
+import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
+import { validateDistribution } from '../components/exams/autoGenerationUtils'
+
+const baseAvailability = {
+  exam_id: 5,
+  questions_per_exam: 10,
+  difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+  linked_pools: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A' }],
+  total_available: 20,
+  available_by_difficulty: { easy: 8, medium: 8, hard: 4 },
+  required_by_difficulty: { easy: 3, medium: 5, hard: 2 },
+  is_valid: true,
+  warnings: [],
+  errors: [],
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchExamConstructionConfig.mockResolvedValue({
+    data: {
+      number_of_versions: 1,
+      questions_per_exam: 10,
+      shuffle_questions: true,
+      shuffle_answers: true,
+      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+    },
+  })
+  fetchExamQuestionPools.mockResolvedValue({
+    data: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A', created_at: '2026-07-11T00:00:00Z' }],
+  })
+  fetchQuestionBanks.mockResolvedValue({
+    data: [{ bank_id: 4, bank_name: 'Bank B' }],
+  })
+  fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
+  saveExamConstructionConfig.mockResolvedValue({ data: {} })
+  previewExamSelection.mockResolvedValue({
+    data: {
+      is_valid: true,
+      total_questions: 10,
+      total_marks: 18,
+      questions_by_difficulty: { easy: 3, medium: 5, hard: 2 },
+      available_by_difficulty: baseAvailability.available_by_difficulty,
+      required_by_difficulty: baseAvailability.required_by_difficulty,
+      sample_questions: [],
+      warnings: [],
+      errors: [],
+    },
+  })
+})
+
+describe('autoGenerationUtils', () => {
+  it('requires distribution total to match questions per exam', () => {
+    expect(validateDistribution(10, { easy: 3, medium: 5, hard: 2 })).toEqual([])
+    expect(validateDistribution(10, { easy: 3, medium: 3, hard: 2 })).toContain(
+      'Difficulty counts must add up to 10 (currently 8).'
+    )
+  })
+})
+
+describe('ExamAutoGenerationPanel', () => {
+  it('renders auto-generation sections and validates distribution inline', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[
+          {
+            question_id: 11,
+            bank_id: 3,
+            bank_name: 'Bank A',
+            question_text: 'Sample question',
+            difficulty: 'easy',
+            option_count: 4,
+          },
+        ]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    expect(await screen.findByText('Difficulty Distribution')).toBeInTheDocument()
+    expect(screen.getByText('Question Pools')).toBeInTheDocument()
+    expect(screen.getByText('Mandatory Questions')).toBeInTheDocument()
+
+    fireEvent.change(document.getElementById('distribution-easy'), {
+      target: { value: '1' },
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Difficulty counts must add up to 10 (currently 8).')
+      ).toBeInTheDocument()
+    })
+  })
+
+  it('places question pools below availability and labels mixed banks and questions', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[
+          {
+            question_id: 12,
+            bank_id: 3,
+            bank_name: 'Bank A',
+            question_text: 'Unclassified question',
+            difficulty: null,
+            option_count: 4,
+          },
+        ]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    const availabilityHeading = await screen.findByText('Pool Availability')
+    const poolsHeading = screen.getByText('Question Pools')
+    const availabilitySection = availabilityHeading.closest('section')
+    const poolsSection = poolsHeading.closest('section')
+
+    expect(availabilitySection.nextElementSibling).toBe(poolsSection)
+    expect(availabilitySection).toHaveTextContent(
+      'Banks available to link: 0 easy · 0 medium · 0 hard · 1 mixed'
+    )
+    expect(screen.getByText('unclassified questions')).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Bank B (Mixed)' })).toBeInTheDocument()
+    expect(poolsSection).toHaveTextContent('Mixed bank')
+  })
+
+  it('opens preview modal when preview selection succeeds', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview selection' }))
+
+    await waitFor(() => {
+      expect(saveExamConstructionConfig).toHaveBeenCalled()
+      expect(previewExamSelection).toHaveBeenCalled()
+      expect(screen.getByText('Generation Preview')).toBeInTheDocument()
+    })
+  })
+})

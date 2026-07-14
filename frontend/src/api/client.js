@@ -16,6 +16,9 @@ export function getBackendErrorMessage(error, fallback = 'Something went wrong.'
   const detail = error?.response?.data?.detail
 
   if (typeof detail === 'string') {
+    if (detail.trim().toLowerCase() === 'not found') {
+      return fallback
+    }
     return detail
   }
 
@@ -46,6 +49,10 @@ export function getBackendErrorMessage(error, fallback = 'Something went wrong.'
 
   if (typeof error?.response?.data?.message === 'string') {
     return error.response.data.message
+  }
+
+  if (!error?.response) {
+    return 'Unable to reach the server. Check your connection and try again.'
   }
 
   return fallback
@@ -211,4 +218,28 @@ export function fetchExamConstructionConfig(examId) {
 
 export function saveExamConstructionConfig(examId, payload) {
   return client.put(`/exams/${examId}/construction-config`, payload)
+}
+
+export function fetchExamQuestionPools(examId) {
+  return client.get(`/exams/${examId}/question-pools`)
+}
+
+export function linkExamQuestionPool(examId, payload) {
+  return client.post(`/exams/${examId}/question-pools`, payload)
+}
+
+export function unlinkExamQuestionPool(examId, poolId) {
+  return client.delete(`/exams/${examId}/question-pools/${poolId}`)
+}
+
+export function fetchPoolAvailability(examId) {
+  return client.get(`/exams/${examId}/pool-availability`)
+}
+
+export function previewExamSelection(examId, payload = {}) {
+  return client.post(`/exams/${examId}/preview-selection`, payload)
+}
+
+export function autoGenerateExamQuestions(examId, payload = {}) {
+  return client.post(`/exams/${examId}/auto-generate`, payload)
 }

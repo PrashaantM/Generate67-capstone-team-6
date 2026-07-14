@@ -118,7 +118,7 @@ it('renders create exam metadata form with latest offering prefilled', async () 
   renderPage()
 
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
-  expect(screen.getByLabelText(/Course Offering/)).toHaveValue('33')
+  expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('33')
   expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
 })
 
@@ -187,7 +187,7 @@ it('shows backend validation message when exam creation fails', async () => {
   createExam.mockRejectedValue({
     response: {
       data: {
-        detail: 'An exam with this title already exists for this offering.',
+        detail: 'An exam named "Feature 11 Demo Exam" already exists for this course offering. Choose a different title.',
       },
     },
   })
@@ -205,7 +205,28 @@ it('shows backend validation message when exam creation fails', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('An exam with this title already exists for this offering.')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'An exam named "Feature 11 Demo Exam" already exists for this course offering. Choose a different title.'
+  )
+})
+
+it('rejects an existing exam title for the selected offering before submitting', async () => {
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+  fireEvent.change(screen.getByLabelText(/Course Offering/), {
+    target: { value: '32' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: ' feature 11 demo exam ' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'An exam named "feature 11 demo exam" already exists for this course offering. Choose a different title.'
+  )
+  expect(createExam).not.toHaveBeenCalled()
 })
 
 it('requires an exam title before creating', async () => {

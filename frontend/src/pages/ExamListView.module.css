@@ -191,6 +191,12 @@
   text-transform: uppercase;
 }
 
+.table .serialCell {
+  width: 3rem;
+  color: #6b7280;
+  text-align: center;
+}
+
 .titleCell strong {
   display: block;
 }

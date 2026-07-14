@@ -17,6 +17,11 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => {
+    const detail = error?.response?.data?.detail
+    if (typeof detail === 'string' && detail.toLowerCase() !== 'not found') return detail
+    return fallback
+  }),
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),
 }))
@@ -83,6 +88,8 @@ describe('ExamListView Component', () => {
     expect(screen.getByText('100')).toBeInTheDocument()
     expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
     expect(screen.getByTestId('exam-table')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '#' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: '1' })).toBeInTheDocument()
   })
 
   it('renders polished exam list with builder actions', async () => {
@@ -125,7 +132,7 @@ describe('ExamListView Component', () => {
 
     renderWithRouter(<ExamListView />)
 
-    const errorMsg = await screen.findByText('Failed to load exams. Please try again.')
+    const errorMsg = await screen.findByText('Unable to load exams. Refresh the page and try again.')
     expect(errorMsg).toBeInTheDocument()
   })
 
@@ -222,6 +229,22 @@ describe('ExamListView Component', () => {
       expect(api.duplicateExam).toHaveBeenCalledWith(101)
     })
     expect(mockNavigate).toHaveBeenCalledWith('/exams/202/edit')
+  })
+
+  it('shows actionable feedback when duplication returns a generic not-found error', async () => {
+    api.duplicateExam.mockRejectedValue({
+      response: { status: 404, data: { detail: 'Not Found' } },
+    })
+
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    openMenu('Math Final')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate Math Final' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to duplicate this exam. It may have been deleted or you may no longer have access.'
+    )
   })
 
   it('archives an exam and refreshes the list', async () => {
