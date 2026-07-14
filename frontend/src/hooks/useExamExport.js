@@ -43,6 +43,8 @@ export default function useExamExport (examId) {
     setVariants([])
     setError('')
     setLastDownloadedFormat(null)
+    setVariantsLoading(false)
+    setDownloading(null)
     loadVariants()
   }, [loadVariants])
 

@@ -7,8 +7,15 @@ const STATUS_FILTERS = [
   { label: 'All', value: 'all' },
   { label: 'Finalized', value: 'finalized' },
   { label: 'Draft', value: 'draft' },
+  { label: 'Exported', value: 'published' },
   { label: 'Archived', value: 'archived' },
 ]
+
+const STATUS_NOTES = {
+  draft: 'This exam is still a draft — questions, marks, or variants may still change before it’s finalized. What you download now may not match the final version.',
+  published: 'This exam has already been exported — you’re downloading the same finalized version that was previously distributed.',
+  archived: 'This exam is archived — you’re exporting a historical copy, not an active exam.',
+}
 
 export default function ExportsPage() {
   const [exams, setExams] = useState([])
@@ -103,11 +110,9 @@ export default function ExportsPage() {
                 )}
               </div>
 
-              {selectedExam && selectedExam.status !== 'finalized' && (
+              {selectedExam && STATUS_NOTES[selectedExam.status] && (
                 <p className={styles.statusNote}>
-                  {selectedExam.status === 'draft'
-                    ? 'This exam is still a draft — questions, marks, or variants may still change before it’s finalized. What you download now may not match the final version.'
-                    : 'This exam is archived — you’re exporting a historical copy, not an active exam.'}
+                  {STATUS_NOTES[selectedExam.status]}
                 </p>
               )}
             </div>
