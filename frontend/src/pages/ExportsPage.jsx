@@ -1,23 +1,27 @@
 import React, { useEffect, useState } from 'react'
-import { downloadExport, fetchExams, fetchVariants } from '../api/client'
+import { fetchExams } from '../api/client'
+import ExamExportPanel from '../components/exams/ExamExportPanel'
 import styles from './ExportsPage.module.css'
 
 const STATUS_FILTERS = [
   { label: 'All', value: 'all' },
   { label: 'Finalized', value: 'finalized' },
   { label: 'Draft', value: 'draft' },
+  { label: 'Exported', value: 'published' },
   { label: 'Archived', value: 'archived' },
 ]
 
+const STATUS_NOTES = {
+  draft: 'This exam is still a draft — questions, marks, or variants may still change before it’s finalized. What you download now may not match the final version.',
+  published: 'This exam has already been exported — you’re downloading the same finalized version that was previously distributed.',
+  archived: 'This exam is archived — you’re exporting a historical copy, not an active exam.',
+}
+
 export default function ExportsPage() {
   const [exams, setExams] = useState([])
-  const [variants, setVariants] = useState([])
   const [selectedExamId, setSelectedExamId] = useState('')
-  const [selectedVariantId, setSelectedVariantId] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [examsLoading, setExamsLoading] = useState(true)
-  const [variantsLoading, setVariantsLoading] = useState(false)
-  const [downloading, setDownloading] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -28,38 +32,7 @@ export default function ExportsPage() {
   }, [])
 
   function handleExamChange(e) {
-    const examId = e.target.value
-    setSelectedExamId(examId)
-    setSelectedVariantId('')
-    setVariants([])
-    setError('')
-
-    if (!examId) return
-
-    setVariantsLoading(true)
-    fetchVariants(examId)
-      .then(res => {
-        if (res.data.length === 0) {
-          setError('This exam has no generated variants. Generate variants in the Exam Detail page first.')
-        }
-        setVariants(res.data)
-      })
-      .catch(() => setError('Failed to load variants for this exam.'))
-      .finally(() => setVariantsLoading(false))
-  }
-
-  async function handleDownload(format) {
-    if (!selectedExamId || !selectedVariantId) return
-    setDownloading(format)
-    setError('')
-    try {
-      await downloadExport(selectedExamId, selectedVariantId, format)
-    } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : `Failed to download ${format.toUpperCase()}.`)
-    } finally {
-      setDownloading(null)
-    }
+    setSelectedExamId(e.target.value)
   }
 
   const filteredExams = statusFilter === 'all'
@@ -71,115 +44,121 @@ export default function ExportsPage() {
     const nextFiltered = value === 'all' ? exams : exams.filter(e => e.status === value)
     if (!nextFiltered.some(e => String(e.exam_id) === selectedExamId)) {
       setSelectedExamId('')
-      setSelectedVariantId('')
-      setVariants([])
-      setError('')
     }
   }
 
-  const selectedVariant = variants.find(v => String(v.variant_id) === String(selectedVariantId))
+  const selectedExam = exams.find(exam => String(exam.exam_id) === selectedExamId)
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>UR2.11</p>
-          <h1 className={styles.title}>Export Exam</h1>
-          <p className={styles.description}>
-            Download an instructor copy of any generated exam variant. Exports include an answer key appendix.
-          </p>
-        </div>
+        <h1 className={styles.title}>Export Exam</h1>
+        <p className={styles.description}>
+          Download a ready-to-print instructor copy of a generated exam variant, with the answer key
+          included at the end of the file.
+        </p>
       </header>
 
       {error && <div className={styles.alertError}>{error}</div>}
 
-      <div className={styles.card}>
-        <div className={styles.fieldGroup}>
-          <label className={styles.label} htmlFor="exam-select">
-            Exam
-          </label>
-          <div className={styles.filterRow}>
-            {STATUS_FILTERS.map(f => (
-              <button
-                key={f.value}
-                className={`${styles.filterPill} ${statusFilter === f.value ? styles.filterPillActive : ''}`}
-                onClick={() => handleFilterChange(f.value)}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          {examsLoading ? (
-            <p className={styles.muted}>Loading exams…</p>
-          ) : (
-            <select
-              id="exam-select"
-              className={styles.select}
-              value={selectedExamId}
-              onChange={handleExamChange}
-            >
-              <option value="">— Select an exam —</option>
-              {filteredExams.map(exam => (
-                <option key={exam.exam_id} value={exam.exam_id}>
-                  {exam.exam_title}{' '}
-                  {exam.status !== 'finalized' ? `(${exam.status})` : ''}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+      <div className={styles.layout}>
+        <ol className={styles.steps}>
+          <li className={styles.step}>
+            <div className={styles.stepNum}>1</div>
+            <div className={styles.stepBody}>
+              <h2 className={styles.stepTitle}>Choose an exam</h2>
+              <p className={styles.stepHint}>
+                Filter by status first — it changes what you're exporting. <strong>Finalized</strong> exams
+                are locked, so their export is the final version students will see. <strong>Draft</strong> exams
+                can still change, so treat any export as a preview only. <strong>Archived</strong> exams are
+                read-only historical copies.
+              </p>
 
-        <div className={styles.fieldGroup}>
-          <label className={styles.label} htmlFor="variant-select">
-            Variant
-          </label>
-          {variantsLoading ? (
-            <p className={styles.muted}>Loading variants…</p>
-          ) : (
-            <select
-              id="variant-select"
-              className={styles.select}
-              value={selectedVariantId}
-              onChange={e => { setSelectedVariantId(e.target.value); setError('') }}
-              disabled={!selectedExamId || variants.length === 0}
-            >
-              <option value="">— Select a variant —</option>
-              {variants.map(v => (
-                <option key={v.variant_id} value={v.variant_id}>
-                  Variant {v.variant_label}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.label} htmlFor="exam-select">
+                  Exam
+                </label>
+                <div className={styles.filterRow}>
+                  {STATUS_FILTERS.map(f => (
+                    <button
+                      key={f.value}
+                      type="button"
+                      className={`${styles.filterPill} ${statusFilter === f.value ? styles.filterPillActive : ''}`}
+                      onClick={() => handleFilterChange(f.value)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                {examsLoading ? (
+                  <p className={styles.muted}>Loading exams…</p>
+                ) : (
+                  <select
+                    id="exam-select"
+                    className={styles.select}
+                    value={selectedExamId}
+                    onChange={handleExamChange}
+                  >
+                    <option value="">— Select an exam —</option>
+                    {filteredExams.map(exam => (
+                      <option key={exam.exam_id} value={exam.exam_id}>
+                        {exam.exam_title}{' '}
+                        {exam.status !== 'finalized' ? `(${exam.status})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
 
-        {selectedVariant && (
-          <div className={styles.variantMeta}>
-            <span className={styles.badge}>
-              Variant {selectedVariant.variant_label}
-            </span>
-            <span className={styles.muted}>
-              Status: {selectedVariant.status}
-            </span>
-          </div>
-        )}
+              {selectedExam && STATUS_NOTES[selectedExam.status] && (
+                <p className={styles.statusNote}>
+                  {STATUS_NOTES[selectedExam.status]}
+                </p>
+              )}
+            </div>
+          </li>
 
-        <div className={styles.actions}>
-          <button
-            className={styles.btnPdf}
-            disabled={!selectedVariantId || downloading !== null}
-            onClick={() => handleDownload('pdf')}
-          >
-            {downloading === 'pdf' ? 'Generating PDF…' : 'Download Instructor PDF with Answer Key'}
-          </button>
-          <button
-            className={styles.btnDocx}
-            disabled={!selectedVariantId || downloading !== null}
-            onClick={() => handleDownload('docx')}
-          >
-            {downloading === 'docx' ? 'Generating DOCX…' : 'Download Instructor DOCX with Answer Key'}
-          </button>
-        </div>
+          <li className={styles.step}>
+            <div className={styles.stepNum}>2</div>
+            <div className={styles.stepBody}>
+              <h2 className={styles.stepTitle}>Choose a variant &amp; download</h2>
+              <p className={styles.stepHint}>
+                Each variant is a separately shuffled version of this exam's questions and answer choices,
+                generated so students sitting side-by-side don't have matching papers. Pick the variant
+                whose instructor answer key you need, then download it as PDF or DOCX.
+              </p>
+
+              <ExamExportPanel examId={selectedExamId} />
+            </div>
+          </li>
+        </ol>
+
+        <aside className={styles.sidebar}>
+          <h3 className={styles.sidebarTitle}>How exporting works</h3>
+          <dl className={styles.sidebarList}>
+            <div className={styles.sidebarItem}>
+              <dt>Status</dt>
+              <dd>
+                Controls whether what you export is final. Only finalized exams are guaranteed not to
+                change after you download them.
+              </dd>
+            </div>
+            <div className={styles.sidebarItem}>
+              <dt>Variant</dt>
+              <dd>
+                A unique shuffled copy of the exam. Each variant needs its own export if you want that
+                specific version's answer key.
+              </dd>
+            </div>
+            <div className={styles.sidebarItem}>
+              <dt>PDF vs. DOCX</dt>
+              <dd>
+                Both include the instructor answer key at the end. Use DOCX if you need to edit the exam
+                text after downloading, PDF if you just need to print it.
+              </dd>
+            </div>
+          </dl>
+        </aside>
       </div>
     </div>
   )

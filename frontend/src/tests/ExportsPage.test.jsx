@@ -1,6 +1,6 @@
 import React from 'react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 import ExportsPage from '../pages/ExportsPage'
@@ -30,6 +30,12 @@ const ARCHIVED_EXAM = {
   status: 'archived',
 }
 
+const PUBLISHED_EXAM = {
+  exam_id: 13,
+  exam_title: 'Published Final',
+  status: 'published',
+}
+
 const VARIANT_A = { variant_id: 1, variant_label: '1', status: 'generated' }
 const VARIANT_B = { variant_id: 2, variant_label: '2', status: 'generated' }
 
@@ -43,7 +49,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM] })
+  api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM, PUBLISHED_EXAM] })
   api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
   api.downloadExport.mockResolvedValue(undefined)
 })
@@ -58,14 +64,17 @@ describe('ExportsPage — rendering', () => {
     expect(await screen.findByRole('heading', { name: /export exam/i })).toBeInTheDocument()
   })
 
-  it('renders the UR2.11 eyebrow label', async () => {
-    renderPage()
-    expect(await screen.findByText('UR2.11')).toBeInTheDocument()
-  })
-
   it('renders the description text', async () => {
     renderPage()
-    expect(await screen.findByText(/exports include an answer key appendix/i)).toBeInTheDocument()
+    expect(await screen.findByText(/answer key included at the end of the file/i)).toBeInTheDocument()
+  })
+
+  it('renders the how-exporting-works explainer sidebar', async () => {
+    renderPage()
+    const heading = await screen.findByText('How exporting works')
+    const sidebar = heading.closest('aside')
+    expect(within(sidebar).getByText('Status')).toBeInTheDocument()
+    expect(within(sidebar).getByText('Variant')).toBeInTheDocument()
   })
 
   it('renders the exam selector label', async () => {
@@ -94,11 +103,12 @@ describe('ExportsPage — rendering', () => {
 // ---------------------------------------------------------------------------
 
 describe('ExportsPage — filter pills', () => {
-  it('renders all four filter pills', async () => {
+  it('renders all five filter pills', async () => {
     renderPage()
     expect(await screen.findByRole('button', { name: 'All' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Finalized' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Draft' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Exported' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Archived' })).toBeInTheDocument()
   })
 
@@ -109,6 +119,16 @@ describe('ExportsPage — filter pills', () => {
     expect(select).toHaveTextContent('Midterm')
     expect(select).toHaveTextContent('Draft Quiz')
     expect(select).toHaveTextContent('Old Final')
+    expect(select).toHaveTextContent('Published Final')
+  })
+
+  it('filters to published exams when "Exported" is clicked', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Exported' }))
+    const select = screen.getByLabelText(/exam/i)
+    expect(select).toHaveTextContent('Published Final')
+    expect(select).not.toHaveTextContent('Midterm')
+    expect(select).not.toHaveTextContent('Old Final')
   })
 
   it('filters to finalized exams when "Finalized" is clicked', async () => {
@@ -163,6 +183,40 @@ describe('ExportsPage — filter pills', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finalized' }))
 
     expect(examSelect.value).toBe('10')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Status notes
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — status notes', () => {
+  it('shows an archived note for archived exams', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '12' } })
+
+    expect(await screen.findByText(/this exam is archived/i)).toBeInTheDocument()
+  })
+
+  it('shows a published note, not the archived note, for published exams', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '13' } })
+
+    expect(await screen.findByText(/this exam has already been exported/i)).toBeInTheDocument()
+    expect(screen.queryByText(/this exam is archived/i)).not.toBeInTheDocument()
+  })
+
+  it('shows no status note for finalized exams', async () => {
+    renderPage()
+    const examSelect = await screen.findByLabelText(/exam/i)
+    fireEvent.change(examSelect, { target: { value: '10' } })
+    await screen.findByLabelText(/variant/i)
+
+    expect(screen.queryByText(/this exam is archived/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/this exam is still a draft/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/this exam has already been exported/i)).not.toBeInTheDocument()
   })
 })
 
