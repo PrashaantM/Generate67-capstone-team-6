@@ -1,26 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
+import { decodeJwtPayload } from '../utils/jwt'
 import UpcomingExams from '../components/dashboard/UpcomingExams'
+import RecentExams from '../components/dashboard/RecentExams'
 import styles from './InstructorDashboard.module.css'
-import { CourseSummaryCard, QuestionBanksSummaryCard } from './SummaryCards'
+import { CourseSummaryCard } from './SummaryCards'
 
-
-// token helpers
-
-
-function decodePayload(token) {
-  try {
-    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    return JSON.parse(atob(part))
-  } catch {
-    return {}
-  }
-}
-
-function getDisplayName(token) {
+export function getDisplayName (token) {
   if (!token) return 'Instructor'
-  const payload = decodePayload(token)
+  const payload = decodeJwtPayload(token) ?? {}
   if (payload.first_name) return payload.first_name
   const emailLike = payload.email || payload.sub || ''
   if (!emailLike.includes('@')) return 'Instructor'
@@ -31,50 +21,25 @@ function getDisplayName(token) {
     : 'Instructor'
 }
 
-function getGreeting() {
+function getGreeting () {
   const hour = new Date().getHours()
   if (hour < 12) return 'Good morning'
   if (hour < 17) return 'Good afternoon'
   return 'Good evening'
 }
 
-
-
-
-
-
-// StatCard
-
-
-function StatCard({ label, value, sub, accentColor, iconBg, icon, subGreen }) {
+function StatCard ({ label, value, accentColor }) {
   return (
     <div className={styles.statCard} style={{ '--accent-color': accentColor }}>
-      <div className={styles.statHeader}>
-        <div className={styles.statLabel}>{label}</div>
-        <div className={styles.statIcon} style={{ background: iconBg }}>
-          {icon}
-        </div>
-      </div>
+      <div className={styles.statLabel}>{label}</div>
       <div className={styles.statValue}>{value}</div>
-      <div
-        className={styles.statSub}
-        style={{ color: subGreen ? 'var(--green)' : 'var(--text-3)' }}
-      >
-        {sub}
-      </div>
     </div>
   )
 }
 
-
-
-
-
-// InstructorDashboard 
-
-
-export default function InstructorDashboard() {
+export default function InstructorDashboard () {
   const { token } = useAuth()
+  const navigate = useNavigate()
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -103,17 +68,10 @@ export default function InstructorDashboard() {
     load()
   }, [load])
 
-
-  
-  const courseCount    = loading ? '—' : (stats?.course_count         ?? '—')
-  const questionCount  = loading ? '—' : (stats?.total_question_count ?? '—')
-  const examCount      = loading ? '—' : (stats?.upcoming_exam_count  ?? '—')
-  const bankCount      = loading ? '—' : (stats?.question_bank_count  ?? '—')
-
-  const courseSub   = loading ? '...' : (stats?.course_count         > 0 ? '↑ Active this term'     : 'No courses created yet')
-  const questionSub = loading ? '...' : (stats?.total_question_count > 0 ? '↑ Across all banks'     : 'No questions added yet')
-  const examSub     = loading ? '...' : (stats?.upcoming_exam_count  > 0 ? '↑ Scheduled ahead'      : 'Nothing scheduled')
-  const bankSub     = loading ? '...' : (stats?.question_bank_count  > 0 ? '↑ Banks available'      : 'No question banks yet')
+  const courseCount = loading ? '—' : (stats?.course_count ?? '—')
+  const questionCount = loading ? '—' : (stats?.total_question_count ?? '—')
+  const examCount = loading ? '—' : (stats?.upcoming_exam_count ?? '—')
+  const bankCount = loading ? '—' : (stats?.question_bank_count ?? '—')
 
   const isFirstTime =
     !loading && !error && stats !== null &&
@@ -146,6 +104,13 @@ export default function InstructorDashboard() {
             </p>
           )}
         </div>
+
+        {/* ── primary CTA (an action, not a nav shortcut — those live in the top bar) ── */}
+        <div className={styles.ctaRow}>
+          <button type="button" className={styles.primaryCta} onClick={() => navigate('/exams/new')}>
+            + Create New Exam
+          </button>
+        </div>
       </div>
 
       {/* ── error banner ── */}
@@ -156,62 +121,32 @@ export default function InstructorDashboard() {
         </div>
       )}
 
-      {/* ── stat cards ── */}
+      {/* ── stat strip ── */}
       <div className={styles.statGrid}>
-        <StatCard
-          label="ACTIVE COURSES"
-          value={courseCount}
-          sub={courseSub}
-          accentColor="var(--primary)"
-          iconBg="var(--primary-light)"
-          subGreen={stats?.course_count > 0}
-        />
-        <StatCard
-          label="TOTAL QUESTIONS"
-          value={questionCount}
-          sub={questionSub}
-          accentColor="var(--green)"
-          iconBg="var(--green-light)"
-          subGreen={stats?.total_question_count > 0}
-        />
-        <StatCard
-          label="UPCOMING EXAMS"
-          value={examCount}
-          sub={examSub}
-          accentColor="var(--amber)"
-          iconBg="var(--amber-light)"
-          subGreen={stats?.upcoming_exam_count > 0}
-        />
-        <StatCard
-          label="QUESTION BANKS"
-          value={bankCount}
-          sub={bankSub}
-          accentColor="#6366f1"
-          iconBg="#ede9fe"
-          subGreen={stats?.question_bank_count > 0}
-        />
+        <StatCard label="Active Courses" value={courseCount} accentColor="var(--primary)" />
+        <StatCard label="Total Questions" value={questionCount} accentColor="var(--green)" />
+        <StatCard label="Upcoming Exams" value={examCount} accentColor="var(--amber)" />
+        <StatCard label="Question Banks" value={bankCount} accentColor="var(--primary-h)" />
       </div>
 
-      {/* ── summary cards ── */}
+      {/* ── recent/draft exams, upcoming exams, active courses — three equal columns that fill the rest of the window ── */}
       {!loading && !error && (
-        <div className={styles.detailsGrid}>
+        <div className={styles.mainGrid}>
+          <RecentExams />
+          <UpcomingExams />
           <CourseSummaryCard courses={stats?.courses ?? []} />
-          <QuestionBanksSummaryCard banks={stats?.question_banks ?? []} />
         </div>
       )}
-
-      {/* ── upcoming exams detail list ── */}
-      <UpcomingExams />
 
       {/* ── getting started (first-time instructors only) ── */}
       {isFirstTime && (
         <div className={styles.gettingStarted}>
           <h2 className={styles.gsTitle}>Getting Started</h2>
           <p className={styles.gsDesc}>
-            Follow these three steps to run your first exam with ExamForge.
+            Follow these three steps to run your first exam with Capstone.
           </p>
           <div className={styles.gsSteps}>
-            <div className={styles.gsStep}>
+            <button type="button" className={styles.gsStep} onClick={() => navigate('/courses')}>
               <div className={styles.gsStepNum}>1</div>
               <div>
                 <div className={styles.gsStepTitle}>Create a Course</div>
@@ -219,9 +154,9 @@ export default function InstructorDashboard() {
                   Set up your course with a term, section, and student roster.
                 </div>
               </div>
-            </div>
+            </button>
             <div className={styles.gsDivider} />
-            <div className={styles.gsStep}>
+            <button type="button" className={styles.gsStep} onClick={() => navigate('/question-banks')}>
               <div className={styles.gsStepNum}>2</div>
               <div>
                 <div className={styles.gsStepTitle}>Build a Question Bank</div>
@@ -229,9 +164,9 @@ export default function InstructorDashboard() {
                   Add MCQ questions that can be reused across multiple exams.
                 </div>
               </div>
-            </div>
+            </button>
             <div className={styles.gsDivider} />
-            <div className={styles.gsStep}>
+            <button type="button" className={styles.gsStep} onClick={() => navigate('/exams/new')}>
               <div className={styles.gsStepNum}>3</div>
               <div>
                 <div className={styles.gsStepTitle}>Schedule an Exam</div>
@@ -239,7 +174,7 @@ export default function InstructorDashboard() {
                   Assign a question bank to a course offering and set an exam date.
                 </div>
               </div>
-            </div>
+            </button>
           </div>
         </div>
       )}

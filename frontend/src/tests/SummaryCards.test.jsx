@@ -51,13 +51,13 @@ describe('CourseSummaryCard', () => {
     it('renders active status badge', () => {
       renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       const activeRow = screen.getByText('Intro to CS').closest('li')
-      expect(within(activeRow).getByText('active')).toBeInTheDocument()
+      expect(within(activeRow).getByText('Active')).toBeInTheDocument()
     })
 
     it('renders archived status badge', () => {
       renderWithRouter(<CourseSummaryCard courses={MOCK_COURSES} />)
       const archivedRow = screen.getByText('Data Structures').closest('li')
-      expect(within(archivedRow).getByText('archived')).toBeInTheDocument()
+      expect(within(archivedRow).getByText('Archived')).toBeInTheDocument()
     })
 
     it('does not render the empty state message', () => {
@@ -167,13 +167,13 @@ describe('UpcomingExamsSummaryCard', () => {
     it('renders finalized badge on the correct exam row', () => {
       render(<UpcomingExamsSummaryCard exams={MOCK_EXAMS} />)
       const midtermRow = screen.getByText('Midterm 1').closest('li')
-      expect(within(midtermRow).getByText('finalized')).toBeInTheDocument()
+      expect(within(midtermRow).getByText('Finalized')).toBeInTheDocument()
     })
 
     it('renders draft badge on the correct exam row', () => {
       render(<UpcomingExamsSummaryCard exams={MOCK_EXAMS} />)
       const finalRow = screen.getByText('Final Exam').closest('li')
-      expect(within(finalRow).getByText('draft')).toBeInTheDocument()
+      expect(within(finalRow).getByText('Draft')).toBeInTheDocument()
     })
 
     it('does not render the empty state message', () => {
