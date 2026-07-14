@@ -74,7 +74,7 @@
 
 .input:focus {
   border-color: var(--primary);
-  background: #fff;
+  background: var(--surface);
 }
 
 .inputError {
@@ -112,12 +112,20 @@
   border: 1px solid var(--border);
 }
 
+.btnSecondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
 .btnDanger {
   background: var(--red-light);
   color: var(--red);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--red-light);
   padding: 6px 12px;
   font-size: 12px;
+}
+
+.btnDanger:hover:not(:disabled) {
+  box-shadow: var(--shadow-sm);
 }
 
 .btn:disabled {
@@ -152,13 +160,13 @@
 .alertError {
   background: var(--red-light);
   color: var(--red);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--red-light);
 }
 
 .alertSuccess {
   background: var(--green-light);
   color: var(--green);
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--green-light);
 }
 
 .errorList {
@@ -218,7 +226,7 @@
   width: fit-content;
   border: none;
   background: transparent;
-  color: #2563eb;
+  color: var(--primary);
   font-weight: 700;
   cursor: pointer;
   padding: 0;

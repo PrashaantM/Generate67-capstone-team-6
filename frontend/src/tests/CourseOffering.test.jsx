@@ -6,7 +6,6 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
-import CourseOfferingDetail from '../pages/CourseOfferingDetail'
 import {
   archiveCourseOffering,
   createCourseOffering,
@@ -15,6 +14,9 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
+import { fetchRoster } from '../api/roster'
+import { fetchQuestionBanks } from '../api/question_bank'
+import { fetchExams } from '../api/client'
 
 vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
@@ -24,6 +26,23 @@ vi.mock('../api/courses', () => ({
   archiveCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
 }))
+
+vi.mock('../api/roster', () => ({
+  fetchRoster: vi.fn(),
+  addRosterStudent: vi.fn(),
+}))
+
+vi.mock('../api/question_bank', () => ({
+  fetchQuestionBanks: vi.fn(),
+}))
+
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual('../api/client')
+  return {
+    ...actual,
+    fetchExams: vi.fn(),
+  }
+})
 
 const course = {
   course_id: 1,
@@ -61,82 +80,65 @@ function renderCourseDetail() {
     <MemoryRouter initialEntries={['/courses/1']}>
       <Routes>
         <Route path="/courses/:courseId" element={<CourseDetail />} />
-        <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
       </Routes>
     </MemoryRouter>
   )
 }
 
-function renderCourseOfferingDetail() {
-  return render(
-    <MemoryRouter initialEntries={['/courses/1/offerings/10']}>
-      <Routes>
-        <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
-      </Routes>
-    </MemoryRouter>
-  )
+async function openOfferingMenu(user) {
+  await user.click(await screen.findByRole('button', { name: 'Offering actions' }))
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   fetchCourse.mockResolvedValue({ data: course })
   fetchCourseOfferings.mockResolvedValue({ data: offerings })
+  fetchRoster.mockResolvedValue([])
+  fetchQuestionBanks.mockResolvedValue({ data: [] })
+  fetchExams.mockResolvedValue({ data: [] })
 })
 
-it('loads course offerings for a course', async () => {
+it('loads course offerings for a course into the offering dropdown', async () => {
   renderCourseDetail()
 
   expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
-  expect(screen.getByText('Winter Term 1 2026')).toBeInTheDocument()
-  expect(screen.getByText('Summer Term 1 2025')).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: 'Winter Term 1 2026 · Section 001' })).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: 'Summer Term 1 2025 · Section 002' })).toBeInTheDocument()
   expect(fetchCourse).toHaveBeenCalledWith('1')
   expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
 })
 
-it('opens an offering workspace when a course offering card is clicked', async () => {
-  const user = userEvent.setup()
-
+it('defaults to the first active offering and loads its roster', async () => {
   renderCourseDetail()
 
-  const offeringCard = await screen.findByRole('link', {
-    name: /open winter term 1 2026 section 001 workspace/i,
-  })
-
-  await user.click(offeringCard)
-
-  expect(await screen.findByRole('heading', { name: 'Winter Term 1 2026' })).toBeInTheDocument()
-  expect(screen.getByText('Open tools and workflows scoped to this specific course offering.')).toBeInTheDocument()
+  expect(await screen.findByRole('combobox', { name: /offering/i })).toHaveValue('10')
+  await waitFor(() => expect(fetchRoster).toHaveBeenCalledWith(10))
 })
 
-it('loads workspace links for a course offering detail page', async () => {
-  renderCourseOfferingDetail()
+it('switching the offering dropdown loads that offering\'s roster', async () => {
+  const user = userEvent.setup()
+  renderCourseDetail()
 
-  expect(await screen.findByRole('heading', { name: 'Winter Term 1 2026' })).toBeInTheDocument()
+  await screen.findByRole('combobox', { name: /offering/i })
+  await waitFor(() => expect(fetchRoster).toHaveBeenCalledWith(10))
 
-  expect(screen.getByRole('link', { name: /student roster/i })).toHaveAttribute(
-    'href',
-    '/offerings/10/roster?courseId=1'
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: /offering/i }),
+    screen.getByRole('option', { name: 'Summer Term 1 2025 · Section 002' })
   )
 
-  expect(screen.getByRole('link', { name: /question banks/i })).toHaveAttribute(
-    'href',
-    '/courses/1/banks?offeringId=10'
-  )
-
-  expect(screen.getByRole('link', { name: /exams/i })).toHaveAttribute(
-    'href',
-    '/exams?courseId=1&offeringId=10'
-  )
+  await waitFor(() => expect(fetchRoster).toHaveBeenCalledWith(11))
 })
 
-it('keeps edit button from opening the offering workspace', async () => {
+it('opens the edit offering modal from the offering actions menu', async () => {
   const user = userEvent.setup()
   updateCourseOffering.mockResolvedValue({ data: offerings[0] })
 
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
+  await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
 })
@@ -147,7 +149,7 @@ it('creates a course offering', async () => {
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ create offering/i }))
+  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
@@ -183,7 +185,7 @@ it('shows backend validation message when course offering creation fails', async
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ create offering/i }))
+  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
@@ -202,7 +204,7 @@ it('shows fallback message when course offering creation fails without backend d
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ create offering/i }))
+  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
@@ -221,8 +223,9 @@ it('edits a course offering', async () => {
 
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
+  await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   const modal = screen.getByRole('heading', { name: 'Edit Course Offering' }).closest('div')
 
@@ -256,8 +259,9 @@ it('shows backend validation message when course offering update fails', async (
 
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
+  await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   const modal = screen.getByRole('heading', { name: 'Edit Course Offering' }).closest('div')
 
@@ -276,8 +280,9 @@ it('shows fallback message when course offering update fails without backend det
 
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
-  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
+  await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   const modal = screen.getByRole('heading', { name: 'Edit Course Offering' }).closest('div')
 
@@ -296,8 +301,9 @@ it('archives an active course offering', async () => {
 
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
-  await user.click(screen.getByRole('button', { name: 'Archive' }))
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   await waitFor(() => {
     expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10)
@@ -310,15 +316,38 @@ it('unarchives an archived course offering', async () => {
 
   renderCourseDetail()
 
-  await screen.findByText('Summer Term 1 2025')
-  await user.click(screen.getByRole('button', { name: 'Unarchive' }))
+  await user.selectOptions(
+    await screen.findByRole('combobox', { name: /offering/i }),
+    screen.getByRole('option', { name: 'Summer Term 1 2025 · Section 002' })
+  )
+
+  await openOfferingMenu(user)
+  await user.click(screen.getByRole('menuitem', { name: 'Unarchive Offering' }))
 
   await waitFor(() => {
     expect(unarchiveCourseOffering).toHaveBeenCalledWith('1', 11)
   })
 })
 
-it('disables offering actions when the course is archived but the offering is still active', async () => {
+it('disables unarchive offering action when the course is archived', async () => {
+  const user = userEvent.setup()
+  fetchCourse.mockResolvedValue({ data: { ...course, status: 'archived' } })
+  fetchCourseOfferings.mockResolvedValue({ data: offerings })
+
+  renderCourseDetail()
+
+  await user.selectOptions(
+    await screen.findByRole('combobox', { name: /offering/i }),
+    screen.getByRole('option', { name: 'Summer Term 1 2025 · Section 002' })
+  )
+
+  await openOfferingMenu(user)
+
+  expect(screen.getByRole('menuitem', { name: 'Unarchive Offering' })).toBeDisabled()
+})
+
+it('disables edit/archive offering actions when the course is archived but the offering is still active', async () => {
+  const user = userEvent.setup()
   fetchCourse.mockResolvedValue({ data: { ...course, status: 'archived' } })
   fetchCourseOfferings.mockResolvedValue({
     data: [{ ...offerings[0], status: 'active' }],
@@ -326,19 +355,22 @@ it('disables offering actions when the course is archived but the offering is st
 
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
 
-  expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
+  expect(screen.getByRole('menuitem', { name: 'Edit Offering' })).toBeDisabled()
+  expect(screen.getByRole('menuitem', { name: 'Archive Offering' })).toBeDisabled()
 })
 
 it('does not disable offering actions when both the course and offering are active', async () => {
+  const user = userEvent.setup()
   renderCourseDetail()
 
-  await screen.findByText('Winter Term 1 2026')
+  await screen.findByRole('combobox', { name: /offering/i })
+  await openOfferingMenu(user)
 
-  expect(screen.getByRole('button', { name: 'Edit' })).not.toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Archive' })).not.toBeDisabled()
+  expect(screen.getByRole('menuitem', { name: 'Edit Offering' })).not.toBeDisabled()
+  expect(screen.getByRole('menuitem', { name: 'Archive Offering' })).not.toBeDisabled()
 })
 
 it('allows multiple terms to be selected for an offering', async () => {
@@ -347,7 +379,7 @@ it('allows multiple terms to be selected for an offering', async () => {
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ create offering/i }))
+  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
