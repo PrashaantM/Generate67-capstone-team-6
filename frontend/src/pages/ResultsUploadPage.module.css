@@ -80,7 +80,8 @@
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.fileDrop:hover {
+.fileDrop:hover,
+.fileDropActive {
   background: var(--primary-light);
   border-color: var(--primary);
 }
@@ -174,23 +175,23 @@
   border-bottom: 1px solid var(--border);
 }
 
-.historyRow {
-  display: grid;
-  grid-template-columns: 1.2fr 1.6fr auto;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.9rem;
+.historyTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
 }
 
-.historyRow span {
+.historyTable th,
+.historyTable td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.historyHeaderRow {
+.historyTable th {
   color: var(--text-2);
   font-size: 0.75rem;
   font-weight: 700;
@@ -199,22 +200,37 @@
   background: var(--surface-2);
 }
 
-.badge,
-.failedBadge {
-  border-radius: 999px;
-  padding: 0.25rem 0.55rem;
-  font-size: 0.75rem;
-  font-weight: 700;
+.historyTable tr:last-child td {
+  border-bottom: none;
 }
 
-.badge {
-  background: var(--green-light);
+.infoCardText {
+  margin: 0 1rem 1rem;
+  color: var(--text-2);
+}
+
+.previewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.checkOk {
   color: var(--green);
 }
 
-.failedBadge {
-  background: var(--red-light);
-  color: var(--red);
+.checkWarn {
+  color: var(--amber);
 }
 
 .infoCard pre {

@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import "@testing-library/jest-dom/vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -202,8 +202,8 @@ describe("ResultsUploadPage", () => {
 
     expect(await screen.findByText("results_b.csv")).toBeInTheDocument()
     expect(screen.getByText("results_a.csv")).toBeInTheDocument()
-    expect(screen.getByText("failed")).toBeInTheDocument()
-    expect(screen.getByText("processed")).toBeInTheDocument()
+    expect(screen.getByText("Failed")).toBeInTheDocument()
+    expect(screen.getByText("Processed")).toBeInTheDocument()
   })
 
   it("shows a message when there is no upload history for the exam", async () => {
@@ -218,6 +218,54 @@ describe("ResultsUploadPage", () => {
     expect(
       await screen.findByText(/no uploads yet for this exam/i)
     ).toBeInTheDocument()
+  })
+
+  it("shows a CSV preview and validation checklist after choosing a file", async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    const file = new File(
+      ["student_number,first_name,last_name,email,variant_label,q1\n1,A,B,a@x.com,1,A"],
+      "results.csv",
+      { type: "text/csv" }
+    )
+
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+
+    expect(await screen.findByText(/1 row.* detected/i)).toBeInTheDocument()
+    expect(screen.getByRole("columnheader", { name: "student_number" })).toBeInTheDocument()
+    expect(screen.getByText(/All required columns are present\./)).toBeInTheDocument()
+    expect(screen.getByText(/At least one question column/)).toBeInTheDocument()
+  })
+
+  it("flags missing required columns in the validation checklist", async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    const file = new File(["student_number\n1"], "results.csv", { type: "text/csv" })
+
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+
+    expect(await screen.findByText(/Missing required column\(s\)/)).toBeInTheDocument()
+    expect(screen.getByText(/No question columns/)).toBeInTheDocument()
+  })
+
+  it("accepts a dropped CSV file via drag and drop", async () => {
+    renderPage()
+
+    const file = new File(
+      ["student_number,first_name,last_name,email,variant_label,q1\n1,A,B,a@x.com,1,A"],
+      "dropped.csv",
+      { type: "text/csv" }
+    )
+
+    const dropzone = screen.getByText(/drop csv file here or click to browse/i).closest("label")
+
+    fireEvent.drop(dropzone, {
+      dataTransfer: { files: [file] },
+    })
+
+    expect(await screen.findByText("Selected: dropped.csv")).toBeInTheDocument()
   })
 
   it("refreshes upload history after a successful upload", async () => {
