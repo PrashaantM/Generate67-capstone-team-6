@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveCourseOffering,
@@ -192,7 +192,11 @@ export default function CourseDetail() {
       (offering) => String(offering.offering_id) === String(selectedOfferingId)
     )
     if (!stillExists) {
-      setSelectedOfferingId(String(sortedOfferings[0].offering_id))
+      const fallbackId = String(sortedOfferings[0].offering_id)
+      setSelectedOfferingId(fallbackId)
+      const next = new URLSearchParams(searchParams)
+      next.set('offering', fallbackId)
+      setSearchParams(next, { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedOfferings])
@@ -202,17 +206,33 @@ export default function CourseDetail() {
       (offering) => String(offering.offering_id) === String(selectedOfferingId)
     ) || null
 
+  const rosterRequestRef = useRef(0)
+
   const loadRoster = useCallback(() => {
+    rosterRequestRef.current += 1
+    const requestId = rosterRequestRef.current
+
     if (!selectedOffering) {
       setRoster([])
+      setRosterError('')
+      setRosterLoading(false)
       return
     }
     setRosterLoading(true)
     setRosterError('')
     fetchRoster(selectedOffering.offering_id)
-      .then(setRoster)
-      .catch((err) => setRosterError(getBackendErrorMessage(err, 'Failed to load roster.')))
-      .finally(() => setRosterLoading(false))
+      .then((data) => {
+        if (requestId !== rosterRequestRef.current) return
+        setRoster(data)
+      })
+      .catch((err) => {
+        if (requestId !== rosterRequestRef.current) return
+        setRosterError(getBackendErrorMessage(err, 'Failed to load roster.'))
+      })
+      .finally(() => {
+        if (requestId !== rosterRequestRef.current) return
+        setRosterLoading(false)
+      })
   }, [selectedOffering])
 
   useEffect(() => {
@@ -337,7 +357,11 @@ export default function CourseDetail() {
         ]
     : []
 
-  const rosterMenuItems = selectedOffering
+  const canMutateOffering = Boolean(
+    selectedOffering && !isCourseArchived && selectedOffering.status !== 'archived'
+  )
+
+  const rosterMenuItems = canMutateOffering
     ? [
         { label: 'Add Student', onClick: () => setShowAddStudent(true) },
         {
@@ -441,8 +465,8 @@ export default function CourseDetail() {
                 <EmptyState
                   title="No students yet"
                   description="Add students individually or import a CSV roster."
-                  actionLabel="Add Student"
-                  onAction={() => setShowAddStudent(true)}
+                  actionLabel={canMutateOffering ? 'Add Student' : undefined}
+                  onAction={canMutateOffering ? () => setShowAddStudent(true) : undefined}
                 />
               ) : (
                 <ul className={styles.rosterList}>
@@ -463,13 +487,15 @@ export default function CourseDetail() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <h2>Question Banks</h2>
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => navigate(`/courses/${courseId}/banks`)}
-                >
-                  + New Bank
-                </button>
+                {canMutateOffering && (
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => navigate(`/courses/${courseId}/banks`)}
+                  >
+                    + New Bank
+                  </button>
+                )}
               </div>
 
               {banksLoading ? (
@@ -478,8 +504,8 @@ export default function CourseDetail() {
                 <EmptyState
                   title="No question banks yet"
                   description="Create a question bank to start writing questions for this course."
-                  actionLabel="+ New Bank"
-                  onAction={() => navigate(`/courses/${courseId}/banks`)}
+                  actionLabel={canMutateOffering ? '+ New Bank' : undefined}
+                  onAction={canMutateOffering ? () => navigate(`/courses/${courseId}/banks`) : undefined}
                 />
               ) : (
                 <ul className={styles.linkList}>
@@ -502,13 +528,15 @@ export default function CourseDetail() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <h2>Exams</h2>
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => navigate('/exams/new')}
-                >
-                  + New Exam
-                </button>
+                {canMutateOffering && (
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => navigate('/exams/new')}
+                  >
+                    + New Exam
+                  </button>
+                )}
               </div>
 
               {examsLoading ? (
@@ -517,8 +545,8 @@ export default function CourseDetail() {
                 <EmptyState
                   title="No exams for this offering"
                   description="Create an exam and assign it to this offering."
-                  actionLabel="+ New Exam"
-                  onAction={() => navigate('/exams/new')}
+                  actionLabel={canMutateOffering ? '+ New Exam' : undefined}
+                  onAction={canMutateOffering ? () => navigate('/exams/new') : undefined}
                 />
               ) : (
                 <ul className={styles.linkList}>
