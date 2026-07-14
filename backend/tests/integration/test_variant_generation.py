@@ -38,6 +38,10 @@ def _attach_questions_to_exam(db_connection, exam_id: int, question_ids: list[in
         """,
         (exam_id, question_id, number, 1),
       )
+    cursor.execute(
+      "UPDATE exam SET total_marks = %s WHERE exam_id = %s",
+      (len(question_ids), exam_id),
+    )
   db_connection.commit()
 
 
@@ -69,13 +73,6 @@ def _seed_finalized_exam_with_questions(
     for index in range(1, question_count + 1)
   ]
   _attach_questions_to_exam(db_connection, exam["exam_id"], question_ids)
-
-  with db_connection.cursor() as cursor:
-    cursor.execute(
-      "UPDATE exam SET total_marks = %s WHERE exam_id = %s",
-      (question_count, exam["exam_id"]),
-    )
-  db_connection.commit()
 
   _finalize_exam(api_client, headers, exam["exam_id"])
   return headers, exam["exam_id"]
@@ -327,7 +324,16 @@ def test_generate_variants_rejects_exam_without_questions(
 ):
   headers = auth_headers(instructor_user)
   exam = create_exam_via_api(api_client, headers, offering_id, "Empty Exam")
-  _finalize_exam(api_client, headers, exam["exam_id"])
+
+  # The public finalization API correctly blocks empty exams. Seed a legacy or
+  # inconsistent finalized row directly so generation's defensive guard is
+  # still exercised without weakening the finalization invariant.
+  with db_connection.cursor() as cursor:
+    cursor.execute(
+      "UPDATE exam SET status = 'finalized' WHERE exam_id = %s",
+      (exam["exam_id"],),
+    )
+  db_connection.commit()
 
   response = api_client.post(
     f"/api/v1/exams/{exam['exam_id']}/generate-variants",
