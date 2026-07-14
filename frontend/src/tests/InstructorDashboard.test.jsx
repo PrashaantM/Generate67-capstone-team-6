@@ -4,12 +4,13 @@ import { it, describe, expect, beforeEach, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import InstructorDashboard from '../pages/InstructorDashboard'
 import { AuthProvider } from '../context/AuthContext'
-import client, { fetchUpcomingExams } from '../api/client'
+import client, { fetchUpcomingExams, fetchExams } from '../api/client'
 
 vi.mock('../api/client', () => ({
   default: { get: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
   fetchUpcomingExams: vi.fn(),
+  fetchExams: vi.fn(),
 }))
 
 
@@ -69,8 +70,9 @@ beforeEach(() => {
   sessionStorage.setItem('token', token)
   sessionStorage.setItem('role', 'instructor')
   client.get.mockResolvedValue({ data: POPULATED_STATS })
-  // UpcomingExams renders inside the dashboard; keep it quiet in these tests
+  // UpcomingExams and RecentExams render inside the dashboard; keep them quiet in these tests
   fetchUpcomingExams.mockResolvedValue({ data: { exams: [], timestamp: '2026-07-05T12:00:00Z' } })
+  fetchExams.mockResolvedValue({ data: [] })
 })
 
 
@@ -84,11 +86,6 @@ describe('loading screen', () => {
     expect(screen.getAllByText('—')).toHaveLength(4)
   })
 
-  it('shows ellipsis sub-text while API is pending', () => {
-    client.get.mockReturnValue(new Promise(() => {}))
-    renderPage()
-    expect(screen.getAllByText('...')).toHaveLength(4)
-  })
 })
 
 
@@ -121,14 +118,17 @@ describe('populated screen', () => {
     expect(await screen.findByText('2')).toBeInTheDocument()
   })
 
-  it('renders non-empty sub-text for courses', async () => {
+  it('renders a primary Create New Exam call-to-action', async () => {
     renderPage()
-    expect(await screen.findByText('↑ Active this term')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /create new exam/i })).toBeInTheDocument()
   })
 
-  it('renders non-empty sub-text for questions', async () => {
+  it('renders secondary CTAs for question bank, results, and analytics', async () => {
     renderPage()
-    expect(await screen.findByText('↑ Across all banks')).toBeInTheDocument()
+    await screen.findByText('3')
+    expect(screen.getByRole('button', { name: 'Question Bank' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Results' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Analytics' })).toBeInTheDocument()
   })
 
   it('does not show the Getting Started wizard when data is populated', async () => {
@@ -150,26 +150,6 @@ describe('empty screen', () => {
     renderPage()
     await screen.findAllByText('0')
     expect(screen.getAllByText('0')).toHaveLength(4)
-  })
-
-  it('shows empty sub-text for courses', async () => {
-    renderPage()
-    expect(await screen.findByText('No courses created yet')).toBeInTheDocument()
-  })
-
-  it('shows empty sub-text for questions', async () => {
-    renderPage()
-    expect(await screen.findByText('No questions added yet')).toBeInTheDocument()
-  })
-
-  it('shows empty sub-text for exams', async () => {
-    renderPage()
-    expect(await screen.findByText('Nothing scheduled')).toBeInTheDocument()
-  })
-
-  it('shows empty sub-text for question banks', async () => {
-    renderPage()
-    expect(await screen.findByText('No question banks yet')).toBeInTheDocument()
   })
 
   it('shows the Getting Started wizard', async () => {
@@ -278,6 +258,24 @@ describe('data freshness timestamp', () => {
     renderPage()
     await screen.findByText(/failed to load/i)
     expect(screen.queryByText(/last updated/i)).not.toBeInTheDocument()
+  })
+})
+
+// recent & draft exams panel
+
+describe('recent exams panel', () => {
+  it('shows an empty state when the instructor has no exams yet', async () => {
+    renderPage()
+    expect(await screen.findByText('No exams yet')).toBeInTheDocument()
+  })
+
+  it('renders a recent exam with its status badge', async () => {
+    fetchExams.mockResolvedValue({
+      data: [{ exam_id: 1, exam_title: 'Midterm 1', status: 'draft' }],
+    })
+    renderPage()
+    expect(await screen.findByText('Midterm 1')).toBeInTheDocument()
+    expect(screen.getByText('Draft')).toBeInTheDocument()
   })
 })
 

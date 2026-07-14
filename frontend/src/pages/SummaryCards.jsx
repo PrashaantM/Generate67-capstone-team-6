@@ -1,17 +1,7 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import styles from './SummaryCards.module.css'
-
-function getStatusBadgeClass(status) {
-  switch (status) {
-    case 'draft':     return styles.badgeDraft
-    case 'finalized': return styles.badgeFinalized
-    case 'archived':  return styles.badgeArchived
-    case 'active':    return styles.badgeActive
-    default:          return ''
-  }
-}
-
+import StatusBadge from '../components/common/StatusBadge'
 
 // Course Summary Card
 
@@ -41,9 +31,7 @@ export function CourseSummaryCard({ courses = [] }) {
                 <div className={styles.itemName}>{course.course_name}</div>
                 <div className={styles.itemSub}>{course.course_code}</div>
               </div>
-              <span className={`${styles.badge} ${getStatusBadgeClass(course.status)}`}>
-                {course.status}
-              </span>
+              <StatusBadge status={course.status} />
             </li>
           ))}
         </ul>
@@ -119,9 +107,7 @@ export function UpcomingExamsSummaryCard({ exams = [] }) {
                   <div className={styles.itemSub}>{formatDate(exam.exam_date)}</div>
                 )}
               </div>
-              <span className={`${styles.badge} ${getStatusBadgeClass(exam.status)}`}>
-                {exam.status}
-              </span>
+              <StatusBadge status={exam.status} />
             </li>
           ))}
         </ul>
