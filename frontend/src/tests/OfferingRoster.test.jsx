@@ -98,7 +98,7 @@ describe('OfferingRoster page', () => {
   it('shows generic load error when detail is missing', async () => {
     fetchRoster.mockRejectedValueOnce(new Error('network'))
     renderPage()
-    expect(await screen.findByText('Unable to reach the server. Check your connection and try again.')).toBeInTheDocument()
+    expect(await screen.findByText('Failed to load roster')).toBeInTheDocument()
   })
 
   it('shows forbidden load error from api', async () => {

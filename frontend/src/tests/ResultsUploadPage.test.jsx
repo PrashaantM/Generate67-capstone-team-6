@@ -104,7 +104,7 @@ describe("ResultsUploadPage", () => {
 
     expect(
       await screen.findByText(
-        /unable to reach the server\. check your connection and try again\./i
+        /unable to upload results\. check the exam id, variants, and csv columns\./i
       )
     ).toBeInTheDocument()
   })
