@@ -12,11 +12,24 @@ vi.mock('../api/client', () => ({
   reorderExamQuestions: vi.fn(),
   updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
+  autoGenerateExamQuestions: vi.fn(),
+  fetchExamConstructionConfig: vi.fn(),
+  fetchExamQuestionPools: vi.fn(),
+  fetchPoolAvailability: vi.fn(),
+  getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+  linkExamQuestionPool: vi.fn(),
+  previewExamSelection: vi.fn(),
+  saveExamConstructionConfig: vi.fn(),
+  unlinkExamQuestionPool: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
   fetchCourseOfferings: vi.fn(),
+}))
+
+vi.mock('../api/question_bank', () => ({
+  fetchQuestionBanks: vi.fn(),
 }))
 
 import {
@@ -25,11 +38,15 @@ import {
   fetchAvailableExamQuestions,
   fetchExamById,
   fetchExamQuestions,
+  fetchExamConstructionConfig,
+  fetchExamQuestionPools,
+  fetchPoolAvailability,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { fetchQuestionBanks } from '../api/question_bank'
 import ExamBuilderPage from '../pages/ExamBuilderPage'
 
 function renderBuilder(path = '/exams/5/build') {
@@ -141,6 +158,18 @@ beforeEach(() => {
       },
     })
   )
+  fetchExamConstructionConfig.mockRejectedValue({ response: { status: 404 } })
+  fetchExamQuestionPools.mockResolvedValue({ data: [] })
+  fetchQuestionBanks.mockResolvedValue({ data: [] })
+  fetchPoolAvailability.mockResolvedValue({
+    data: {
+      available_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      required_by_difficulty: { easy: 3, medium: 5, hard: 2 },
+      is_valid: false,
+      warnings: [],
+      errors: [],
+    },
+  })
 })
 
 it('loads available and attached exam questions', async () => {
@@ -408,6 +437,47 @@ it('does not show already attached questions in the available list', async () =>
     within(availableRegion).queryByRole('checkbox', { name: /Existing question/ })
   ).not.toBeInTheDocument()
 
+  expect(screen.getByText('Existing question')).toBeInTheDocument()
+})
+
+it('filters the available question browser by search text', async () => {
+  renderBuilder()
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
+  expect(screen.getByText('What is recursion?')).toBeInTheDocument()
+
+  const searchInput = screen.getByLabelText('Search')
+  fireEvent.change(searchInput, { target: { value: 'recursion' } })
+
+  expect(screen.queryByText('What is a loop?')).not.toBeInTheDocument()
+  expect(screen.getByText('What is recursion?')).toBeInTheDocument()
+})
+
+it('filters the available question browser by difficulty', async () => {
+  renderBuilder()
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
+
+  const difficultySelect = screen.getByLabelText('Difficulty')
+  fireEvent.change(difficultySelect, { target: { value: 'medium' } })
+
+  expect(screen.queryByText('What is a loop?')).not.toBeInTheDocument()
+  expect(screen.getByText('What is recursion?')).toBeInTheDocument()
+})
+
+it('keeps the current exam summary visible when switching to auto-generate mode', async () => {
+  renderBuilder()
+
+  expect(await screen.findByText('Existing question')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Auto-Generate' }))
+
+  expect(await screen.findByText('Question Pools')).toBeInTheDocument()
+  expect(screen.getByText('Existing question')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Manual Selection' }))
+
+  expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
   expect(screen.getByText('Existing question')).toBeInTheDocument()
 })
 

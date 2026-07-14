@@ -149,7 +149,7 @@ describe('ExamAutoGenerationPanel', () => {
     const availabilityHeading = await screen.findByText('Pool Availability')
     const poolsHeading = screen.getByText('Question Pools')
     const availabilitySection = availabilityHeading.closest('section')
-    const poolsSection = poolsHeading.closest('section')
+    const poolsSection = poolsHeading.closest('details')
 
     expect(availabilitySection.nextElementSibling).toBe(poolsSection)
     expect(availabilitySection).toHaveTextContent(

@@ -3,29 +3,20 @@
 }
 
 .header,
-.panelHeader,
-.headerActions,
-.controls,
-.footerActions {
+.headerActions {
   display: flex;
   align-items: center;
   gap: 1rem;
 }
 
-.header,
-.panelHeader {
-  justify-content: space-between;
-}
-
 .header {
+  justify-content: space-between;
   margin-bottom: 1.25rem;
 }
 
 .eyebrow,
 .description,
-.message,
-.metadata,
-.panelHeader p {
+.message {
   color: var(--text-2);
 }
 
@@ -37,14 +28,11 @@
   text-transform: uppercase;
 }
 
-.header h1,
-.panel h2,
-.empty h3 {
+.header h1 {
   margin: 0;
 }
 
-.description,
-.panelHeader p {
+.description {
   margin: 0.5rem 0 0;
 }
 
@@ -133,56 +121,6 @@
   color: var(--red);
 }
 
-.panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 1.25rem;
-}
-
-.panelHeader {
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 1rem;
-  padding-bottom: 0.75rem;
-}
-
-.panelHeader span {
-  color: var(--text-2);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.questionList {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.questionCard {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 0.95rem;
-  cursor: pointer;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
-}
-
-.questionCard:hover {
-  background: var(--surface-hover);
-  box-shadow: var(--shadow-sm);
-}
-
-.questionCard input {
-  margin-top: 0.25rem;
-}
-
-.metadata {
-  display: block;
-  margin-top: 0.35rem;
-  font-size: 0.9rem;
-}
-
 .configGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -208,25 +146,12 @@
   margin: 1.25rem 0 0.75rem;
 }
 
-.empty {
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 2rem;
-  text-align: center;
-}
-
-.empty p {
-  margin: 0.35rem 0 0;
-  color: var(--text-2);
-}
-
 @media (max-width: 720px) {
   .page {
     padding: 1rem;
   }
 
   .header,
-  .panelHeader,
   .headerActions {
     align-items: stretch;
     flex-direction: column;

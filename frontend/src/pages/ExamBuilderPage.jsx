@@ -14,7 +14,10 @@ import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
 import CurrentExamSummaryPane from '../components/exams/CurrentExamSummaryPane'
+import QuestionBrowserPane from '../components/exams/QuestionBrowserPane'
+import QuestionFilterSidebar from '../components/exams/QuestionFilterSidebar'
 import QuestionSelectionWorkspace from '../components/exams/QuestionSelectionWorkspace'
+import useQuestionFilters from '../hooks/useQuestionFilters'
 import Tabs from '../components/common/Tabs'
 import styles from './ExamBuilderPage.module.css'
 
@@ -94,6 +97,15 @@ export default function ExamBuilderPage () {
       ),
     [availableQuestions, selectedQuestionIds]
   )
+
+  const {
+    filters,
+    updateFilter,
+    resetFilters,
+    hasActiveFilters,
+    facets,
+    filteredQuestions,
+  } = useQuestionFilters(availableQuestions)
 
   const loadBuilderData = useCallback(async () => {
     if (!validExamId) {
@@ -374,6 +386,31 @@ export default function ExamBuilderPage () {
     setSuccess('Exam draft generated from linked question pools.')
   }
 
+  const modeToggle = (
+    <Tabs
+      value={selectionMode}
+      onChange={setSelectionMode}
+      options={SELECTION_MODE_OPTIONS}
+      ariaLabel="Question selection mode"
+      disabled={saving}
+    />
+  )
+
+  const currentExamSummaryPane = (
+    <CurrentExamSummaryPane
+      attachedQuestions={attachedQuestions}
+      totalMarks={totalMarks}
+      draftDirty={draftDirty}
+      saving={saving}
+      validExamId={validExamId}
+      onMoveQuestion={moveAttachedQuestion}
+      onUpdateMarks={updateLocalMarks}
+      onUpdateMandatory={updateLocalMandatory}
+      onRemoveQuestion={handleRemoveQuestion}
+      onSaveDraft={handleSaveDraft}
+    />
+  )
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -395,18 +432,6 @@ export default function ExamBuilderPage () {
           >
             {saving ? 'Saving...' : 'Back to Exams'}
           </button>
-          {selectionMode === 'manual' && (
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={handleAttachSelected}
-              disabled={!validExamId || saving || selectedQuestions.length === 0}
-            >
-              {saving
-                ? 'Adding...'
-                : `Add selected (${selectedQuestions.length})`}
-            </button>
-          )}
         </div>
       </div>
 
@@ -443,91 +468,77 @@ export default function ExamBuilderPage () {
         <p className={styles.message}>Loading exam builder...</p>
       )}
 
-      {!loading && (
+      {!loading && selectionMode === 'manual' && (
         <QuestionSelectionWorkspace
-          toolbar={
-            <Tabs
-              value={selectionMode}
-              onChange={setSelectionMode}
-              options={SELECTION_MODE_OPTIONS}
-              ariaLabel="Question selection mode"
-              disabled={saving}
-            />
-          }
+          toolbar={modeToggle}
           rightPaneLabel={`Current Exam (${attachedQuestions.length})`}
-          centerPane={
-            selectionMode === 'manual' ? (
-              <section className={styles.panel} aria-labelledby="available-heading">
-                <div className={styles.panelHeader}>
-                  <div>
-                    <h2 id="available-heading">Available Questions</h2>
-                    <p>Select questions to add to this exam draft.</p>
-                  </div>
-                  <span>
-                    {availableQuestions.length} available · {selectedQuestions.length} selected
-                  </span>
-                </div>
-
-                {availableQuestions.length === 0 ? (
-                  <div className={styles.empty}>
-                    <h3>No available questions</h3>
-                    <p>All eligible questions may already be attached.</p>
-                  </div>
-                ) : (
-                  <div className={styles.questionList}>
-                    {availableQuestions.map(question => (
-                      <label
-                        key={question.question_id}
-                        className={styles.questionCard}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedQuestionIds.includes(question.question_id)}
-                          onChange={() => toggleQuestion(question.question_id)}
-                        />
-                        <span>
-                          <strong>{question.question_text}</strong>
-                          <span className={styles.metadata}>
-                            {question.bank_name}
-                            {question.difficulty ? ` · ${question.difficulty}` : ''}
-                            {question.topic ? ` · ${question.topic}` : ''}
-                          </span>
-                          <span className={styles.metadata}>
-                            {question.option_count} options
-                          </span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </section>
-            ) : (
-              <ExamAutoGenerationPanel
-                examId={examId}
-                courseId={courseId}
-                availableQuestions={availableQuestions}
-                attachedQuestions={attachedQuestions}
-                onGenerated={handleAutoGenerated}
-                onError={setError}
-                disabled={saving}
-              />
-            )
-          }
-          rightPane={
-            <CurrentExamSummaryPane
-              attachedQuestions={attachedQuestions}
-              totalMarks={totalMarks}
-              draftDirty={draftDirty}
-              saving={saving}
-              validExamId={validExamId}
-              onMoveQuestion={moveAttachedQuestion}
-              onUpdateMarks={updateLocalMarks}
-              onUpdateMandatory={updateLocalMandatory}
-              onRemoveQuestion={handleRemoveQuestion}
-              onSaveDraft={handleSaveDraft}
+          leftPane={
+            <QuestionFilterSidebar
+              filters={filters}
+              onUpdateFilter={updateFilter}
+              onReset={resetFilters}
+              hasActiveFilters={hasActiveFilters}
+              facets={facets}
             />
           }
+          leftPaneLabel="Filters"
+          centerPane={
+            <QuestionBrowserPane
+              questions={filteredQuestions}
+              selectedIds={selectedQuestionIds}
+              onToggle={toggleQuestion}
+              title="Available Questions"
+              description="Select questions to add to this exam draft."
+              emptyTitle={
+                availableQuestions.length === 0
+                  ? 'No available questions'
+                  : 'No questions match your filters'
+              }
+              emptyDescription={
+                availableQuestions.length === 0
+                  ? 'All eligible questions may already be attached.'
+                  : 'Try adjusting or resetting your filters.'
+              }
+              toolbarActions={
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={handleAttachSelected}
+                  disabled={!validExamId || saving || selectedQuestions.length === 0}
+                >
+                  {saving
+                    ? 'Adding...'
+                    : `Add selected (${selectedQuestions.length})`}
+                </button>
+              }
+            />
+          }
+          rightPane={currentExamSummaryPane}
         />
+      )}
+
+      {!loading && selectionMode === 'auto' && (
+        <ExamAutoGenerationPanel
+          examId={examId}
+          courseId={courseId}
+          availableQuestions={availableQuestions}
+          attachedQuestions={attachedQuestions}
+          onGenerated={handleAutoGenerated}
+          onError={setError}
+          disabled={saving}
+        >
+          {({ config, pool, actions }) => (
+            <QuestionSelectionWorkspace
+              toolbar={modeToggle}
+              actions={actions}
+              rightPaneLabel={`Current Exam (${attachedQuestions.length})`}
+              leftPane={config}
+              leftPaneLabel="Auto-Generate Settings"
+              centerPane={pool}
+              rightPane={currentExamSummaryPane}
+            />
+          )}
+        </ExamAutoGenerationPanel>
       )}
     </div>
   )

@@ -7,8 +7,7 @@ export default function MandatoryQuestionsSelector({
   onToggleQuestion,
 }) {
   return (
-    <section className={styles.section} aria-labelledby="mandatory-heading">
-      <h3 id="mandatory-heading">Mandatory Questions</h3>
+    <section className={styles.section}>
       <p>
         Required questions are attached before generation and included in every
         auto-generated exam draft.

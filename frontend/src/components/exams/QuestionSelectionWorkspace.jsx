@@ -7,6 +7,7 @@ function joinClasses (...classes) {
 
 export default function QuestionSelectionWorkspace ({
   toolbar,
+  actions,
   leftPane,
   leftPaneLabel = 'Filters',
   centerPane,
@@ -20,6 +21,7 @@ export default function QuestionSelectionWorkspace ({
     <div className={styles.workspace}>
       <div className={styles.toolbar}>
         <div className={styles.toolbarPrimary}>{toolbar}</div>
+        {actions && <div className={styles.toolbarActions}>{actions}</div>}
         <div className={styles.toolbarToggles}>
           {leftPane && (
             <button
