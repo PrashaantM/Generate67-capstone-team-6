@@ -5,7 +5,6 @@ import StatusBadge from '../common/StatusBadge'
 import EmptyState from '../common/EmptyState'
 import styles from './RecentExams.module.css'
 
-const MAX_VISIBLE_EXAMS = 5
 const RECENT_EXAMS_FETCH_LIMIT = 50
 
 function sortRecentFirst (exams) {
@@ -41,8 +40,6 @@ export default function RecentExams () {
   useEffect(() => {
     load()
   }, [load])
-
-  const visibleExams = exams.slice(0, MAX_VISIBLE_EXAMS)
 
   return (
     <section className={styles.section} aria-label="Recent and draft exams">
@@ -81,7 +78,7 @@ export default function RecentExams () {
 
       {!loading && !error && exams.length > 0 && (
         <ul className={styles.list}>
-          {visibleExams.map((exam) => (
+          {exams.map((exam) => (
             <li
               key={exam.exam_id}
               className={styles.row}
