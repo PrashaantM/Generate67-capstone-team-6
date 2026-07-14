@@ -208,85 +208,6 @@
   margin: 1.25rem 0 0.75rem;
 }
 
-.attachedList {
-  display: grid;
-  gap: 0.85rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.attachedList li {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 1rem;
-}
-
-.attachedQuestion {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-}
-
-.questionNumber {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-weight: 800;
-}
-
-.attachedBody strong {
-  display: block;
-}
-
-.controls {
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
-
-.checkboxField {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--text-2);
-  font-size: 0.85rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.checkboxField input {
-  margin: 0;
-}
-
-.marksField {
-  display: grid;
-  gap: 0.25rem;
-  color: var(--text-2);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.marksField input {
-  width: 5rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 0.4rem;
-  font: inherit;
-}
-
-.footerActions {
-  justify-content: flex-end;
-  border-top: 1px solid var(--border);
-  margin-top: 1rem;
-  padding-top: 1rem;
-}
-
 .empty {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
@@ -299,18 +220,6 @@
   color: var(--text-2);
 }
 
-@media (max-width: 1000px) {
-  .attachedQuestion {
-    align-items: stretch;
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .controls {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
-}
-
 @media (max-width: 720px) {
   .page {
     padding: 1rem;
@@ -318,22 +227,8 @@
 
   .header,
   .panelHeader,
-  .headerActions,
-  .footerActions {
+  .headerActions {
     align-items: stretch;
     flex-direction: column;
   }
-
-  .attachedQuestion {
-    grid-template-columns: 1fr;
-  }
-
-  .controls {
-    align-items: stretch;
-    flex-direction: column;
-  }
-}
-
-.modeToggle {
-  margin-bottom: 1rem;
 }

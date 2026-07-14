@@ -42,12 +42,6 @@ function renderBuilder(path = '/exams/5/build') {
   )
 }
 
-async function openReviewStep () {
-  fireEvent.click(
-    await screen.findByRole('button', { name: /Order & Marks/ })
-  )
-}
-
 const attachedQuestion = {
   exam_question_id: 10,
   exam_id: 5,
@@ -153,8 +147,6 @@ it('loads available and attached exam questions', async () => {
   renderBuilder()
 
   expect(await screen.findByText('What is a loop?')).toBeInTheDocument()
-
-  await openReviewStep()
   expect(screen.getByText('Existing question')).toBeInTheDocument()
 
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
@@ -218,7 +210,7 @@ it('bulk attaches selected questions with generated question number and default 
 
 it('saves updated marks for the draft', async () => {
   renderBuilder()
-  await openReviewStep()
+  await screen.findByText('Existing question')
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
@@ -248,7 +240,7 @@ it('saves updated marks for the draft', async () => {
 
 it('saves mandatory status changes for the draft', async () => {
   renderBuilder()
-  await openReviewStep()
+  await screen.findByText('Existing question')
 
   const mandatoryInput = await screen.findByLabelText('Mandatory for Existing question')
   fireEvent.click(mandatoryInput)
@@ -263,21 +255,11 @@ it('saves mandatory status changes for the draft', async () => {
   })
 })
 
-it('saves dirty review edits before returning to question selection', async () => {
+it('keeps the current exam summary editable while browsing and adding questions', async () => {
   renderBuilder()
-  await openReviewStep()
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
-
-  fireEvent.click(screen.getByRole('button', { name: /Select Questions/i }))
-
-  await waitFor(() => {
-    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
-      marks: 4,
-      is_mandatory: false,
-    })
-  })
 
   const checkbox = await screen.findByRole('checkbox', {
     name: /What is a loop?/,
@@ -287,6 +269,7 @@ it('saves dirty review edits before returning to question selection', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Add selected (1)' }))
 
   expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Marks for Existing question')).toHaveValue(4)
 })
 
 it('moves questions and saves reordered draft', async () => {
@@ -305,7 +288,7 @@ it('moves questions and saves reordered draft', async () => {
   )
 
   renderBuilder()
-  await openReviewStep()
+  await screen.findByText('Existing question')
 
   const moveUpButtons = await screen.findAllByRole('button', { name: 'Move up' })
   fireEvent.click(moveUpButtons[1])
@@ -330,7 +313,6 @@ it('moves questions and saves reordered draft', async () => {
 it('removes an attached question from the draft', async () => {
   vi.stubGlobal('confirm', vi.fn(() => true))
   renderBuilder()
-  await openReviewStep()
 
   await screen.findByText(/Existing question/)
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
@@ -351,7 +333,6 @@ it('warns before removing a question when unsaved draft edits would be lost', as
   vi.stubGlobal('confirm', confirmMock)
 
   renderBuilder()
-  await openReviewStep()
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '4' } })
@@ -373,7 +354,7 @@ it('warns before removing a question when unsaved draft edits would be lost', as
 
 it('does not save when marks are invalid', async () => {
   renderBuilder()
-  await openReviewStep()
+  await screen.findByText('Existing question')
 
   const marksInput = await screen.findByLabelText('Marks for Existing question')
   fireEvent.change(marksInput, { target: { value: '0' } })
@@ -427,7 +408,6 @@ it('does not show already attached questions in the available list', async () =>
     within(availableRegion).queryByRole('checkbox', { name: /Existing question/ })
   ).not.toBeInTheDocument()
 
-  await openReviewStep()
   expect(screen.getByText('Existing question')).toBeInTheDocument()
 })
 

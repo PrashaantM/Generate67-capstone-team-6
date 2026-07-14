@@ -1,0 +1,51 @@
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0.95rem;
+}
+
+.selectable {
+  grid-template-columns: auto minmax(0, 1fr);
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.selectable:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.selectable.selected {
+  background: var(--surface-selected);
+  border-color: var(--surface-selected-border);
+}
+
+.selectable input {
+  margin-top: 0.25rem;
+}
+
+.body {
+  display: block;
+  min-width: 0;
+}
+
+.text {
+  display: block;
+}
+
+.metadata {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.usedTag {
+  margin-left: 0.5rem;
+  color: var(--text-3);
+  font-weight: 700;
+}
