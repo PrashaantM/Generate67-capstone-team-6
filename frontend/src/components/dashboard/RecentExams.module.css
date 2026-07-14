@@ -30,6 +30,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  flex: 1;
   overflow-y: auto;
   min-height: 0;
 }
@@ -130,4 +131,9 @@
 
 .viewAllLink:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 1100px) {
+  .section { height: auto; }
+  .list { flex: none; overflow-y: visible; max-height: none; }
 }

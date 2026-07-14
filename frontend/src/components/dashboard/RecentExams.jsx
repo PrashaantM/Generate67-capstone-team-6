@@ -6,13 +6,16 @@ import EmptyState from '../common/EmptyState'
 import styles from './RecentExams.module.css'
 
 const MAX_VISIBLE_EXAMS = 5
+const RECENT_EXAMS_FETCH_LIMIT = 50
 
 function sortRecentFirst (exams) {
-  return [...exams].sort((a, b) => {
-    if (a.status === 'draft' && b.status !== 'draft') return -1
-    if (a.status !== 'draft' && b.status === 'draft') return 1
-    return (b.exam_id ?? 0) - (a.exam_id ?? 0)
-  })
+  return [...exams]
+    .filter((exam) => exam.status !== 'archived')
+    .sort((a, b) => {
+      if (a.status === 'draft' && b.status !== 'draft') return -1
+      if (a.status !== 'draft' && b.status === 'draft') return 1
+      return (b.exam_id ?? 0) - (a.exam_id ?? 0)
+    })
 }
 
 export default function RecentExams () {
@@ -24,7 +27,7 @@ export default function RecentExams () {
   const load = useCallback(() => {
     setLoading(true)
     setError(null)
-    fetchExams()
+    fetchExams({ limit: RECENT_EXAMS_FETCH_LIMIT })
       .then((res) => {
         setExams(sortRecentFirst(res.data || []))
         setLoading(false)
@@ -47,7 +50,7 @@ export default function RecentExams () {
         <h2 className={styles.heading}>Recent &amp; Draft Exams</h2>
         {!loading && !error && exams.length > 0 && (
           <button type="button" className={styles.viewAllLink} onClick={() => navigate('/exams')}>
-            View all{exams.length > MAX_VISIBLE_EXAMS ? ` ${exams.length}` : ''}
+            View all
           </button>
         )}
       </div>

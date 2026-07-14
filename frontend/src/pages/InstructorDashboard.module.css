@@ -267,8 +267,10 @@
 /* ── responsive ── */
 @media (max-width: 1100px) {
   .statGrid { grid-template-columns: repeat(2, 1fr); }
-  .mainGrid { flex-direction: column; min-height: 0; }
-  .mainGrid > * { min-height: 320px; }
+  /* Stacked layout: let the page scroll naturally instead of forcing
+     each card into its own constrained, internally-scrolling box. */
+  .mainGrid { flex-direction: column; flex: none; min-height: 0; }
+  .mainGrid > * { flex: none; min-height: 320px; height: auto; }
 }
 
 @media (max-width: 600px) {

@@ -8,7 +8,7 @@ import RecentExams from '../components/dashboard/RecentExams'
 import styles from './InstructorDashboard.module.css'
 import { CourseSummaryCard } from './SummaryCards'
 
-function getDisplayName (token) {
+export function getDisplayName (token) {
   if (!token) return 'Instructor'
   const payload = decodeJwtPayload(token) ?? {}
   if (payload.first_name) return payload.first_name

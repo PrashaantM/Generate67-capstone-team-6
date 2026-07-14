@@ -2,7 +2,7 @@ import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { it, describe, expect, beforeEach, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import InstructorDashboard from '../pages/InstructorDashboard'
+import InstructorDashboard, { getDisplayName } from '../pages/InstructorDashboard'
 import { AuthProvider } from '../context/AuthContext'
 import client, { fetchUpcomingExams, fetchExams } from '../api/client'
 
@@ -305,5 +305,22 @@ describe('authorization', () => {
     renderPage()
     await screen.findByText('3')
     expect(client.get).toHaveBeenCalledTimes(1)
+  })
+})
+
+// getDisplayName — malformed/undecodable tokens must not crash the dashboard
+
+describe('getDisplayName', () => {
+  it('falls back to "Instructor" for a malformed token instead of throwing', () => {
+    expect(() => getDisplayName('not-a-real-jwt')).not.toThrow()
+    expect(getDisplayName('not-a-real-jwt')).toBe('Instructor')
+  })
+
+  it('falls back to "Instructor" when there is no token', () => {
+    expect(getDisplayName(null)).toBe('Instructor')
+  })
+
+  it('still reads first_name from a well-formed token', () => {
+    expect(getDisplayName(makeJwt({ first_name: 'Sarah' }))).toBe('Sarah')
   })
 })
