@@ -16,7 +16,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #4b5563;
+  color: var(--text-2);
 }
 
 .titleBlock h1 {
@@ -26,7 +26,7 @@
 }
 
 .description {
-  color: #4b5563;
+  color: var(--text-2);
   margin: 0.5rem 0 0;
   font-size: 0.9rem;
 }
@@ -35,7 +35,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: #2563eb;
+  color: var(--primary);
   font-weight: 700;
   cursor: pointer;
   font-size: 0.875rem;
@@ -49,38 +49,52 @@
 .primary,
 .secondary,
 .danger {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
   padding: 0.65rem 1rem;
   white-space: nowrap;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
 }
 
 .primary {
-  border: 1px solid #2563eb;
-  background: #2563eb;
+  border: 1px solid var(--primary);
+  background: var(--primary);
   color: #fff;
+  box-shadow: var(--shadow-sm);
 }
 
 .primary:hover {
-  background: #1d4ed8;
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.primary:active {
+  transform: translateY(1px);
+  box-shadow: none;
 }
 
 .secondary {
-  border: 1px solid #9ca3af;
-  background: #fff;
-  color: #111827;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondary:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
 }
 
 .danger {
-  border: 1px solid #dc2626;
-  background: #fff;
-  color: #991b1b;
+  border: 1px solid var(--red);
+  background: var(--surface);
+  color: var(--red);
 }
 
 .danger:hover {
-  background: #fef2f2;
+  background: var(--red-light);
+  box-shadow: var(--shadow-sm);
 }
 
 .primary:disabled,
@@ -92,25 +106,25 @@
 
 .success,
 .error {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
 }
 
 .success {
-  border: 1px solid #86efac;
-  background: #f0fdf4;
-  color: #166534;
+  border: 1px solid var(--green-light);
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .error {
-  border: 1px solid #fca5a5;
-  background: #fef2f2;
-  color: #991b1b;
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
 }
 
 .message {
-  color: #4b5563;
+  color: var(--text-2);
 }
 
 .filters {
@@ -122,43 +136,46 @@
 
 .filterBtn {
   padding: 0.35rem 0.9rem;
-  border: 1px solid #d1d5db;
-  border-radius: 999px;
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 700;
-  color: #374151;
+  color: var(--text-2);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .filterBtn:hover {
-  background: #f3f4f6;
+  background: var(--surface-hover);
 }
 
 .filterBtn.active {
-  background: #2563eb;
-  color: #fff;
-  border-color: #2563eb;
+  background: var(--surface-selected);
+  color: var(--primary-h);
+  border-color: var(--surface-selected-border);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 1rem;
 }
 
 .card {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 1.25rem;
   cursor: pointer;
-  border-top: 3px solid #2563eb;
-  transition: box-shadow 0.15s;
+  border-top: 3px solid var(--primary);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 140ms ease, transform 140ms ease;
 }
 
 .card:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
 }
 
 .cardTitle {
@@ -169,44 +186,28 @@
 
 .cardDesc {
   font-size: 0.875rem;
-  color: #6b7280;
+  color: var(--text-2);
   margin: 0 0 0.75rem;
 }
 
 .cardMeta {
   font-size: 0.8rem;
-  color: #6b7280;
+  color: var(--text-2);
   margin-bottom: 0.75rem;
 }
 
 .cardFooter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-}
-
-.badge {
-  display: inline-flex;
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.badgeActive {
-  background: #f0fdf4;
-  color: #166534;
-}
-
-.badgeArchived {
-  background: #fef2f2;
-  color: #991b1b;
+  gap: 0.5rem;
 }
 
 .form {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 1.25rem;
   margin-bottom: 1.5rem;
   display: flex;
@@ -223,8 +224,8 @@
 
 .form input {
   padding: 0.5rem 0.75rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   font-size: 0.875rem;
   width: 100%;
   box-sizing: border-box;
@@ -236,7 +237,7 @@
 }
 
 .fieldError {
-  color: #991b1b;
+  color: var(--red);
   font-size: 0.8rem;
   margin: 0;
 }
@@ -246,24 +247,24 @@
   width: 100%;
   box-sizing: border-box;
   padding: 0.4rem 0.6rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   font-size: 0.875rem;
   margin-bottom: 0.5rem;
 }
 
 .empty {
-  border: 1px dashed #9ca3af;
-  border-radius: 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: 2rem;
   text-align: center;
-  color: #6b7280;
+  color: var(--text-2);
 }
 
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(26, 29, 35, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -271,12 +272,12 @@
 }
 
 .dialog {
-  background: #fff;
-  border-radius: 10px;
+  background: var(--surface);
+  border-radius: var(--radius);
   padding: 1.75rem;
   max-width: 400px;
   width: 90%;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+  box-shadow: var(--shadow-lg);
 }
 
 .dialog h2 {
@@ -285,7 +286,7 @@
 }
 
 .dialog p {
-  color: #6b7280;
+  color: var(--text-2);
   margin: 0 0 1.25rem;
   font-size: 0.9rem;
 }

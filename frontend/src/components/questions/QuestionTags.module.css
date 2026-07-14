@@ -13,8 +13,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  background: #eef2ff;
-  color: #3730a3;
+  background: var(--primary-light);
+  color: var(--primary-h);
   border-radius: 999px;
   padding: 0.25rem 0.5rem 0.25rem 0.7rem;
   font-size: 0.8rem;
@@ -24,7 +24,7 @@
 .chipRemove {
   border: none;
   background: none;
-  color: #3730a3;
+  color: var(--primary-h);
   cursor: pointer;
   font-size: 0.95rem;
   line-height: 1;
@@ -42,8 +42,8 @@
 }
 
 .tagInput {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   padding: 0.3rem 0.55rem;
   font-size: 0.8rem;
   width: 8rem;
@@ -51,12 +51,19 @@
 
 .addButton,
 .historyToggle {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
-  background: white;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
   padding: 0.3rem 0.6rem;
   font-size: 0.8rem;
   cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.addButton:hover,
+.historyToggle:hover {
+  background: var(--surface-hover);
 }
 
 .addButton:disabled {
@@ -65,22 +72,22 @@
 }
 
 .tagError {
-  color: #dc2626;
+  color: var(--red);
   font-size: 0.8rem;
   margin-top: 0.35rem;
 }
 
 .historyPanel {
   margin-top: 0.5rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 0.5rem 0.75rem;
-  background: #f8fafc;
+  background: var(--surface-2);
 }
 
 .historyEmpty {
   font-size: 0.8rem;
-  color: #64748b;
+  color: var(--text-2);
   margin: 0;
 }
 
@@ -97,7 +104,7 @@
   display: flex;
   gap: 0.5rem;
   font-size: 0.8rem;
-  color: #374151;
+  color: var(--text-2);
 }
 
 .historyAction {
@@ -111,5 +118,5 @@
 }
 
 .historyTime {
-  color: #94a3b8;
+  color: var(--text-3);
 }
