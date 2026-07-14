@@ -4,14 +4,14 @@
   max-height: 90vh;
   padding: 2rem;
   overflow-y: auto;
-  background: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
 }
 
 .title {
   margin: 0 0 1.5rem;
-  color: #111827;
+  color: var(--text);
   font-size: 1.5rem;
   font-weight: 600;
 }
@@ -23,7 +23,7 @@
 .label {
   display: block;
   margin-bottom: 0.35rem;
-  color: #374151;
+  color: var(--text-2);
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -35,10 +35,10 @@
   box-sizing: border-box;
   width: 100%;
   padding: 0.6rem 0.7rem;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #111827;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
 }
 
@@ -49,31 +49,32 @@
 .textarea:focus,
 .input:focus,
 .select:focus {
-  border-color: #2563eb;
-  outline: 2px solid rgba(37, 99, 235, 0.15);
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .textarea[aria-invalid='true'],
 .input[aria-invalid='true'] {
-  border-color: #dc2626;
+  border-color: var(--red);
 }
 
 .counter {
   margin-top: 0.25rem;
-  color: #6b7280;
+  color: var(--text-2);
   font-size: 0.75rem;
   text-align: right;
 }
 
 .error {
   margin: 0.4rem 0 0;
-  color: #b91c1c;
+  color: var(--red);
   font-size: 0.8rem;
 }
 
 .helpText {
   margin: 0.4rem 0 0;
-  color: #6b7280;
+  color: var(--text-2);
   font-size: 0.8rem;
 }
 
@@ -86,9 +87,9 @@
   gap: 1rem;
   margin-bottom: 1.5rem;
   padding: 0.7rem;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  background: #f9fafb;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
 }
 
 .collapsedQuestion > div {
@@ -98,7 +99,7 @@
 .collapsedTitle {
   display: block;
   margin-bottom: 0.2rem;
-  color: #374151;
+  color: var(--text-2);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -122,7 +123,7 @@
 
 .editButton,
 .addButton {
-  color: #2563eb;
+  color: var(--primary);
   font-weight: 600;
 }
 
@@ -133,11 +134,11 @@
   gap: 0.55rem;
   margin-bottom: 0.5rem;
   padding: 0.25rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .selectedOption {
-  background: #ecfdf5;
+  background: var(--green-light);
 }
 
 .optionLabel {
@@ -150,13 +151,14 @@
   align-items: center;
   justify-content: center;
   padding: 0.3rem;
-  color: #6b7280;
-  border-radius: 4px;
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .trashButton:hover:not(:disabled) {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--red-light);
+  color: var(--red);
 }
 
 .trashButton:disabled {
@@ -173,16 +175,16 @@
 .preview {
   margin-bottom: 1.5rem;
   overflow: hidden;
-  border: 1px solid #9ca3af;
-  border-radius: 4px;
-  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
 .previewHeader {
   display: grid;
   grid-template-columns: minmax(8rem, 1fr) auto;
   align-items: stretch;
-  border-bottom: 1px solid #9ca3af;
+  border-bottom: 1px solid var(--border-strong);
 }
 
 .previewHeading {
@@ -196,7 +198,7 @@
 .difficultyControls {
   display: flex;
   align-items: stretch;
-  border-left: 1px solid #9ca3af;
+  border-left: 1px solid var(--border-strong);
 }
 
 .difficultyLabel {
@@ -210,26 +212,27 @@
 .difficultyButton {
   padding: 0.45rem 0.6rem;
   border: 0;
-  border-left: 1px solid #d1d5db;
+  border-left: 1px solid var(--border);
   border-radius: 0;
-  background: #ffffff;
-  color: #374151;
+  background: var(--surface);
+  color: var(--text-2);
   cursor: pointer;
   font-size: 0.75rem;
   font-weight: 600;
+  transition: background-color 140ms ease;
 }
 
 .difficultyButton:hover {
-  background: #eff6ff;
+  background: var(--primary-light);
 }
 
 .difficultyActive {
-  background: #2563eb;
+  background: var(--primary);
   color: #ffffff;
 }
 
 .difficultyActive:hover {
-  background: #1d4ed8;
+  background: var(--primary-h);
 }
 
 .previewBody {
@@ -257,8 +260,8 @@
 }
 
 .correctOption {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .previewLetter {
@@ -266,14 +269,14 @@
 }
 
 .correctMark {
-  color: #047857;
+  color: var(--green);
   font-weight: 700;
 }
 
 .previewMetadata {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid #9ca3af;
+  border-top: 1px solid var(--border-strong);
 }
 
 .metadataItem {
@@ -282,19 +285,19 @@
 }
 
 .metadataItem + .metadataItem {
-  border-left: 1px solid #9ca3af;
+  border-left: 1px solid var(--border-strong);
 }
 
 .metadataLabel {
   display: block;
   margin-bottom: 0.25rem;
-  color: #374151;
+  color: var(--text-2);
   font-size: 0.7rem;
   font-weight: 700;
 }
 
 .metadataValue {
-  color: #4b5563;
+  color: var(--text-2);
   font-size: 0.8rem;
 }
 
@@ -310,10 +313,10 @@
 .topicChip {
   max-width: 100%;
   padding: 0.2rem 0.5rem;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  background: #f3f4f6;
-  color: #374151;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
   font-size: 0.78rem;
   overflow-wrap: anywhere;
 }
@@ -330,7 +333,7 @@
 
 .topicRemove {
   padding: 0;
-  color: #6b7280;
+  color: var(--text-2);
   font-size: 1rem;
 }
 
@@ -347,19 +350,30 @@
 .primary {
   padding: 0.55rem 1rem;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-weight: 600;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .secondary {
-  background: #e5e7eb;
-  color: #374151;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.secondary:hover {
+  background: var(--border);
 }
 
 .primary {
-  background: #2563eb;
+  background: var(--primary);
   color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
 }
 
 .primary:disabled {
@@ -382,7 +396,7 @@
 
   .difficultyControls {
     flex-wrap: wrap;
-    border-top: 1px solid #9ca3af;
+    border-top: 1px solid var(--border-strong);
     border-left: 0;
   }
 
@@ -391,7 +405,7 @@
   }
 
   .metadataItem + .metadataItem {
-    border-top: 1px solid #9ca3af;
+    border-top: 1px solid var(--border-strong);
     border-left: 0;
   }
 
