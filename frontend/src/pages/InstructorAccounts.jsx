@@ -1,13 +1,7 @@
 import React from "react"
 import { useEffect, useReducer, useState } from 'react'
 import client from '../api/client'
-import Tabs from '../components/common/Tabs'
 import styles from './InstructorAccounts.module.css'
-
-const STATUS_FILTER_OPTIONS = ['All', 'Active', 'Inactive', 'Pending'].map((label) => ({
-  value: label,
-  label,
-}))
 
 function deriveStatus(instructor) {
   if (!instructor.is_active) return 'Inactive'
@@ -463,6 +457,8 @@ export default function InstructorAccounts() {
     })
     .sort((a, b) => Number(b.is_active) - Number(a.is_active))
 
+  const FILTERS = ['All', 'Active', 'Inactive', 'Pending']
+
   return (
     <div className={styles.page}>
       <div className={styles.pageHeader}>
@@ -489,13 +485,18 @@ export default function InstructorAccounts() {
             aria-label="Search instructors"
           />
         </div>
-        <div className={styles.filterTabs}>
-          <Tabs
-            value={filter}
-            onChange={setFilter}
-            options={STATUS_FILTER_OPTIONS}
-            ariaLabel="Filter by status"
-          />
+        <div className={styles.filterTabs} role="tablist" aria-label="Filter by status">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              role="tab"
+              aria-selected={filter === f}
+              className={`${styles.filterTab} ${filter === f ? styles.activeTab : ''}`}
+              onClick={() => setFilter(f)}
+            >
+              {f}
+            </button>
+          ))}
         </div>
       </div>
 
