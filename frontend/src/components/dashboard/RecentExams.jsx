@@ -5,6 +5,8 @@ import StatusBadge from '../common/StatusBadge'
 import EmptyState from '../common/EmptyState'
 import styles from './RecentExams.module.css'
 
+const MAX_VISIBLE_EXAMS = 5
+
 function sortRecentFirst (exams) {
   return [...exams].sort((a, b) => {
     if (a.status === 'draft' && b.status !== 'draft') return -1
@@ -37,13 +39,15 @@ export default function RecentExams () {
     load()
   }, [load])
 
+  const visibleExams = exams.slice(0, MAX_VISIBLE_EXAMS)
+
   return (
     <section className={styles.section} aria-label="Recent and draft exams">
       <div className={styles.headingRow}>
         <h2 className={styles.heading}>Recent &amp; Draft Exams</h2>
         {!loading && !error && exams.length > 0 && (
           <button type="button" className={styles.viewAllLink} onClick={() => navigate('/exams')}>
-            View all
+            View all{exams.length > MAX_VISIBLE_EXAMS ? ` ${exams.length}` : ''}
           </button>
         )}
       </div>
@@ -74,7 +78,7 @@ export default function RecentExams () {
 
       {!loading && !error && exams.length > 0 && (
         <ul className={styles.list}>
-          {exams.map((exam) => (
+          {visibleExams.map((exam) => (
             <li
               key={exam.exam_id}
               className={styles.row}

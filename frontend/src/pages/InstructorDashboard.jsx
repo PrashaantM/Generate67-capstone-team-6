@@ -10,12 +10,7 @@ import { CourseSummaryCard } from './SummaryCards'
 
 function getDisplayName (token) {
   if (!token) return 'Instructor'
-  let payload = {}
-  try {
-    payload = decodeJwtPayload(token)
-  } catch {
-    payload = {}
-  }
+  const payload = decodeJwtPayload(token) ?? {}
   if (payload.first_name) return payload.first_name
   const emailLike = payload.email || payload.sub || ''
   if (!emailLike.includes('@')) return 'Instructor'
