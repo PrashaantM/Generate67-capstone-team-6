@@ -143,7 +143,7 @@ it('shows fallback message when course creation fails without backend detail', a
 
   await user.click(within(dialog).getByRole('button', { name: /^create course$/i }))
 
-  expect(await screen.findAllByText('Unable to reach the server. Check your connection and try again.')).toHaveLength(2)
+  expect(await screen.findAllByText('Failed to create course.')).toHaveLength(2)
 })
 
 it('edits an active course', async () => {
@@ -209,7 +209,7 @@ it('shows fallback message when course update fails without backend detail', asy
 
   await user.click(screen.getByRole('button', { name: /save course/i }))
 
-  expect(await screen.findAllByText('Unable to reach the server. Check your connection and try again.')).toHaveLength(2)
+  expect(await screen.findAllByText('Failed to update course.')).toHaveLength(2)
 })
 
 it('archives an active course', async () => {

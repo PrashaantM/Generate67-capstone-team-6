@@ -51,7 +51,7 @@ export function getBackendErrorMessage(error, fallback = 'Something went wrong.'
     return error.response.data.message
   }
 
-  if (!error?.response) {
+  if (error?.isAxiosError && !error.response) {
     return 'Unable to reach the server. Check your connection and try again.'
   }
 
