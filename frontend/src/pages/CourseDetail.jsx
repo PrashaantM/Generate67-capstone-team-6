@@ -339,7 +339,7 @@ export default function CourseDetail() {
           {
             label: 'Unarchive Offering',
             onClick: () => handleUnarchiveOffering(selectedOffering.offering_id),
-            disabled: saving,
+            disabled: saving || isCourseArchived,
           },
         ]
       : [
