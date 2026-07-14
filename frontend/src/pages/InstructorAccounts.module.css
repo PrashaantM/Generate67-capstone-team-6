@@ -79,26 +79,6 @@
   flex-wrap: wrap;
 }
 
-.filterTab {
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.filterTab:hover { border-color: var(--primary); color: var(--primary); }
-
-.activeTab {
-  background: var(--primary-light);
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
 /* ── table ── */
 .tableWrapper {
   background: var(--surface);
@@ -153,7 +133,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), #60a5fa);
+  background: var(--primary);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -215,7 +195,7 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.deactivateBtn:hover:not(:disabled) { background: #b45309; }
+.deactivateBtn:hover:not(:disabled) { background: var(--amber-h); }
 .deactivateBtn:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .activateBtn {
@@ -230,7 +210,7 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.activateBtn:hover:not(:disabled) { background: #15803d; }
+.activateBtn:hover:not(:disabled) { background: var(--green-h); }
 .activateBtn:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .deleteBtn {
@@ -245,7 +225,7 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.deleteBtn:hover { background: #b91c1c; }
+.deleteBtn:hover { background: var(--red-h); }
 
 .deleteModal { max-width: 420px; }
 
@@ -261,7 +241,7 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.deleteConfirmBtn:hover:not(:disabled) { background: #b91c1c; }
+.deleteConfirmBtn:hover:not(:disabled) { background: var(--red-h); }
 .deleteConfirmBtn:disabled { opacity: 0.7; cursor: not-allowed; }
 
 /* ── misc ── */
@@ -273,7 +253,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(26, 29, 35, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -86,7 +86,7 @@ export default function AdminDashboard() {
           label="DATA RECORDS"
           value="—"
           sub="Student result rows"
-          accent="#6366f1"
+          accent="var(--primary-h)"
         />
       </div>
 
