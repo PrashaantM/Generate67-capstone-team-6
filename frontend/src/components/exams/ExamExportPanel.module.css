@@ -120,3 +120,40 @@
   border-color: var(--primary-h);
   box-shadow: var(--shadow);
 }
+
+.allVariants {
+  border-top: 1px dashed var(--border);
+  padding-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.allVariantsHint {
+  font-size: 0.85rem;
+  color: var(--text-2);
+  margin: 0;
+}
+
+.btnSecondary {
+  padding: 0.65rem 1.1rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.btnSecondary:not(:disabled):hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.btnSecondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -157,4 +157,67 @@ describe('useExamExport', () => {
 
     resolveVariants({ data: [] })
   })
+
+  it('downloads every variant of the exam when handleDownloadAllVariants is called', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      fetchVariants.mockResolvedValue({
+        data: [
+          { variant_id: 1, variant_label: 'A', status: 'finalized' },
+          { variant_id: 2, variant_label: 'B', status: 'finalized' },
+        ],
+      })
+      downloadExport.mockResolvedValue(undefined)
+
+      const { result } = renderHook(({ examId }) => useExamExport(examId), {
+        initialProps: { examId: 'exam-a' },
+      })
+
+      await vi.waitFor(() => expect(result.current.variants).toHaveLength(2))
+
+      const downloadAllPromise = result.current.handleDownloadAllVariants('pdf')
+      await vi.waitFor(() => expect(result.current.downloadingAll).toBe('pdf'))
+
+      await vi.runAllTimersAsync()
+      await downloadAllPromise
+      vi.useRealTimers()
+
+      expect(downloadExport).toHaveBeenCalledTimes(2)
+      expect(downloadExport).toHaveBeenNthCalledWith(1, 'exam-a', 1, 'pdf')
+      expect(downloadExport).toHaveBeenNthCalledWith(2, 'exam-a', 2, 'pdf')
+      await waitFor(() => expect(result.current.downloadingAll).toBeNull())
+      expect(result.current.lastDownloadedFormat).toBe('pdf')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops downloading remaining variants and reports an error if one fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      fetchVariants.mockResolvedValue({
+        data: [
+          { variant_id: 1, variant_label: 'A', status: 'finalized' },
+          { variant_id: 2, variant_label: 'B', status: 'finalized' },
+        ],
+      })
+      downloadExport.mockRejectedValueOnce(new Error('boom'))
+
+      const { result } = renderHook(({ examId }) => useExamExport(examId), {
+        initialProps: { examId: 'exam-a' },
+      })
+
+      await vi.waitFor(() => expect(result.current.variants).toHaveLength(2))
+
+      const downloadAllPromise = result.current.handleDownloadAllVariants('docx')
+      await vi.runAllTimersAsync()
+      await downloadAllPromise
+
+      expect(downloadExport).toHaveBeenCalledTimes(1)
+      expect(result.current.downloadingAll).toBeNull()
+      expect(result.current.error).toBe('Failed to download all variants as DOCX.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

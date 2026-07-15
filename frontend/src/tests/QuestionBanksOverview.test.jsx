@@ -1,0 +1,99 @@
+import React from 'react'
+import '@testing-library/jest-dom/vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import QuestionBanksOverview from '../pages/QuestionBanksOverview'
+import { fetchCourses } from '../api/courses'
+import { fetchQuestionBanks } from '../api/question_bank'
+
+vi.mock('../api/courses', () => ({
+  fetchCourses: vi.fn(),
+}))
+
+vi.mock('../api/question_bank', () => ({
+  fetchQuestionBanks: vi.fn(),
+}))
+
+const COURSES = [
+  { course_id: 1, course_name: 'Capstone Project', course_code: 'COSC499', status: 'active' },
+  { course_id: 2, course_name: 'Data Structures', course_code: 'COSC211', status: 'active' },
+]
+
+const BANKS_1 = [
+  { bank_id: 10, bank_name: 'Midterm Bank', question_count: 5, status: 'active' },
+  { bank_id: 11, bank_name: 'Final Bank', question_count: 8, status: 'active' },
+]
+
+const BANKS_2 = [
+  { bank_id: 20, bank_name: 'Quiz Bank', question_count: 3, status: 'active' },
+]
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/question-banks']}>
+      <Routes>
+        <Route path="/question-banks" element={<QuestionBanksOverview />} />
+        <Route path="/banks/:bankId" element={<h1>Bank Detail</h1>} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+function getIndex() {
+  return screen.getByRole('navigation', { name: /courses and question banks index/i })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchCourses.mockResolvedValue({ data: COURSES })
+  fetchQuestionBanks.mockImplementation((courseId) =>
+    Promise.resolve({ data: courseId === 1 ? BANKS_1 : BANKS_2 })
+  )
+})
+
+describe('QuestionBanksOverview', () => {
+  it('groups banks by course', async () => {
+    renderPage()
+
+    expect(await screen.findAllByText('Midterm Bank')).toHaveLength(2)
+    expect(screen.getAllByText('Final Bank')).toHaveLength(2)
+    expect(screen.getAllByText('Quiz Bank')).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: /Capstone Project/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Data Structures/ })).toBeInTheDocument()
+  })
+
+  it('renders left/right scroll arrows for each course row', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(screen.getByRole('button', { name: /scroll capstone project banks left/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /scroll capstone project banks right/i })).toBeInTheDocument()
+  })
+
+  it('shows a collapsible index of courses and banks, open by default', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(within(getIndex()).getByRole('button', { name: 'Midterm Bank' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /hide index/i }))
+    expect(screen.queryByRole('navigation', { name: /courses and question banks index/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /courses/i }))
+    expect(await screen.findByRole('navigation', { name: /courses and question banks index/i })).toBeInTheDocument()
+  })
+
+  it('navigating from the index goes to the bank detail page', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(within(getIndex()).getByRole('button', { name: 'Quiz Bank' }))
+
+    expect(await screen.findByRole('heading', { name: 'Bank Detail' })).toBeInTheDocument()
+  })
+})
