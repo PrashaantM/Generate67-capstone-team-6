@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -275,7 +276,11 @@ def _validate_exam_update_lifecycle(
         )
 
 
-async def _validate_exam_ready_for_finalization(db, exam_id: int) -> None:
+async def _validate_exam_ready_for_finalization(
+    db,
+    exam_id: int,
+    total_marks: Decimal | float,
+) -> None:
     summary = await db.fetchrow(
         """
         SELECT
@@ -285,7 +290,8 @@ async def _validate_exam_ready_for_finalization(db, exam_id: int) -> None:
             )::int AS invalid_question_count,
             COUNT(DISTINCT eq.question_number)::int AS distinct_question_numbers,
             COALESCE(MIN(eq.question_number), 0)::int AS first_question_number,
-            COALESCE(MAX(eq.question_number), 0)::int AS last_question_number
+            COALESCE(MAX(eq.question_number), 0)::int AS last_question_number,
+            COALESCE(SUM(eq.marks), 0)::numeric AS assigned_total_marks
         FROM exam_question eq
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
@@ -309,6 +315,11 @@ async def _validate_exam_ready_for_finalization(db, exam_id: int) -> None:
         )
         if not numbers_are_contiguous:
             errors.append("save a complete question order starting at 1")
+
+        stored_total_marks = Decimal(str(total_marks))
+        assigned_total_marks = Decimal(str(summary["assigned_total_marks"]))
+        if stored_total_marks != assigned_total_marks:
+            errors.append("make total marks match the sum of assigned question marks")
 
     if errors:
         raise HTTPException(
@@ -510,7 +521,16 @@ async def update_exam(
         and exam_update.status == "finalized"
         and existing_exam["status"] == "draft"
     ):
-        await _validate_exam_ready_for_finalization(db, exam_id)
+        effective_total_marks = (
+            exam_update.total_marks
+            if "total_marks" in fields_set
+            else existing_exam["total_marks"]
+        )
+        await _validate_exam_ready_for_finalization(
+            db,
+            exam_id,
+            effective_total_marks,
+        )
 
     if "exam_title" in fields_set:
         await _ensure_exam_title_is_unique(

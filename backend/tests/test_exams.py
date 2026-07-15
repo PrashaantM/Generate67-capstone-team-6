@@ -379,6 +379,7 @@ def test_draft_exam_cannot_be_finalized_without_questions(client):
             "distinct_question_numbers": 0,
             "first_question_number": 0,
             "last_question_number": 0,
+            "assigned_total_marks": 0,
         },
     ]
 
@@ -406,6 +407,7 @@ def test_draft_exam_cannot_be_finalized_with_invalid_question_order(client):
             "distinct_question_numbers": 2,
             "first_question_number": 2,
             "last_question_number": 3,
+            "assigned_total_marks": 100,
         },
     ]
 
@@ -422,6 +424,34 @@ def test_draft_exam_cannot_be_finalized_with_invalid_question_order(client):
     )
 
 
+def test_draft_exam_cannot_be_finalized_when_total_marks_do_not_match(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        {
+            "question_count": 2,
+            "invalid_question_count": 0,
+            "distinct_question_numbers": 2,
+            "first_question_number": 1,
+            "last_question_number": 2,
+            "assigned_total_marks": 90,
+        },
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "finalized"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Exam cannot be finalized: make total marks match the sum of assigned "
+        "question marks."
+    )
+
+
 def test_draft_exam_can_be_finalized_when_questions_are_valid(client):
     finalized = _sample_exam_row(1)
     finalized["status"] = "finalized"
@@ -435,6 +465,7 @@ def test_draft_exam_can_be_finalized_when_questions_are_valid(client):
             "distinct_question_numbers": 2,
             "first_question_number": 1,
             "last_question_number": 2,
+            "assigned_total_marks": 100,
         },
         finalized,
     ]
@@ -448,6 +479,37 @@ def test_draft_exam_can_be_finalized_when_questions_are_valid(client):
 
     assert response.status_code == 200
     assert response.json()["status"] == "finalized"
+
+
+def test_draft_exam_can_correct_total_marks_while_finalizing(client):
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+    finalized["total_marks"] = 90.0
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        {
+            "question_count": 2,
+            "invalid_question_count": 0,
+            "distinct_question_numbers": 2,
+            "first_question_number": 1,
+            "last_question_number": 2,
+            "assigned_total_marks": 90,
+        },
+        finalized,
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "finalized", "total_marks": 90},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "finalized"
+    assert response.json()["total_marks"] == 90.0
 
 
 def test_finalized_exam_cannot_be_structurally_updated(client):
