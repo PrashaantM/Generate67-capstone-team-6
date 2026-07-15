@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fetchExam, finalizeExam } from '../api/exams'
+import { fetchExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
@@ -13,8 +13,6 @@ export default function ExamDetailPage() {
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-  const [actionError, setActionError] = useState(null)
-  const [finalizing, setFinalizing] = useState(false)
 
   const loadExam = useCallback(async () => {
     setLoading(true)
@@ -33,24 +31,6 @@ export default function ExamDetailPage() {
   useEffect(() => {
     loadExam()
   }, [loadExam])
-
-  async function handleFinalizeExam() {
-    const confirmed = window.confirm(
-      'Finalize this exam? Structural edits will be locked, and this cannot be undone.'
-    )
-    if (!confirmed) return
-
-    setFinalizing(true)
-    setActionError(null)
-    try {
-      const updated = await finalizeExam(examId)
-      setExam(updated)
-    } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to finalize exam.'))
-    } finally {
-      setFinalizing(false)
-    }
-  }
 
   if (loading) {
     return <div className={styles.loading}>Loading exam…</div>
@@ -81,17 +61,15 @@ export default function ExamDetailPage() {
             <button
               type="button"
               className={styles.finalizeButton}
-              onClick={handleFinalizeExam}
-              disabled={finalizing}
+              onClick={() => navigate(`/exams/${examId}/build`)}
             >
-              {finalizing ? 'Finalizing…' : 'Finalize Exam'}
+              Review &amp; Finalize in Builder
             </button>
             <p className={styles.finalizeHint}>
-              Finalize this exam to unlock variant generation and student assignments.
+              Preview the saved exam before permanently locking its structure.
             </p>
           </div>
         )}
-        {actionError && <div className={styles.alertError}>{actionError}</div>}
       </header>
 
       <section className={styles.panel}>

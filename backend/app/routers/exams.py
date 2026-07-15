@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -275,6 +276,58 @@ def _validate_exam_update_lifecycle(
         )
 
 
+async def _validate_exam_ready_for_finalization(
+    db,
+    exam_id: int,
+    total_marks: Decimal | float,
+) -> None:
+    summary = await db.fetchrow(
+        """
+        SELECT
+            COUNT(*)::int AS question_count,
+            COUNT(*) FILTER (
+                WHERE q.status != 'active' OR eq.marks <= 0
+            )::int AS invalid_question_count,
+            COUNT(DISTINCT eq.question_number)::int AS distinct_question_numbers,
+            COALESCE(MIN(eq.question_number), 0)::int AS first_question_number,
+            COALESCE(MAX(eq.question_number), 0)::int AS last_question_number,
+            COALESCE(SUM(eq.marks), 0)::numeric AS assigned_total_marks
+        FROM exam_question eq
+        JOIN question q ON q.question_id = eq.question_id
+        WHERE eq.exam_id = $1
+        """,
+        exam_id,
+    )
+
+    question_count = int(summary["question_count"])
+    errors = []
+
+    if question_count == 0:
+        errors.append("add at least one question")
+    else:
+        if int(summary["invalid_question_count"]) > 0:
+            errors.append("remove inactive questions and use marks greater than zero")
+
+        numbers_are_contiguous = (
+            int(summary["distinct_question_numbers"]) == question_count
+            and int(summary["first_question_number"]) == 1
+            and int(summary["last_question_number"]) == question_count
+        )
+        if not numbers_are_contiguous:
+            errors.append("save a complete question order starting at 1")
+
+        stored_total_marks = Decimal(str(total_marks))
+        assigned_total_marks = Decimal(str(summary["assigned_total_marks"]))
+        if stored_total_marks != assigned_total_marks:
+            errors.append("make total marks match the sum of assigned question marks")
+
+    if errors:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Exam cannot be finalized: " + "; ".join(errors) + ".",
+        )
+
+
 @router.get("", response_model=list[ExamResponse])
 async def list_exams(
     status: Optional[Literal["draft", "finalized", "archived"]] = None,
@@ -463,6 +516,22 @@ async def update_exam(
     _ensure_exam_course_is_active(existing_exam)
     _validate_exam_update_lifecycle(existing_exam, exam_update)
 
+    if (
+        "status" in fields_set
+        and exam_update.status == "finalized"
+        and existing_exam["status"] == "draft"
+    ):
+        effective_total_marks = (
+            exam_update.total_marks
+            if "total_marks" in fields_set
+            else existing_exam["total_marks"]
+        )
+        await _validate_exam_ready_for_finalization(
+            db,
+            exam_id,
+            effective_total_marks,
+        )
+
     if "exam_title" in fields_set:
         await _ensure_exam_title_is_unique(
             db,
@@ -590,6 +659,14 @@ async def list_exam_variants(
     return attach_sequential_version_numbers(rows)
 
 
+async def _fetch_variant_version_map(db, exam_id: int) -> dict[int, int | None]:
+    rows = await db.fetch(_VARIANT_SELECT, exam_id)
+    return {
+        row["variant_id"]: row["version_number"]
+        for row in attach_sequential_version_numbers(rows)
+    }
+
+
 @router.get(
     "/{exam_id}/variants/{variant_id}",
     response_model=VariantDetailResponse,
@@ -617,6 +694,7 @@ async def get_exam_variant_detail(
         )
 
     rows = await db.fetch(_VARIANT_DETAIL_ROWS_SELECT, variant_id)
+    version_by_id = await _fetch_variant_version_map(db, exam_id)
 
     questions: list[dict] = []
     by_number: dict[int, dict] = {}
@@ -641,6 +719,7 @@ async def get_exam_variant_detail(
         variant_id=variant_row["variant_id"],
         exam_id=variant_row["exam_id"],
         variant_label=variant_row["variant_label"],
+        version_number=version_by_id.get(variant_row["variant_id"]),
         status=variant_row["status"],
         generated_at=variant_row["generated_at"],
         exam_title=exam["exam_title"],
@@ -682,6 +761,8 @@ async def get_variant_answer_key(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Variant has no questions",
             )
+
+        version_by_id = await _fetch_variant_version_map(db, exam_id)
 
     questions_by_number: dict[int, dict] = {}
     issues: list[dict] = []
@@ -743,6 +824,7 @@ async def get_variant_answer_key(
         "variant_id": variant_row["variant_id"],
         "exam_id": variant_row["exam_id"],
         "variant_label": variant_row["variant_label"],
+        "version_number": version_by_id.get(variant_row["variant_id"]),
         "status": variant_row["status"],
         "generated_at": variant_row["generated_at"],
         "exam_title": exam["exam_title"],

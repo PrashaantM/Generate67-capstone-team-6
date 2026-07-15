@@ -1,14 +1,13 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchExam, finalizeExam } from '../api/exams'
+import { fetchExam } from '../api/exams'
 import ExamDetailPage from '../pages/ExamDetailPage'
 
 vi.mock('../api/exams', () => ({
   fetchExam: vi.fn(),
-  finalizeExam: vi.fn(),
 }))
 
 vi.mock('../api/variants', () => ({
@@ -43,6 +42,7 @@ function renderPage() {
     <MemoryRouter initialEntries={['/exams/5']}>
       <Routes>
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
+        <Route path="/exams/:examId/build" element={<p>Exam builder finalization</p>} />
       </Routes>
     </MemoryRouter>
   )
@@ -71,32 +71,16 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
   })
 
-  it('shows finalize action for draft exams and refreshes status', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
+  it('sends draft exams to the canonical builder finalization flow', async () => {
     fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
-    finalizeExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'finalized' })
 
     renderPage()
 
-    const finalizeButton = await screen.findByRole('button', { name: 'Finalize Exam' })
+    const finalizeButton = await screen.findByRole('button', {
+      name: 'Review & Finalize in Builder',
+    })
     fireEvent.click(finalizeButton)
 
-    expect(window.confirm).toHaveBeenCalledOnce()
-    await waitFor(() => {
-      expect(finalizeExam).toHaveBeenCalledWith('5')
-    })
-    expect(await screen.findByText(/finalized/i)).toBeInTheDocument()
-  })
-
-  it('does not finalize when confirmation is declined', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
-    fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
-
-    renderPage()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Finalize Exam' }))
-
-    expect(window.confirm).toHaveBeenCalledOnce()
-    expect(finalizeExam).not.toHaveBeenCalled()
+    expect(await screen.findByText('Exam builder finalization')).toBeInTheDocument()
   })
 })

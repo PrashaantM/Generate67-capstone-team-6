@@ -63,6 +63,7 @@ class ExamQuestionResponse(BaseModel):
     status: Literal["active", "draft", "archived"]
     bank_id: int
     bank_name: str
+    answer_options: list[str] = Field(default_factory=list)
 
 
 class ExamQuestionPoolCreate(BaseModel):

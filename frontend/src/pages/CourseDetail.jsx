@@ -194,6 +194,7 @@ export default function CourseDetail() {
     )
     if (!stillExists) {
       const fallbackId = String(sortedOfferings[0].offering_id)
+      setRosterLoading(true)
       setSelectedOfferingId(fallbackId)
       const next = new URLSearchParams(searchParams)
       next.set('offering', fallbackId)
@@ -248,6 +249,7 @@ export default function CourseDetail() {
   }, [exams, selectedOffering])
 
   function handleSelectOffering(offeringId) {
+    setRosterLoading(true)
     setSelectedOfferingId(offeringId)
     const next = new URLSearchParams(searchParams)
     next.set('offering', offeringId)

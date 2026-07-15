@@ -96,7 +96,7 @@ describe('CourseDetail roster mutation guards', () => {
     expect(screen.queryByRole('button', { name: '+ New Bank' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '+ New Exam' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Roster actions' }))
+    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
     expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
   })
@@ -112,7 +112,7 @@ describe('CourseDetail roster mutation guards', () => {
     expect(screen.queryByRole('button', { name: '+ New Bank' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '+ New Exam' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Roster actions' }))
+    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
     expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
   })
 
@@ -128,7 +128,7 @@ describe('CourseDetail roster mutation guards', () => {
 
     expect(screen.getAllByRole('button', { name: 'Add Student' }).length).toBeGreaterThan(0)
 
-    await user.click(screen.getByRole('button', { name: 'Roster actions' }))
+    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
     expect(screen.getByRole('menuitem', { name: 'Manage Roster (CSV import)' })).toBeInTheDocument()
   })
 
