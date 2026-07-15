@@ -163,6 +163,7 @@
 }
 
 .card {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -170,12 +171,52 @@
   cursor: pointer;
   border-top: 3px solid var(--primary);
   box-shadow: var(--shadow-sm);
-  transition: box-shadow 140ms ease, transform 140ms ease;
+  transition: box-shadow 140ms ease, transform 140ms ease, opacity 140ms ease;
 }
 
 .card:hover {
   box-shadow: var(--shadow);
   transform: translateY(-1px);
+}
+
+.card.dragging,
+.bankCard.dragging {
+  opacity: 0.45;
+}
+
+.dragHandle {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  cursor: grab;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.dragHandle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.card:hover .dragHandle,
+.bankCard:hover .dragHandle {
+  opacity: 1;
+}
+
+.dragHandle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.dragHandle:active {
+  cursor: grabbing;
 }
 
 /* ── overview page: courses + horizontally-scrolling bank rows, collapsible index ── */
@@ -247,6 +288,7 @@
 }
 
 .bankCard {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -254,7 +296,7 @@
   cursor: pointer;
   border-top: 3px solid var(--primary);
   box-shadow: var(--shadow-sm);
-  transition: box-shadow 140ms ease, transform 140ms ease;
+  transition: box-shadow 140ms ease, transform 140ms ease, opacity 140ms ease;
   flex: 0 0 300px;
   width: 300px;
 }

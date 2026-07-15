@@ -4,6 +4,8 @@ import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestio
 import { fetchCourse } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
+import useDragReorder from '../hooks/useDragReorder'
+import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import styles from './QuestionBanks.module.css'
 
 function getErrorMessage(error, fallback) {
@@ -34,6 +36,9 @@ export default function QuestionBanks() {
   const [savingEdit, setSavingEdit] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busyBankId, setBusyBankId] = useState(null)
+  const [order, setOrder] = useState([])
+
+  const orderKey = `course-${courseId}`
 
   useEffect(() => {
     setLoading(true)
@@ -45,6 +50,9 @@ export default function QuestionBanks() {
     fetchCourse(courseId)
       .then(res => setCourseArchived(res.data.status === 'archived'))
       .catch(() => {})
+
+    setOrder(loadOrder(orderKey))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
 
   function handleSubmit(e) {
@@ -115,12 +123,21 @@ export default function QuestionBanks() {
   const topicOptions = Array.from(new Set(banks.flatMap(b => b.topics || []))).sort()
   const outcomeOptions = Array.from(new Set(banks.flatMap(b => b.learning_outcomes || []))).sort()
 
-  const filtered = banks.filter(bank => {
+  const orderedBanks = applyOrder(banks, order)
+
+  const filtered = orderedBanks.filter(bank => {
     if (filter !== 'all' && bank.status !== filter) return false
     if (difficultyFilter !== 'all' && bank.difficulty !== difficultyFilter) return false
     if (topicFilter !== 'all' && !(bank.topics || []).includes(topicFilter)) return false
     if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
     return true
+  })
+
+  const dragEnabled = filter === 'all' && difficultyFilter === 'all' && topicFilter === 'all' && outcomeFilter === 'all'
+
+  const { handleProps, dropProps, draggedId } = useDragReorder(filtered, 'bank_id', (nextIds) => {
+    setOrder(nextIds)
+    saveOrder(orderKey, nextIds)
   })
 
   return (
@@ -257,7 +274,27 @@ export default function QuestionBanks() {
 
       <div className={styles.grid}>
         {filtered.map(bank => (
-          <div key={bank.bank_id} className={styles.card} onClick={() => editingBank !== bank.bank_id && navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}>
+          <div
+            key={bank.bank_id}
+            className={`${styles.card} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
+            onClick={() => editingBank !== bank.bank_id && navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
+            {...(dragEnabled ? dropProps(bank) : {})}
+          >
+            {dragEnabled && (
+              <span
+                className={styles.dragHandle}
+                title="Drag to reorder"
+                aria-label="Drag to reorder"
+                onClick={e => e.stopPropagation()}
+                {...handleProps(bank)}
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+                  <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+                  <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+                </svg>
+              </span>
+            )}
             {editingBank === bank.bank_id ? (
               <form onSubmit={e => handleEditSubmit(e, bank)} onClick={e => e.stopPropagation()}>
                 <input
