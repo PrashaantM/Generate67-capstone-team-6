@@ -36,33 +36,6 @@
   margin-top: 4px;
 }
 
-/* ── CTA row ── */
-.ctaRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.primaryCta {
-  background: var(--primary);
-  color: #fff;
-  border: none;
-  border-radius: var(--radius);
-  padding: 10px 20px;
-  font-family: var(--font);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition: background-color 140ms ease, box-shadow 140ms ease;
-}
-
-.primaryCta:hover {
-  background: var(--primary-h);
-  box-shadow: var(--shadow);
-}
-
 /* ── stat strip ── */
 .statGrid {
   display: grid;

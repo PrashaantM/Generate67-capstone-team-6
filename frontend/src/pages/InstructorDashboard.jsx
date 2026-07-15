@@ -104,13 +104,6 @@ export default function InstructorDashboard () {
             </p>
           )}
         </div>
-
-        {/* ── primary CTA (an action, not a nav shortcut — those live in the top bar) ── */}
-        <div className={styles.ctaRow}>
-          <button type="button" className={styles.primaryCta} onClick={() => navigate('/exams/new')}>
-            + Create New Exam
-          </button>
-        </div>
       </div>
 
       {/* ── error banner ── */}
