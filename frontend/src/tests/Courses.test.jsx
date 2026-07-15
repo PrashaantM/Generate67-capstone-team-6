@@ -336,7 +336,7 @@ it('does not show an archive error inside the offering modal', async () => {
 
   expect(await screen.findByText('Failed to archive this offering.')).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: /\+ new offering/i }))
+  await user.click(screen.getByRole('button', { name: /add new offering/i }))
 
   const dialog = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 

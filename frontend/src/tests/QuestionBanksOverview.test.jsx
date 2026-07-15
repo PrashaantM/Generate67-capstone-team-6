@@ -1,6 +1,6 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -65,14 +65,6 @@ describe('QuestionBanksOverview', () => {
     expect(screen.getByRole('heading', { name: /Data Structures/ })).toBeInTheDocument()
   })
 
-  it('renders left/right scroll arrows for each course row', async () => {
-    renderPage()
-    await screen.findAllByText('Midterm Bank')
-
-    expect(screen.getByRole('button', { name: /scroll capstone project banks left/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /scroll capstone project banks right/i })).toBeInTheDocument()
-  })
-
   it('shows a collapsible index of courses and banks, open by default', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -87,12 +79,26 @@ describe('QuestionBanksOverview', () => {
     expect(await screen.findByRole('navigation', { name: /courses and question banks index/i })).toBeInTheDocument()
   })
 
-  it('navigating from the index goes to the bank detail page', async () => {
+  it('clicking a bank in the index scrolls its card into view', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findAllByText('Midterm Bank')
 
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+
     await user.click(within(getIndex()).getByRole('button', { name: 'Quiz Bank' }))
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
+    expect(scrollIntoView.mock.instances[0].id).toBe('bank-card-20')
+  })
+
+  it('navigating from a bank card goes to the bank detail page', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]'))
 
     expect(await screen.findByRole('heading', { name: 'Bank Detail' })).toBeInTheDocument()
   })

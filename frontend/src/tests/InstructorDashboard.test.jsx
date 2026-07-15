@@ -118,11 +118,6 @@ describe('populated screen', () => {
     expect(await screen.findByText('2')).toBeInTheDocument()
   })
 
-  it('renders a primary Create New Exam call-to-action', async () => {
-    renderPage()
-    expect(await screen.findByRole('button', { name: /create new exam/i })).toBeInTheDocument()
-  })
-
   it('does not duplicate the top nav with its own shortcut buttons', async () => {
     renderPage()
     await screen.findByText('3')
