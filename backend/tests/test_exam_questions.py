@@ -594,6 +594,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "status": "active",
             "bank_id": 3,
             "bank_name": "COSC 121 Midterm Bank",
+            "answer_options": [],
         }
     ]
 

@@ -158,21 +158,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
 
-  function getVariantDisplayRows(variantList) {
-    return [...variantList]
-      .sort((a, b) => {
-        const timeDiff = new Date(a.generated_at) - new Date(b.generated_at)
-        if (timeDiff !== 0) return timeDiff
-        const labelDiff = Number(a.variant_label) - Number(b.variant_label)
-        if (!Number.isNaN(labelDiff) && labelDiff !== 0) return labelDiff
-        return a.variant_id - b.variant_id
-      })
-      .map((variant) => ({
-        ...variant,
-        displayLabel: formatVariantDisplayLabel(variant),
-      }))
-  }
-
   if (!isFinalized) {
     return (
       <section className={styles.panel}>
@@ -183,8 +168,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       </section>
     )
   }
-
-  const variantRows = getVariantDisplayRows(variants)
 
   return (
     <section className={styles.panel}>
@@ -237,10 +220,12 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   <span className={styles.hint}>Original exam (not shuffled)</span>
                 </td>
               </tr>
-              {variantRows.map((variant) => (
+              {variants.map((variant) => (
                 <tr key={variant.variant_id}>
                   <td>
-                    <span className={styles.variantLabel}>{variant.displayLabel}</span>
+                    <span className={styles.variantLabel}>
+                      {formatVariantDisplayLabel(variant)}
+                    </span>
                   </td>
                   <td>{new Date(variant.generated_at).toLocaleString()}</td>
                   <td>
@@ -362,7 +347,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 <div className={styles.previewBanner}>
                   <div>
                     <h4 className={styles.previewTitle}>
-                      {answerKey.exam_title} — Version {answerKey.variant_label}
+                      {answerKey.exam_title} — {formatVariantDisplayLabel(answerKey)}
                     </h4>
                     <p className={styles.previewSubtitle}>
                       Validate the same answer-key mapping used for exports and result grading.
@@ -489,7 +474,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   <div>
                     <p className={styles.modalEyebrow}>Student Copy Preview</p>
                     <h3 id="variant-preview-title" className={styles.modalTitle}>
-                      {previewVariant.exam_title} — Version {previewVariant.variant_label}
+                      {previewVariant.exam_title} — {formatVariantDisplayLabel(previewVariant)}
                     </h3>
                   </div>
                 </div>

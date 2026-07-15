@@ -369,6 +369,87 @@ def test_update_exam_rejects_invalid_status(client):
     assert response.status_code == 422
 
 
+def test_draft_exam_cannot_be_finalized_without_questions(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        {
+            "question_count": 0,
+            "invalid_question_count": 0,
+            "distinct_question_numbers": 0,
+            "first_question_number": 0,
+            "last_question_number": 0,
+        },
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "finalized"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Exam cannot be finalized: add at least one question."
+    )
+    assert mock_db.fetchrow.call_count == 2
+
+
+def test_draft_exam_cannot_be_finalized_with_invalid_question_order(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        {
+            "question_count": 2,
+            "invalid_question_count": 0,
+            "distinct_question_numbers": 2,
+            "first_question_number": 2,
+            "last_question_number": 3,
+        },
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "finalized"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Exam cannot be finalized: save a complete question order starting at 1."
+    )
+
+
+def test_draft_exam_can_be_finalized_when_questions_are_valid(client):
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        {
+            "question_count": 2,
+            "invalid_question_count": 0,
+            "distinct_question_numbers": 2,
+            "first_question_number": 1,
+            "last_question_number": 2,
+        },
+        finalized,
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "finalized"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "finalized"
+
+
 def test_finalized_exam_cannot_be_structurally_updated(client):
     mock_db = _make_mock_db()
     finalized = _sample_exam_row(1)
