@@ -136,6 +136,19 @@ def _list_variants_fetch_side_effect(variant_rows=None):
     return side
 
 
+def _variant_rows_for_version_map():
+    return [
+        {
+            "variant_id": 1,
+            "exam_id": 10,
+            "variant_label": "1",
+            "status": "generated",
+            "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+            "generation_id": 1,
+        }
+    ]
+
+
 class TestGenerateVariantsValidation:
     def test_rejects_count_below_one(self, client):
         response = client.post(
@@ -244,6 +257,7 @@ class TestListVariants:
         body = response.json()
         assert len(body) == 1
         assert body[0]["variant_label"] == "1"
+        assert body[0]["version_number"] == 2
 
     def test_returns_empty_list_when_no_variants(self, client):
         mock_db = AsyncMock()
@@ -280,7 +294,7 @@ class TestVariantDetail:
     def test_returns_ordered_questions_for_owned_variant(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = self._detail_side_effect(2)
-        mock_db.fetch.return_value = [
+        detail_rows = [
             {"question_number": 1, "question_text": "What is a loop?",
              "option_label": "A", "option_text": "A control structure"},
             {"question_number": 1, "question_text": "What is a loop?",
@@ -288,6 +302,7 @@ class TestVariantDetail:
             {"question_number": 2, "question_text": "What is a list?",
              "option_label": "A", "option_text": "An ordered collection"},
         ]
+        mock_db.fetch.side_effect = [detail_rows, _variant_rows_for_version_map()]
 
         with db_override(mock_db):
             response = client.get(
@@ -297,6 +312,7 @@ class TestVariantDetail:
         assert response.status_code == 200
         body = response.json()
         assert body["variant_label"] == "1"
+        assert body["version_number"] == 2
         assert body["exam_title"] == "Midterm"
         assert len(body["questions"]) == 2
         assert body["questions"][0]["question_number"] == 1
@@ -359,7 +375,7 @@ class TestVariantAnswerKey:
     def test_returns_valid_answer_key_for_owned_variant(self, client):
         mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect()
-        mock_db.fetch.return_value = [
+        answer_key_rows = [
             {
                 "variant_question_id": 100,
                 "question_number": 1,
@@ -377,6 +393,7 @@ class TestVariantAnswerKey:
                 "is_correct": True,
             },
         ]
+        mock_db.fetch.side_effect = [answer_key_rows, _variant_rows_for_version_map()]
 
         with db_override(mock_db):
             response = client.get(
@@ -387,6 +404,7 @@ class TestVariantAnswerKey:
         assert response.status_code == 200
         body = response.json()
         assert body["variant_label"] == "1"
+        assert body["version_number"] == 2
         assert body["exam_title"] == "Midterm"
         assert body["is_valid"] is True
         assert body["issue_count"] == 0
@@ -396,7 +414,7 @@ class TestVariantAnswerKey:
     def test_reports_missing_correct_answer_mapping(self, client):
         mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect()
-        mock_db.fetch.return_value = [
+        answer_key_rows = [
             {
                 "variant_question_id": 100,
                 "question_number": 1,
@@ -414,6 +432,7 @@ class TestVariantAnswerKey:
                 "is_correct": False,
             },
         ]
+        mock_db.fetch.side_effect = [answer_key_rows, _variant_rows_for_version_map()]
 
         with db_override(mock_db):
             response = client.get(
@@ -432,7 +451,7 @@ class TestVariantAnswerKey:
     def test_reports_missing_answer_options_mapping(self, client):
         mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._answer_key_side_effect()
-        mock_db.fetch.return_value = [
+        answer_key_rows = [
             {
                 "variant_question_id": 100,
                 "question_number": 1,
@@ -442,6 +461,7 @@ class TestVariantAnswerKey:
                 "is_correct": None,
             },
         ]
+        mock_db.fetch.side_effect = [answer_key_rows, _variant_rows_for_version_map()]
 
         with db_override(mock_db):
             response = client.get(

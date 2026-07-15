@@ -36,6 +36,7 @@ class VariantDetailResponse(BaseModel):
     variant_id: int
     exam_id: int
     variant_label: str
+    version_number: int | None = None
     status: VariantStatus
     generated_at: datetime
     exam_title: str
@@ -60,6 +61,7 @@ class VariantAnswerKeyResponse(BaseModel):
     variant_id: int
     exam_id: int
     variant_label: str
+    version_number: int | None = None
     status: VariantStatus
     generated_at: datetime
     exam_title: str

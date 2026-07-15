@@ -64,8 +64,12 @@ export default function ExamBuilderPage () {
   const [activeStep, setActiveStep] = useState('select')
   const [selectionMode, setSelectionMode] = useState('manual')
   const [courseId, setCourseId] = useState(null)
+  const [examDetails, setExamDetails] = useState(null)
   const [examStatus, setExamStatus] = useState(null)
   const [showParameters, setShowParameters] = useState(false)
+  const [showFinalizePreview, setShowFinalizePreview] = useState(false)
+  const [finalizeAcknowledged, setFinalizeAcknowledged] = useState(false)
+  const [finalizing, setFinalizing] = useState(false)
   const [availableQuestions, setAvailableQuestions] = useState([])
   const [attachedQuestions, setAttachedQuestions] = useState([])
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([])
@@ -110,7 +114,12 @@ export default function ExamBuilderPage () {
       ])
 
       const offeringId = examResponse.data.offering_id
-      setExamStatus(examResponse.data.status || 'draft')
+      const loadedStatus = examResponse.data.status || 'draft'
+      setExamDetails(examResponse.data)
+      setExamStatus(loadedStatus)
+      if (loadedStatus === 'finalized') {
+        setActiveStep('review')
+      }
       const coursesResponse = await fetchCourses()
       const coursesWithOfferings = await Promise.all(
         coursesResponse.data.map(async course => ({
@@ -406,6 +415,44 @@ export default function ExamBuilderPage () {
     setActiveStep('review')
   }
 
+  async function handleOpenFinalizePreview () {
+    if (saving || finalizing || attachedQuestions.length === 0) return
+
+    const saved = await handleSaveDraft()
+    if (!saved) return
+
+    setFinalizeAcknowledged(false)
+    setShowFinalizePreview(true)
+    setSuccess('')
+  }
+
+  function handleCloseFinalizePreview () {
+    if (finalizing) return
+    setFinalizeAcknowledged(false)
+    setShowFinalizePreview(false)
+  }
+
+  async function handleFinalizeExam () {
+    if (saving || finalizing || !finalizeAcknowledged) return
+
+    setFinalizing(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await updateExam(examId, { status: 'finalized' })
+      setExamDetails(response.data)
+      setExamStatus(response.data.status)
+      setFinalizeAcknowledged(false)
+      setShowFinalizePreview(false)
+      setSuccess('Exam finalized. Variant generation is now available.')
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setFinalizing(false)
+    }
+  }
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -437,7 +484,7 @@ export default function ExamBuilderPage () {
           >
             {saving ? 'Saving...' : 'Back to Exams'}
           </button>
-          {activeStep === 'select' && selectionMode === 'manual' && (
+          {examStatus !== 'finalized' && activeStep === 'select' && selectionMode === 'manual' && (
             <button
               type="button"
               className={styles.primary}
@@ -472,7 +519,7 @@ export default function ExamBuilderPage () {
             key: 'select',
             label: 'Select Questions',
             onClick: handleSelectStep,
-            disabled: saving,
+            disabled: saving || examStatus === 'finalized',
           },
           {
             key: 'review',
@@ -503,7 +550,7 @@ export default function ExamBuilderPage () {
         <p className={styles.message}>Loading exam builder...</p>
       )}
 
-      {!loading && activeStep === 'select' && (
+      {!loading && examStatus !== 'finalized' && activeStep === 'select' && (
         <>
           <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
             <button
@@ -587,7 +634,7 @@ export default function ExamBuilderPage () {
         </>
       )}
 
-      {!loading && activeStep === 'review' && (
+      {!loading && activeStep === 'review' && !showFinalizePreview && (
         <section className={styles.panel} aria-labelledby="attached-heading">
           <div className={styles.panelHeader}>
             <div>
@@ -635,6 +682,7 @@ export default function ExamBuilderPage () {
                               event.target.checked
                             )
                           }
+                          disabled={saving || examStatus === 'finalized'}
                         />
                         Mandatory
                       </label>
@@ -653,6 +701,7 @@ export default function ExamBuilderPage () {
                               event.target.value
                             )
                           }
+                          disabled={saving || examStatus === 'finalized'}
                         />
                       </label>
 
@@ -662,7 +711,7 @@ export default function ExamBuilderPage () {
                         onClick={() =>
                           moveAttachedQuestion(question.exam_question_id, -1)
                         }
-                        disabled={saving || index === 0}
+                        disabled={saving || examStatus === 'finalized' || index === 0}
                       >
                         Move up
                       </button>
@@ -673,7 +722,7 @@ export default function ExamBuilderPage () {
                         onClick={() =>
                           moveAttachedQuestion(question.exam_question_id, 1)
                         }
-                        disabled={saving || index === attachedQuestions.length - 1}
+                        disabled={saving || examStatus === 'finalized' || index === attachedQuestions.length - 1}
                       >
                         Move down
                       </button>
@@ -684,7 +733,7 @@ export default function ExamBuilderPage () {
                         onClick={() =>
                           handleRemoveQuestion(question.exam_question_id)
                         }
-                        disabled={saving}
+                        disabled={saving || examStatus === 'finalized'}
                       >
                         Remove
                       </button>
@@ -695,20 +744,137 @@ export default function ExamBuilderPage () {
             </ol>
           )}
 
+          {examStatus === 'finalized' ? (
+            <p className={styles.lockedNotice}>
+              This exam is finalized. Questions, order, and marks are locked.
+            </p>
+          ) : (
+            <div className={styles.footerActions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => handleSaveDraft()}
+                disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+              >
+                {saving ? 'Saving...' : 'Save Draft'}
+              </button>
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={handleOpenFinalizePreview}
+                disabled={!validExamId || saving || finalizing || attachedQuestions.length === 0}
+              >
+                {saving ? 'Saving...' : 'Preview & Finalize'}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {!loading && activeStep === 'review' && showFinalizePreview && (
+        <section className={styles.panel} aria-labelledby="finalize-preview-heading">
+          <div className={styles.previewHeader}>
+            <div>
+              <p className={styles.eyebrow}>Final Review</p>
+              <h2 id="finalize-preview-heading">
+                {examDetails?.exam_title || `Exam ${examId}`}
+              </h2>
+              <p>
+                This read-only preview shows the saved question order and marks
+                that will be locked.
+              </p>
+            </div>
+            <div className={styles.previewSummary} aria-label="Exam summary">
+              <strong>
+                {attachedQuestions.length}{' '}
+                {attachedQuestions.length === 1 ? 'question' : 'questions'}
+              </strong>
+              <span>{totalMarks} total marks</span>
+            </div>
+          </div>
+
+          <dl className={styles.previewMetadata}>
+            <div>
+              <dt>Date</dt>
+              <dd>
+                {examDetails?.exam_date
+                  ? new Date(examDetails.exam_date).toLocaleDateString()
+                  : 'Not set'}
+              </dd>
+            </div>
+            <div>
+              <dt>Instructions</dt>
+              <dd>{examDetails?.instructions || 'No instructions provided.'}</dd>
+            </div>
+          </dl>
+
+          <ol className={styles.previewQuestionList}>
+            {attachedQuestions.map(question => (
+              <li key={question.exam_question_id}>
+                <div className={styles.previewQuestionHeading}>
+                  <strong>
+                    {question.question_number}. {question.question_text}
+                  </strong>
+                  <span>{Number(question.marks)} marks</span>
+                </div>
+                <p>
+                  {[question.difficulty, question.topic]
+                    .filter(Boolean)
+                    .join(' · ') || 'No question metadata'}
+                  {question.is_mandatory ? ' · Mandatory' : ''}
+                </p>
+                {question.answer_options?.length > 0 && (
+                  <ol className={styles.previewOptions}>
+                    {question.answer_options.map((option, index) => (
+                      <li key={`${question.exam_question_id}-${index}`}>
+                        <span>{String.fromCharCode(65 + index)}.</span> {option}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            ))}
+          </ol>
+
+          <div className={styles.finalizeWarning}>
+            <strong>Finalization is permanent.</strong>
+            <p>
+              You will no longer be able to add, remove, reorder, or change the
+              marks of these questions.
+            </p>
+            <label className={styles.acknowledgement}>
+              <input
+                type="checkbox"
+                checked={finalizeAcknowledged}
+                onChange={event => setFinalizeAcknowledged(event.target.checked)}
+                disabled={finalizing}
+              />
+              I reviewed this exam and understand that structural editing will be locked.
+            </label>
+          </div>
+
           <div className={styles.footerActions}>
             <button
               type="button"
-              className={styles.primary}
-              onClick={() => handleSaveDraft()}
-              disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+              className={styles.secondary}
+              onClick={handleCloseFinalizePreview}
+              disabled={finalizing}
             >
-              {saving ? 'Saving...' : 'Save Draft'}
+              Back to Editing
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={handleFinalizeExam}
+              disabled={finalizing || !finalizeAcknowledged}
+            >
+              {finalizing ? 'Finalizing...' : 'Finalize Exam'}
             </button>
           </div>
         </section>
       )}
 
-      {!loading && activeStep === 'review' && (
+      {!loading && activeStep === 'review' && !showFinalizePreview && (
         examStatus === 'finalized' ? (
           <ExamVariantPanel examId={examId} examStatus={examStatus} />
         ) : (
@@ -716,16 +882,8 @@ export default function ExamBuilderPage () {
             <div className={styles.panelHeader}>
               <div>
                 <h2 id="variant-controls-heading">Exam Variants</h2>
-                <p>Finalize this exam before generating variants.</p>
+                <p>Preview and finalize this exam before generating variants.</p>
               </div>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => navigate(`/exams/${examId}/edit`)}
-                disabled={saving}
-              >
-                Open Exam Details to Finalize
-              </button>
             </div>
           </section>
         )

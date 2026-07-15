@@ -81,6 +81,7 @@ const attachedQuestion = {
   status: 'active',
   bank_id: 3,
   bank_name: 'COSC 121 Midterm Bank',
+  answer_options: ['First answer', 'Second answer'],
 }
 
 const secondAttachedQuestion = {
@@ -102,7 +103,17 @@ const secondAttachedQuestion = {
 beforeEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
-  fetchExamById.mockResolvedValue({ data: { exam_id: 5, offering_id: 33 } })
+  fetchExamById.mockResolvedValue({
+    data: {
+      exam_id: 5,
+      offering_id: 33,
+      exam_title: 'Midterm Exam',
+      exam_date: '2026-10-15',
+      instructions: 'Answer all questions.',
+      total_marks: 2,
+      status: 'draft',
+    },
+  })
   fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_code: 'COSC 121' }] })
   fetchCourseOfferings.mockResolvedValue({ data: [{ offering_id: 33, section: '001' }] })
   fetchAvailableExamQuestions.mockResolvedValue({
@@ -202,12 +213,104 @@ it('opens exam parameter controls from the builder route', async () => {
   expect(screen.getByLabelText('Questions per exam')).toHaveValue(10)
 })
 
-it('shows the finalize handoff before variant generation for draft exams', async () => {
+it('shows the preview and finalize action before variant generation for draft exams', async () => {
   renderBuilder()
   await openReviewStep()
 
   expect(screen.getByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: 'Open Exam Details to Finalize' })).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open Exam Details to Finalize' })).not.toBeInTheDocument()
+})
+
+it('previews the saved exam and requires acknowledgement before finalizing', async () => {
+  updateExam.mockResolvedValueOnce({
+    data: {
+      exam_id: 5,
+      offering_id: 33,
+      exam_title: 'Midterm Exam',
+      total_marks: 2,
+      status: 'finalized',
+    },
+  })
+
+  renderBuilder()
+  await openReviewStep()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Preview & Finalize' }))
+
+  expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
+  expect(screen.getByText('1 question')).toBeInTheDocument()
+  expect(screen.getByText('2 total marks')).toBeInTheDocument()
+  expect(screen.getByText('Answer all questions.')).toBeInTheDocument()
+  expect(screen.getByText('First answer')).toBeInTheDocument()
+  expect(screen.getByText('Second answer')).toBeInTheDocument()
+
+  const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
+  expect(finalizeButton).toBeDisabled()
+
+  fireEvent.click(screen.getByRole('checkbox', {
+    name: /I reviewed this exam and understand/i,
+  }))
+  expect(finalizeButton).not.toBeDisabled()
+
+  fireEvent.click(finalizeButton)
+
+  await waitFor(() => {
+    expect(updateExam).toHaveBeenCalledWith('5', { status: 'finalized' })
+  })
+  expect(await screen.findByText(/Exam finalized\. Variant generation is now available/i)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+})
+
+it('saves unsaved question changes before opening the final preview', async () => {
+  renderBuilder()
+  await openReviewStep()
+
+  fireEvent.change(screen.getByLabelText('Marks for Existing question'), {
+    target: { value: '4' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview & Finalize' }))
+
+  expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
+  expect(reorderExamQuestions).toHaveBeenCalled()
+  expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+    marks: 4,
+    is_mandatory: false,
+  })
+  expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 4 })
+})
+
+it('returns from the final preview without changing exam status', async () => {
+  renderBuilder()
+  await openReviewStep()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Preview & Finalize' }))
+  expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Editing' }))
+
+  expect(screen.queryByRole('heading', { name: 'Midterm Exam' })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Marks for Existing question')).not.toBeDisabled()
+  expect(updateExam).not.toHaveBeenCalledWith('5', { status: 'finalized' })
+})
+
+it('keeps the preview open and shows the backend error when finalization fails', async () => {
+  updateExam.mockRejectedValueOnce({
+    response: { data: { detail: 'Exam cannot be finalized: add at least one question.' } },
+  })
+
+  renderBuilder()
+  await openReviewStep()
+  fireEvent.click(screen.getByRole('button', { name: 'Preview & Finalize' }))
+  fireEvent.click(await screen.findByRole('checkbox', {
+    name: /I reviewed this exam and understand/i,
+  }))
+  fireEvent.click(screen.getByRole('button', { name: 'Finalize Exam' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Exam cannot be finalized: add at least one question.'
+  )
+  expect(screen.getByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
 })
 
 it('shows variant generation controls in the builder for finalized exams', async () => {

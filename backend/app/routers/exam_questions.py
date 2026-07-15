@@ -216,7 +216,13 @@ async def _fetch_exam_question_rows(
             q.learning_outcome,
             q.status,
             qb.bank_id,
-            qb.bank_name
+            qb.bank_name,
+            ARRAY(
+                SELECT ao.option_text
+                FROM answer_option ao
+                WHERE ao.question_id = q.question_id
+                ORDER BY ao.answer_option_id
+            ) AS answer_options
         FROM exam_question eq
         JOIN exam e
           ON e.exam_id = eq.exam_id

@@ -33,7 +33,7 @@ const VARIANT_A = {
 const VARIANT_B = {
   variant_id: 2,
   exam_id: 5,
-  variant_label: '2',
+  variant_label: '1',
   version_number: 3,
   status: 'generated',
   generated_at: '2026-07-02T00:00:00Z',
@@ -47,6 +47,7 @@ beforeEach(() => {
     variant_id: 1,
     exam_id: 5,
     variant_label: '1',
+    version_number: 2,
     status: 'generated',
     generated_at: '2026-07-01T00:00:00Z',
     exam_title: 'Midterm',
@@ -66,6 +67,7 @@ beforeEach(() => {
     variant_id: 1,
     exam_id: 5,
     variant_label: '1',
+    version_number: 2,
     status: 'generated',
     generated_at: '2026-07-01T00:00:00Z',
     exam_title: 'Midterm',
@@ -171,7 +173,7 @@ describe('ExamVariantPanel', () => {
     await waitFor(() => {
       expect(fetchVariantDetail).toHaveBeenCalledWith('5', 1)
     })
-    expect(await screen.findByText('Midterm — Version 1')).toBeInTheDocument()
+    expect(await screen.findByText('Midterm — V2')).toBeInTheDocument()
     expect(screen.getByText('What is a loop?')).toBeInTheDocument()
     expect(screen.getByText('A. A control structure')).toBeInTheDocument()
   })
@@ -199,6 +201,7 @@ describe('ExamVariantPanel', () => {
       expect(fetchVariantAnswerKey).toHaveBeenCalledWith('5', 1)
     })
     expect(await screen.findByText('Answer key is valid.')).toBeInTheDocument()
+    expect(screen.getByText('Midterm — V2')).toBeInTheDocument()
     expect(screen.getByText(/Correct label:/)).toBeInTheDocument()
     expect(screen.getByText(/Selected label/)).toBeInTheDocument()
     expect(screen.getByText(/Mapped option text:/)).toBeInTheDocument()
@@ -211,6 +214,7 @@ describe('ExamVariantPanel', () => {
       variant_id: 1,
       exam_id: 5,
       variant_label: '1',
+      version_number: 2,
       status: 'generated',
       generated_at: '2026-07-01T00:00:00Z',
       exam_title: 'Midterm',
