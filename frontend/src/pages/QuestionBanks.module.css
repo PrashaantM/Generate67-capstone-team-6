@@ -219,7 +219,7 @@
   cursor: grabbing;
 }
 
-/* ── overview page: courses + horizontally-scrolling bank rows, collapsible index ── */
+/* ── overview page: courses + vertically-wrapping bank grids, collapsible index ── */
 
 .overviewLayout {
   display: flex;
@@ -249,42 +249,26 @@
   font-weight: 400;
 }
 
-.scrollRowWrap {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.scrollRow {
-  display: flex;
+.bankGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 1rem;
-  overflow-x: auto;
-  scroll-behavior: smooth;
-  padding: 0.25rem;
-  flex: 1;
-  min-width: 0;
 }
 
-.scrollArrow {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 1.1rem;
-  line-height: 1;
+.showMoreBtn {
+  display: block;
+  margin: 0.75rem auto 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.85rem;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
+  padding: 0.35rem 0.75rem;
 }
 
-.scrollArrow:hover {
-  background: var(--surface-hover);
-  box-shadow: var(--shadow-sm);
+.showMoreBtn:hover {
+  text-decoration: underline;
 }
 
 .bankCard {
@@ -297,8 +281,6 @@
   border-top: 3px solid var(--primary);
   box-shadow: var(--shadow-sm);
   transition: box-shadow 140ms ease, transform 140ms ease, opacity 140ms ease;
-  flex: 0 0 300px;
-  width: 300px;
 }
 
 .bankCard:hover {

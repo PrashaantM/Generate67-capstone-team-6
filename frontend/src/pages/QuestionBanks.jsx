@@ -157,7 +157,10 @@ export default function QuestionBanks() {
             Back to Course Offering
           </button>
           <h1>Question Banks</h1>
-          <p className={styles.description}>Manage question banks for this course</p>
+          <p className={styles.description}>
+            Create and organize this course's question banks. Filter to find what you need,
+            drag a card's handle to reorder it, and click a bank to add or edit its questions.
+          </p>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
           {courseArchived && (

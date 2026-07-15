@@ -7,22 +7,19 @@ import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import styles from './QuestionBanks.module.css'
 
-const SCROLL_STEP = 340
+const COLLAPSED_VISIBLE_COUNT = 4
 
-function CourseBankRow({ course, banks, sectionRef, navigate }) {
-  const rowRef = useRef(null)
+function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggleExpand }) {
   const orderKey = `course-${course.course_id}`
   const [order, setOrder] = useState(() => loadOrder(orderKey))
   const orderedBanks = applyOrder(banks, order)
+  const visibleBanks = expanded ? orderedBanks : orderedBanks.slice(0, COLLAPSED_VISIBLE_COUNT)
+  const hiddenCount = orderedBanks.length - visibleBanks.length
 
   const { handleProps, dropProps, draggedId } = useDragReorder(orderedBanks, 'bank_id', (nextIds) => {
     setOrder(nextIds)
     saveOrder(orderKey, nextIds)
   })
-
-  function scrollRow(direction) {
-    rowRef.current?.scrollBy({ left: direction * SCROLL_STEP, behavior: 'smooth' })
-  }
 
   return (
     <div ref={sectionRef} className={styles.courseSection}>
@@ -30,59 +27,46 @@ function CourseBankRow({ course, banks, sectionRef, navigate }) {
         {course.course_name} <span>({course.course_code})</span>
       </h2>
 
-      <div className={styles.scrollRowWrap}>
-        <button
-          type="button"
-          className={styles.scrollArrow}
-          aria-label={`Scroll ${course.course_name} banks left`}
-          onClick={() => scrollRow(-1)}
-        >
-          ‹
-        </button>
-
-        <div className={styles.scrollRow} ref={rowRef}>
-          {orderedBanks.map(bank => (
-            <div
-              key={bank.bank_id}
-              className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
-              onClick={() => navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
-              {...dropProps(bank)}
+      <div className={styles.bankGrid}>
+        {visibleBanks.map(bank => (
+          <div
+            key={bank.bank_id}
+            id={`bank-card-${bank.bank_id}`}
+            className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
+            onClick={() => navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
+            {...dropProps(bank)}
+          >
+            <span
+              className={styles.dragHandle}
+              title="Drag to reorder"
+              aria-label="Drag to reorder"
+              onClick={e => e.stopPropagation()}
+              {...handleProps(bank)}
             >
-              <span
-                className={styles.dragHandle}
-                title="Drag to reorder"
-                aria-label="Drag to reorder"
-                onClick={e => e.stopPropagation()}
-                {...handleProps(bank)}
-              >
-                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-                  <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-                  <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-                </svg>
-              </span>
-              <div className={styles.cardTitle}>{bank.bank_name}</div>
-              {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-              {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-              <div className={styles.cardMeta}>
-                {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
-              </div>
-              <div className={styles.cardFooter}>
-                <StatusBadge status={bank.status} />
-              </div>
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+                <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+                <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+              </svg>
+            </span>
+            <div className={styles.cardTitle}>{bank.bank_name}</div>
+            {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+            {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+            <div className={styles.cardMeta}>
+              {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
             </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          className={styles.scrollArrow}
-          aria-label={`Scroll ${course.course_name} banks right`}
-          onClick={() => scrollRow(1)}
-        >
-          ›
-        </button>
+            <div className={styles.cardFooter}>
+              <StatusBadge status={bank.status} />
+            </div>
+          </div>
+        ))}
       </div>
+
+      {orderedBanks.length > COLLAPSED_VISIBLE_COUNT && (
+        <button type="button" className={styles.showMoreBtn} onClick={onToggleExpand}>
+          {expanded ? 'Show fewer banks ^' : `Show ${hiddenCount} more bank${hiddenCount === 1 ? '' : 's'} v`}
+        </button>
+      )}
     </div>
   )
 }
@@ -97,6 +81,8 @@ export default function QuestionBanksOverview() {
   const [difficultyFilter, setDifficultyFilter] = useState('all')
   const [topicFilter, setTopicFilter] = useState('all')
   const [outcomeFilter, setOutcomeFilter] = useState('all')
+  const [expandedCourses, setExpandedCourses] = useState({})
+  const [pendingScrollBankId, setPendingScrollBankId] = useState(null)
   const sectionRefs = useRef({})
 
   useEffect(() => {
@@ -128,6 +114,20 @@ export default function QuestionBanksOverview() {
     sectionRefs.current[courseId]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  function scrollToBank(courseId, bankId) {
+    setExpandedCourses(prev => ({ ...prev, [courseId]: true }))
+    setPendingScrollBankId(bankId)
+  }
+
+  useEffect(() => {
+    if (pendingScrollBankId == null) return
+    const el = document.getElementById(`bank-card-${pendingScrollBankId}`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setPendingScrollBankId(null)
+    }
+  }, [pendingScrollBankId, expandedCourses])
+
   const allBanks = courseGroups.flatMap(g => g.banks)
   const topicOptions = Array.from(new Set(allBanks.flatMap(b => b.topics || []))).sort()
   const outcomeOptions = Array.from(new Set(allBanks.flatMap(b => b.learning_outcomes || []))).sort()
@@ -152,7 +152,10 @@ export default function QuestionBanksOverview() {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
-          <p>All question banks across your courses</p>
+          <p>
+            Browse every question bank across your active courses. Filter to find what you
+            need, drag a card's handle to reorder it, and click a bank to manage its questions.
+          </p>
         </div>
       </div>
 
@@ -231,6 +234,10 @@ export default function QuestionBanksOverview() {
                   banks={banks}
                   navigate={navigate}
                   sectionRef={(el) => { sectionRefs.current[course.course_id] = el }}
+                  expanded={Boolean(expandedCourses[course.course_id])}
+                  onToggleExpand={() =>
+                    setExpandedCourses(prev => ({ ...prev, [course.course_id]: !prev[course.course_id] }))
+                  }
                 />
               ))}
             </div>
@@ -262,7 +269,7 @@ export default function QuestionBanksOverview() {
                             <button
                               type="button"
                               className={styles.indexBankLink}
-                              onClick={() => navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
+                              onClick={() => scrollToBank(course.course_id, bank.bank_id)}
                             >
                               {bank.bank_name}
                             </button>
