@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   archiveCourse,
   createCourse,
+  fetchCourseOfferings,
   fetchCourses,
   unarchiveCourse,
   updateCourse,
@@ -29,6 +30,7 @@ export default function Courses() {
   const [error, setError] = useState('')
 
   const [archivedOpen, setArchivedOpen] = useState(false)
+  const [archivedTerms, setArchivedTerms] = useState({})
 
   async function loadCourses() {
     setLoading(true)
@@ -37,11 +39,30 @@ export default function Courses() {
     try {
       const response = await fetchCourses()
       setCourses(response.data)
+      loadArchivedTerms(response.data)
     } catch {
       setError('Failed to load courses.')
     } finally {
       setLoading(false)
     }
+  }
+
+  function loadArchivedTerms(allCourses) {
+    const archived = allCourses.filter((course) => course.status === 'archived')
+
+    archived.forEach((course) => {
+      fetchCourseOfferings(course.course_id)
+        .then((response) => {
+          const terms = [...response.data]
+            .sort((a, b) => b.year - a.year)
+            .map((offering) => `${offering.term} ${offering.year}`)
+
+          setArchivedTerms((current) => ({ ...current, [course.course_id]: terms }))
+        })
+        .catch(() => {
+          setArchivedTerms((current) => ({ ...current, [course.course_id]: [] }))
+        })
+    })
   }
 
   useEffect(() => {
@@ -175,7 +196,13 @@ export default function Courses() {
 
         <div>
           <h3>{course.course_name}</h3>
-          <p>{course.course_description || 'No description added.'}</p>
+          {archived ? (
+            <p className={styles.archivedTerms}>
+              {archivedTerms[course.course_id]?.length
+                ? `Active: ${archivedTerms[course.course_id].join(', ')}`
+                : 'No offerings on record.'}
+            </p>
+          ) : null}
         </div>
 
         <div className={styles.cardFooter}>
