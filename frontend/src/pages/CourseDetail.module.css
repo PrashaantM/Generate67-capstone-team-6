@@ -138,6 +138,12 @@
   margin: 0;
 }
 
+.panelHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .panelLoading {
   color: var(--text-3);
   font-size: 0.9rem;
