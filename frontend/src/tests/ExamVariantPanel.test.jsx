@@ -158,6 +158,29 @@ describe('ExamVariantPanel', () => {
     expect(screen.getByText('V2')).toBeInTheDocument()
   })
 
+  it('reports the actual returned variant count when the echoed count disagrees', async () => {
+    fetchVariants
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([VARIANT_A])
+    generateVariants.mockResolvedValueOnce({
+      count: 99,
+      variants: [VARIANT_A],
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V1')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(
+      await screen.findByText('Generated 1 new variant(s) (V2).')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Generated 99 new variant/)
+    ).not.toBeInTheDocument()
+    expect(screen.getAllByText('V2')).toHaveLength(1)
+  })
+
   it('shows a loading state while generation is in progress', async () => {
     const generation = createDeferred()
     generateVariants.mockReturnValueOnce(generation.promise)
@@ -192,10 +215,14 @@ describe('ExamVariantPanel', () => {
     expect(fetchVariants).toHaveBeenCalledTimes(1)
   })
 
-  it('preserves existing and newly generated variants when refresh fails', async () => {
+  it('preserves variants and uses the purpose-built message for a network refresh failure', async () => {
     fetchVariants
       .mockResolvedValueOnce([VARIANT_A])
-      .mockRejectedValueOnce(new Error('refresh unavailable'))
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: undefined,
+        message: 'Network Error',
+      })
     generateVariants.mockResolvedValueOnce({ count: 1, variants: [VARIANT_B] })
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
@@ -208,6 +235,11 @@ describe('ExamVariantPanel', () => {
         'Variants were generated, but the latest list could not be refreshed. Displayed variants were preserved.'
       )
     ).toBeInTheDocument()
+    expect(
+      screen.queryByText(
+        'Unable to reach the server. Check your connection and try again.'
+      )
+    ).not.toBeInTheDocument()
     expect(screen.getByText('Generated 1 new variant(s) (V3).')).toBeInTheDocument()
     expect(screen.getByText('V2')).toBeInTheDocument()
     expect(screen.getByText('V3')).toBeInTheDocument()
