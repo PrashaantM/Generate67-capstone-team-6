@@ -52,7 +52,7 @@ export default function ExamDetailPage() {
           </NavLink>
           <span className={styles.breadcrumbSeparator}>{'>'}</span>
           <NavLink
-            to={`/courses/${exam.course_id}/offerings/${exam.offering_id}`}
+            to={`/courses/${exam.course_id}?offering=${exam.offering_id}`}
             className={styles.breadcrumbLink}
           >
             {exam.offering_term} {exam.offering_year} · Section {exam.offering_section}

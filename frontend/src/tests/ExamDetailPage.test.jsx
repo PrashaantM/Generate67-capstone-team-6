@@ -65,7 +65,7 @@ describe('ExamDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
     expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
       'href',
-      '/courses/3/offerings/1'
+      '/courses/3?offering=1'
     )
     expect(screen.getByText('Exam #5')).toBeInTheDocument()
     expect(screen.getByText(/finalized/i)).toBeInTheDocument()
