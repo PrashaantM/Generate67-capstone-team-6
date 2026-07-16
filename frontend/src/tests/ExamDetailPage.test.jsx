@@ -48,6 +48,7 @@ function renderPage() {
       <Routes>
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
         <Route path="/exams/:examId/build" element={<p>Exam builder finalization</p>} />
+        <Route path="/exams/:examId/results/upload" element={<p>Selected exam results upload</p>} />
       </Routes>
     </MemoryRouter>
   )
@@ -68,7 +69,7 @@ describe('ExamDetailPage', () => {
       '/courses/3?offering=1'
     )
     expect(screen.getByText('Exam #5')).toBeInTheDocument()
-    expect(screen.getByText(/finalized/i)).toBeInTheDocument()
+    expect(screen.getByText(/^Finalized$/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
   })
 
@@ -78,6 +79,12 @@ describe('ExamDetailPage', () => {
     })
     renderPage()
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
+  })
+
+  it('opens results upload from a finalized exam', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload Results' }))
+    expect(await screen.findByText('Selected exam results upload')).toBeInTheDocument()
   })
 
   it('sends draft exams to the canonical builder finalization flow', async () => {
