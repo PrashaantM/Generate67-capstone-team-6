@@ -63,21 +63,33 @@
   color: var(--text-3);
 }
 
-.backLink {
-  align-self: flex-start;
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 4px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--primary);
   font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-.backLink:hover {
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
   color: var(--primary-h);
   text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
 }
 
 .headerActions {
@@ -111,23 +123,6 @@
 .finalizeHint {
   font-size: 13px;
   color: var(--text-3);
-}
-
-.backLink {
-  align-self: flex-start;
-  margin-bottom: 4px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--primary);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.backLink:hover {
-  color: var(--primary-h);
-  text-decoration: underline;
 }
 
 .panel {

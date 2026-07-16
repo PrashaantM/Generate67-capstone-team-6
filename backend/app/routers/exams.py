@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
-from app.schemas.exams import ExamCreate, ExamResponse, ExamUpdate
+from app.schemas.exams import ExamCreate, ExamDetailResponse, ExamResponse, ExamUpdate
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
@@ -444,7 +444,7 @@ async def create_exam(
 
 #add get to get a specific exam by its ID, ensuring it belongs to the current user.
 # This will be useful for the frontend when viewing or editing an exam.
-@router.get("/{exam_id}", response_model=ExamResponse)
+@router.get("/{exam_id}", response_model=ExamDetailResponse)
 async def get_exam(
     exam_id: int,
     current_user: dict = Depends(get_current_user),
@@ -458,17 +458,24 @@ async def get_exam(
     row = await db.fetchrow(
         """
         SELECT
-            exam_id,
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status,
-            created_at
+            exam.exam_id,
+            exam.offering_id,
+            exam.created_by_user_id,
+            exam.exam_title,
+            exam.exam_date,
+            exam.instructions,
+            exam.total_marks,
+            exam.status,
+            exam.created_at,
+            course.course_id,
+            course.course_name,
+            course_offering.section AS offering_section,
+            course_offering.term AS offering_term,
+            course_offering.year AS offering_year
         FROM exam
-        WHERE exam_id = $1 AND created_by_user_id = $2
+        JOIN course_offering ON course_offering.offering_id = exam.offering_id
+        JOIN course ON course.course_id = course_offering.course_id
+        WHERE exam.exam_id = $1 AND exam.created_by_user_id = $2
         """,
         exam_id,
         user_id,

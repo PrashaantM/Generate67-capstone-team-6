@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import StatusBadge from '../components/common/StatusBadge'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamDetailPage.module.css'
 
 export default function ExamDetailPage() {
@@ -32,6 +33,8 @@ export default function ExamDetailPage() {
     loadExam()
   }, [loadExam])
 
+  useSetPageMeta({ hideSidebar: true })
+
   if (loading) {
     return <div className={styles.loading}>Loading exam…</div>
   }
@@ -43,13 +46,20 @@ export default function ExamDetailPage() {
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
-        <button
-          type="button"
-          className={styles.backLink}
-          onClick={() => navigate('/exams')}
-        >
-          Back to Exams
-        </button>
+        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+          <NavLink to={`/courses/${exam.course_id}`} className={styles.breadcrumbLink}>
+            {exam.course_name}
+          </NavLink>
+          <span className={styles.breadcrumbSeparator}>{'>'}</span>
+          <NavLink
+            to={`/courses/${exam.course_id}/offerings/${exam.offering_id}`}
+            className={styles.breadcrumbLink}
+          >
+            {exam.offering_term} {exam.offering_year} · Section {exam.offering_section}
+          </NavLink>
+          <span className={styles.breadcrumbSeparator}>{'>'}</span>
+          <span className={styles.breadcrumbCurrent}>{exam.exam_title}</span>
+        </nav>
         <h1 className={styles.title}>{exam.exam_title}</h1>
         <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
         <p className={styles.meta}>

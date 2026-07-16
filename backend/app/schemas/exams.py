@@ -38,6 +38,14 @@ class ExamResponse(BaseModel):
     created_at: datetime
 
 
+class ExamDetailResponse(ExamResponse):
+    course_id: int
+    course_name: str
+    offering_section: str
+    offering_term: str
+    offering_year: int
+
+
 class UpcomingExamItem(BaseModel):
     exam_id: int
     exam_title: str
