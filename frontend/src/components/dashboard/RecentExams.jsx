@@ -70,9 +70,7 @@ export default function RecentExams () {
       {!loading && !error && exams.length === 0 && (
         <EmptyState
           title="No exams yet"
-          description="Create your first exam to see it here."
-          actionLabel="Create New Exam"
-          onAction={() => navigate('/exams/new')}
+          description="Exams you create will show up here."
         />
       )}
 

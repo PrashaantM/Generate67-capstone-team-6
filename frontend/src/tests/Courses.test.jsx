@@ -81,6 +81,35 @@ it('loads active courses and reveals archived courses on expand', async () => {
   expect(screen.getByText('Software Engineering')).toBeInTheDocument()
 })
 
+it('does not show a description on active course cards', async () => {
+  renderCourses()
+
+  await screen.findByText('COSC499')
+
+  expect(screen.queryByText('ExamForge course')).not.toBeInTheDocument()
+})
+
+it('shows the terms an archived course was active for instead of its description', async () => {
+  const user = userEvent.setup()
+  fetchCourseOfferings.mockImplementation((courseId) =>
+    courseId === 2
+      ? Promise.resolve({
+          data: [
+            { offering_id: 1, term: 'Winter Term 1', year: 2024, section: '001' },
+            { offering_id: 2, term: 'Fall Term 2', year: 2025, section: '002' },
+          ],
+        })
+      : Promise.resolve({ data: [] })
+  )
+
+  renderCourses()
+
+  await screen.findByText('COSC499')
+  await user.click(screen.getByRole('button', { name: /archived courses/i }))
+
+  expect(await screen.findByText('Active: Fall Term 2 2025, Winter Term 1 2024')).toBeInTheDocument()
+})
+
 it('creates a course from the modal', async () => {
   const user = userEvent.setup()
   createCourse.mockResolvedValue({ data: courses[0] })
@@ -307,7 +336,7 @@ it('does not show an archive error inside the offering modal', async () => {
 
   expect(await screen.findByText('Failed to archive this offering.')).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: /\+ new offering/i }))
+  await user.click(screen.getByRole('button', { name: /add new offering/i }))
 
   const dialog = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 

@@ -5,11 +5,17 @@ import { MemoryRouter } from 'react-router-dom'
 
 import ExportsPage from '../pages/ExportsPage'
 import * as api from '../api/client'
+import * as coursesApi from '../api/courses'
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   fetchVariants: vi.fn(),
   downloadExport: vi.fn(),
+}))
+
+vi.mock('../api/courses', () => ({
+  fetchCourses: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
 }))
 
 const FINALIZED_EXAM = {
@@ -52,6 +58,8 @@ beforeEach(() => {
   api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM, PUBLISHED_EXAM] })
   api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
   api.downloadExport.mockResolvedValue(undefined)
+  coursesApi.fetchCourses.mockResolvedValue({ data: [] })
+  coursesApi.fetchCourseOfferings.mockResolvedValue({ data: [] })
 })
 
 // ---------------------------------------------------------------------------
@@ -443,5 +451,132 @@ describe('ExportsPage — variant badge', () => {
     renderPage()
     await screen.findByLabelText(/exam/i)
     expect(screen.queryByText(/^Variant [A-Z]$/)).not.toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Course / term / date-created filters
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — course, term, and sort filters', () => {
+  const COURSE_A = { course_id: 1, course_name: 'Capstone Project', course_code: 'COSC499', status: 'active' }
+  const COURSE_B = { course_id: 2, course_name: 'Data Structures', course_code: 'COSC211', status: 'active' }
+
+  const OFFERING_A1 = { offering_id: 100, term: 'Winter Term 1', year: 2024, section: '001' }
+  const OFFERING_A2 = { offering_id: 101, term: 'Fall Term 2', year: 2025, section: '002' }
+  const OFFERING_B1 = { offering_id: 200, term: 'Winter Term 1', year: 2024, section: '001' }
+
+  const EXAM_A_OLD = {
+    exam_id: 21,
+    exam_title: 'Capstone Midterm',
+    status: 'finalized',
+    offering_id: 100,
+    created_at: '2024-01-01T00:00:00Z',
+  }
+  const EXAM_A_NEW = {
+    exam_id: 22,
+    exam_title: 'Capstone Final',
+    status: 'finalized',
+    offering_id: 101,
+    created_at: '2025-06-01T00:00:00Z',
+  }
+  const EXAM_B = {
+    exam_id: 23,
+    exam_title: 'DS Quiz',
+    status: 'finalized',
+    offering_id: 200,
+    created_at: '2024-03-01T00:00:00Z',
+  }
+
+  beforeEach(() => {
+    api.fetchExams.mockResolvedValue({ data: [EXAM_A_OLD, EXAM_A_NEW, EXAM_B] })
+    coursesApi.fetchCourses.mockResolvedValue({ data: [COURSE_A, COURSE_B] })
+    coursesApi.fetchCourseOfferings.mockImplementation((courseId) =>
+      Promise.resolve({
+        data: courseId === 1 ? [OFFERING_A1, OFFERING_A2] : [OFFERING_B1],
+      })
+    )
+  })
+
+  it('groups the exam dropdown options by course', async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/exam/i)
+
+    await waitFor(() => {
+      expect(within(select).getByRole('group', { name: 'Capstone Project (COSC499)' })).toBeInTheDocument()
+    })
+    expect(within(select).getByRole('group', { name: 'Data Structures (COSC211)' })).toBeInTheDocument()
+  })
+
+  it('filters exams by course', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    await screen.findByRole('option', { name: 'Capstone Project' })
+
+    fireEvent.change(screen.getByRole('combobox', { name: /course/i }), { target: { value: '2' } })
+
+    const select = screen.getByLabelText(/exam/i)
+    expect(select).toHaveTextContent('DS Quiz')
+    expect(select).not.toHaveTextContent('Capstone Midterm')
+    expect(select).not.toHaveTextContent('Capstone Final')
+  })
+
+  it('scopes the term filter to the selected course and filters by it', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    await screen.findByRole('option', { name: 'Capstone Project' })
+
+    fireEvent.change(screen.getByRole('combobox', { name: /course/i }), { target: { value: '1' } })
+
+    const termSelect = screen.getByRole('combobox', { name: /term/i })
+    expect(within(termSelect).getByRole('option', { name: 'Winter Term 1 2024' })).toBeInTheDocument()
+    expect(within(termSelect).getByRole('option', { name: 'Fall Term 2 2025' })).toBeInTheDocument()
+
+    fireEvent.change(termSelect, { target: { value: '101' } })
+
+    const examSelect = screen.getByLabelText(/exam/i)
+    expect(examSelect).toHaveTextContent('Capstone Final')
+    expect(examSelect).not.toHaveTextContent('Capstone Midterm')
+  })
+
+  it('resets the term filter when the course filter changes', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    await screen.findByRole('option', { name: 'Capstone Project' })
+
+    const courseSelect = screen.getByRole('combobox', { name: /course/i })
+    fireEvent.change(courseSelect, { target: { value: '1' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /term/i }), { target: { value: '101' } })
+
+    fireEvent.change(courseSelect, { target: { value: 'all' } })
+
+    expect(screen.getByRole('combobox', { name: /term/i }).value).toBe('all')
+  })
+
+  it('sorts exams within each course group by date created, newest first by default', async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/exam/i)
+    await waitFor(() => expect(select).toHaveTextContent('Capstone Final'))
+
+    const capstoneGroup = within(select).getByRole('group', { name: 'Capstone Project (COSC499)' })
+    const capstoneOptions = within(capstoneGroup).getAllByRole('option').map((opt) => opt.textContent)
+
+    expect(capstoneOptions.indexOf('Capstone Final ')).toBeLessThan(capstoneOptions.indexOf('Capstone Midterm '))
+  })
+
+  it('reverses sort order to oldest first when the sort toggle is clicked', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    await screen.findByRole('option', { name: 'Capstone Project' })
+
+    fireEvent.click(screen.getByRole('button', { name: /newest created/i }))
+
+    expect(screen.getByRole('button', { name: /oldest created/i })).toBeInTheDocument()
+
+    const select = screen.getByLabelText(/exam/i)
+    const capstoneGroup = within(select).getByRole('group', { name: 'Capstone Project (COSC499)' })
+    const capstoneOptions = within(capstoneGroup).getAllByRole('option').map((opt) => opt.textContent)
+
+    expect(capstoneOptions.indexOf('Capstone Midterm ')).toBeLessThan(capstoneOptions.indexOf('Capstone Final '))
   })
 })

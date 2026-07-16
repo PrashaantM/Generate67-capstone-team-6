@@ -149,7 +149,7 @@ it('creates a course offering', async () => {
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
+  await user.click(await screen.findByRole('button', { name: /add new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
@@ -185,7 +185,7 @@ it('shows backend validation message when course offering creation fails', async
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
+  await user.click(await screen.findByRole('button', { name: /add new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
@@ -204,7 +204,7 @@ it('shows fallback message when course offering creation fails without backend d
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
+  await user.click(await screen.findByRole('button', { name: /add new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
@@ -379,7 +379,7 @@ it('allows multiple terms to be selected for an offering', async () => {
 
   renderCourseDetail()
 
-  await user.click(await screen.findByRole('button', { name: /\+ new offering/i }))
+  await user.click(await screen.findByRole('button', { name: /add new offering/i }))
 
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 

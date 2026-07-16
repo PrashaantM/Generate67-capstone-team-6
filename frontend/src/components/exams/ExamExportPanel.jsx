@@ -9,6 +9,8 @@ export default function ExamExportPanel ({ examId }) {
     selectedVariantId,
     setSelectedVariantId,
     downloading,
+    downloadingAll,
+    handleDownloadAllVariants,
     error,
     lastDownloadedFormat,
     handleDownload,
@@ -62,7 +64,7 @@ export default function ExamExportPanel ({ examId }) {
         <button
           type="button"
           className={styles.btnPdf}
-          disabled={!selectedVariantId || downloading !== null}
+          disabled={!selectedVariantId || downloading !== null || downloadingAll !== null}
           onClick={() => handleDownload('pdf')}
         >
           {downloading === 'pdf' ? 'Generating PDF...' : 'Download Instructor PDF with Answer Key'}
@@ -70,12 +72,42 @@ export default function ExamExportPanel ({ examId }) {
         <button
           type="button"
           className={styles.btnDocx}
-          disabled={!selectedVariantId || downloading !== null}
+          disabled={!selectedVariantId || downloading !== null || downloadingAll !== null}
           onClick={() => handleDownload('docx')}
         >
           {downloading === 'docx' ? 'Generating DOCX...' : 'Download Instructor DOCX with Answer Key'}
         </button>
       </div>
+
+      {variants.length > 1 && (
+        <div className={styles.allVariants}>
+          <p className={styles.allVariantsHint}>
+            Or download every variant of this exam at once (one file per variant):
+          </p>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={downloading !== null || downloadingAll !== null}
+              onClick={() => handleDownloadAllVariants('pdf')}
+            >
+              {downloadingAll === 'pdf'
+                ? `Downloading all ${variants.length} PDFs...`
+                : `Download Entire Exam (${variants.length} Variants, PDF)`}
+            </button>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={downloading !== null || downloadingAll !== null}
+              onClick={() => handleDownloadAllVariants('docx')}
+            >
+              {downloadingAll === 'docx'
+                ? `Downloading all ${variants.length} DOCXs...`
+                : `Download Entire Exam (${variants.length} Variants, DOCX)`}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

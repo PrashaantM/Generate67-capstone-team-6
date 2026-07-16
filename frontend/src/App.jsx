@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
+import { decodeJwtPayload } from './utils/jwt'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
@@ -19,7 +20,6 @@ import OfferingRoster from './pages/OfferingRoster'
 import ExamBuilderPage from './pages/ExamBuilderPage'
 import ExamCreatePage from './pages/ExamCreatePage'
 import ExamListView from './pages/ExamListView'
-import ExamEditorView from './pages/ExamEditorView'
 import ExamDetailPage from './pages/ExamDetailPage'
 import ExportsPage from './pages/ExportsPage'
 import CourseDetail from './pages/CourseDetail'
@@ -53,8 +53,7 @@ export function AdminRoute() {
   const { token } = useAuth()
   if (!token) return <Navigate to="/login" replace />
   try {
-    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const { role } = JSON.parse(atob(part))
+    const { role } = decodeJwtPayload(token)
     return role === 'admin' ? <Outlet /> : <Navigate to="/dashboard" replace />
   } catch {
     return <Navigate to="/login" replace />
@@ -67,11 +66,6 @@ function Dashboard() {
   const { role } = useAuth()
   if (role === 'admin') return <AdminDashboard />
   return <InstructorDashboard />
-}
-
-/* placeholder pages (not yet implemented) */
-function Pair2() {
-  return <h1>Pair 2</h1>
 }
 
 /* ------------------------------------------------------------------ */
@@ -89,7 +83,6 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/pair2" element={<Pair2 />} />
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
           <Route path="/exports" element={<ExportsPage />} />
 

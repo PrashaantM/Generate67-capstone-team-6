@@ -15,6 +15,7 @@ import CourseOfferingModal from '../components/courseOffering/CourseOfferingModa
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import EmptyState from '../components/common/EmptyState'
+import PlusIconButton from '../components/common/PlusIconButton'
 import Modal from '../components/common/Modal'
 import FormField from '../components/common/FormField'
 import styles from './CourseDetail.module.css'
@@ -365,7 +366,6 @@ export default function CourseDetail() {
 
   const rosterMenuItems = canMutateOffering
     ? [
-        { label: 'Add Student', onClick: () => setShowAddStudent(true) },
         {
           label: 'Manage Roster (CSV import)',
           onClick: () =>
@@ -433,9 +433,7 @@ export default function CourseDetail() {
         )}
 
         {!isCourseArchived && (
-          <button type="button" className={styles.primaryButton} onClick={openCreateOfferingModal}>
-            + New Offering
-          </button>
+          <PlusIconButton label="Add New Offering" onClick={openCreateOfferingModal} />
         )}
       </section>
 
@@ -452,7 +450,12 @@ export default function CourseDetail() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <h2>Student Roster</h2>
-                <OverflowMenu label="Roster actions" items={rosterMenuItems} />
+                <div className={styles.panelHeaderActions}>
+                  {canMutateOffering && (
+                    <PlusIconButton label="Add Student" onClick={() => setShowAddStudent(true)} />
+                  )}
+                  <OverflowMenu label="Roster actions" items={rosterMenuItems} />
+                </div>
               </div>
 
               {rosterError && (

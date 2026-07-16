@@ -123,8 +123,9 @@ describe('CourseDetail roster mutation guards', () => {
     expect((await screen.findAllByRole('button', { name: '+ New Bank' })).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('button', { name: '+ New Exam' }).length).toBeGreaterThan(0)
 
+    expect(screen.getAllByRole('button', { name: 'Add Student' }).length).toBeGreaterThan(0)
+
     await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.getByRole('menuitem', { name: 'Add Student' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Manage Roster (CSV import)' })).toBeInTheDocument()
   })
 
