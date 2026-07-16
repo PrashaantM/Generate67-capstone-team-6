@@ -63,6 +63,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     mergeWithExisting = false,
     showLoading = true,
     errorFallback = 'Failed to load variants',
+    preferErrorFallback = false,
   } = {}) => {
     if (showLoading) setLoading(true)
     setLoadError(null)
@@ -75,7 +76,11 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       ))
       return variantData
     } catch (err) {
-      setLoadError(getBackendErrorMessage(err, errorFallback))
+      setLoadError(
+        preferErrorFallback
+          ? errorFallback
+          : getBackendErrorMessage(err, errorFallback)
+      )
       if (!preserveExisting) setVariants([])
       return null
     } finally {
@@ -122,7 +127,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         ...variant,
         version_number: variant.version_number ?? priorCount + index + 2,
       }))
-      const newCount = result.count ?? newVariants.length
+      const newCount = newVariants.length
 
       // Show successful generation immediately, then merge the authoritative
       // list without removing displayed rows if that refresh fails.
@@ -133,6 +138,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         showLoading: false,
         errorFallback:
           'Variants were generated, but the latest list could not be refreshed. Displayed variants were preserved.',
+        preferErrorFallback: true,
       })
 
       const startLabel = priorCount + 2
