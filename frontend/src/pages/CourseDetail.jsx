@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveCourseOffering,
   createCourseOffering,
@@ -18,6 +18,7 @@ import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
 import Modal from '../components/common/Modal'
 import FormField from '../components/common/FormField'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './CourseDetail.module.css'
 
 function offeringLabel(offering) {
@@ -134,6 +135,8 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+
+  useSetPageMeta({ hideSidebar: true })
 
   const loadCourseWorkspace = useCallback(async () => {
     setLoading(true)
@@ -376,6 +379,16 @@ export default function CourseDetail() {
 
   return (
     <div className={styles.page}>
+      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+        <NavLink to="/courses" className={styles.breadcrumbLink}>
+          Courses
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{'>'}</span>
+        <span className={styles.breadcrumbCurrent}>
+          {selectedOffering ? offeringLabel(selectedOffering) : course.course_name}
+        </span>
+      </nav>
+
       {error && (
         <p className={styles.error} role="alert">
           {error}
