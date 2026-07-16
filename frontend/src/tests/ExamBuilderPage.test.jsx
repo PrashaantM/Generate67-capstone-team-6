@@ -222,6 +222,26 @@ it('shows the preview and finalize action before variant generation for draft ex
   expect(screen.queryByRole('button', { name: 'Open Exam Details to Finalize' })).not.toBeInTheDocument()
 })
 
+it('blocks preview and finalization when the draft has no attached questions', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true))
+
+  renderBuilder()
+  await openReviewStep()
+
+  fetchExamQuestions.mockResolvedValueOnce({ data: [] })
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+  expect(await screen.findByRole('heading', { name: 'No questions attached' })).toBeInTheDocument()
+
+  const previewButton = screen.getByRole('button', { name: 'Preview & Finalize' })
+  expect(previewButton).toBeDisabled()
+
+  fireEvent.click(previewButton)
+
+  expect(screen.queryByRole('button', { name: 'Finalize Exam' })).not.toBeInTheDocument()
+  expect(updateExam).not.toHaveBeenCalledWith('5', { status: 'finalized' })
+})
+
 it('previews the saved exam and requires acknowledgement before finalizing', async () => {
   updateExam.mockResolvedValueOnce({
     data: {
