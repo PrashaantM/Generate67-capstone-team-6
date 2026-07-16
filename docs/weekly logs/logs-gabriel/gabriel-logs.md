@@ -48,16 +48,16 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 #### Tasks & Features Overview
 
 * **Features Currently Working On:** Issue #6 exam finalization visibility, exam-builder workflow guidance, auto-generation pool availability, validation feedback, frontend testing, and PR preparation.
-* **Associated Project Board Tasks:** [Task IDs: #6]
+* **Associated Pull Requests:** [PR #449]
 
 #### Detailed Task Breakdown
 
-| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Audited the current development branch and planned the remaining finalization work | [#6] | 00:35:00 | Completed | M | Compared the existing builder against the acceptance criteria, confirmed which preview/finalization pieces were already implemented, and scoped only the missing status, requirements, feedback, and auto-generation improvements. |
-| Improved exam finalization visibility and requirements in the builder | [#6] | 01:30:00 | Completed | L | Renamed the third step to **Order and Finalize**, added the current exam status and finalization requirements, disabled finalization until requirements are satisfied, added empty-exam guidance, and preserved confirmation plus variant generation as the next action. |
-| Refined validation feedback and expanded frontend regression coverage | [#6] | 01:10:00 | Completed | M | Removed duplicate difficulty-shortage errors, kept one concise actionable message in Pool Availability, added coverage for enabled/disabled finalization and pool refresh behavior, and verified focused and full frontend test runs plus production builds. |
-| Prepared and published the implementation branch for review | [#6] | 00:15:00 | Completed | S | Reviewed the final diff, committed and pushed `fix/exam-finalization-chores` under the configured GitHub identity, and prepared a project-template PR description for manual submission. |
+| Audited the current development branch and planned the remaining finalization work | [N/A - planning] | 00:35:00 | Completed | M | Compared the existing builder against the acceptance criteria, confirmed which preview/finalization pieces were already implemented, and scoped only the missing status, requirements, feedback, and auto-generation improvements. |
+| Improved exam finalization visibility and requirements in the builder | [PR #449] | 01:30:00 | Completed | L | Renamed the third step to **Order and Finalize**, added the current exam status and finalization requirements, disabled finalization until requirements are satisfied, added empty-exam guidance, and preserved confirmation plus variant generation as the next action. |
+| Refined validation feedback and expanded frontend regression coverage | [PR #449] | 01:10:00 | Completed | M | Removed duplicate difficulty-shortage errors, kept one concise actionable message in Pool Availability, added coverage for enabled/disabled finalization and pool refresh behavior, and verified focused and full frontend test runs plus production builds. |
+| Prepared and published the implementation branch for review | [PR #449] | 00:15:00 | Completed | S | Reviewed the final diff, committed and pushed `fix/exam-finalization-chores` under the configured GitHub identity, and prepared a project-template PR description for manual submission. |
 
 ---
 
