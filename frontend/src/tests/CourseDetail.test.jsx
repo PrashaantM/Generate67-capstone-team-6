@@ -29,13 +29,10 @@ vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
 }))
 
-vi.mock('../api/client', async () => {
-  const actual = await vi.importActual('../api/client')
-  return {
-    ...actual,
-    fetchExams: vi.fn(),
-  }
-})
+vi.mock('../api/client', () => ({
+  fetchExams: vi.fn(),
+  getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+}))
 
 const COURSE = {
   course_id: 1,

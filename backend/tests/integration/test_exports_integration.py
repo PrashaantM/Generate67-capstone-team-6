@@ -50,6 +50,10 @@ def _attach_questions_to_exam(db_connection, exam_id: int, question_ids: list[in
                 """,
                 (exam_id, question_id, number, 1),
             )
+        cursor.execute(
+            "UPDATE exam SET total_marks = %s WHERE exam_id = %s",
+            (len(question_ids), exam_id),
+        )
     db_connection.commit()
 
 

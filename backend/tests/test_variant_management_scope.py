@@ -148,7 +148,7 @@ class TestVariantManagementScope:
     def test_variant_preview_omits_correct_answers(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect()
-        mock_db.fetch.return_value = [
+        detail_rows = [
             {
                 "question_number": 1,
                 "question_text": "Pick one",
@@ -162,6 +162,17 @@ class TestVariantManagementScope:
                 "option_text": "Second",
             },
         ]
+        version_rows = [
+            {
+                "variant_id": 1,
+                "exam_id": 10,
+                "variant_label": "1",
+                "status": "generated",
+                "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                "generation_id": 1,
+            }
+        ]
+        mock_db.fetch.side_effect = [detail_rows, version_rows]
 
         with db_override(mock_db):
             response = client.get(
