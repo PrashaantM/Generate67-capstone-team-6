@@ -1,6 +1,32 @@
 # Individual Project Log
 #
 
+### Daily log: July 14, 2026
+
+#### Time Reporting
+
+* **Total Hours:** 06:25:00
+
+#### Tasks & Features Overview
+
+* **Features Currently Working On:** Exam finalization workflow, parametric exam controls, variant-management consistency, frontend cleanup, testing, and branch/PR coordination.
+* **Associated Project Board Tasks:** [Task IDs: N/A]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Reviewed and corrected parametric exam-control behavior | #ID: N/A | 00:55:00 | Completed | M | Verified construction-config persistence across preview and generation, preserved `shuffle_strategy` and `randomization_seed`, improved duplicate-preset conflict handling, and added regression coverage for the real API payload path. |
+| Cleaned up obsolete frontend variant-assignment code | #ID: N/A | 00:35:00 | Completed | M | Removed the unused `VariantAssignmentPanel` surface, its styling and tests, confirmed no remaining imports, and ran the relevant frontend test suite. |
+| Protected export and builder workflow during branch maintenance | #ID: N/A | 00:35:00 | Completed | M | Kept the answer-key page-break refactor scoped correctly, preserved the intended builder finalization handoff, checked branch ancestry, and restored the original remote branch after a rename affected the open PR. |
+| Planned and implemented exam preview and finalization | #ID: N/A | 01:25:00 | Completed | L | Added an in-builder **Preview & Finalize** flow that saves pending changes, presents a read-only exam preview, requires acknowledgement of the permanent lock, finalizes in place, and reveals variant-generation controls. |
+| Added backend finalization safeguards | #ID: N/A | 00:55:00 | Completed | M | Prevented empty or structurally invalid exams from being finalized, validated question status, marks, and numbering, and added answer-option text to the preview response without exposing correct answers. |
+| Addressed teammate review feedback for variant numbering | #ID: N/A | 00:45:00 | Completed | M | Confirmed the issue still existed on the latest `origin/dev`, added `version_number` to detail and answer-key responses, and made the list, Preview modal, and Answer Key modal use the same backend-provided label. |
+| Stabilized frontend tests and local Docker dependencies | #ID: N/A | 00:40:00 | Completed | M | Fixed the archived-offering roster loading race, repaired the stale frontend container dependency volume that was missing `papaparse`, restarted Vite, and verified the affected page transformed successfully. |
+| Rebased, validated, and prepared the work for review | #ID: N/A | 00:35:00 | Completed | M | Rebased `fix/preview-finalize-exam` onto the latest `origin/dev`, preserved the local changes, ran 106 relevant backend tests and 495 frontend tests, committed the implementation locally, and prepared a project-format PR description. |
+
+---
+
 
 <br><br>
 
