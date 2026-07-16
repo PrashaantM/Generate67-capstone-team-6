@@ -13,7 +13,10 @@ export default function ExamWizardSteps({ activeStep, steps }) {
           disabled={!step.onClick || step.disabled}
         >
           <span>{index + 1}</span>
-          {step.label}
+          <span className={styles.stepLabel}>{step.label}</span>
+          {step.status && (
+            <span className={styles.stepStatus}>{step.status}</span>
+          )}
         </button>
       ))}
     </div>

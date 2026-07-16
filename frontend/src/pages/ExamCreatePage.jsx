@@ -18,7 +18,7 @@ import styles from './ExamListView.module.css'
 const WIZARD_STEPS = [
   { key: 'details', label: 'Exam Details' },
   { key: 'select', label: 'Select Questions' },
-  { key: 'review', label: 'Order & Marks' },
+  { key: 'review', label: 'Order and Finalize' },
 ]
 
 function getErrorMessage (error) {

@@ -102,6 +102,36 @@ export default function ExamBuilderPage () {
     [attachedQuestions]
   )
 
+  const finalizationRequirements = useMemo(() => {
+    const hasQuestions = attachedQuestions.length > 0
+    const hasValidQuestions = hasQuestions && attachedQuestions.every(
+      question => question.status === 'active' && Number(question.marks) > 0
+    )
+    const hasCompleteOrder = hasQuestions && attachedQuestions.every(
+      (question, index) => Number(question.question_number) === index + 1
+    )
+
+    return [
+      {
+        key: 'questions',
+        label: 'Select at least one question.',
+        met: hasQuestions,
+      },
+      {
+        key: 'marks',
+        label: 'Use active questions with marks greater than zero.',
+        met: hasValidQuestions,
+      },
+      {
+        key: 'order',
+        label: 'Keep a complete question order starting at 1.',
+        met: hasCompleteOrder,
+      },
+    ]
+  }, [attachedQuestions])
+
+  const canFinalize = finalizationRequirements.every(requirement => requirement.met)
+
   const selectedQuestions = useMemo(
     () =>
       availableQuestions.filter(question =>
@@ -418,8 +448,11 @@ export default function ExamBuilderPage () {
       return
     }
 
-    if (attachedQuestions.length > 0) {
-      setActiveStep('review')
+    setActiveStep('review')
+
+    if (attachedQuestions.length === 0) {
+      setSuccess('')
+      setError('Select questions first before finalizing this exam.')
     }
   }
 
@@ -430,7 +463,7 @@ export default function ExamBuilderPage () {
   }
 
   async function handleOpenFinalizePreview () {
-    if (saving || finalizing || attachedQuestions.length === 0) return
+    if (saving || finalizing || !canFinalize) return
 
     const saved = await handleSaveDraft()
     if (!saved) return
@@ -566,13 +599,10 @@ export default function ExamBuilderPage () {
           },
           {
             key: 'review',
-            label: 'Order & Marks',
+            label: 'Order and Finalize',
+            status: examStatus === 'finalized' ? 'Finalized' : 'Draft',
             onClick: handleReviewStep,
-            disabled:
-              saving ||
-              (activeStep === 'select' &&
-                selectedQuestions.length === 0 &&
-                attachedQuestions.length === 0),
+            disabled: saving,
           },
         ]}
       />
@@ -796,24 +826,43 @@ export default function ExamBuilderPage () {
               This exam is finalized. Questions, order, and marks are locked.
             </p>
           ) : (
-            <div className={styles.footerActions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => handleSaveDraft()}
-                disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
-              >
-                {saving ? 'Saving...' : 'Save Draft'}
-              </button>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={handleOpenFinalizePreview}
-                disabled={!validExamId || saving || finalizing || attachedQuestions.length === 0}
-              >
-                {saving ? 'Saving...' : 'Preview & Finalize'}
-              </button>
-            </div>
+            <>
+              <div className={styles.finalizationRequirements} aria-labelledby="finalization-requirements-heading">
+                <div className={styles.requirementsHeader}>
+                  <h3 id="finalization-requirements-heading">Finalization requirements</h3>
+                  <span>Current status: <strong>Draft</strong></span>
+                </div>
+                <ul>
+                  {finalizationRequirements.map(requirement => (
+                    <li key={requirement.key} className={requirement.met ? styles.requirementMet : styles.requirementMissing}>
+                      <span aria-hidden="true">{requirement.met ? '✓' : '!'}</span>
+                      {requirement.label}
+                    </li>
+                  ))}
+                </ul>
+                {!canFinalize && (
+                  <p>Complete the missing requirements before finalizing.</p>
+                )}
+              </div>
+              <div className={styles.footerActions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => handleSaveDraft()}
+                  disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+                >
+                  {saving ? 'Saving...' : 'Save Draft'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={handleOpenFinalizePreview}
+                  disabled={!validExamId || saving || finalizing || !canFinalize}
+                >
+                  {saving ? 'Saving...' : 'Preview & Finalize'}
+                </button>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -913,7 +962,7 @@ export default function ExamBuilderPage () {
               type="button"
               className={styles.primary}
               onClick={handleFinalizeExam}
-              disabled={finalizing || !finalizeAcknowledged}
+              disabled={finalizing || !finalizeAcknowledged || !canFinalize}
             >
               {finalizing ? 'Finalizing...' : 'Finalize Exam'}
             </button>

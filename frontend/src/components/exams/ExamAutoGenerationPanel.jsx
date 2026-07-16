@@ -39,36 +39,36 @@ const DEFAULT_CONFIG = {
 
 const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
 
-function getConstructionConfigErrorDetail (error) {
-  if (typeof error === 'string') {
-    return error
-  }
-
-  const responseDetail = error?.response?.data?.detail
-
-  if (typeof responseDetail === 'string') {
-    return responseDetail
-  }
-
-  if (typeof error?.message === 'string') {
-    return error.message
-  }
-
-  return ''
+function hasSavedConstructionConfig(config) {
+  return Number(config?.questions_per_exam) > 0 &&
+    distributionTotal(config?.difficulty_distribution || {}) > 0
 }
 
-function isMissingConstructionConfigError (error) {
-  const detail = getConstructionConfigErrorDetail(error).toLowerCase()
-  return (
-    detail.includes('no construction config found') ||
-    (
-      detail.includes('difficulty distribution') &&
-      detail.includes('auto-generate')
-    )
+function formatDifficultyList(levels) {
+  if (levels.length === 1) return levels[0]
+  if (levels.length === 2) return `${levels[0]} and ${levels[1]}`
+  return `${levels.slice(0, -1).join(', ')}, and ${levels.at(-1)}`
+}
+
+function getAvailabilityErrorGuidance(message) {
+  if (!message.startsWith('Insufficient questions for difficulty distribution')) {
+    return message
+  }
+
+  const shortages = [...message.matchAll(/need (\d+) more (easy|medium|hard)/g)]
+    .map(match => ({ count: Number(match[1]), level: match[2] }))
+  if (shortages.length === 0) return message
+
+  const shortageList = formatDifficultyList(
+    shortages.map(({ count, level }) => `${count} more ${level}`)
   )
+  const levels = shortages.map(({ level }) => level)
+  const difficultyList = formatDifficultyList(levels)
+  const countLabel = levels.length === 1 ? 'this count' : 'these counts'
+  return `Not enough questions: need ${shortageList}. Reduce ${countLabel} in Generation Configuration or link banks with more ${difficultyList} questions.`
 }
 
-export default function ExamAutoGenerationPanel ({
+export default function ExamAutoGenerationPanel({
   examId,
   courseId,
   offeringId,
@@ -76,7 +76,6 @@ export default function ExamAutoGenerationPanel ({
   attachedQuestions,
   onGenerated,
   onError,
-  onConfigureParameters,
   disabled = false,
 }) {
   const [config, setConfig] = useState(DEFAULT_CONFIG)
@@ -90,34 +89,33 @@ export default function ExamAutoGenerationPanel ({
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [previewLoading, setPreviewLoading] = useState(false)
-  const [configurationRequired, setConfigurationRequired] = useState(false)
 
   const linkedBankIds = useMemo(
-    () => new Set(linkedPools.map(pool => pool.bank_id)),
+    () => new Set(linkedPools.map((pool) => pool.bank_id)),
     [linkedPools]
   )
 
   const poolQuestions = useMemo(
     () =>
-      availableQuestions.filter(question => linkedBankIds.has(question.bank_id)),
+      availableQuestions.filter((question) => linkedBankIds.has(question.bank_id)),
     [availableQuestions, linkedBankIds]
   )
 
   const mixedQuestionCount = useMemo(
     () =>
       poolQuestions.filter(
-        question => !DIFFICULTY_LEVELS.includes(question.difficulty)
+        (question) => !DIFFICULTY_LEVELS.includes(question.difficulty)
       ).length,
     [poolQuestions]
   )
 
   const banksById = useMemo(
-    () => new Map(availableBanks.map(bank => [bank.bank_id, bank])),
+    () => new Map(availableBanks.map((bank) => [bank.bank_id, bank])),
     [availableBanks]
   )
 
   const unlinkedBanks = useMemo(
-    () => availableBanks.filter(bank => !linkedBankIds.has(bank.bank_id)),
+    () => availableBanks.filter((bank) => !linkedBankIds.has(bank.bank_id)),
     [availableBanks, linkedBankIds]
   )
 
@@ -139,22 +137,18 @@ export default function ExamAutoGenerationPanel ({
   const attachedMandatoryIds = useMemo(
     () =>
       attachedQuestions
-        .filter(question => question.is_mandatory)
-        .map(question => question.question_id),
+        .filter((question) => question.is_mandatory)
+        .map((question) => question.question_id),
     [attachedQuestions]
   )
 
   const nonMandatoryAttachedCount = useMemo(
-    () => attachedQuestions.filter(question => !question.is_mandatory).length,
+    () => attachedQuestions.filter((question) => !question.is_mandatory).length,
     [attachedQuestions]
   )
 
   const configErrors = useMemo(
-    () =>
-      validateDistribution(
-        config.questions_per_exam,
-        config.difficulty_distribution
-      ),
+    () => validateDistribution(config.questions_per_exam, config.difficulty_distribution),
     [config]
   )
 
@@ -164,20 +158,32 @@ export default function ExamAutoGenerationPanel ({
   )
 
   const refreshAvailability = useCallback(async () => {
-    try {
-      const response = await fetchPoolAvailability(examId)
-      setAvailability(response.data)
-    } catch (error) {
-      if (isMissingConstructionConfigError(error)) {
-        setAvailability(null)
-        setConfigurationRequired(true)
+    const response = await fetchPoolAvailability(examId)
+    setAvailability(response.data)
+  }, [examId])
+
+  const refreshPoolsAndAvailability = useCallback(async () => {
+    const [poolsResponse, availabilityResponse] = await Promise.all([
+      fetchExamQuestionPools(examId),
+      fetchPoolAvailability(examId),
+    ])
+    setLinkedPools(poolsResponse.data)
+    setAvailability(availabilityResponse.data)
+  }, [examId])
+
+  async function showGenerationError(error, fallback) {
+    const message = getBackendErrorMessage(error, fallback)
+    if (message.startsWith('Insufficient questions for difficulty distribution')) {
+      try {
+        await refreshAvailability()
         onError('')
         return
+      } catch {
+        // Fall through to the page-level error if availability cannot refresh.
       }
-
-      throw error
     }
-  }, [examId, onError])
+    onError(message)
+  }
 
   const loadPanelData = useCallback(async () => {
     setLoading(true)
@@ -189,53 +195,42 @@ export default function ExamAutoGenerationPanel ({
           if (isMissingConstructionConfigError(error)) {
             return { data: null }
           }
-
           throw error
         }),
         fetchExamQuestionPools(examId),
         offeringId ? fetchOfferingBanks(offeringId, { status: 'active' }) : Promise.resolve([]),
       ])
 
-      if (configResponse.data) {
+      let savedConfig = configResponse.data
+      if (!hasSavedConstructionConfig(savedConfig)) {
+        const savedResponse = await saveExamConstructionConfig(examId, DEFAULT_CONFIG)
+        savedConfig = hasSavedConstructionConfig(savedResponse.data)
+          ? savedResponse.data
+          : DEFAULT_CONFIG
+      }
+
+      if (savedConfig) {
         setConfig({
-          number_of_versions: configResponse.data.number_of_versions,
-          questions_per_exam: configResponse.data.questions_per_exam,
-          shuffle_questions: configResponse.data.shuffle_questions,
-          shuffle_answers: configResponse.data.shuffle_answers,
-          shuffle_strategy: configResponse.data.shuffle_strategy,
-          randomization_seed: configResponse.data.randomization_seed,
+          number_of_versions: savedConfig.number_of_versions,
+          questions_per_exam: savedConfig.questions_per_exam,
+          shuffle_questions: savedConfig.shuffle_questions,
+          shuffle_answers: savedConfig.shuffle_answers,
+          shuffle_strategy: savedConfig.shuffle_strategy,
+          randomization_seed: savedConfig.randomization_seed,
           difficulty_distribution: {
             ...emptyDistribution(),
-            ...configResponse.data.difficulty_distribution,
+            ...savedConfig.difficulty_distribution,
           },
         })
-        setConfigurationRequired(false)
       } else {
         setConfig(DEFAULT_CONFIG)
-        setAvailability(null)
-        setConfigurationRequired(true)
       }
 
       setLinkedPools(poolsResponse.data)
       setAvailableBanks(banks || [])
-
-      if (configResponse.data) {
-        await refreshAvailability()
-      }
+      await refreshAvailability()
     } catch (error) {
-      if (isMissingConstructionConfigError(error)) {
-        setConfig(DEFAULT_CONFIG)
-        setAvailability(null)
-        setConfigurationRequired(true)
-        onError('')
-      } else {
-        onError(
-          getBackendErrorMessage(
-            error,
-            'Unable to load auto-generation settings.'
-          )
-        )
-      }
+      onError(getBackendErrorMessage(error, 'Unable to load auto-generation settings.'))
     } finally {
       setLoading(false)
     }
@@ -249,8 +244,8 @@ export default function ExamAutoGenerationPanel ({
     loadPanelData()
   }, [loadPanelData])
 
-  function updateDistribution (level, value) {
-    setConfig(current => ({
+  function updateDistribution(level, value) {
+    setConfig((current) => ({
       ...current,
       difficulty_distribution: {
         ...current.difficulty_distribution,
@@ -259,64 +254,56 @@ export default function ExamAutoGenerationPanel ({
     }))
   }
 
-  function updateQuestionsPerExam (value) {
+  function updateQuestionsPerExam(value) {
     const nextCount = Math.max(1, Number(value) || 1)
-
-    setConfig(current => ({
+    setConfig((current) => ({
       ...current,
       questions_per_exam: nextCount,
     }))
   }
 
-  function updateMarks (level, value) {
-    setMarksByDifficulty(current => ({
+  function updateMarks(level, value) {
+    setMarksByDifficulty((current) => ({
       ...current,
       [level]: value,
     }))
   }
 
-  function toggleMandatoryQuestion (questionId) {
-    setMandatoryQuestionIds(current =>
+  function toggleMandatoryQuestion(questionId) {
+    setMandatoryQuestionIds((current) =>
       current.includes(questionId)
-        ? current.filter(id => id !== questionId)
+        ? current.filter((id) => id !== questionId)
         : [...current, questionId]
     )
   }
 
-  async function persistConfig () {
+  async function persistConfig() {
     await saveExamConstructionConfig(examId, config)
-    setConfigurationRequired(false)
     await refreshAvailability()
   }
 
-  async function syncMandatoryQuestions () {
+  async function syncMandatoryQuestions() {
     const desiredMandatoryIds = new Set(mandatoryQuestionIds)
     const currentlyMandatoryIds = new Set(attachedMandatoryIds)
 
     const toAttach = [...desiredMandatoryIds].filter(
-      questionId => !currentlyMandatoryIds.has(questionId)
+      (questionId) => !currentlyMandatoryIds.has(questionId)
     )
-
     const toRemove = attachedQuestions.filter(
-      question =>
-        question.is_mandatory &&
-        !desiredMandatoryIds.has(question.question_id)
+      (question) =>
+        question.is_mandatory && !desiredMandatoryIds.has(question.question_id)
     )
 
     if (toAttach.length > 0) {
       const startNumber =
         attachedQuestions.reduce(
-          (max, question) =>
-            Math.max(max, Number(question.question_number || 0)),
+          (max, question) => Math.max(max, Number(question.question_number || 0)),
           0
         ) + 1
 
       await bulkAttachExamQuestions(examId, {
         questions: toAttach.map((questionId, index) => {
-          const question = poolQuestions.find(
-            item => item.question_id === questionId
-          )
-
+          const question = poolQuestions.find((item) => item.question_id === questionId)
           return {
             question_id: questionId,
             question_number: startNumber + index,
@@ -332,7 +319,7 @@ export default function ExamAutoGenerationPanel ({
     }
   }
 
-  function buildGenerationPayload (clearExistingNonMandatory = false) {
+  function buildGenerationPayload(clearExistingNonMandatory = false) {
     return {
       randomization_seed: null,
       clear_existing_non_mandatory: clearExistingNonMandatory,
@@ -344,49 +331,38 @@ export default function ExamAutoGenerationPanel ({
     }
   }
 
-  async function handleLinkPool () {
+  async function handleLinkPool() {
     if (!selectedBankId) return
 
     setBusy(true)
     onError('')
 
     try {
-      await linkExamQuestionPool(examId, {
-        bank_id: Number(selectedBankId),
-      })
+      await linkExamQuestionPool(examId, { bank_id: Number(selectedBankId) })
       setSelectedBankId('')
-      await loadPanelData()
+      await refreshPoolsAndAvailability()
     } catch (error) {
-      onError(
-        getBackendErrorMessage(error, 'Unable to link question bank.')
-      )
+      onError(getBackendErrorMessage(error, 'Unable to link question bank.'))
     } finally {
       setBusy(false)
     }
   }
 
-  async function handleUnlinkPool (poolId) {
+  async function handleUnlinkPool(poolId) {
     setBusy(true)
     onError('')
 
     try {
       await unlinkExamQuestionPool(examId, poolId)
-      await loadPanelData()
+      await refreshPoolsAndAvailability()
     } catch (error) {
-      onError(
-        getBackendErrorMessage(error, 'Unable to remove question bank.')
-      )
+      onError(getBackendErrorMessage(error, 'Unable to remove question bank.'))
     } finally {
       setBusy(false)
     }
   }
 
-  async function handlePreview () {
-    if (configurationRequired) {
-      onError('')
-      return
-    }
-
+  async function handlePreview() {
     if (configErrors.length > 0 || markErrors.length > 0) {
       onError('Fix configuration errors before previewing.')
       return
@@ -404,39 +380,19 @@ export default function ExamAutoGenerationPanel ({
     try {
       await persistConfig()
       await syncMandatoryQuestions()
-
       const response = await previewExamSelection(
         examId,
         buildGenerationPayload(false)
       )
-
       setPreview(response.data)
     } catch (error) {
-      if (isMissingConstructionConfigError(error)) {
-        setConfigurationRequired(true)
-        setAvailability(null)
-        onError('')
-      } else {
-        onError(
-          getBackendErrorMessage(
-            error,
-            'Unable to preview question selection.'
-          )
-        )
-      }
+      await showGenerationError(error, 'Unable to preview question selection.')
     } finally {
       setPreviewLoading(false)
     }
   }
 
-  async function handleGenerate ({
-    clearExistingNonMandatory = false,
-  } = {}) {
-    if (configurationRequired) {
-      onError('')
-      return false
-    }
-
+  async function handleGenerate({ clearExistingNonMandatory = false } = {}) {
     if (configErrors.length > 0 || markErrors.length > 0) {
       onError('Fix configuration errors before generating.')
       return false
@@ -453,7 +409,6 @@ export default function ExamAutoGenerationPanel ({
     try {
       await persistConfig()
       await syncMandatoryQuestions()
-
       const response = await autoGenerateExamQuestions(
         examId,
         buildGenerationPayload(clearExistingNonMandatory)
@@ -467,36 +422,20 @@ export default function ExamAutoGenerationPanel ({
       onGenerated(response.data)
       return true
     } catch (error) {
-      if (isMissingConstructionConfigError(error)) {
-        setConfigurationRequired(true)
-        setAvailability(null)
-        onError('')
-      } else {
-        onError(
-          getBackendErrorMessage(
-            error,
-            'Unable to auto-generate exam questions.'
-          )
-        )
-      }
-
+      await showGenerationError(error, 'Unable to auto-generate exam questions.')
       return false
     } finally {
       setBusy(false)
     }
   }
 
-  async function handlePreviewConfirm () {
+  async function handlePreviewConfirm() {
     if (nonMandatoryAttachedCount > 0) {
       const confirmed = window.confirm(
         `This exam already has ${nonMandatoryAttachedCount} non-mandatory question(s). Replace them with a new auto-generated set?`
       )
-
       if (!confirmed) return
-
-      await handleGenerate({
-        clearExistingNonMandatory: true,
-      })
+      await handleGenerate({ clearExistingNonMandatory: true })
       return
     }
 
@@ -504,133 +443,13 @@ export default function ExamAutoGenerationPanel ({
   }
 
   if (loading) {
-    return (
-      <p className={styles.meta}>
-        Loading auto-generation settings...
-      </p>
-    )
+    return <p className={styles.meta}>Loading auto-generation settings...</p>
   }
 
   return (
     <div className={styles.page}>
-      {configurationRequired && (
-        <section
-          className={styles.configurationNotice}
-          aria-labelledby="configuration-required-heading"
-          role="status"
-        >
-          <h3 id="configuration-required-heading">
-            Exam format needs to be configured
-          </h3>
-          <p>
-            Please select the difficulty distribution for the exam you want to auto-generate.
-          </p>
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={onConfigureParameters}
-          >
-            Configure Exam Parameters
-          </button>
-        </section>
-      )}
-
-      {availability && (
-        <section
-          className={styles.section}
-          aria-labelledby="availability-heading"
-        >
-          <h3 id="availability-heading">Pool Availability</h3>
-          <p>
-            Live validation against linked banks and your configured
-            distribution.
-          </p>
-          <p className={styles.bankSummary}>
-            <strong>Banks available to link:</strong>{' '}
-            {DIFFICULTY_LEVELS.map(
-              level => `${availableBankCounts[level]} ${level}`
-            ).join(' · ')}
-            {' · '}
-            {availableBankCounts.mixed} mixed
-          </p>
-
-          <div className={styles.availabilityGrid}>
-            {DIFFICULTY_LEVELS.map(level => (
-              <div
-                key={level}
-                className={styles.availabilityCell}
-              >
-                <span className={styles.meta}>{level}</span>
-                <strong>
-                  {availability.available_by_difficulty?.[level] ?? 0}
-                </strong>
-                <span className={styles.meta}>
-                  questions · need{' '}
-                  {availability.required_by_difficulty?.[level] ?? 0}
-                </span>
-              </div>
-            ))}
-
-            <div className={styles.availabilityCell}>
-              <span className={styles.meta}>mixed</span>
-              <strong>{mixedQuestionCount}</strong>
-              <span className={styles.meta}>
-                unclassified questions
-              </span>
-            </div>
-          </div>
-
-          {!availability.is_valid &&
-            availability.errors?.length > 0 && (
-              <div className={styles.inlineErrors}>
-                <ul>
-                  {availability.errors.map(message => (
-                    <li key={message}>{message}</li>
-                  ))}
-                </ul>
-              </div>
-          )}
-
-          {availability.warnings?.length > 0 && (
-            <p className={styles.warningText}>
-              {availability.warnings.join(' ')}
-            </p>
-          )}
-        </section>
-      )}
-
-      {nonMandatoryAttachedCount > 0 && (
-        <p className={styles.warningText}>
-          Generating an exam draft will automatically remove the{' '}
-          {nonMandatoryAttachedCount} already selected non-mandatory
-          question(s). Select mandatory questions below or in Tab 3
-          (Order &amp; Marks).
-        </p>
-      )}
-
-      <QuestionPoolSelector
-        linkedPools={linkedPools.map(pool => ({
-          ...pool,
-          difficulty: banksById.get(pool.bank_id)?.difficulty ?? null,
-        }))}
-        availableBanks={unlinkedBanks}
-        selectedBankId={selectedBankId}
-        onSelectedBankChange={setSelectedBankId}
-        onLinkPool={handleLinkPool}
-        onUnlinkPool={handleUnlinkPool}
-        linking={busy || disabled}
-        courseId={courseId}
-        offeringId={offeringId}
-      />
-
-      <section
-        className={`${styles.section} ${styles.configurationSection}`}
-        aria-labelledby="generation-config-heading"
-      >
-        <h3 id="generation-config-heading">
-          Generation Configuration
-        </h3>
-
+      <section className={`${styles.section} ${styles.configurationSection}`} aria-labelledby="generation-config-heading">
+        <h3 id="generation-config-heading">Generation Configuration</h3>
         <div className={styles.configurationGrid}>
           <DifficultyDistributionConfig
             questionsPerExam={config.questions_per_exam}
@@ -646,37 +465,90 @@ export default function ExamAutoGenerationPanel ({
         </div>
       </section>
 
+      <QuestionPoolSelector
+        linkedPools={linkedPools.map((pool) => ({
+          ...pool,
+          difficulty: banksById.get(pool.bank_id)?.difficulty ?? null,
+        }))}
+        availableBanks={unlinkedBanks}
+        selectedBankId={selectedBankId}
+        onSelectedBankChange={setSelectedBankId}
+        onLinkPool={handleLinkPool}
+        onUnlinkPool={handleUnlinkPool}
+        linking={busy || disabled}
+        courseId={courseId}
+        offeringId={offeringId}
+      />
+
+      {availability && (
+        <section className={styles.section} aria-labelledby="availability-heading">
+          <h3 id="availability-heading">Pool Availability</h3>
+          <p>Live validation against linked banks and your configured distribution.</p>
+          <p className={styles.bankSummary}>
+            <strong>Banks available to link:</strong>{' '}
+            {DIFFICULTY_LEVELS.map(
+              (level) => `${availableBankCounts[level]} ${level}`
+            ).join(' · ')}{' · '}
+            {availableBankCounts.mixed} mixed
+          </p>
+          <div className={styles.availabilityGrid}>
+            {DIFFICULTY_LEVELS.map((level) => (
+              <div key={level} className={styles.availabilityCell}>
+                <span className={styles.meta}>{level}</span>
+                <strong>{availability.available_by_difficulty?.[level] ?? 0}</strong>
+                <span className={styles.meta}>
+                  questions · need {availability.required_by_difficulty?.[level] ?? 0}
+                </span>
+              </div>
+            ))}
+            <div className={styles.availabilityCell}>
+              <span className={styles.meta}>mixed</span>
+              <strong>{mixedQuestionCount}</strong>
+              <span className={styles.meta}>unclassified questions</span>
+            </div>
+          </div>
+          {!availability.is_valid && availability.errors?.length > 0 && (
+            <div className={styles.inlineErrors}>
+              <ul>
+                {availability.errors.map((message) => (
+                  <li key={message}>{getAvailabilityErrorGuidance(message)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {availability.warnings?.length > 0 && (
+            <p className={styles.warningText}>{availability.warnings.join(' ')}</p>
+          )}
+        </section>
+      )}
+
+      {nonMandatoryAttachedCount > 0 && (
+        <p className={styles.warningText}>
+          Generating an exam draft will automatically remove the {nonMandatoryAttachedCount}{' '}
+          already selected non-mandatory question(s). Select mandatory questions below or in
+          Tab 3 (Order and Finalize).
+        </p>
+      )}
+
       <div className={styles.actions}>
         <button
           type="button"
           className={styles.secondary}
           onClick={handlePreview}
-          disabled={
-            disabled ||
-            busy ||
-            previewLoading ||
-            configurationRequired
-          }
+          disabled={disabled || busy || previewLoading}
         >
           {previewLoading ? 'Previewing...' : 'Preview selection'}
         </button>
-
         <button
           type="button"
           className={styles.primary}
-          onClick={() =>
-            handleGenerate({
-              clearExistingNonMandatory: true,
-            })
-          }
+          onClick={() => handleGenerate({ clearExistingNonMandatory: true })}
           disabled={
             disabled ||
             busy ||
-            configurationRequired ||
             configErrors.length > 0 ||
             markErrors.length > 0 ||
-            distributionTotal(config.difficulty_distribution) !==
-              config.questions_per_exam
+            distributionTotal(config.difficulty_distribution) !== config.questions_per_exam
           }
         >
           {busy ? 'Generating...' : 'Generate exam draft'}

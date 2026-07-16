@@ -82,7 +82,7 @@ function renderBuilder(path = '/exams/5/build') {
 
 async function openReviewStep () {
   fireEvent.click(
-    await screen.findByRole('button', { name: /Order & Marks/ })
+    await screen.findByRole('button', { name: /Order and Finalize/ })
   )
 }
 
@@ -309,9 +309,27 @@ it('shows the preview and finalize action before variant generation for draft ex
   renderBuilder()
   await openReviewStep()
 
+  expect(screen.getByRole('button', { name: /Order and Finalize Draft/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Finalization requirements' })).toBeInTheDocument()
+  expect(screen.getByText('Current status:', { exact: false })).toHaveTextContent('Current status: Draft')
+  expect(screen.getByText('Select at least one question.')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Open Exam Details to Finalize' })).not.toBeInTheDocument()
+})
+
+it('shows selection feedback when Finalize is opened without questions', async () => {
+  fetchExamQuestions.mockResolvedValueOnce({ data: [] })
+
+  renderBuilder()
+  fireEvent.click(await screen.findByRole('button', { name: /Order and Finalize Draft/ }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Select questions first before finalizing this exam.'
+  )
+  expect(screen.getByRole('heading', { name: 'No questions attached' })).toBeInTheDocument()
+  expect(screen.getByText('Complete the missing requirements before finalizing.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeDisabled()
 })
 
 it('blocks preview and finalization when the draft has no attached questions', async () => {
@@ -433,6 +451,7 @@ it('shows variant generation controls in the builder for finalized exams', async
   renderBuilder()
   await openReviewStep()
 
+  expect(screen.getByRole('button', { name: /Order and Finalize Finalized/ })).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
