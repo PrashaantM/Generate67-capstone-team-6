@@ -519,7 +519,9 @@ export default function CourseDetail() {
                       <button
                         type="button"
                         className={styles.linkRow}
-                        onClick={() => navigate(`/banks/${bank.bank_id}`)}
+                        onClick={() => navigate(
+                          `/banks/${bank.bank_id}${selectedOfferingId ? `?offering=${selectedOfferingId}` : ''}`
+                        )}
                       >
                         <span className={styles.linkRowTitle}>{bank.bank_name}</span>
                         <span className={styles.linkRowMeta}>{bank.question_count ?? 0} questions</span>

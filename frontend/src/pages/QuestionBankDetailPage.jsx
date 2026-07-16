@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate, useLocation } from 'react-router-dom'
+import { NavLink, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveQuestion,
   createQuestion,
@@ -7,8 +7,11 @@ import {
   importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
+import { fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings } from '../api/courses'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionTags from '../components/questions/QuestionTags'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './QuestionBankDetailPage.module.css'
 
 function getErrorMessage (error) {
@@ -61,9 +64,10 @@ function toFormValues (question) {
 
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
-  const navigate = useNavigate()
-  const { state } = useLocation()
-  const bankName = state?.bankName ?? `Question Bank ${bankId}`
+  const [searchParams] = useSearchParams()
+  const offeringId = searchParams.get('offering')
+  const [bank, setBank] = useState(null)
+  const [offering, setOffering] = useState(null)
   const [questions, setQuestions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -76,6 +80,31 @@ export default function QuestionBankDetailPage () {
   const fileInputRef = useRef(null)
 
   const validBankId = /^\d+$/.test(bankId || '')
+  const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
+
+  useSetPageMeta({ hideSidebar: true })
+
+  useEffect(() => {
+    if (!validBankId) return
+    fetchQuestionBank(bankId)
+      .then((res) => setBank(res.data))
+      .catch(() => setBank(null))
+  }, [bankId, validBankId])
+
+  useEffect(() => {
+    if (!bank || !offeringId) {
+      setOffering(null)
+      return
+    }
+    fetchCourseOfferings(bank.course_id)
+      .then((res) => {
+        const match = res.data.find(
+          (o) => String(o.offering_id) === String(offeringId)
+        )
+        setOffering(match ?? null)
+      })
+      .catch(() => setOffering(null))
+  }, [bank, offeringId])
 
   const loadQuestions = useCallback(async () => {
     if (!validBankId) {
@@ -231,9 +260,35 @@ export default function QuestionBankDetailPage () {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
-          <button className={styles.backLink} onClick={() => navigate(-1)}>
-            ← Back to Question Banks
-          </button>
+          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <NavLink to="/courses" className={styles.breadcrumbLink}>
+              Courses
+            </NavLink>
+            {bank && offering && (
+              <>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink
+                  to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
+                  className={styles.breadcrumbLink}
+                >
+                  {offering.term} {offering.year} · Section {offering.section}
+                </NavLink>
+              </>
+            )}
+            {bank && (
+              <>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink
+                  to={`/courses/${bank.course_id}/banks`}
+                  className={styles.breadcrumbLink}
+                >
+                  Question Banks
+                </NavLink>
+              </>
+            )}
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <span className={styles.breadcrumbCurrent}>{bankName}</span>
+          </nav>
           <h1>{bankName}</h1>
         </div>
 

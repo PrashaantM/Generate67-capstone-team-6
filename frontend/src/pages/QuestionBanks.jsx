@@ -280,7 +280,10 @@ export default function QuestionBanks() {
           <div
             key={bank.bank_id}
             className={`${styles.card} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
-            onClick={() => editingBank !== bank.bank_id && navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
+            onClick={() => editingBank !== bank.bank_id && navigate(
+              `/banks/${bank.bank_id}${offeringId ? `?offering=${offeringId}` : ''}`,
+              { state: { bankName: bank.bank_name } }
+            )}
             {...(dragEnabled ? dropProps(bank) : {})}
           >
             {dragEnabled && (
