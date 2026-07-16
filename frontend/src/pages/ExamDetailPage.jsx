@@ -47,8 +47,8 @@ export default function ExamDetailPage() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <NavLink to={`/courses/${exam.course_id}`} className={styles.breadcrumbLink}>
-            {exam.course_name}
+          <NavLink to="/courses" className={styles.breadcrumbLink}>
+            Courses
           </NavLink>
           <span className={styles.breadcrumbSeparator}>{'>'}</span>
           <NavLink

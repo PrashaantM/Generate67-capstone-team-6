@@ -62,7 +62,7 @@ describe('ExamDetailPage', () => {
   it('renders exam detail header and variant panel', async () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Intro to CS' })).toHaveAttribute('href', '/courses/3')
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
     expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
       'href',
       '/courses/3/offerings/1'
