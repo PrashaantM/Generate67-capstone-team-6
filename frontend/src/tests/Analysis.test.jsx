@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import api from '../api/client'
 import * as analysisApi from '../api/analysis'
+import * as examsApi from '../api/exams'
 import ExamAnalysisPage from '../pages/ExamAnalysisPage'
 
 vi.mock('../api/client', () => ({
@@ -12,6 +13,21 @@ vi.mock('../api/client', () => ({
     get: vi.fn(),
   },
 }))
+
+vi.mock('../api/exams', () => ({
+  fetchExam: vi.fn(),
+}))
+
+const EXAM_RESPONSE = {
+  exam_id: 10,
+  exam_title: 'Midterm A',
+  course_id: 3,
+  course_name: 'Intro to CS',
+  offering_id: 1,
+  offering_section: 'A',
+  offering_term: 'Fall',
+  offering_year: 2026,
+}
 
 const SUMMARY_RESPONSE = {
   exam_id: 10,
@@ -108,6 +124,7 @@ describe('ExamAnalysisPage', () => {
   beforeEach(() => {
     vi.spyOn(analysisApi, 'getExamSimilarity')
     vi.spyOn(analysisApi, 'getExamSummary')
+    examsApi.fetchExam.mockResolvedValue(EXAM_RESPONSE)
   })
 
   it('shows loading state while analysis data is fetched', () => {
@@ -151,6 +168,26 @@ describe('ExamAnalysisPage', () => {
     expect(
       screen.getByText(/No uploaded results are available for this exam yet/i)
     ).toBeInTheDocument()
+  })
+
+  it('renders a breadcrumb to Courses, Offering, and the exam', async () => {
+    analysisApi.getExamSimilarity.mockResolvedValue(SIMILARITY_RESPONSE)
+    analysisApi.getExamSummary.mockResolvedValue(SUMMARY_RESPONSE)
+
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Exam Analysis' })
+
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
+      'href',
+      '/courses/3?offering=1'
+    )
+    expect(screen.getByRole('link', { name: 'Midterm A' })).toHaveAttribute(
+      'href',
+      '/exams/10'
+    )
+    expect(screen.getByText('Analysis', { selector: 'span' })).toBeInTheDocument()
   })
 
   it('renders summary and similarity sections when data is available', async () => {
