@@ -1,6 +1,66 @@
 # Individual Project Log
 #
 
+# Cycle Date Range: July 7, 2026 - July 16, 2026
+
+![Clockify report](gabriel_clockify_july_16.png)
+
+* **Total Hours this Cycle:** 46:15:00
+
+## Cycle Summary
+
+### Review
+
+This cycle focused on reviewing and strengthening the exam-construction workflow across parametric controls, auto-generation, finalization, variant management, answer-key behavior, and lifecycle safeguards. Teammate branches and pull requests were reviewed for transaction safety, authorization, data integrity, API consistency, regression risk, and clean branch scope. The current `dev` implementation was also audited before starting Issue #6 so existing preview/finalize work could be reused instead of duplicated.
+
+### Progress Update
+
+* Completed the remaining Issue #6 exam-finalization requirements in the main builder, including the **Order and Finalize** step, current-status display, requirements checklist, empty-exam guidance, disabled states, success confirmation, and variant generation as the next action.
+* Improved the auto-generation workflow by placing Generation Configuration first, initializing missing construction configuration, refreshing pool availability after bank changes, and replacing duplicate shortage errors with concise resolution guidance.
+* Implemented and validated exam variant-history preservation work, including generation-session tracking, safe activation/deletion behavior, history controls, and regression tests.
+* Strengthened parametric exam controls by preserving shuffle strategy and randomization seed values, improving preset conflict handling, and expanding API and frontend coverage.
+* Added or reviewed backend finalization guards, variant numbering consistency, roster-loading stability, export behavior, and related lifecycle/data-integrity protections.
+* Rebased, tested, documented, committed, and published focused branches for review while keeping unrelated changes and local-only files out of Git.
+
+### Cycle Goal Review
+
+* **What went well:** Auditing current behavior before implementation kept changes focused, and converting reported UI and API problems into regression tests made iterative feedback safer. Reviews caught transaction, configuration, and branch-scope issues before merge.
+* **What was completed:** Issue #6 finalization visibility and guidance, auto-generation availability fixes, parametric-control refinements, variant-history work, finalization safeguards, test stabilization, and multiple teammate branch reviews.
+* **What did not go well:** Some branches contained stale or duplicated changes, pool availability depended on an unsaved construction configuration, and difficulty-shortage feedback initially appeared in multiple locations. These required additional cleanup and verification cycles.
+* **Process retrospective:** Small, focused branches with explicit acceptance-criteria audits, targeted tests, full-suite verification, and project-template PR descriptions produced clearer reviews and reduced integration risk.
+
+### Next Cycle Goals
+
+* Address review feedback and complete integration of Issue #6 into `dev`.
+* Verify finalization, auto-generation, and variant-generation workflows end to end in the integrated environment.
+* Continue supporting variant-history, lifecycle-safeguard, and results/import integration work.
+* Review teammate PRs for transaction safety, authorization, and regression risk.
+* Maintain current project logs and supporting review documentation.
+
+---
+
+### Daily log: July 16, 2026
+
+#### Time Reporting
+
+* **Total Hours:** 03:30:00
+
+#### Tasks & Features Overview
+
+* **Features Currently Working On:** Issue #6 exam finalization visibility, exam-builder workflow guidance, auto-generation pool availability, validation feedback, frontend testing, and PR preparation.
+* **Associated Project Board Tasks:** [Task IDs: #6]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Audited the current development branch and planned the remaining finalization work | [#6] | 00:35:00 | Completed | M | Compared the existing builder against the acceptance criteria, confirmed which preview/finalization pieces were already implemented, and scoped only the missing status, requirements, feedback, and auto-generation improvements. |
+| Improved exam finalization visibility and requirements in the builder | [#6] | 01:30:00 | Completed | L | Renamed the third step to **Order and Finalize**, added the current exam status and finalization requirements, disabled finalization until requirements are satisfied, added empty-exam guidance, and preserved confirmation plus variant generation as the next action. |
+| Refined validation feedback and expanded frontend regression coverage | [#6] | 01:10:00 | Completed | M | Removed duplicate difficulty-shortage errors, kept one concise actionable message in Pool Availability, added coverage for enabled/disabled finalization and pool refresh behavior, and verified focused and full frontend test runs plus production builds. |
+| Prepared and published the implementation branch for review | [#6] | 00:15:00 | Completed | S | Reviewed the final diff, committed and pushed `fix/exam-finalization-chores` under the configured GitHub identity, and prepared a project-template PR description for manual submission. |
+
+---
+
 ### Daily log: July 14, 2026
 
 #### Time Reporting
@@ -10,20 +70,20 @@
 #### Tasks & Features Overview
 
 * **Features Currently Working On:** Exam finalization workflow, parametric exam controls, variant-management consistency, frontend cleanup, testing, and branch/PR coordination.
-* **Associated Project Board Tasks:** [Task IDs: N/A]
+* **Associated Pull Requests:** [PRs #420, #421, #439]
 
 #### Detailed Task Breakdown
 
-| Task Description | Associated Board Task | Time Spent | Status | Size | Notes |
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Reviewed and corrected parametric exam-control behavior | #ID: N/A | 00:55:00 | Completed | M | Verified construction-config persistence across preview and generation, preserved `shuffle_strategy` and `randomization_seed`, improved duplicate-preset conflict handling, and added regression coverage for the real API payload path. |
-| Cleaned up obsolete frontend variant-assignment code | #ID: N/A | 00:35:00 | Completed | M | Removed the unused `VariantAssignmentPanel` surface, its styling and tests, confirmed no remaining imports, and ran the relevant frontend test suite. |
-| Protected export and builder workflow during branch maintenance | #ID: N/A | 00:35:00 | Completed | M | Kept the answer-key page-break refactor scoped correctly, preserved the intended builder finalization handoff, checked branch ancestry, and restored the original remote branch after a rename affected the open PR. |
-| Planned and implemented exam preview and finalization | #ID: N/A | 01:25:00 | Completed | L | Added an in-builder **Preview & Finalize** flow that saves pending changes, presents a read-only exam preview, requires acknowledgement of the permanent lock, finalizes in place, and reveals variant-generation controls. |
-| Added backend finalization safeguards | #ID: N/A | 00:55:00 | Completed | M | Prevented empty or structurally invalid exams from being finalized, validated question status, marks, and numbering, and added answer-option text to the preview response without exposing correct answers. |
-| Addressed teammate review feedback for variant numbering | #ID: N/A | 00:45:00 | Completed | M | Confirmed the issue still existed on the latest `origin/dev`, added `version_number` to detail and answer-key responses, and made the list, Preview modal, and Answer Key modal use the same backend-provided label. |
-| Stabilized frontend tests and local Docker dependencies | #ID: N/A | 00:40:00 | Completed | M | Fixed the archived-offering roster loading race, repaired the stale frontend container dependency volume that was missing `papaparse`, restarted Vite, and verified the affected page transformed successfully. |
-| Rebased, validated, and prepared the work for review | #ID: N/A | 00:35:00 | Completed | M | Rebased `fix/preview-finalize-exam` onto the latest `origin/dev`, preserved the local changes, ran 106 relevant backend tests and 495 frontend tests, committed the implementation locally, and prepared a project-format PR description. |
+| Reviewed and corrected parametric exam-control behavior | [PR #420] | 00:55:00 | Completed | M | Verified construction-config persistence across preview and generation, preserved `shuffle_strategy` and `randomization_seed`, improved duplicate-preset conflict handling, and added regression coverage for the real API payload path. |
+| Cleaned up obsolete frontend variant-assignment code | [PR #421] | 00:35:00 | Completed | M | Removed the unused `VariantAssignmentPanel` surface, its styling and tests, confirmed no remaining imports, and ran the relevant frontend test suite. |
+| Protected export and builder workflow during branch maintenance | [PRs #421, #439] | 00:35:00 | Completed | M | Kept the answer-key page-break refactor scoped correctly, preserved the intended builder finalization handoff, checked branch ancestry, and restored the original remote branch after a rename affected the open PR. |
+| Planned and implemented exam preview and finalization | [PR #439] | 01:25:00 | Completed | L | Added an in-builder **Preview & Finalize** flow that saves pending changes, presents a read-only exam preview, requires acknowledgement of the permanent lock, finalizes in place, and reveals variant-generation controls. |
+| Added backend finalization safeguards | [PR #439] | 00:55:00 | Completed | M | Prevented empty or structurally invalid exams from being finalized, validated question status, marks, and numbering, and added answer-option text to the preview response without exposing correct answers. |
+| Addressed teammate review feedback for variant numbering | [PR #439] | 00:45:00 | Completed | M | Confirmed the issue still existed on the latest `origin/dev`, added `version_number` to detail and answer-key responses, and made the list, Preview modal, and Answer Key modal use the same backend-provided label. |
+| Stabilized frontend tests and local Docker dependencies | [PR #439] | 00:40:00 | Completed | M | Fixed the archived-offering roster loading race, repaired the stale frontend container dependency volume that was missing `papaparse`, restarted Vite, and verified the affected page transformed successfully. |
+| Rebased, validated, and prepared the work for review | [PR #439] | 00:35:00 | Completed | M | Rebased `fix/preview-finalize-exam` onto the latest `origin/dev`, preserved the local changes, ran 106 relevant backend tests and 495 frontend tests, committed the implementation locally, and prepared a project-format PR description. |
 
 ---
 
@@ -39,20 +99,20 @@
 ### Tasks & Features Overview
 
 * **Features Currently Working On:** Parametric exam controls, exam auto-generation workflow, finalized-exam safeguards, export/variant-panel cleanup, teammate branch reviews, reviewer follow-up, and branch integration
-* **Associated Project Board Tasks:** [Task IDs: #10, #382, #399, #404]
+* **Associated Pull Requests:** [PRs #399, #404, #420, #421]
 
 #### Detailed Task Breakdown
 
-| Task Description | Associated Board Task/Team Feature # | Time Spent | Status | Size | Notes |
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Integrated parameter and variant controls into the exam builder | [#10] | 01:13 | Completed | L | Exposed the parameter-management and variant controls in the exam builder while keeping the workflow aligned with the existing auto-generation experience. |
-| Reorganized and simplified the auto-generation workflow | [#10, #404] | 01:13 | Completed | L | Moved generation actions into a clearer order, combined configuration cards, aligned generation fields, simplified replacement behavior, and removed the duplicate finalize action. |
-| Added finalized-exam lifecycle safeguards | [#399] | 00:43 | Completed | M | Made parameter controls read-only for finalized exams and verified that draft-only actions remain unavailable after finalization. |
-| Addressed frontend review feedback | [#10, #404] | 00:43 | Completed | M | Updated the exam-builder integration and expanded frontend API/page tests to cover the requested behavior and prevent regressions. |
-| Fixed parametric-controls review issues | [#10] | 01:13 | Completed | L | Preserved shuffle strategy and randomization seed values during preview/generation saves, added regression coverage, and changed duplicate preset creation to return a controlled `409 Conflict`. |
-| Repaired export and variant-panel branch scope | [N/A] | 00:28 | Completed | M | Fixed the export-page break, restored the variant assignment panel after branch cleanup, and narrowed the refactor branch to its intended scope. |
-| Rebased, tested, and coordinated the final review branch | [#10, #404] | 00:27 | Completed | M | Updated `dev` after PR #404 merged, rebased `fix/parametric-exam-controls`, resolved branch ancestry, ran 61 related backend tests and 446 frontend tests, and force-pushed the reviewed branch safely with lease protection. |
-| Reviewed teammate branches in `test-merge` | [#382 and related work] | 01:35 | Completed | L | Reviewed teammate branch changes through `test-merge`, including #382 and related work, refreshed the latest remote tips, checked merge and regression risks, and provided concise fix-oriented feedback. |
+| Integrated parameter and variant controls into the exam builder | [PR #420] | 01:13 | Completed | L | Exposed the parameter-management and variant controls in the exam builder while keeping the workflow aligned with the existing auto-generation experience. |
+| Reorganized and simplified the auto-generation workflow | [PRs #404, #420] | 01:13 | Completed | L | Moved generation actions into a clearer order, combined configuration cards, aligned generation fields, simplified replacement behavior, and removed the duplicate finalize action. |
+| Added finalized-exam lifecycle safeguards | [PR #399] | 00:43 | Completed | M | Made parameter controls read-only for finalized exams and verified that draft-only actions remain unavailable after finalization. |
+| Addressed frontend review feedback | [PRs #404, #420] | 00:43 | Completed | M | Updated the exam-builder integration and expanded frontend API/page tests to cover the requested behavior and prevent regressions. |
+| Fixed parametric-controls review issues | [PR #420] | 01:13 | Completed | L | Preserved shuffle strategy and randomization seed values during preview/generation saves, added regression coverage, and changed duplicate preset creation to return a controlled `409 Conflict`. |
+| Repaired export and variant-panel branch scope | [PR #421] | 00:28 | Completed | M | Fixed the export-page break, restored the variant assignment panel after branch cleanup, and narrowed the refactor branch to its intended scope. |
+| Rebased, tested, and coordinated the final review branch | [PR #420] | 00:27 | Completed | M | Updated `dev` after PR #404 merged, rebased `fix/parametric-exam-controls`, resolved branch ancestry, ran 61 related backend tests and 446 frontend tests, and force-pushed the reviewed branch safely with lease protection. |
+| Reviewed teammate branches in `test-merge` | [N/A - review work] | 01:35 | Completed | L | Reviewed teammate branch changes through `test-merge`, including #382 and related work, refreshed the latest remote tips, checked merge and regression risks, and provided concise fix-oriented feedback. |
 
 ## July 12, 2026 daily log
 
@@ -105,7 +165,7 @@
 
 ### Time Reporting
 
-* **Total Hours:** 06:00:00
+* **Total Hours:** 07:00:00
 
 ### Tasks & Features Overview
 
