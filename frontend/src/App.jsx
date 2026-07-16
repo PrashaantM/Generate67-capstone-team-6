@@ -102,7 +102,8 @@ export function AppRoutes() {
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
           <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />
-          <Route path="/results/upload" element={<ResultsUploadPage />} />
+          <Route path="/exams/:examId/results/upload" element={<ResultsUploadPage />} />
+          <Route path="/results/upload" element={<Navigate to="/exams" replace />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />

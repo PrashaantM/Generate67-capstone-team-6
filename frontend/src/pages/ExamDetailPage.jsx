@@ -80,6 +80,25 @@ export default function ExamDetailPage() {
             </p>
           </div>
         )}
+        {exam.status === 'finalized' && (
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.finalizeButton}
+              onClick={() => navigate(`/exams/${examId}/results/upload`, {
+                state: {
+                  examTitle: exam.exam_title,
+                  offering: exam.offering_context || null,
+                },
+              })}
+            >
+              Upload Results
+            </button>
+            <p className={styles.finalizeHint}>
+              Upload student responses for this finalized exam.
+            </p>
+          </div>
+        )}
       </header>
 
       <section className={styles.panel}>
