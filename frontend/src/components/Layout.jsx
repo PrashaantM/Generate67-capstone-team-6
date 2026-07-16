@@ -168,13 +168,14 @@ function ProfilePopup({ user, roleLabel, onClose }) {
  */
 const PageMetaContext = createContext(null)
 
-export function useSetPageMeta(meta, deps = []) {
+export function useSetPageMeta(meta) {
   const setPageMeta = useContext(PageMetaContext)
+  const metaKey = JSON.stringify(meta)
   useEffect(() => {
     setPageMeta?.(meta)
     return () => setPageMeta?.(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [metaKey])
 }
 
 /* ------------------------------------------------------------------ */

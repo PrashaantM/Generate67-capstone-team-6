@@ -102,4 +102,16 @@ describe('QuestionBanksOverview', () => {
 
     expect(await screen.findByRole('heading', { name: 'Bank Detail' })).toBeInTheDocument()
   })
+
+  it('disables drag-to-reorder while a filter is active', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(screen.getAllByLabelText('Drag to reorder').length).toBeGreaterThan(0)
+
+    await user.click(screen.getByRole('button', { name: 'Active' }))
+
+    expect(screen.queryAllByLabelText('Drag to reorder')).toHaveLength(0)
+  })
 })

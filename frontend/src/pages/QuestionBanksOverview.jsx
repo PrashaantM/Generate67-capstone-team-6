@@ -9,7 +9,7 @@ import styles from './QuestionBanks.module.css'
 
 const COLLAPSED_VISIBLE_COUNT = 4
 
-function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggleExpand }) {
+function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggleExpand, dragEnabled }) {
   const orderKey = `course-${course.course_id}`
   const [order, setOrder] = useState(() => loadOrder(orderKey))
   const orderedBanks = applyOrder(banks, order)
@@ -34,21 +34,23 @@ function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggle
             id={`bank-card-${bank.bank_id}`}
             className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
             onClick={() => navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
-            {...dropProps(bank)}
+            {...(dragEnabled ? dropProps(bank) : {})}
           >
-            <span
-              className={styles.dragHandle}
-              title="Drag to reorder"
-              aria-label="Drag to reorder"
-              onClick={e => e.stopPropagation()}
-              {...handleProps(bank)}
-            >
-              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-                <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-                <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-              </svg>
-            </span>
+            {dragEnabled && (
+              <span
+                className={styles.dragHandle}
+                title="Drag to reorder"
+                aria-label="Drag to reorder"
+                onClick={e => e.stopPropagation()}
+                {...handleProps(bank)}
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+                  <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+                  <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+                </svg>
+              </span>
+            )}
             <div className={styles.cardTitle}>{bank.bank_name}</div>
             {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
             {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
@@ -144,6 +146,8 @@ export default function QuestionBanksOverview() {
     .map(({ course, banks }) => ({ course, banks: banks.filter(matchesFilters) }))
     .filter(g => g.banks.length > 0)
 
+  const dragEnabled = filter === 'all' && difficultyFilter === 'all' && topicFilter === 'all' && outcomeFilter === 'all'
+
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
   if (error) return <p style={{ padding: '2rem', color: 'var(--red)' }}>{error}</p>
 
@@ -238,6 +242,7 @@ export default function QuestionBanksOverview() {
                   onToggleExpand={() =>
                     setExpandedCourses(prev => ({ ...prev, [course.course_id]: !prev[course.course_id] }))
                   }
+                  dragEnabled={dragEnabled}
                 />
               ))}
             </div>

@@ -25,7 +25,7 @@ function PageWithContext() {
 }
 
 function ExamPage() {
-  useSetPageMeta({ title: 'Exam Details' }, [])
+  useSetPageMeta({ title: 'Exam Details' })
   return <h1>Exam page</h1>
 }
 
