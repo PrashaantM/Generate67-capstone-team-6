@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   createExam,
   fetchExamById,
@@ -12,6 +12,7 @@ import {
   fetchCourses,
 } from '../api/courses'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamListView.module.css'
 
 const WIZARD_STEPS = [
@@ -50,15 +51,20 @@ function normalizeExamDateValue (dateValue, tomorrowDate) {
 export default function ExamCreatePage ({ mode = 'create' }) {
   const navigate = useNavigate()
   const { examId } = useParams()
+  const [searchParams] = useSearchParams()
+  const originOfferingId = searchParams.get('offering')
   const isEditMode = mode === 'edit'
   const metadataExamId = isEditMode ? examId : null
   const tomorrowDate = getTomorrowDateString()
+
+  useSetPageMeta({ hideSidebar: true })
 
   const [offeringOptions, setOfferingOptions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [existingExams, setExistingExams] = useState([])
+  const [examMeta, setExamMeta] = useState(null)
 
   const [form, setForm] = useState({
     offering_id: '',
@@ -132,6 +138,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           }
 
           setOfferingOptions(nextOfferingOptions)
+          setExamMeta(exam)
           setForm({
             offering_id: String(exam.offering_id || ''),
             exam_title: exam.exam_title || '',
@@ -144,10 +151,18 @@ export default function ExamCreatePage ({ mode = 'create' }) {
 
         setOfferingOptions(nextOfferingOptions)
 
-        if (nextOfferingOptions.length > 0) {
+        const matchingOriginOffering = originOfferingId
+          ? nextOfferingOptions.find(
+              offering => String(offering.offering_id) === String(originOfferingId)
+            )
+          : null
+
+        const defaultOffering = matchingOriginOffering ?? nextOfferingOptions[0]
+
+        if (defaultOffering) {
           setForm(current => ({
             ...current,
-            offering_id: String(nextOfferingOptions[0].offering_id),
+            offering_id: String(defaultOffering.offering_id),
           }))
         }
       } catch (requestError) {
@@ -162,8 +177,13 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     return () => {
       active = false
     }
-  }, [metadataExamId, isEditMode, tomorrowDate])
+  }, [metadataExamId, isEditMode, tomorrowDate, originOfferingId])
 
+  const originOffering = originOfferingId
+    ? offeringOptions.find(
+        offering => String(offering.offering_id) === String(originOfferingId)
+      )
+    : null
 
   function updateField (field, value) {
     setForm(current => ({
@@ -261,21 +281,61 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
+          {isEditMode ? (
+            examMeta && (
+              <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+                <NavLink to="/courses" className={styles.breadcrumbLink}>
+                  Courses
+                </NavLink>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink
+                  to={`/courses/${examMeta.course_id}?offering=${examMeta.offering_id}`}
+                  className={styles.breadcrumbLink}
+                >
+                  {examMeta.offering_term} {examMeta.offering_year} · Section {examMeta.offering_section}
+                </NavLink>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink to={`/exams/${examId}`} className={styles.breadcrumbLink}>
+                  {examMeta.exam_title}
+                </NavLink>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <span className={styles.breadcrumbCurrent}>Edit</span>
+              </nav>
+            )
+          ) : (
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              {originOfferingId ? (
+                originOffering && (
+                  <>
+                    <NavLink to="/courses" className={styles.breadcrumbLink}>
+                      Courses
+                    </NavLink>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${originOffering.course_id}?offering=${originOffering.offering_id}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      {originOffering.term} {originOffering.year} · Section {originOffering.section}
+                    </NavLink>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                  </>
+                )
+              ) : (
+                <>
+                  <NavLink to="/exams" className={styles.breadcrumbLink}>
+                    Exams
+                  </NavLink>
+                  <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                </>
+              )}
+              <span className={styles.breadcrumbCurrent}>New Exam</span>
+            </nav>
+          )}
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>{isEditMode ? 'Edit Exam Metadata' : 'Create New Exam'}</h1>
           <p className={styles.description}>
             Set exam metadata first, then continue into the builder to select questions.
           </p>
-        </div>
-
-        <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => navigate('/exams')}
-          >
-            Back to Exams
-          </button>
         </div>
       </div>
 

@@ -196,7 +196,7 @@ export default function Layout() {
   const isTopLevel = TOP_LEVEL_PATHS.has(location.pathname)
   const breadcrumb = pageMeta?.breadcrumb ?? (isTopLevel ? [] : getDefaultBreadcrumb(location.pathname))
   const sidebarItems = pageMeta?.sidebarItems ?? []
-  const showSidebar = !isTopLevel || sidebarItems.length > 0
+  const showSidebar = (!isTopLevel || sidebarItems.length > 0) && !pageMeta?.hideSidebar
   const title = pageMeta?.title ?? getDefaultTitle(location.pathname)
 
   useEffect(() => {

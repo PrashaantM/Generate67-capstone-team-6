@@ -34,6 +34,9 @@ class QuestionBankResponse(BaseModel):
     learning_outcomes: list[str] | None = None
     question_count: int = 0
 
+class QuestionBankDetailResponse(QuestionBankResponse):
+    course_name: str
+
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int
     question_id: int

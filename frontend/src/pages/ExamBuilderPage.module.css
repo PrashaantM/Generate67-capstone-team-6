@@ -21,6 +21,45 @@
   margin-bottom: 1.25rem;
 }
 
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbLink:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  text-decoration: none;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
 .eyebrow,
 .description,
 .message,

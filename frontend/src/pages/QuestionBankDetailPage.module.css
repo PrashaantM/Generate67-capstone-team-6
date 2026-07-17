@@ -42,19 +42,32 @@
   margin: 0.35rem 0 0;
 }
 
-.backLink {
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
   color: var(--primary);
   font-weight: 600;
   text-decoration: none;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  font-size: inherit;
 }
 
-.backLink:hover {
+.breadcrumbLink:hover {
+  color: var(--primary-h);
   text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
 }
 
 .primary,

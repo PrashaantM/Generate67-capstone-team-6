@@ -16,6 +16,8 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
+import { fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings } from '../api/courses'
 
 vi.mock('../api/client', () => ({
   archiveQuestion: vi.fn(),
@@ -26,6 +28,14 @@ vi.mock('../api/client', () => ({
   addQuestionTag: vi.fn(),
   removeQuestionTag: vi.fn(),
   fetchQuestionTagHistory: vi.fn(),
+}))
+
+vi.mock('../api/question_bank', () => ({
+  fetchQuestionBank: vi.fn(),
+}))
+
+vi.mock('../api/courses', () => ({
+  fetchCourseOfferings: vi.fn(),
 }))
 
 vi.mock('../components/questions/QuestionForm', async () => {
@@ -117,10 +127,45 @@ beforeEach(() => {
   updateQuestion.mockResolvedValue({ data: QUESTION })
   archiveQuestion.mockResolvedValue({ data: null })
   importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
+  fetchQuestionBank.mockResolvedValue({
+    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank' },
+  })
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
 describe('QuestionBankDetailPage', () => {
+  it('renders a breadcrumb to Courses and the bank\'s Question Banks list', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/3/banks'
+    )
+    expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('includes the offering in the breadcrumb when arriving from an offering context', async () => {
+    fetchCourseOfferings.mockResolvedValue({
+      data: [{ offering_id: 132, term: 'Fall', year: 2026, section: 'A' }],
+    })
+
+    renderPage('/banks/7?offering=132')
+    await screen.findByText('Existing question')
+
+    expect(fetchCourseOfferings).toHaveBeenCalledWith(3)
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
+      'href',
+      '/courses/3?offering=132'
+    )
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/3/banks?offeringId=132'
+    )
+  })
+
   it('loads and displays questions for the selected bank', async () => {
     renderPage()
 

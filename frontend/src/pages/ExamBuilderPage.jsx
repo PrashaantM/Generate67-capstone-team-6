@@ -15,6 +15,7 @@ import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamBuilderPage.module.css'
 
 function getErrorMessage (error) {
@@ -78,6 +79,8 @@ export default function ExamBuilderPage () {
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+
+  useSetPageMeta({ hideSidebar: true })
 
   const totalMarks = useMemo(
     () =>
@@ -374,15 +377,15 @@ export default function ExamBuilderPage () {
     }
   }
 
-  async function handleBackToExams () {
+  async function saveAndNavigate (path) {
     if (saving) return
 
     if (activeStep === 'select' && selectedQuestions.length > 0) {
-      await handleAttachSelected({ navigateAfter: '/exams' })
+      await handleAttachSelected({ navigateAfter: path })
       return
     }
 
-    await handleSaveDraft({ navigateAfter: '/exams' })
+    await handleSaveDraft({ navigateAfter: path })
   }
 
   async function handleSelectStep () {
@@ -457,6 +460,43 @@ export default function ExamBuilderPage () {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
+          {examDetails && (
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              <button
+                type="button"
+                className={styles.breadcrumbLink}
+                disabled={saving}
+                onClick={() => saveAndNavigate('/courses')}
+              >
+                Courses
+              </button>
+              <span className={styles.breadcrumbSeparator}>{'>'}</span>
+              <button
+                type="button"
+                className={styles.breadcrumbLink}
+                disabled={saving}
+                onClick={() =>
+                  saveAndNavigate(
+                    `/courses/${examDetails.course_id}?offering=${examDetails.offering_id}`
+                  )
+                }
+              >
+                {examDetails.offering_term} {examDetails.offering_year} · Section{' '}
+                {examDetails.offering_section}
+              </button>
+              <span className={styles.breadcrumbSeparator}>{'>'}</span>
+              <button
+                type="button"
+                className={styles.breadcrumbLink}
+                disabled={saving}
+                onClick={() => saveAndNavigate(`/exams/${examId}`)}
+              >
+                {examDetails.exam_title}
+              </button>
+              <span className={styles.breadcrumbSeparator}>{'>'}</span>
+              <span className={styles.breadcrumbCurrent}>Build</span>
+            </nav>
+          )}
           <p className={styles.eyebrow}>Exam Builder</p>
           <h1>Build Exam {examId}</h1>
           <p className={styles.description}>
@@ -476,14 +516,6 @@ export default function ExamBuilderPage () {
               {showParameters ? 'Hide Exam Parameters' : 'Edit Exam Parameters'}
             </button>
           )}
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={handleBackToExams}
-            disabled={saving}
-          >
-            {saving ? 'Saving...' : 'Back to Exams'}
-          </button>
           {examStatus !== 'finalized' && activeStep === 'select' && selectionMode === 'manual' && (
             <button
               type="button"

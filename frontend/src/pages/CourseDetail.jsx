@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveCourseOffering,
   createCourseOffering,
@@ -18,6 +18,7 @@ import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
 import Modal from '../components/common/Modal'
 import FormField from '../components/common/FormField'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './CourseDetail.module.css'
 
 function offeringLabel(offering) {
@@ -134,6 +135,8 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+
+  useSetPageMeta({ hideSidebar: true })
 
   const loadCourseWorkspace = useCallback(async () => {
     setLoading(true)
@@ -376,6 +379,16 @@ export default function CourseDetail() {
 
   return (
     <div className={styles.page}>
+      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+        <NavLink to="/courses" className={styles.breadcrumbLink}>
+          Courses
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{'>'}</span>
+        <span className={styles.breadcrumbCurrent}>
+          {selectedOffering ? offeringLabel(selectedOffering) : course.course_name}
+        </span>
+      </nav>
+
       {error && (
         <p className={styles.error} role="alert">
           {error}
@@ -519,7 +532,9 @@ export default function CourseDetail() {
                       <button
                         type="button"
                         className={styles.linkRow}
-                        onClick={() => navigate(`/banks/${bank.bank_id}`)}
+                        onClick={() => navigate(
+                          `/banks/${bank.bank_id}${selectedOfferingId ? `?offering=${selectedOfferingId}` : ''}`
+                        )}
                       >
                         <span className={styles.linkRowTitle}>{bank.bank_name}</span>
                         <span className={styles.linkRowMeta}>{bank.question_count ?? 0} questions</span>
@@ -537,7 +552,7 @@ export default function CourseDetail() {
                   <button
                     type="button"
                     className={styles.linkButton}
-                    onClick={() => navigate('/exams/new')}
+                    onClick={() => navigate(`/exams/new?offering=${selectedOfferingId}`)}
                   >
                     + New Exam
                   </button>
@@ -551,7 +566,7 @@ export default function CourseDetail() {
                   title="No exams for this offering"
                   description="Create an exam and assign it to this offering."
                   actionLabel={canMutateOffering ? '+ New Exam' : undefined}
-                  onAction={canMutateOffering ? () => navigate('/exams/new') : undefined}
+                  onAction={canMutateOffering ? () => navigate(`/exams/new?offering=${selectedOfferingId}`) : undefined}
                 />
               ) : (
                 <ul className={styles.linkList}>

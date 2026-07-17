@@ -53,7 +53,30 @@ beforeEach(() => {
   importRosterCsv.mockResolvedValue({ added: 2, errors: [] })
   fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
   fetchCourseOfferings.mockResolvedValue({
-    data: [{ offering_id: 5, term: 'Fall', year: 2026, status: 'active' }],
+    data: [{ offering_id: 5, term: 'Fall', year: 2026, section: 'A', status: 'active' }],
+  })
+})
+
+describe('OfferingRoster breadcrumb', () => {
+  it('shows Courses > Roster when no courseId is in the URL', async () => {
+    renderPage('/offerings/5/roster')
+    await screen.findByText('Ada')
+
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByText('Roster', { selector: 'span' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Fall 2026/ })).not.toBeInTheDocument()
+  })
+
+  it('shows Courses > Offering > Roster when courseId is in the URL', async () => {
+    renderPage('/offerings/5/roster?courseId=1')
+    await screen.findByText('Ada')
+
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
+      'href',
+      '/courses/1?offering=5'
+    )
+    expect(screen.getByText('Roster', { selector: 'span' })).toBeInTheDocument()
   })
 })
 
