@@ -24,86 +24,31 @@
   gap: 4px;
 }
 
-.actionsMenu {
-  position: relative;
-  flex: 0 0 auto;
-}
 
-.actionsTrigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 7px 12px;
-  border: 1px solid var(--border);
+.uploadResultsButton {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: none;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--primary);
+  color: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.actionsTrigger:hover,
-.actionsTrigger[aria-expanded='true'] {
-  border-color: var(--primary);
-  background: var(--surface-hover);
+.uploadResultsButton:hover {
+  background: var(--primary-h);
   box-shadow: var(--shadow);
 }
 
-.actionsTrigger:focus-visible {
+.uploadResultsButton:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-}
-
-.actionsChevron {
-  font-size: 11px;
-  color: var(--text-2);
-  transition: transform 140ms ease;
-}
-
-.actionsChevronOpen {
-  transform: rotate(180deg);
-}
-
-.actionsDropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 50;
-  min-width: 168px;
-  padding: 4px 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg, var(--shadow));
-}
-
-.actionsItem {
-  display: block;
-  width: 100%;
-  padding: 9px 14px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 140ms ease;
-}
-
-.actionsItem:hover,
-.actionsItem:focus-visible {
-  background: var(--surface-hover);
-  outline: none;
 }
 
 .title {
@@ -252,7 +197,7 @@
     align-items: stretch;
   }
 
-  .actionsMenu {
+  .uploadResultsButton {
     align-self: flex-start;
   }
 }

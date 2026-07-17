@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
@@ -14,8 +14,6 @@ export default function ExamDetailPage() {
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-  const [actionsOpen, setActionsOpen] = useState(false)
-  const actionsRef = useRef(null)
 
   const loadExam = useCallback(async () => {
     setLoading(true)
@@ -35,29 +33,6 @@ export default function ExamDetailPage() {
     loadExam()
   }, [loadExam])
 
-  useEffect(() => {
-    if (!actionsOpen) return undefined
-
-    const handlePointerDown = (event) => {
-      if (!actionsRef.current?.contains(event.target)) {
-        setActionsOpen(false)
-      }
-    }
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setActionsOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [actionsOpen])
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -97,45 +72,33 @@ export default function ExamDetailPage() {
           </div>
 
           {exam.status === 'finalized' && (
-            <div className={styles.actionsMenu} ref={actionsRef}>
-              <button
-                type="button"
-                className={styles.actionsTrigger}
-                aria-haspopup="menu"
-                aria-expanded={actionsOpen}
-                onClick={() => setActionsOpen((open) => !open)}
-              >
-                Actions
-                <span
-                  className={`${styles.actionsChevron}${actionsOpen ? ` ${styles.actionsChevronOpen}` : ''}`}
-                  aria-hidden="true"
-                >
-                  ▾
-                </span>
-              </button>
+            <button
+              type="button"
+              className={styles.uploadResultsButton}
+              onClick={() => {
+                const offering = [
+                  exam.course_name || exam.course_code,
+                  exam.offering_section
+                    ? `Section ${exam.offering_section}`
+                    : null,
+                  exam.offering_term && exam.offering_year
+                    ? `${exam.offering_term} ${exam.offering_year}`
+                    : exam.offering_term || exam.offering_year,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
 
-              {actionsOpen && (
-                <div className={styles.actionsDropdown} role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.actionsItem}
-                    onClick={() => {
-                      setActionsOpen(false)
-                      navigate(`/exams/${examId}/results/upload`, {
-                        state: {
-                          examTitle: exam.exam_title,
-                          offering: exam.offering_context || null,
-                          uploadOrigin: 'exam-detail',
-                        },
-                      })
-                    }}
-                  >
-                    Upload Results
-                  </button>
-                </div>
-              )}
-            </div>
+                navigate(`/exams/${examId}/results/upload`, {
+                  state: {
+                    examTitle: exam.exam_title,
+                    offering,
+                    uploadOrigin: 'exam-detail',
+                  },
+                })
+              }}
+            >
+              Upload Results
+            </button>
           )}
         </div>
 

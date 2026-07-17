@@ -15,10 +15,23 @@ function formatUploadDate(uploadDate) {
 }
 
 function formatOffering(exam, stateOffering) {
-  if (typeof stateOffering === "string" && stateOffering.trim()) return stateOffering.trim()
-  if (typeof exam?.offering_context === "string" && exam.offering_context.trim()) return exam.offering_context.trim()
-  const parts = [exam?.course_code, exam?.section ? `Section ${exam.section}` : null, exam?.term, exam?.year].filter(Boolean)
-  return parts.length ? parts.join(" · ") : ""
+  if (typeof stateOffering === "string" && stateOffering.trim()) {
+    return stateOffering.trim()
+  }
+
+  const course = exam?.course_name || exam?.course_code
+  const section = exam?.offering_section || exam?.section
+  const term = exam?.offering_term || exam?.term
+  const year = exam?.offering_year || exam?.year
+  const termAndYear = term && year ? `${term} ${year}` : term || year
+
+  return [
+    course,
+    section ? `Section ${section}` : null,
+    termAndYear,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export default function ResultsUploadPage() {
