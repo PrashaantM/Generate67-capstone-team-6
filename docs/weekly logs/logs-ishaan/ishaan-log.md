@@ -1,5 +1,111 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Backend Data Flow, Bug Fix, and PR Review Cycle: July 10 - July 16, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-july16.png)
+
+Total tracked time: **22:52:27**
+
+| Activity | Time |
+|---|---:|
+| Refactor, bug fixes, and PR review | 04:33:26 |
+| Team meeting before peer testing | 01:57:00 |
+| Meeting and PR review | 02:24:01 |
+| Backend data-flow planning and refactor/fix work | 01:56:00 |
+| Team meeting, progress update, and review | 01:30:00 |
+| Team meeting, new bug planning, and PR reviews | 00:58:00 |
+| General PR reviews | 02:23:55 |
+| Issues #444 and #446 work and review | 01:44:00 |
+| PR reviews and requested changes | 01:38:00 |
+| Review and requested-change follow-up | 03:48:05 |
+| Total | **22:52:27** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Backend and frontend data-flow cleanup.
+- Bug fixes and refactoring across connected instructor workflows.
+- Issue #444 and Issue #446 implementation/review work.
+- Review of teammate pull requests and requested-change follow-up.
+- Team planning for peer testing, remaining bugs, and final project cleanup.
+
+---
+
+### Team Workflow and Process Update
+
+- The remaining issues are no longer permanently divided or assigned between team members.
+- Team members choose an available issue themselves and add their name and the GitHub issue link to the tracking document before starting.
+- Each person works on one main issue until its pull request is opened.
+- After the first PR is opened, the person may claim and begin a second issue, but should not open the second PR until the first PR is merged into `dev`.
+- The PR author records the PR number, author, and any stacked dependency in the tracking document, then informs the team in the PR-review Discord channel.
+- Available reviewers add their names to the review table and update the status to either **Requested Changes** or **Approved** after reviewing.
+- After the required approvals and merge, the reviewer updates the tracking document.
+- Errors, review questions, and merge conflicts are discussed in the PR-review Discord channel.
+- Personal logs may be updated directly in the `Logs` folder through the GitHub website.
+
+This workflow gave team members more flexibility to select work based on availability while still limiting work in progress and preventing multiple unmerged PRs from the same person.
+
+---
+
+### Completed Since Last Reporting Date
+
+- Worked on refactoring and fixing connected backend data-flow behaviour.
+- Worked on Issues #444 and #446, including results-upload workflow improvements.
+- Reviewed multiple teammate PRs using exact branch and commit verification.
+- Ran focused tests, full test suites, builds, and CI checks before approving or requesting changes.
+- Followed up on corrected PRs and re-reviewed updated commits.
+- Participated in team meetings covering progress, peer testing, new bugs, and remaining work.
+- Continued organizing review evidence and verifying that changes matched the current `dev` branch.
+
+---
+
+### Testing / Verification
+
+Verification during this cycle included:
+
+- Exact PR-head and current `dev` comparison.
+- Focused frontend and backend tests.
+- Full frontend and backend test suites.
+- Frontend production builds.
+- Git diff and branch-state checks.
+- GitHub CI verification.
+- Manual workflow checks for navigation, exam context, and result-upload behaviour.
+
+---
+
+### Work In Progress
+
+Current WIP: **2**
+
+- Final backend/frontend workflow cleanup.
+- Continued PR review and requested-change follow-up.
+
+---
+
+### Cycle Goal Review / Reflection
+
+This cycle focused heavily on reviewing and stabilizing the project rather than adding large new features. The main priority was making sure bug fixes and refactors worked correctly across connected pages and backend relationships.
+
+The PR review process also became more evidence-based. I verified exact commits, compared changes against the latest `dev`, ran tests and builds, and requested changes when workflow behaviour did not match the expected result.
+
+---
+
+### Next Cycle Goals
+
+- Finish remaining workflow and data-flow fixes.
+- Continue reviewing teammate PRs before merge.
+- Complete peer testing and document important findings.
+- Fix remaining bugs identified through testing.
+- Keep branches synchronized with the latest `dev`.
+- Continue tracking review, meeting, and implementation time in Clockify.
+
+---
+
 ## End-to-End Data Flow Cleanup and MVP Fix Planning Cycle: July 7 - July 9, 2026
 
 ### Timesheet
