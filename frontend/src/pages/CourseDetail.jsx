@@ -27,7 +27,7 @@ function offeringLabel(offering) {
 
 const EMPTY_STUDENT_FORM = { student_number: '', first_name: '', last_name: '', email: '' }
 
-function AddStudentModal({ open, onClose, onAdded, offeringId }) {
+function AddStudentModal({ open, onClose, onAdded, offeringId, onManageRoster }) {
   const [form, setForm] = useState(EMPTY_STUDENT_FORM)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -57,7 +57,16 @@ function AddStudentModal({ open, onClose, onAdded, offeringId }) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Add Student">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add Student"
+      titleActions={
+        <button type="button" className={styles.modalHeaderButton} onClick={onManageRoster}>
+          Manage Roster (CSV import)
+        </button>
+      }
+    >
       <form
         onSubmit={handleSubmit}
         className={styles.form}
@@ -506,18 +515,7 @@ export default function CourseDetail() {
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
                   {canMutateOffering && (
-                    <>
-                      <PlusIconButton label="Add/import students" onClick={() => setShowAddStudent(true)} />
-                      <button
-                        type="button"
-                        className={styles.secondaryButton}
-                        onClick={() =>
-                          navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`)
-                        }
-                      >
-                        Manage Roster (CSV import)
-                      </button>
-                    </>
+                    <PlusIconButton label="Add/import students" onClick={() => setShowAddStudent(true)} />
                   )}
                 </div>
               </div>
@@ -676,6 +674,9 @@ export default function CourseDetail() {
             setShowAddStudent(false)
             loadRoster()
           }}
+          onManageRoster={() =>
+            navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`)
+          }
         />
       )}
     </div>

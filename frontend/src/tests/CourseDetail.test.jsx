@@ -77,6 +77,7 @@ function renderCourseDetail(initialPath = '/courses/1') {
       <Routes>
         <Route path="/courses/:courseId" element={<CourseDetail />} />
         <Route path="/courses/:courseId/banks" element={<LocationProbe />} />
+        <Route path="/offerings/:offeringId/roster" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>
   )
@@ -152,7 +153,6 @@ describe('CourseDetail roster mutation guards', () => {
     expect(await screen.findAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add/import students' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Manage Roster (CSV import)' })).toHaveLength(1)
   })
 
   it('hides the empty-state Add Student action when the offering is archived', async () => {
@@ -164,6 +164,60 @@ describe('CourseDetail roster mutation guards', () => {
 
     expect(await screen.findByText('No students yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
+  })
+})
+
+describe('CourseDetail Add/import students modal', () => {
+  it('opens the existing Add Student form when the single plus icon is clicked', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Add/import students' }))
+
+    expect(screen.getByRole('heading', { name: 'Add Student' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Student number')).toBeInTheDocument()
+    expect(screen.getByLabelText('First name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Last name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+  })
+
+  it('shows a Manage Roster (CSV import) button above the student number field', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Add/import students' }))
+
+    const manageRosterButton = screen.getByRole('button', { name: 'Manage Roster (CSV import)' })
+    const studentNumberField = screen.getByLabelText('Student number')
+
+    expect(manageRosterButton).toBeInTheDocument()
+    expect(
+      manageRosterButton.compareDocumentPosition(studentNumberField) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('navigates to the roster import page when Manage Roster (CSV import) is clicked', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Add/import students' }))
+    await user.click(screen.getByRole('button', { name: 'Manage Roster (CSV import)' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/offerings/10/roster?courseId=1'
+      )
+    })
   })
 })
 

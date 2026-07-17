@@ -356,6 +356,24 @@
   gap: 0.75rem;
 }
 
+.modalHeaderButton {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.modalHeaderButton:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
 .error {
   border-radius: var(--radius);
   background: var(--red-light);
