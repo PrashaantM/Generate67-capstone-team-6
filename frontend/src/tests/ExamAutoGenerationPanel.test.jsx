@@ -231,4 +231,70 @@ describe('ExamAutoGenerationPanel', () => {
       expect(autoGenerateExamQuestions).toHaveBeenCalled()
     })
   })
+
+  it('shows the configure notice for the current missing construction config message', async () => {
+    fetchExamConstructionConfig.mockResolvedValue({
+      data: {
+        number_of_versions: 1,
+        questions_per_exam: 10,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        shuffle_strategy: 'both',
+        randomization_seed: null,
+        difficulty_distribution: {
+          easy: 3,
+          medium: 5,
+          hard: 2,
+        },
+      },
+    })
+
+    fetchExamQuestionPools.mockResolvedValue({
+      data: [],
+    })
+
+    fetchQuestionBanks.mockResolvedValue({
+      data: [],
+    })
+
+    fetchPoolAvailability.mockRejectedValue({
+      response: {
+        data: {
+          detail:
+            'Please select the difficulty distribution for the exam you want to auto-generate',
+        },
+      },
+    })
+
+    const onError = vi.fn()
+    const onConfigureParameters = vi.fn()
+
+    render(
+      <ExamAutoGenerationPanel
+        examId={5}
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={onError}
+        onConfigureParameters={onConfigureParameters}
+      />
+    )
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Exam format needs to be configured',
+      })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Configure Exam Parameters',
+      })
+    ).toBeInTheDocument()
+
+    expect(onError).not.toHaveBeenCalledWith(
+      'Please select the difficulty distribution for the exam you want to auto-generate'
+    )
+  })
 })
