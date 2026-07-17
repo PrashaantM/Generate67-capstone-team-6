@@ -14,11 +14,21 @@ vi.mock("../api/results", () => ({ uploadExamResults: vi.fn(), getResultUploadHi
 vi.mock("../api/client", () => ({ getBackendErrorMessage: vi.fn((error, fallback) => typeof error?.response?.data?.detail === "string" ? error.response.data.detail : fallback) }))
 vi.mock("../components/Layout", () => ({ useSetPageMeta: vi.fn() }))
 
-const EXAM = { exam_id: 1, exam_title: "Midterm", status: "finalized", course_code: "COSC 499", section: "001", term: "Summer", year: 2026 }
+const EXAM = {
+  exam_id: 1,
+  exam_title: "Midterm",
+  status: "finalized",
+  course_name: "Capstone Software Engineering",
+  course_code: "COSC 499",
+  offering_section: "001",
+  offering_term: "Summer",
+  offering_year: 2026,
+}
 
 function renderPage(
   entry = "/exams/1/results/upload",
-  uploadOrigin = "exam-detail"
+  uploadOrigin = "exam-detail",
+  offering = "COSC 499 · Section 001 · Summer 2026"
 ) {
   return render(
     <MemoryRouter
@@ -26,7 +36,7 @@ function renderPage(
         pathname: entry,
         state: {
           examTitle: "Midterm",
-          offering: "COSC 499 · Section 001 · Summer 2026",
+          offering,
           uploadOrigin,
         },
       }]}
@@ -91,6 +101,13 @@ describe("ResultsUploadPage selected exam context", () => {
   })
 
   it("loads and displays the selected exam and offering without manual ID entry", async () => { renderPage(); expect(await screen.findByRole("heading", { name: "Result Upload" })).toBeInTheDocument(); expect(fetchExam).toHaveBeenCalledWith("1"); expect(screen.getByText("Midterm")).toBeInTheDocument(); expect(screen.getByText(/COSC 499 · Section 001 · Summer 2026/)).toBeInTheDocument(); expect(screen.queryByLabelText(/^Exam$/i)).not.toBeInTheDocument(); expect(screen.queryByText(/exam id/i)).not.toBeInTheDocument() })
+  it("builds offering context from the production exam payload when route state has none", async () => {
+    renderPage("/exams/1/results/upload", "exam-detail", null)
+
+    expect(await screen.findByText(
+      /Capstone Software Engineering · Section 001 · Summer 2026/
+    )).toBeInTheDocument()
+  })
   it("loads upload history for the selected exam", async () => { getResultUploadHistory.mockResolvedValueOnce([{ upload_id: 2, file_name: "results_b.csv", status: "failed", upload_date: "2026-01-02T10:00:00Z" }]); renderPage(); await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledWith(1)); expect(await screen.findByText("results_b.csv")).toBeInTheDocument() })
   it("shows a clear recovery action when context is missing", async () => { renderPage("/results/upload"); expect(await screen.findByRole("alert")).toHaveTextContent("Choose an exam before opening results upload."); fireEvent.click(screen.getByRole("button", { name: "Choose an Exam" })); expect(await screen.findByRole("heading", { name: "Exam Selection" })).toBeInTheDocument(); expect(fetchExam).not.toHaveBeenCalled() })
   it("rejects a non-finalized selected exam", async () => { fetchExam.mockResolvedValueOnce({ ...EXAM, status: "draft" }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Results can only be uploaded for a finalized exam.") })

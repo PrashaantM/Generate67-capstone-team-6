@@ -40,7 +40,6 @@ const FINALIZED_EXAM = {
   offering_section: 'A',
   offering_term: 'Fall',
   offering_year: 2026,
-  offering_context: 'Intro to CS · Section A · Fall 2026',
 }
 
 function SelectedResultsUpload() {
@@ -98,16 +97,16 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
   })
 
-  it('opens results upload from the compact exam actions menu with selected context', async () => {
+  it('opens results upload from a primary button with production offering context', async () => {
     renderPage()
 
-    const actionsButton = await screen.findByRole('button', { name: /Actions/i })
-    expect(actionsButton).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.queryByRole('button', { name: 'Upload Results' })
+    ).not.toBeInTheDocument()
 
-    fireEvent.click(actionsButton)
-    expect(actionsButton).toHaveAttribute('aria-expanded', 'true')
-
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Upload Results' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Upload Results' })
+    )
 
     expect(await screen.findByText('Selected exam results upload')).toBeInTheDocument()
     expect(screen.getByTestId('selected-exam-title')).toHaveTextContent('Midterm A')
@@ -128,7 +127,7 @@ describe('ExamDetailPage', () => {
       await screen.findByText(/Finalize this exam before uploading results/i)
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /Actions/i })
+      screen.queryByRole('button', { name: 'Upload Results' })
     ).not.toBeInTheDocument()
   })
 
@@ -144,7 +143,7 @@ describe('ExamDetailPage', () => {
 
     expect(await screen.findByText('You do not have access to this exam.')).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /Actions/i })
+      screen.queryByRole('button', { name: 'Upload Results' })
     ).not.toBeInTheDocument()
   })
 
