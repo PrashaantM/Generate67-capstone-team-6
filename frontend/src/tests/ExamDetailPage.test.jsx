@@ -1,6 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchExam } from '../api/exams'
@@ -23,6 +23,14 @@ vi.mock('../api/variantAssignments', () => ({
   fetchVariantAssignments: vi.fn(() => Promise.resolve([])),
   upsertVariantAssignment: vi.fn(),
   deleteVariantAssignment: vi.fn(),
+}))
+
+vi.mock('../components/exams/ExamParametersPanel', () => ({
+  default: () => <div>Parameters panel content</div>,
+}))
+
+vi.mock('../components/exams/ExamExportPanel', () => ({
+  default: () => <div>Export panel content</div>,
 }))
 
 const FINALIZED_EXAM = {
@@ -55,12 +63,25 @@ function SelectedResultsUpload() {
   )
 }
 
-function renderPage() {
+function SearchProbe() {
+  const [searchParams] = useSearchParams()
+  return <div data-testid="search-string">{searchParams.toString()}</div>
+}
+
+function renderPage(initialEntry = '/exams/5') {
   return render(
-    <MemoryRouter initialEntries={['/exams/5']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/exams" element={<p>Exam management opened</p>} />
-        <Route path="/exams/:examId" element={<ExamDetailPage />} />
+        <Route
+          path="/exams/:examId"
+          element={(
+            <>
+              <ExamDetailPage />
+              <SearchProbe />
+            </>
+          )}
+        />
         <Route path="/exams/:examId/build" element={<p>Exam builder finalization</p>} />
         <Route
           path="/exams/:examId/results/upload"
@@ -77,7 +98,7 @@ beforeEach(() => {
 })
 
 describe('ExamDetailPage', () => {
-  it('renders exam detail header and variant panel', async () => {
+  it('renders exam detail header and opens variants for finalized exams', async () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
@@ -87,7 +108,23 @@ describe('ExamDetailPage', () => {
     )
     expect(screen.getByText('Exam #5')).toBeInTheDocument()
     expect(screen.getByText(/^Finalized$/i)).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Variants' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+    expect(screen.queryByText('Parameters panel content')).not.toBeInTheDocument()
+  })
+
+  it('switches between parameters, variants, and export tabs', async () => {
+    renderPage('/exams/5?tab=parameters')
+
+    expect(await screen.findByText('Parameters panel content')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Variants' }))
+    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+    expect(screen.queryByText('Parameters panel content')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Export' }))
+    expect(await screen.findByText('Export panel content')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
   })
 
   it('returns directly to Exam Management', async () => {
@@ -110,10 +147,6 @@ describe('ExamDetailPage', () => {
 
   it('opens results upload from a primary button with production offering context', async () => {
     renderPage()
-
-    expect(
-      screen.queryByRole('button', { name: 'Upload Results' })
-    ).not.toBeInTheDocument()
 
     fireEvent.click(
       await screen.findByRole('button', { name: 'Upload Results' })
@@ -158,7 +191,7 @@ describe('ExamDetailPage', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('sends draft exams to the canonical builder finalization flow', async () => {
+  it('keeps the draft finalize button and sends users to the builder flow', async () => {
     fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
 
     renderPage()
@@ -166,6 +199,9 @@ describe('ExamDetailPage', () => {
     const finalizeButton = await screen.findByRole('button', {
       name: 'Review & Finalize in Builder',
     })
+    expect(finalizeButton).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Parameters' })).toHaveAttribute('aria-selected', 'true')
+
     fireEvent.click(finalizeButton)
 
     expect(await screen.findByText('Exam builder finalization')).toBeInTheDocument()
