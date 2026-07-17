@@ -2,6 +2,7 @@ import React from "react"
 import { useState, createContext, useContext, useEffect, useMemo } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import useWorkflowBreadcrumbs from '../hooks/useWorkflowBreadcrumbs'
 import styles from './Layout.module.css'
 
 /* ------------------------------------------------------------------ */
@@ -194,9 +195,14 @@ export default function Layout() {
   const displayName = user ? `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() : ''
   const roleLabel = role === 'admin' ? 'Administrator' : 'Instructor'
   const isTopLevel = TOP_LEVEL_PATHS.has(location.pathname)
-  const breadcrumb = pageMeta?.breadcrumb ?? (isTopLevel ? [] : getDefaultBreadcrumb(location.pathname))
+  const fallbackBreadcrumb = pageMeta?.breadcrumb ?? (isTopLevel ? [] : getDefaultBreadcrumb(location.pathname))
+  const workflowBreadcrumb = useWorkflowBreadcrumbs(location.pathname, fallbackBreadcrumb)
+  const breadcrumb = pageMeta?.breadcrumb ?? workflowBreadcrumb
+  const displayedBreadcrumb = breadcrumb.length > 0
+    ? [{ label: 'Dashboard', to: '/dashboard' }, ...breadcrumb]
+    : []
   const sidebarItems = pageMeta?.sidebarItems ?? []
-  const showSidebar = !isTopLevel || sidebarItems.length > 0
+  const showSidebar = sidebarItems.length > 0
   const title = pageMeta?.title ?? getDefaultTitle(location.pathname)
 
   useEffect(() => {
@@ -266,20 +272,6 @@ export default function Layout() {
               Back
             </button>
 
-            {breadcrumb.length > 0 && (
-              <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-                {breadcrumb.map((crumb, i) => (
-                  <div key={i} className={styles.breadcrumbItem}>
-                    {crumb.to ? (
-                      <NavLink to={crumb.to} className={styles.breadcrumbLink}>{crumb.label}</NavLink>
-                    ) : (
-                      <span className={styles.breadcrumbCurrent}>{crumb.label}</span>
-                    )}
-                  </div>
-                ))}
-              </nav>
-            )}
-
             {sidebarItems.length > 0 && (
               <div className={styles.sidebarSection}>
                 <div className={styles.navSectionLabel}>{pageMeta?.sidebarTitle ?? 'On this page'}</div>
@@ -308,6 +300,27 @@ export default function Layout() {
         )}
 
         <main className={`${styles.contentArea}${showSidebar ? '' : ' ' + styles.contentAreaFull}`}>
+          {displayedBreadcrumb.length > 0 && (
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              {displayedBreadcrumb.map((crumb, i) => (
+                <React.Fragment key={`${crumb.label}-${i}`}>
+                  {i > 0 && (
+                    <span className={styles.breadcrumbSeparator} aria-hidden="true">
+                      &gt;
+                    </span>
+                  )}
+                  <div className={styles.breadcrumbItem}>
+                    {crumb.to ? (
+                      <NavLink to={crumb.to} className={styles.breadcrumbLink}>{crumb.label}</NavLink>
+                    ) : (
+                      <span className={styles.breadcrumbCurrent} aria-current="page">{crumb.label}</span>
+                    )}
+                  </div>
+                </React.Fragment>
+              ))}
+            </nav>
+          )}
+
           <PageMetaContext.Provider value={setPageMeta}>
             <Outlet context={outletContext} />
           </PageMetaContext.Provider>
