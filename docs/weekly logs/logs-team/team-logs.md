@@ -4,6 +4,182 @@
 
 ## Date Range
 
+July 10th, 2026 - July 16th, 2026
+
+---
+
+## Features in the Project Plan Cycle
+
+Following the MVP milestone and the first peer testing event, this cycle focused on improving the overall usability, navigation, workflow consistency, and reliability of the ExamForge application. Rather than implementing major new features, the team concentrated on fixing workflow problems discovered during peer testing, strengthening existing functionality, improving instructor guidance, and preparing the application for the remaining testing events and final demonstration.
+
+| Team Work Area | Main Contributor / Owner | Focus During This Cycle |
+|---|---|---|
+| Workflow Navigation & Validation | Khushi Lakshmi Kishan | Workflow breadcrumbs, exam auto-generation guidance, backend/frontend validation improvements, peer-testing issue consolidation |
+| Exam Construction & Finalization | Gabriel Sofekun | Exam finalization workflow, parametric controls, auto-generation improvements, variant history, lifecycle safeguards |
+| Navigation & UI Workflow Cleanup | Kohei Sawabe | Contextual back navigation, workflow consistency, navigation endpoints, peer-testing workflow improvements |
+| Workflow Integration & Review | Ishaan Singh Yadav | Backend/frontend workflow cleanup, data-flow verification, issue implementation, extensive PR review and integration support |
+
+---
+
+## Remaining Work / Next Steps
+
+Following the first peer testing event, the remaining work shifted almost entirely toward usability improvements and bug fixing. The team agreed to prioritize issues discovered during testing and complete them before the remaining demonstration milestones.
+
+| Area | Remaining Work | Assigned To |
+|---|---|---|
+| Workflow usability improvements | Continue implementing the prioritized peer-testing bug backlog | All members |
+| Navigation consistency | Complete remaining contextual navigation and workflow improvements | Shared |
+| Exam workflow | Finalize remaining exam construction, finalization, and variant-generation improvements | Gabriel Sofekun |
+| Instructor workflow | Continue improving workflow connectivity, usability guidance, and navigation | Khushi Lakshmi Kishan / Kohei Sawabe |
+| Workflow integration | Continue backend/frontend cleanup, data-flow verification, and regression testing | Ishaan Singh Yadav |
+| PR review & integration | Continue reviewing teammate pull requests and maintain stable integration branches | All members |
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-6.png)
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|---|---:|
+| Gabriel Sofekun | 46:15:00 |
+| Ishaan Singh Yadav | 22:52:27 |
+| Kohei Sawabe | 18:34:56 |
+| Khushi Lakshmi Kishan | 17:48:29 |
+| Prashaant Mudgala | Individual log not submitted |
+| Thanmay Gopal | Individual log not submitted |
+
+---
+
+## Completed Tasks
+
+| Task / PR | Description | Completed By |
+|---|---|---|
+| Issue #442 | Added dynamic workflow breadcrumbs across instructor pages with automatic course, offering, question bank, and exam resolution | Khushi Lakshmi Kishan |
+| Issue #453 | Improved exam auto-generation workflow by replacing backend errors with user-friendly guidance and configuration prompts | Khushi Lakshmi Kishan |
+| Peer usability testing | Participated in peer testing, analyzed feedback, consolidated duplicate observations, and helped create a prioritized backlog of 51 independent bug-fix issues | Khushi Lakshmi Kishan |
+| Issue #333 follow-up | Completed backend/frontend validation improvements including duplicate prevention, CSV validation, exact backend error handling, and regression testing | Khushi Lakshmi Kishan |
+| PR #449 | Completed the remaining exam finalization workflow including status display, requirements checklist, preview/finalization flow, pool availability improvements, and frontend regression coverage | Gabriel Sofekun |
+| Parametric exam controls | Preserved shuffle strategy, randomization seed, improved preset handling, and expanded backend/frontend coverage | Gabriel Sofekun |
+| Variant history preservation | Completed generation-session tracking, lifecycle safeguards, activation/deletion behavior, and regression testing | Gabriel Sofekun |
+| Issue #441 / PR #450 | Implemented contextual workflow navigation across instructor pages using horizontal breadcrumbs and removed duplicated navigation elements | Kohei Sawabe |
+| Navigation endpoint improvements | Extended backend endpoints so breadcrumbs correctly resolve course and offering information from direct URLs | Kohei Sawabe |
+| Workflow review | Reviewed and approved multiple teammate PRs covering workflow redesign, frontend foundation, automatic variant refresh, and finalization improvements | Kohei Sawabe |
+| Backend/frontend workflow cleanup | Continued refactoring connected instructor workflow and backend/frontend data-flow behavior | Ishaan Singh Yadav |
+| Issue #444 & #446 | Worked on workflow improvements related to results upload and connected instructor workflows | Ishaan Singh Yadav |
+| PR reviews | Performed extensive teammate PR reviews using branch verification, test verification, build validation, and CI verification | Ishaan Singh Yadav |
+| Workflow verification | Performed manual workflow verification across navigation, exam context, results upload, and instructor workflows | Ishaan Singh Yadav |
+
+---
+
+## In Progress Tasks / To Do
+
+| Area | Description | Assigned To |
+|---|---|---|
+| Peer-testing bug backlog | Continue implementing remaining usability improvements identified during peer testing | All members |
+| Workflow breadcrumbs | Complete remaining navigation improvements after review feedback | Khushi Lakshmi Kishan / Kohei Sawabe |
+| Exam workflow | Finish integration of remaining finalization, auto-generation, and variant-generation improvements | Gabriel Sofekun |
+| Workflow cleanup | Continue backend/frontend workflow refactoring and data-flow cleanup | Ishaan Singh Yadav |
+| PR review | Continue reviewing teammate pull requests before merge | All members |
+
+---
+
+## Test Report / Testing Status
+
+This cycle emphasized workflow verification, usability improvements, regression prevention, and integration stability following peer testing.
+
+| Area | Evidence |
+|---|---|
+| Frontend regression testing | Added comprehensive tests for breadcrumbs, exam workflow, validation feedback, auto-generation, pool availability, and finalization workflows |
+| Backend regression testing | Added validation, configuration, lifecycle, variant-history, and workflow tests for newly implemented functionality |
+| Full test suites | Multiple backend and frontend full-suite executions completed before publishing implementation branches |
+| Production build verification | Frontend production builds verified after major workflow changes |
+| Manual workflow verification | Navigation, exam construction, auto-generation, finalization, variant management, results upload, and analysis workflows manually tested |
+| Peer usability testing | Observed external users completing instructor workflows, collected structured feedback, and converted findings into a prioritized implementation backlog |
+
+---
+
+## Overview
+
+This cycle marked the team's transition from feature completion into usability refinement following the first peer testing event. Rather than implementing large new functionality, the focus shifted toward making the existing instructor workflow easier to understand, more reliable, and better connected.
+
+Khushi concentrated on improving the instructor workflow through dynamic breadcrumbs and clearer workflow guidance. She implemented navigation that automatically resolves course, offering, question bank, and exam context throughout the application, while also replacing technical exam-generation failures with actionable configuration guidance. In addition to implementation work, she participated in peer usability testing, consolidated participant feedback, and helped organize the resulting observations into a prioritized backlog of 51 independent bug-fix issues. She also completed the remaining validation work by strengthening backend validation, frontend error handling, CSV validation, duplicate prevention, and regression coverage.
+
+Gabriel focused on strengthening the exam construction workflow. He completed the remaining exam finalization requirements by adding clearer workflow guidance, status visibility, preview and confirmation improvements, pool availability feedback, and lifecycle safeguards. He also continued improving parametric exam controls by preserving configuration state, refining preset management, expanding regression coverage, and completing the remaining variant-history functionality. Extensive frontend, backend, and production-build verification accompanied each implementation.
+
+Kohei concentrated on workflow navigation and usability improvements identified during peer testing. He replaced several inconsistent navigation mechanisms with a unified breadcrumb-based workflow across the instructor application, extended backend endpoints so navigation remains correct even when pages are accessed directly, and added comprehensive navigation tests. Alongside implementation work, he reviewed multiple teammate pull requests covering workflow redesign, frontend foundations, automatic variant refresh, and exam finalization, providing requested changes before approving completed work. Following peer testing, he also helped establish new team processes to stabilize builds before future demonstrations.
+
+Ishaan primarily focused on workflow integration, connected data-flow cleanup, and project stabilization. His work emphasized ensuring backend and frontend workflows remained consistent after the growing number of usability improvements. He continued implementing workflow fixes related to instructor navigation and results-upload behavior while performing extensive pull request reviews. Each review included branch verification, focused testing, production builds, CI verification, manual workflow testing, and follow-up reviews after requested changes were addressed. This review process helped maintain integration quality while multiple usability fixes were being developed simultaneously.
+
+The team also completed its first formal peer usability testing event during this cycle. Observations collected from participants revealed several navigation and workflow issues that had not appeared during internal testing. After reviewing all participant feedback, the team consolidated duplicate observations into a single prioritized backlog of 51 independent bug-fix issues. Rather than permanently assigning remaining issues to specific members, the team adopted a rolling ownership model where available members claim the next highest-priority issue. To improve demonstration stability, the team also introduced a merge freeze before future demos, requiring all branches intended for demonstrations to be merged by noon on the previous day, allowing sufficient time for integration verification before testing.
+
+---
+
+## Meeting Notes
+
+### Meeting 1 - July 10th, 2026
+
+| | |
+|---|---|
+| **Date** | July 10th, 2026 |
+| **Agenda** | Meeting with Jasper |
+| **Duration** | 9:25 am - 11:00 am |
+| **Attendance** | Ishaan Singh Yadav, Gabriel Sofekun, Khushi Lakshmi Kishan, Kohei Sawabe, Prashaant Mudgala, Thanmay Gopal |
+
+**Notes:**
+- Reminder that log pull requests should be merged before scheduled meetings.
+- Discussed preparation of peer-testing questionnaires and instructor workflows.
+- Reviewed the testing plan for the upcoming peer usability event.
+- Confirmed responsibilities for preparing testing material before Tuesday.
+
+**Bug Fix / Action Items**
+- Merge outstanding log PRs before meetings.
+- Finalize peer-testing questionnaires and workflow instructions.
+
+---
+
+### Meeting 2 - July 15th, 2026
+
+| | |
+|---|---|
+| **Date** | July 15th, 2026 |
+| **Agenda** | Peer testing review, PR review process, remaining implementation planning |
+| **Duration** | 10:30 am - *End not recorded* |
+| **Attendance** | Ishaan Singh Yadav, Gabriel Sofekun, Khushi Lakshmi Kishan, Kohei Sawabe, Prashaant Mudgala, Thanmay Gopal |
+
+**Notes:**
+- Reviewed observations collected during the July 14 peer testing session.
+- Agreed that no code should be merged on presentation days.
+- Established a merge freeze requiring all demonstration branches to be merged by **12:00 pm on the previous day** so the team has time to verify the integrated application.
+- Discussed accessibility scenarios including DRC accommodations, ensuring DRC students receive the same exam variant, and allowing instructors to quickly preview, edit, and export DRC exams from the dashboard.
+- Agreed to identify additional special-case workflows such as deferred exams and extra-time exams.
+- Added all peer-testing feedback and usability observations to the project backlog.
+- Consolidated duplicate observations into a prioritized list of bug-fix issues.
+- Changed the team's workflow so remaining issues are claimed by available team members rather than being permanently assigned.
+
+### Upcoming Internal Deadlines
+
+| Event | Due Date | Demo Merge Deadline | Branch |
+|---|---|---|---|
+| Testing Event #2 | Tuesday, July 28th, 2026 | July 27th, 2026 — 12:00 pm | `demo-testing-event2` |
+| Project Knowledge & Design Quiz #2 | Friday, August 7th, 2026 | August 6th, 2026 — 12:00 pm | N/A |
+| Final Live Demo | Friday, August 7th, 2026 | August 6th, 2026 — 12:00 pm | `final-demo` |
+| Final Project Submission | Tuesday, August 11th, 2026 | August 10th, 2026 — 12:00 pm | `final-project` |
+
+**Next Steps**
+- Continue implementing the prioritized usability bug backlog.
+- Maintain the new rolling issue assignment workflow.
+- Ensure demonstration branches are stabilized before each milestone.
+- Continue regression testing following every merged usability improvement.
+
+---
+
+## Date Range
+
 July 7th, 2026 - July 9th, 2026
 
 ---
