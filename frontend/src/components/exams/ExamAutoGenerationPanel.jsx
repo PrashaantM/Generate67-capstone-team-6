@@ -13,7 +13,7 @@ import {
   unlinkExamQuestionPool,
   updateExam,
 } from '../../api/client'
-import { fetchQuestionBanks } from '../../api/question_bank'
+import { fetchOfferingBanks } from '../../api/question_bank'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
 import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
@@ -71,6 +71,7 @@ function isMissingConstructionConfigError (error) {
 export default function ExamAutoGenerationPanel ({
   examId,
   courseId,
+  offeringId,
   availableQuestions,
   attachedQuestions,
   onGenerated,
@@ -183,7 +184,7 @@ export default function ExamAutoGenerationPanel ({
     onError('')
 
     try {
-      const [configResponse, poolsResponse, banksResponse] = await Promise.all([
+      const [configResponse, poolsResponse, banks] = await Promise.all([
         fetchExamConstructionConfig(examId).catch(error => {
           if (isMissingConstructionConfigError(error)) {
             return { data: null }
@@ -192,9 +193,7 @@ export default function ExamAutoGenerationPanel ({
           throw error
         }),
         fetchExamQuestionPools(examId),
-        courseId
-          ? fetchQuestionBanks(courseId)
-          : Promise.resolve({ data: [] }),
+        offeringId ? fetchOfferingBanks(offeringId, { status: 'active' }) : Promise.resolve([]),
       ])
 
       if (configResponse.data) {
@@ -218,7 +217,7 @@ export default function ExamAutoGenerationPanel ({
       }
 
       setLinkedPools(poolsResponse.data)
-      setAvailableBanks(banksResponse.data || [])
+      setAvailableBanks(banks || [])
 
       if (configResponse.data) {
         await refreshAvailability()
@@ -240,7 +239,7 @@ export default function ExamAutoGenerationPanel ({
     } finally {
       setLoading(false)
     }
-  }, [courseId, examId, onError, refreshAvailability])
+  }, [offeringId, examId, onError, refreshAvailability])
 
   useEffect(() => {
     setMandatoryQuestionIds(attachedMandatoryIds)
@@ -620,6 +619,8 @@ export default function ExamAutoGenerationPanel ({
         onLinkPool={handleLinkPool}
         onUnlinkPool={handleUnlinkPool}
         linking={busy || disabled}
+        courseId={courseId}
+        offeringId={offeringId}
       />
 
       <section

@@ -9,7 +9,7 @@ import {
   updateCourseOffering,
 } from '../api/courses'
 import { addRosterStudent, fetchRoster, removeRosterStudent } from '../api/roster'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
@@ -164,18 +164,6 @@ export default function CourseDetail() {
     loadCourseWorkspace()
   }, [loadCourseWorkspace])
 
-  const loadBanks = useCallback(() => {
-    setBanksLoading(true)
-    fetchQuestionBanks(courseId, { status: 'active' })
-      .then((res) => setBanks(res.data))
-      .catch(() => setBanks([]))
-      .finally(() => setBanksLoading(false))
-  }, [courseId])
-
-  useEffect(() => {
-    loadBanks()
-  }, [loadBanks])
-
   useEffect(() => {
     setExamsLoading(true)
     fetchExams()
@@ -250,6 +238,40 @@ export default function CourseDetail() {
   useEffect(() => {
     loadRoster()
   }, [loadRoster])
+
+  const banksRequestRef = useRef(0)
+
+  const loadBanks = useCallback(() => {
+    banksRequestRef.current += 1
+    const requestId = banksRequestRef.current
+
+    if (!selectedOffering) {
+      setBanks([])
+      setBanksError('')
+      setBanksLoading(false)
+      return
+    }
+    setBanksLoading(true)
+    setBanksError('')
+    fetchOfferingBanks(selectedOffering.offering_id, { status: 'active' })
+      .then((data) => {
+        if (requestId !== banksRequestRef.current) return
+        setBanks(data)
+      })
+      .catch((err) => {
+        if (requestId !== banksRequestRef.current) return
+        setBanksError(getBackendErrorMessage(err, 'Failed to load question banks.'))
+        setBanks([])
+      })
+      .finally(() => {
+        if (requestId !== banksRequestRef.current) return
+        setBanksLoading(false)
+      })
+  }, [selectedOffering])
+
+  useEffect(() => {
+    loadBanks()
+  }, [loadBanks])
 
   async function handleRemoveStudent(studentId) {
     if (!selectedOffering) return
@@ -546,7 +568,7 @@ export default function CourseDetail() {
                 {canMutateOffering && (
                   <PlusIconButton
                     label="Add Question Bank"
-                    onClick={() => navigate(`/courses/${courseId}/banks`)}
+                    onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
                   />
                 )}
               </div>

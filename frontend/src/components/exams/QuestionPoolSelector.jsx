@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import styles from './ExamAutoGenerationPanel.module.css'
 
 function difficultyLabel(difficulty) {
@@ -14,7 +15,11 @@ export default function QuestionPoolSelector({
   onLinkPool,
   onUnlinkPool,
   linking,
+  courseId,
+  offeringId,
 }) {
+  const noBanksAvailable = linkedPools.length === 0 && availableBanks.length === 0
+
   return (
     <section className={styles.section} aria-labelledby="pools-heading">
       <h3 id="pools-heading">Question Pools</h3>
@@ -44,6 +49,16 @@ export default function QuestionPoolSelector({
           {linking ? 'Linking...' : 'Link bank'}
         </button>
       </div>
+
+      {noBanksAvailable && courseId && (
+        <p className={styles.meta}>
+          No question banks are assigned to this offering yet.{' '}
+          <Link to={`/courses/${courseId}/banks?offeringId=${offeringId}`}>
+            Manage Question Banks
+          </Link>{' '}
+          to assign one.
+        </p>
+      )}
 
       {linkedPools.length === 0 ? (
         <p className={styles.meta}>No question banks linked yet.</p>

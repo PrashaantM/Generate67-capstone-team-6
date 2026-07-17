@@ -24,3 +24,15 @@ export function deleteQuestionBank(bankId, courseId) {
 export function updateQuestionBank(bankId, courseId, data) {
   return client.patch(`/banks/${bankId}?course_id=${courseId}`, data)
 }
+
+export function fetchOfferingBanks(offeringId, filters = {}) {
+  return client.get(`/offerings/${offeringId}/banks`, { params: filters }).then((res) => res.data)
+}
+
+export function assignBankToOffering(offeringId, bankId) {
+  return client.post(`/offerings/${offeringId}/banks`, { bank_id: bankId }).then((res) => res.data)
+}
+
+export function removeBankFromOffering(offeringId, bankId) {
+  return client.delete(`/offerings/${offeringId}/banks/${bankId}`)
+}

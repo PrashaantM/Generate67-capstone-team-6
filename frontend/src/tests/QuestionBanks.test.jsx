@@ -10,6 +10,9 @@ import {
   updateQuestionBank,
   updateBankStatus,
   deleteQuestionBank,
+  fetchOfferingBanks,
+  assignBankToOffering,
+  removeBankFromOffering,
 } from '../api/question_bank'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import QuestionBanks from '../pages/QuestionBanks'
@@ -20,6 +23,9 @@ vi.mock('../api/question_bank', () => ({
   updateQuestionBank: vi.fn(),
   updateBankStatus: vi.fn(),
   deleteQuestionBank: vi.fn(),
+  fetchOfferingBanks: vi.fn(),
+  assignBankToOffering: vi.fn(),
+  removeBankFromOffering: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -44,6 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
+  fetchOfferingBanks.mockResolvedValue([])
 })
 
 describe('QuestionBanks breadcrumb', () => {
@@ -371,5 +378,130 @@ describe('QuestionBanks page', () => {
 
     expect(screen.queryByText('Analyze Bank')).not.toBeInTheDocument()
     expect(screen.getByText('Design Bank')).toBeInTheDocument()
+  })
+})
+
+describe('QuestionBanks offering assignment', () => {
+  const ARCHIVED_BANK = { bank_id: 2, bank_name: 'Old Bank', course_id: 1, status: 'archived' }
+
+  it('shows an assigned badge for banks assigned to the offering in the URL', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([BANK])
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Midterm Bank')
+    expect(fetchOfferingBanks).toHaveBeenCalledWith('10')
+    expect(screen.getByText('Assigned to this offering')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unassign' })).toBeInTheDocument()
+  })
+
+  it('shows a not-assigned badge and assign button for unassigned banks', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([])
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Midterm Bank')
+    expect(screen.getByText('Not assigned')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Assign to this offering' })).toBeInTheDocument()
+  })
+
+  it('assigns an unassigned bank to the offering without a full reload', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([])
+    assignBankToOffering.mockResolvedValue({})
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('button', { name: 'Assign to this offering' }))
+
+    await waitFor(() => {
+      expect(assignBankToOffering).toHaveBeenCalledWith('10', 1)
+    })
+    expect(await screen.findByText('Assigned to this offering')).toBeInTheDocument()
+  })
+
+  it('unassigns an assigned bank from the offering without a full reload', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([BANK])
+    removeBankFromOffering.mockResolvedValue({})
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('button', { name: 'Unassign' }))
+
+    await waitFor(() => {
+      expect(removeBankFromOffering).toHaveBeenCalledWith('10', 1)
+    })
+    expect(await screen.findByText('Not assigned')).toBeInTheDocument()
+  })
+
+  it('disables assigning an archived bank', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [ARCHIVED_BANK] })
+    fetchOfferingBanks.mockResolvedValue([])
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Old Bank')
+    expect(screen.getByRole('button', { name: 'Assign to this offering' })).toBeDisabled()
+  })
+
+  it('shows a fallback error message when assignment fails', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([])
+    assignBankToOffering.mockRejectedValue({
+      response: { data: { detail: 'Question bank is already assigned to this offering' } },
+    })
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('button', { name: 'Assign to this offering' }))
+
+    expect(
+      await screen.findByText('Question bank is already assigned to this offering')
+    ).toBeInTheDocument()
+  })
+
+  it('assigns the offering when creating a bank with an offeringId in the URL', async () => {
+    const newBank = { bank_id: 3, bank_name: 'Final Bank', course_id: 1, status: 'active' }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([])
+    createQuestionBank.mockResolvedValue({ data: newBank })
+    renderPage('/courses/1/banks?offeringId=10')
+
+    await screen.findByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    fireEvent.change(screen.getByPlaceholderText('Bank Name'), { target: { value: 'Final Bank' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createQuestionBank).toHaveBeenCalledWith({
+        course_id: 1,
+        bank_name: 'Final Bank',
+        description: '',
+        offering_id: 10,
+      })
+    })
+
+    await screen.findByText('Final Bank')
+    expect(screen.getAllByText('Assigned to this offering')).toHaveLength(1)
+  })
+
+  it('does not include offering_id when creating a bank without an offeringId in the URL', async () => {
+    const newBank = { bank_id: 3, bank_name: 'Final Bank', course_id: 1, status: 'active' }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    createQuestionBank.mockResolvedValue({ data: newBank })
+    renderPage('/courses/1/banks')
+
+    await screen.findByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    fireEvent.change(screen.getByPlaceholderText('Bank Name'), { target: { value: 'Final Bank' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createQuestionBank).toHaveBeenCalledWith({
+        course_id: 1,
+        bank_name: 'Final Bank',
+        description: '',
+      })
+    })
   })
 })

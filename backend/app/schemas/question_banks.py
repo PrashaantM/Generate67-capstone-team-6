@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
+    offering_id: int | None = Field(default=None, gt=0)
     bank_name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
@@ -33,6 +34,7 @@ class QuestionBankResponse(BaseModel):
     topics: list[str] | None = None
     learning_outcomes: list[str] | None = None
     question_count: int = 0
+    is_assigned: bool | None = None
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
