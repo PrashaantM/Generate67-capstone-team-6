@@ -423,16 +423,6 @@ export default function CourseDetail() {
     selectedOffering && !isCourseArchived && selectedOffering.status !== 'archived'
   )
 
-  const rosterMenuItems = canMutateOffering
-    ? [
-        {
-          label: 'Manage Roster (CSV import)',
-          onClick: () =>
-            navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`),
-        },
-      ]
-    : []
-
   return (
     <div className={styles.page}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
@@ -516,9 +506,19 @@ export default function CourseDetail() {
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
                   {canMutateOffering && (
-                    <PlusIconButton label="Add Student" onClick={() => setShowAddStudent(true)} />
+                    <>
+                      <PlusIconButton label="Add/import students" onClick={() => setShowAddStudent(true)} />
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={() =>
+                          navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`)
+                        }
+                      >
+                        Manage Roster (CSV import)
+                      </button>
+                    </>
                   )}
-                  <OverflowMenu label="Roster actions" items={rosterMenuItems} />
                 </div>
               </div>
 

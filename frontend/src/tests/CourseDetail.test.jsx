@@ -118,7 +118,6 @@ describe('CourseDetail breadcrumb', () => {
 
 describe('CourseDetail roster mutation guards', () => {
   it('hides roster mutation, new bank, and new exam actions when the course is archived', async () => {
-    const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: { ...COURSE, status: 'archived' } })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
 
@@ -127,14 +126,11 @@ describe('CourseDetail roster mutation guards', () => {
     expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Question Bank' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Exam' })).not.toBeInTheDocument()
-
-    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
   })
 
   it('hides roster mutation actions when the selected offering is archived, even if the course is active', async () => {
-    const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ARCHIVED_OFFERING] })
 
@@ -143,13 +139,11 @@ describe('CourseDetail roster mutation guards', () => {
     expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Question Bank' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Exam' })).not.toBeInTheDocument()
-
-    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
   })
 
   it('shows roster mutation, new bank, and new exam actions for an active course and offering', async () => {
-    const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
 
@@ -157,10 +151,8 @@ describe('CourseDetail roster mutation guards', () => {
 
     expect(await screen.findAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Add Student' })).toHaveLength(1)
-
-    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.getByRole('menuitem', { name: 'Manage Roster (CSV import)' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add/import students' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Manage Roster (CSV import)' })).toHaveLength(1)
   })
 
   it('hides the empty-state Add Student action when the offering is archived', async () => {
@@ -171,7 +163,7 @@ describe('CourseDetail roster mutation guards', () => {
     renderCourseDetail()
 
     expect(await screen.findByText('No students yet')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Student' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
   })
 })
 
@@ -251,7 +243,7 @@ describe('CourseDetail duplicate action buttons', () => {
     await screen.findByText('No question banks yet')
     await screen.findByText('No exams for this offering')
 
-    expect(screen.getAllByRole('button', { name: 'Add Student' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add/import students' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
   })
