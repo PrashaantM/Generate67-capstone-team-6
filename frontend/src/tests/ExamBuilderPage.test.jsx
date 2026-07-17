@@ -35,6 +35,22 @@ vi.mock('../api/variants', () => ({
   fetchVariantAnswerKey: vi.fn(),
 }))
 
+vi.mock('../components/exams/ExamAutoGenerationPanel', () => ({
+  default: function MockExamAutoGenerationPanel ({ onConfigureParameters }) {
+    return (
+      <div>
+        <p>Exam parameters need to be configured</p>
+        <button
+          type="button"
+          onClick={onConfigureParameters}
+        >
+          Configure Exam Parameters
+        </button>
+      </div>
+    )
+  },
+}))
+
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
@@ -257,6 +273,36 @@ it('opens exam parameter controls from the builder route', async () => {
   expect(await screen.findByRole('heading', { name: 'Exam Parameters' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Edit Parameters' }))
   expect(screen.getByLabelText('Questions per exam')).toHaveValue(10)
+})
+
+it('opens exam parameter controls from the auto-generation prerequisite action', async () => {
+  fetchExamConstructionConfig.mockResolvedValue({
+    data: {
+      number_of_versions: 1,
+      questions_per_exam: 10,
+      shuffle_strategy: 'both',
+      randomization_seed: null,
+      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+    },
+  })
+  fetchExamParameterHistory.mockResolvedValue({ data: [] })
+  fetchExamPresets.mockResolvedValue({ data: [] })
+
+  renderBuilder()
+
+  fireEvent.click(await screen.findByRole('tab', { name: 'Auto-Generate' }))
+
+  expect(
+    screen.getByText('Exam parameters need to be configured')
+  ).toBeInTheDocument()
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Configure Exam Parameters' })
+  )
+
+  expect(
+    await screen.findByRole('heading', { name: 'Exam Parameters' })
+  ).toBeInTheDocument()
 })
 
 it('shows the preview and finalize action before variant generation for draft exams', async () => {
