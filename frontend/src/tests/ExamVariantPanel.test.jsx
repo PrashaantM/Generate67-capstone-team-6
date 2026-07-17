@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -28,6 +28,9 @@ const VARIANT_A = {
   version_number: 2,
   status: 'generated',
   generated_at: '2026-07-01T00:00:00Z',
+  generation_id: 11,
+  strategy: 'both',
+  generation_count: 2,
 }
 
 const VARIANT_B = {
@@ -35,8 +38,11 @@ const VARIANT_B = {
   exam_id: 5,
   variant_label: '1',
   version_number: 3,
-  status: 'generated',
+  status: 'exported',
   generated_at: '2026-07-02T00:00:00Z',
+  generation_id: 12,
+  strategy: 'questions',
+  generation_count: 1,
 }
 
 function createDeferred() {
@@ -111,6 +117,24 @@ describe('ExamVariantPanel', () => {
     expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
     expect(screen.getByText('V1')).toBeInTheDocument()
     expect(screen.getByText(/Original exam \(not shuffled\)/i)).toBeInTheDocument()
+  })
+
+  it('displays generation metadata for each generated variant', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A, VARIANT_B])
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+
+    expect(await screen.findByText('V2')).toBeInTheDocument()
+
+    const firstRow = screen.getByText('V2').closest('tr')
+    expect(within(firstRow).getByText('Generated')).toBeInTheDocument()
+    expect(within(firstRow).getByText('Questions and answers')).toBeInTheDocument()
+    expect(within(firstRow).getByText(/batch of 2/i)).toBeInTheDocument()
+
+    const secondRow = screen.getByText('V3').closest('tr')
+    expect(within(secondRow).getByText('Exported')).toBeInTheDocument()
+    expect(within(secondRow).getByText('Questions only')).toBeInTheDocument()
+    expect(within(secondRow).getByText(/batch of 1/i)).toBeInTheDocument()
   })
 
   it('opens generate modal with count input only', async () => {
