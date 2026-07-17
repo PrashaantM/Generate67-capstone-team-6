@@ -16,7 +16,6 @@ import styles from './Courses.module.css'
 const emptyForm = {
   course_name: '',
   course_code: '',
-  course_description: '',
 }
 
 export default function Courses() {
@@ -81,7 +80,6 @@ export default function Courses() {
     setForm({
       course_name: course.course_name,
       course_code: course.course_code,
-      course_description: course.course_description || '',
     })
     setError('')
     setShowModal(true)
@@ -105,7 +103,6 @@ export default function Courses() {
     const payload = {
       course_name: form.course_name.trim(),
       course_code: form.course_code.trim(),
-      course_description: form.course_description.trim() || null,
     }
 
     try {
@@ -294,16 +291,6 @@ export default function Courses() {
                   value={form.course_name}
                   onChange={(event) => updateForm('course_name', event.target.value)}
                   required
-                />
-              </label>
-
-              <label>
-                Description
-                <textarea
-                  value={form.course_description}
-                  onChange={(event) =>
-                    updateForm('course_description', event.target.value)
-                  }
                 />
               </label>
 
