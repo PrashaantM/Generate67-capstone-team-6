@@ -317,6 +317,7 @@ describe('ExamListView Component', () => {
         state: {
           examTitle: 'Math Final',
           offering: 'COSC 499 · Section 001 · Summer 2026',
+          uploadOrigin: 'exam-list',
         },
       }
     )

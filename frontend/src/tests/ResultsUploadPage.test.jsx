@@ -7,20 +7,89 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import ResultsUploadPage from "../pages/ResultsUploadPage"
 import { fetchExam } from "../api/exams"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
+import { useSetPageMeta } from "../components/Layout"
 
 vi.mock("../api/exams", () => ({ fetchExam: vi.fn() }))
 vi.mock("../api/results", () => ({ uploadExamResults: vi.fn(), getResultUploadHistory: vi.fn() }))
 vi.mock("../api/client", () => ({ getBackendErrorMessage: vi.fn((error, fallback) => typeof error?.response?.data?.detail === "string" ? error.response.data.detail : fallback) }))
+vi.mock("../components/Layout", () => ({ useSetPageMeta: vi.fn() }))
 
 const EXAM = { exam_id: 1, exam_title: "Midterm", status: "finalized", course_code: "COSC 499", section: "001", term: "Summer", year: 2026 }
 
-function renderPage(entry = "/exams/1/results/upload") {
-  return render(<MemoryRouter initialEntries={[{ pathname: entry, state: { examTitle: "Midterm", offering: "COSC 499 · Section 001 · Summer 2026" } }]}><Routes><Route path="/exams/:examId/results/upload" element={<ResultsUploadPage />} /><Route path="/results/upload" element={<ResultsUploadPage />} /><Route path="/exams" element={<h1>Exam Selection</h1>} /><Route path="/exams/:examId" element={<h1>Exam Detail</h1>} /><Route path="/exams/:examId/analysis" element={<h1>Analysis Page</h1>} /></Routes></MemoryRouter>)
+function renderPage(
+  entry = "/exams/1/results/upload",
+  uploadOrigin = "exam-detail"
+) {
+  return render(
+    <MemoryRouter
+      initialEntries={[{
+        pathname: entry,
+        state: {
+          examTitle: "Midterm",
+          offering: "COSC 499 · Section 001 · Summer 2026",
+          uploadOrigin,
+        },
+      }]}
+    >
+      <Routes>
+        <Route
+          path="/exams/:examId/results/upload"
+          element={<ResultsUploadPage />}
+        />
+        <Route path="/results/upload" element={<ResultsUploadPage />} />
+        <Route path="/exams" element={<h1>Exam Selection</h1>} />
+        <Route path="/exams/:examId" element={<h1>Exam Detail</h1>} />
+        <Route path="/exams/:examId/analysis" element={<h1>Analysis Page</h1>} />
+      </Routes>
+    </MemoryRouter>
+  )
 }
 
-beforeEach(() => { vi.clearAllMocks(); fetchExam.mockResolvedValue(EXAM); getResultUploadHistory.mockResolvedValue([]) })
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchExam.mockResolvedValue(EXAM)
+  getResultUploadHistory.mockResolvedValue([])
+})
 
 describe("ResultsUploadPage selected exam context", () => {
+  it("uses Exam Details navigation when opened from an exam", async () => {
+    renderPage()
+
+    await screen.findByText("Midterm")
+
+    expect(useSetPageMeta).toHaveBeenLastCalledWith({
+      title: "Result Upload",
+      backTo: "/exams/1",
+      backLabel: "Back to Exam Details",
+      emphasizeBack: true,
+      breadcrumb: [
+        { label: "Exams", to: "/exams" },
+        { label: "Midterm", to: "/exams/1" },
+        { label: "Upload Results" },
+      ],
+    })
+    expect(
+      screen.queryByRole("button", { name: "Back to Exam" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("uses Exams navigation when opened from the exam list", async () => {
+    renderPage("/exams/1/results/upload", "exam-list")
+
+    await screen.findByText("Midterm")
+
+    expect(useSetPageMeta).toHaveBeenLastCalledWith({
+      title: "Result Upload",
+      backTo: "/exams",
+      backLabel: "Back to Exams",
+      emphasizeBack: true,
+      breadcrumb: [
+        { label: "Exams", to: "/exams" },
+        { label: "Upload Results" },
+      ],
+    })
+  })
+
   it("loads and displays the selected exam and offering without manual ID entry", async () => { renderPage(); expect(await screen.findByRole("heading", { name: "Result Upload" })).toBeInTheDocument(); expect(fetchExam).toHaveBeenCalledWith("1"); expect(screen.getByText("Midterm")).toBeInTheDocument(); expect(screen.getByText(/COSC 499 · Section 001 · Summer 2026/)).toBeInTheDocument(); expect(screen.queryByLabelText(/^Exam$/i)).not.toBeInTheDocument(); expect(screen.queryByText(/exam id/i)).not.toBeInTheDocument() })
   it("loads upload history for the selected exam", async () => { getResultUploadHistory.mockResolvedValueOnce([{ upload_id: 2, file_name: "results_b.csv", status: "failed", upload_date: "2026-01-02T10:00:00Z" }]); renderPage(); await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledWith(1)); expect(await screen.findByText("results_b.csv")).toBeInTheDocument() })
   it("shows a clear recovery action when context is missing", async () => { renderPage("/results/upload"); expect(await screen.findByRole("alert")).toHaveTextContent("Choose an exam before opening results upload."); fireEvent.click(screen.getByRole("button", { name: "Choose an Exam" })); expect(await screen.findByRole("heading", { name: "Exam Selection" })).toBeInTheDocument(); expect(fetchExam).not.toHaveBeenCalled() })

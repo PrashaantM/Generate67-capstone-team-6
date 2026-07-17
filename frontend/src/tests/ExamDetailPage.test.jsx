@@ -51,6 +51,7 @@ function SelectedResultsUpload() {
       <p>Selected exam results upload</p>
       <p data-testid="selected-exam-title">{location.state?.examTitle}</p>
       <p data-testid="selected-offering">{location.state?.offering}</p>
+      <p data-testid="upload-origin">{location.state?.uploadOrigin}</p>
     </div>
   )
 }
@@ -112,6 +113,9 @@ describe('ExamDetailPage', () => {
     expect(screen.getByTestId('selected-exam-title')).toHaveTextContent('Midterm A')
     expect(screen.getByTestId('selected-offering')).toHaveTextContent(
       'Intro to CS · Section A · Fall 2026'
+    )
+    expect(screen.getByTestId('upload-origin')).toHaveTextContent(
+      'exam-detail'
     )
   })
 
