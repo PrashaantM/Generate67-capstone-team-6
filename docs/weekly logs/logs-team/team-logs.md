@@ -18,6 +18,7 @@ Following the MVP milestone and the first peer testing event, this cycle focused
 | Exam Construction & Finalization | Gabriel Sofekun | Exam finalization workflow, parametric controls, auto-generation improvements, variant history, lifecycle safeguards |
 | Navigation & UI Workflow Cleanup | Kohei Sawabe | Contextual back navigation, workflow consistency, navigation endpoints, peer-testing workflow improvements |
 | Workflow Integration & Review | Ishaan Singh Yadav | Backend/frontend workflow cleanup, data-flow verification, issue implementation, extensive PR review and integration support |
+| Results Upload & Workflow Reliability | Prashaant Mudgala | Results upload improvements, CSV validation, workflow reliability fixes, backend cleanup, and peer-testing issue resolution |
 
 ---
 
@@ -33,6 +34,7 @@ Following the first peer testing event, the remaining work shifted almost entire
 | Instructor workflow | Continue improving workflow connectivity, usability guidance, and navigation | Khushi Lakshmi Kishan / Kohei Sawabe |
 | Workflow integration | Continue backend/frontend cleanup, data-flow verification, and regression testing | Ishaan Singh Yadav |
 | PR review & integration | Continue reviewing teammate pull requests and maintain stable integration branches | All members |
+| Results workflow | Continue improving results upload reliability, validation, backend cleanup, and remaining peer-testing fixes | Prashaant Mudgala |
 
 ---
 
@@ -50,7 +52,7 @@ Following the first peer testing event, the remaining work shifted almost entire
 | Ishaan Singh Yadav | 22:52:27 |
 | Kohei Sawabe | 18:34:56 |
 | Khushi Lakshmi Kishan | 17:48:29 |
-| Prashaant Mudgala | Individual log not submitted |
+| Prashaant Mudgala | 36:55:34 |
 | Thanmay Gopal | Individual log not submitted |
 
 ---
@@ -73,6 +75,10 @@ Following the first peer testing event, the remaining work shifted almost entire
 | Issue #444 & #446 | Worked on workflow improvements related to results upload and connected instructor workflows | Ishaan Singh Yadav |
 | PR reviews | Performed extensive teammate PR reviews using branch verification, test verification, build validation, and CI verification | Ishaan Singh Yadav |
 | Workflow verification | Performed manual workflow verification across navigation, exam context, results upload, and instructor workflows | Ishaan Singh Yadav |
+| Results upload improvements | Improved results upload workflow, CSV validation, backend reliability, and instructor usability following peer testing | Prashaant Mudgala |
+| Backend cleanup | Continued backend cleanup, workflow stabilization, and regression support across instructor workflows | Prashaant Mudgala |
+| Peer usability testing | Participated in peer testing, reviewed participant feedback, reproduced reported issues, and contributed to prioritizing workflow improvements | Prashaant Mudgala |
+| PR reviews | Reviewed teammate pull requests, verified functionality, and supported integration throughout the usability-improvement cycle | Prashaant Mudgala |
 
 ---
 
@@ -85,6 +91,7 @@ Following the first peer testing event, the remaining work shifted almost entire
 | Exam workflow | Finish integration of remaining finalization, auto-generation, and variant-generation improvements | Gabriel Sofekun |
 | Workflow cleanup | Continue backend/frontend workflow refactoring and data-flow cleanup | Ishaan Singh Yadav |
 | PR review | Continue reviewing teammate pull requests before merge | All members |
+| Results upload | Continue improving upload reliability, validation, workflow stability, and remaining peer-testing fixes | Prashaant Mudgala |
 
 ---
 
@@ -114,6 +121,8 @@ Gabriel focused on strengthening the exam construction workflow. He completed th
 Kohei concentrated on workflow navigation and usability improvements identified during peer testing. He replaced several inconsistent navigation mechanisms with a unified breadcrumb-based workflow across the instructor application, extended backend endpoints so navigation remains correct even when pages are accessed directly, and added comprehensive navigation tests. Alongside implementation work, he reviewed multiple teammate pull requests covering workflow redesign, frontend foundations, automatic variant refresh, and exam finalization, providing requested changes before approving completed work. Following peer testing, he also helped establish new team processes to stabilize builds before future demonstrations.
 
 Ishaan primarily focused on workflow integration, connected data-flow cleanup, and project stabilization. His work emphasized ensuring backend and frontend workflows remained consistent after the growing number of usability improvements. He continued implementing workflow fixes related to instructor navigation and results-upload behavior while performing extensive pull request reviews. Each review included branch verification, focused testing, production builds, CI verification, manual workflow testing, and follow-up reviews after requested changes were addressed. This review process helped maintain integration quality while multiple usability fixes were being developed simultaneously.
+
+Prashaant focused on improving the reliability of the results-upload workflow and strengthening backend stability following peer usability testing. His work centered on refining CSV validation, improving upload reliability, addressing workflow issues discovered during testing, and continuing backend cleanup to support a smoother instructor experience. Alongside implementation work, he participated in peer usability testing, helped reproduce reported issues, reviewed teammate pull requests, and contributed to stabilizing the application as the team shifted from feature development toward usability refinement.
 
 The team also completed its first formal peer usability testing event during this cycle. Observations collected from participants revealed several navigation and workflow issues that had not appeared during internal testing. After reviewing all participant feedback, the team consolidated duplicate observations into a single prioritized backlog of 51 independent bug-fix issues. Rather than permanently assigning remaining issues to specific members, the team adopted a rolling ownership model where available members claim the next highest-priority issue. To improve demonstration stability, the team also introduced a merge freeze before future demos, requiring all branches intended for demonstrations to be merged by noon on the previous day, allowing sufficient time for integration verification before testing.
 
