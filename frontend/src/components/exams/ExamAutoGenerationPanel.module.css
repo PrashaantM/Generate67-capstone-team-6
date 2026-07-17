@@ -43,8 +43,35 @@
   gap: 0.75rem;
 }
 
-.marksSubheading {
-  margin: 0.75rem 0 0;
+.configurationGroup {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+  background: #f9fafb;
+}
+
+.configurationGroup h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.configurationGroup > p {
+  margin: 0;
+}
+
+.configurationTotal {
+  color: #374151;
+  font-weight: 700;
+}
+
+.configurationNotice {
+  border-left: 4px solid #2563eb;
+  border-radius: 4px;
+  padding: 0.65rem 0.8rem;
+  background: #eff6ff;
+  color: #1e3a8a !important;
 }
 
 .configurationRows + .meta {
