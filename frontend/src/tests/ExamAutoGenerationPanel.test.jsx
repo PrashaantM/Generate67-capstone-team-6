@@ -96,7 +96,7 @@ describe('autoGenerationUtils', () => {
 })
 
 describe('ExamAutoGenerationPanel', () => {
-  it('shows starting defaults without saving them before instructor interaction', async () => {
+  it('automatically saves starting defaults and refreshes availability', async () => {
     fetchExamConstructionConfig.mockResolvedValueOnce({
       data: {
         exam_id: 5,
@@ -121,29 +121,8 @@ describe('ExamAutoGenerationPanel', () => {
       />
     )
 
-    expect(await screen.findByText(/Starting defaults are shown but have not been saved/i)).toBeInTheDocument()
-    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
-    expect(fetchPoolAvailability).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: 'Question Availability' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Preview selection' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
-  })
-
-  it('saves starting defaults only when the instructor checks question availability', async () => {
-    fetchExamConstructionConfig.mockResolvedValueOnce({ data: null })
-
-    render(
-      <ExamAutoGenerationPanel
-        examId="5"
-        courseId={1}
-        availableQuestions={[]}
-        attachedQuestions={[]}
-        onGenerated={vi.fn()}
-        onError={vi.fn()}
-      />
-    )
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Check Question Availability' }))
+    expect(await screen.findByText(/Question Availability updates automatically/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check Question Availability' })).not.toBeInTheDocument()
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
@@ -157,10 +136,53 @@ describe('ExamAutoGenerationPanel', () => {
       })
       expect(fetchPoolAvailability).toHaveBeenCalledTimes(1)
     })
+
     expect(await screen.findByRole('heading', { name: 'Question Availability' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview selection' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeEnabled()
   })
 
-  it('does not validate unsaved defaults when the first bank is linked', async () => {
+  it('disables generation while edits are invalid and enables it after automatic refresh', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    const generateButton = await screen.findByRole('button', { name: 'Generate exam draft' })
+    expect(generateButton).toBeEnabled()
+
+    fireEvent.change(document.getElementById('distribution-easy'), {
+      target: { value: '2' },
+    })
+    expect(generateButton).toBeDisabled()
+    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
+
+    fireEvent.change(document.getElementById('distribution-medium'), {
+      target: { value: '6' },
+    })
+
+    await waitFor(() => {
+      expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
+        number_of_versions: 1,
+        questions_per_exam: 10,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        shuffle_strategy: 'questions',
+        randomization_seed: '0123456789abcdef',
+        difficulty_distribution: { easy: 2, medium: 6, hard: 2 },
+      })
+      expect(fetchPoolAvailability).toHaveBeenCalledTimes(2)
+      expect(generateButton).toBeEnabled()
+    })
+  })
+
+  it('automatically validates starting defaults when the first bank is linked', async () => {
     fetchExamConstructionConfig.mockResolvedValueOnce({ data: null })
     fetchExamQuestionPools
       .mockResolvedValueOnce({ data: [] })
@@ -186,11 +208,16 @@ describe('ExamAutoGenerationPanel', () => {
 
     await waitFor(() => {
       expect(linkExamQuestionPool).toHaveBeenCalledWith('5', { bank_id: 4 })
+      expect(saveExamConstructionConfig).toHaveBeenCalledWith(
+        '5',
+        expect.objectContaining({
+          questions_per_exam: 10,
+          difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+        })
+      )
+      expect(fetchPoolAvailability).toHaveBeenCalledTimes(1)
     })
-    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
-    expect(fetchPoolAvailability).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: 'Question Availability' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Starting defaults are shown but have not been saved/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Question Availability' })).toBeInTheDocument()
   })
 
   it('renders auto-generation sections and validates distribution inline', async () => {
@@ -218,6 +245,10 @@ describe('ExamAutoGenerationPanel', () => {
     expect(await screen.findByRole('region', { name: 'Difficulty Distribution' })).toBeInTheDocument()
     expect(screen.getByText('Question Pools')).toBeInTheDocument()
     expect(screen.getByText('Select Mandatory Questions')).toBeInTheDocument()
+    expect(screen.queryByText('Configure question counts.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Set marks by difficulty.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Calculated from question counts and marks/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Required questions are attached before generation/i)).not.toBeInTheDocument()
 
     fireEvent.change(document.getElementById('distribution-easy'), {
       target: { value: '1' },
@@ -305,6 +336,14 @@ describe('ExamAutoGenerationPanel', () => {
       name: 'Bank B — 4 easy · 5 medium · 1 hard',
     })).toBeInTheDocument()
     expect(screen.getByText('Total marks:')).toHaveTextContent('19 / 20')
+    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
+
+    fireEvent.change(document.getElementById('marks-hard'), {
+      target: { value: '3.5' },
+    })
+
+    expect(screen.getByText('Total marks:')).toHaveTextContent('20 / 20')
+    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeEnabled()
   })
 
   it('highlights shortages and readiness and consolidates no-spare warnings', async () => {

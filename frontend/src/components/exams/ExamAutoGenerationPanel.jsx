@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
@@ -101,6 +101,7 @@ export default function ExamAutoGenerationPanel({
   const [previewLoading, setPreviewLoading] = useState(false)
   const [checkingAvailability, setCheckingAvailability] = useState(false)
   const [configNeedsSaving, setConfigNeedsSaving] = useState(true)
+  const availabilityUpdateQueue = useRef(Promise.resolve())
 
   const linkedBankIds = useMemo(
     () => new Set(linkedPools.map((pool) => pool.bank_id)),
@@ -171,6 +172,20 @@ export default function ExamAutoGenerationPanel({
     () => validateMarksByDifficulty(marksByDifficulty),
     [marksByDifficulty]
   )
+
+  const calculatedTotalMarks = useMemo(
+    () => DIFFICULTY_LEVELS.reduce(
+      (sum, level) =>
+        sum +
+        Number(config.difficulty_distribution[level] || 0) *
+          Number(marksByDifficulty[level] || 0),
+      0
+    ),
+    [config.difficulty_distribution, marksByDifficulty]
+  )
+
+  const targetMarksSatisfied =
+    Number(targetTotalMarks) <= 0 || calculatedTotalMarks === Number(targetTotalMarks)
 
   const refreshAvailability = useCallback(async () => {
     const response = await fetchPoolAvailability(examId)
@@ -264,6 +279,66 @@ export default function ExamAutoGenerationPanel({
     loadPanelData()
   }, [loadPanelData])
 
+  useEffect(() => {
+    if (
+      loading ||
+      disabled ||
+      !configNeedsSaving ||
+      linkedPools.length === 0 ||
+      configErrors.length > 0
+    ) {
+      return undefined
+    }
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setCheckingAvailability(true)
+      onError('')
+
+      const updateAvailability = async () => {
+        if (cancelled) return
+
+        try {
+          await saveExamConstructionConfig(examId, config)
+          if (cancelled) return
+
+          const response = await fetchPoolAvailability(examId)
+          if (cancelled) return
+
+          setAvailability(response.data)
+          setConfigNeedsSaving(false)
+          if (!response.data.is_valid) {
+            onError('Fix the shortage shown in Question Availability before continuing.')
+          }
+        } catch (error) {
+          if (!cancelled) {
+            onError(getBackendErrorMessage(error, 'Unable to update question availability.'))
+          }
+        } finally {
+          if (!cancelled) setCheckingAvailability(false)
+        }
+      }
+
+      availabilityUpdateQueue.current = availabilityUpdateQueue.current
+        .catch(() => undefined)
+        .then(updateAvailability)
+    }, 300)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [
+    config,
+    configErrors.length,
+    configNeedsSaving,
+    disabled,
+    examId,
+    linkedPools.length,
+    loading,
+    onError,
+  ])
+
   function updateDistribution(level, value) {
     setConfigNeedsSaving(true)
     setAvailability(null)
@@ -306,32 +381,6 @@ export default function ExamAutoGenerationPanel({
     const nextAvailability = await refreshAvailability()
     setConfigNeedsSaving(false)
     return nextAvailability
-  }
-
-  async function handleCheckAvailability() {
-    if (configErrors.length > 0) {
-      onError('Fix configuration errors before checking pool availability.')
-      return
-    }
-
-    if (linkedPools.length === 0) {
-      onError('Link at least one question bank before checking pool availability.')
-      return
-    }
-
-    setCheckingAvailability(true)
-    onError('')
-
-    try {
-      const nextAvailability = await persistConfig()
-      if (!nextAvailability.is_valid) {
-        onError('Fix the shortage shown in Question Availability before continuing.')
-      }
-    } catch (error) {
-      onError(getBackendErrorMessage(error, 'Unable to check pool availability.'))
-    } finally {
-      setCheckingAvailability(false)
-    }
   }
 
   async function syncMandatoryQuestions() {
@@ -426,7 +475,7 @@ export default function ExamAutoGenerationPanel({
     }
 
     if (configNeedsSaving || availability?.is_valid !== true) {
-      onError('Check Question Availability and fix any shortage before previewing.')
+      onError('Wait for Question Availability to update and fix any shortage before previewing.')
       return
     }
 
@@ -465,7 +514,7 @@ export default function ExamAutoGenerationPanel({
     }
 
     if (configNeedsSaving || availability?.is_valid !== true) {
-      onError('Check Question Availability and fix any shortage before generating.')
+      onError('Wait for Question Availability to update and fix any shortage before generating.')
       return false
     }
 
@@ -518,8 +567,8 @@ export default function ExamAutoGenerationPanel({
         <h3 id="generation-config-heading">Generation Configuration</h3>
         {configNeedsSaving && (
           <p className={styles.configurationNotice}>
-            Starting defaults are shown but have not been saved. Adjust them, link a question
-            bank, then check Question Availability before previewing or generating.
+            Question Availability updates automatically when the configuration is valid and a
+            question bank is linked.
           </p>
         )}
         <div className={styles.configurationGrid}>
@@ -535,23 +584,6 @@ export default function ExamAutoGenerationPanel({
             targetTotalMarks={targetTotalMarks}
             compact
           />
-        </div>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={handleCheckAvailability}
-            disabled={
-              disabled ||
-              busy ||
-              previewLoading ||
-              checkingAvailability ||
-              linkedPools.length === 0 ||
-              configErrors.length > 0
-            }
-          >
-            {checkingAvailability ? 'Checking...' : 'Check Question Availability'}
-          </button>
         </div>
       </section>
 
@@ -656,7 +688,8 @@ export default function ExamAutoGenerationPanel({
             availability?.is_valid !== true ||
             configErrors.length > 0 ||
             markErrors.length > 0 ||
-            distributionTotal(config.difficulty_distribution) !== config.questions_per_exam
+            distributionTotal(config.difficulty_distribution) !== config.questions_per_exam ||
+            !targetMarksSatisfied
           }
         >
           {busy ? 'Generating...' : 'Generate exam draft'}
