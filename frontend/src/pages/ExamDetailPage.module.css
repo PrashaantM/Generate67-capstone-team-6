@@ -166,37 +166,17 @@
   font-weight: 500;
 }
 
-.headerActions {
+.workflowTabs {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 8px;
 }
 
-.finalizeButton {
-  align-self: flex-start;
-  padding: 8px 14px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.finalizeButton:hover:not(:disabled) {
-  background: var(--primary-h);
-}
-
-.finalizeButton:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-.finalizeHint {
+.workflowHint {
+  margin: 0;
   font-size: 13px;
   color: var(--text-3);
+  line-height: 1.45;
 }
 
 .panel {
