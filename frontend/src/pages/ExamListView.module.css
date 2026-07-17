@@ -23,6 +23,35 @@
   margin-bottom: 1.5rem;
 }
 
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
 .eyebrow,
 .description,
 .muted,

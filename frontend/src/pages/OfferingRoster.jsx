@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { NavLink, useParams, useSearchParams } from 'react-router-dom'
 import {
   addRosterStudent,
   fetchRoster,
@@ -8,6 +8,7 @@ import {
 } from '../api/roster'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './OfferingRoster.module.css'
 
 const EMPTY_FORM = {
@@ -32,12 +33,12 @@ function validateForm(form) {
 
 export default function OfferingRoster() {
   const { offeringId } = useParams()
-  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const courseId = searchParams.get('courseId')
 
   const [students, setStudents] = useState([])
   const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
+  const [selectedOffering, setSelectedOffering] = useState(null)
   const [isCourseArchived, setIsCourseArchived] = useState(false)
   const [isOfferingArchived, setIsOfferingArchived] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -71,6 +72,7 @@ export default function OfferingRoster() {
 
         if (selectedOffering) {
           setOfferingLabel(`${selectedOffering.term} ${selectedOffering.year}`)
+          setSelectedOffering(selectedOffering)
           setIsOfferingArchived(selectedOffering.status === 'archived')
         }
       }
@@ -170,17 +172,28 @@ export default function OfferingRoster() {
     ? 'Archived course cannot be edited'
     : 'Archived course offering cannot be edited'
 
+  useSetPageMeta({ hideSidebar: true })
+
   return (
     <div className={styles.page}>
-      {courseId && (
-        <button
-          type="button"
-          className={styles.backLink}
-          onClick={() => navigate(`/courses/${courseId}/offerings/${offeringId}`)}
-        >
-          Back to Course Offering
-        </button>
-      )}
+      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+        <NavLink to="/courses" className={styles.breadcrumbLink}>
+          Courses
+        </NavLink>
+        {courseId && selectedOffering && (
+          <>
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <NavLink
+              to={`/courses/${courseId}?offering=${offeringId}`}
+              className={styles.breadcrumbLink}
+            >
+              {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}
+            </NavLink>
+          </>
+        )}
+        <span className={styles.breadcrumbSeparator}>{'>'}</span>
+        <span className={styles.breadcrumbCurrent}>Roster</span>
+      </nav>
 
       <div className={styles.pageHeader}>
         <div>

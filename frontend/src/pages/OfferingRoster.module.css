@@ -222,16 +222,30 @@
   font-size: 14px;
 }
 
-.backLink {
-  width: fit-content;
-  border: none;
-  background: transparent;
-  color: var(--primary);
-  font-weight: 700;
-  cursor: pointer;
-  padding: 0;
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
 }
 
-.backLink:hover {
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
   text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
 }

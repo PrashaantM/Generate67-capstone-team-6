@@ -71,6 +71,11 @@ const exams = [
     exam_date: '2026-07-05',
     total_marks: 0,
     status: 'draft',
+    course_id: 7,
+    course_name: 'Capstone',
+    offering_section: '002',
+    offering_term: 'Summer',
+    offering_year: 2026,
   },
   {
     exam_id: 37,
@@ -120,6 +125,56 @@ it('renders create exam metadata form with latest offering prefilled', async () 
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
   expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('33')
   expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
+})
+
+it('shows an Exams > New Exam breadcrumb when there is no offering context', async () => {
+  renderPage('/exams/new')
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
+  expect(screen.getByText('New Exam', { selector: 'span' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+})
+
+it('shows a Courses > Offering > New Exam breadcrumb when arriving with an offering context', async () => {
+  renderPage('/exams/new?offering=33')
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  expect(await screen.findByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+  expect(screen.getByRole('link', { name: 'Summer 2026 · Section 001' })).toHaveAttribute(
+    'href',
+    '/courses/7?offering=33'
+  )
+  expect(screen.queryByRole('link', { name: 'Exams' })).not.toBeInTheDocument()
+})
+
+it('selects the offering from the query context instead of the default latest offering', async () => {
+  renderPage('/exams/new?offering=32')
+
+  expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('32')
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Context Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  await waitFor(() => {
+    expect(createExam).toHaveBeenCalledWith(expect.objectContaining({
+      offering_id: 32,
+    }))
+  })
+})
+
+it('falls back to the default latest offering when the query offering is invalid', async () => {
+  renderPage('/exams/new?offering=999')
+
+  expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('33')
 })
 
 
@@ -254,6 +309,24 @@ it('snaps exam dates before tomorrow to the minimum allowed date', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Exam date must be tomorrow or later.')
   expect(dateInput).toHaveValue(minimumDate)
+})
+
+it('shows a Courses > Offering > Exam > Edit breadcrumb in edit mode', async () => {
+  renderPage('/exams/36/edit')
+
+  await screen.findByRole('heading', { name: 'Edit Exam Metadata' })
+
+  expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+  expect(screen.getByRole('link', { name: 'Summer 2026 · Section 002' })).toHaveAttribute(
+    'href',
+    '/courses/7?offering=32'
+  )
+  expect(screen.getByRole('link', { name: 'Feature 11 Demo Exam' })).toHaveAttribute(
+    'href',
+    '/exams/36'
+  )
+  expect(screen.getByText('Edit', { selector: 'span' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Back to Exams' })).not.toBeInTheDocument()
 })
 
 it('edits existing exam metadata and returns to exam list', async () => {

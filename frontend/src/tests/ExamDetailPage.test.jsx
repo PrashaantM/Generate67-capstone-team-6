@@ -35,6 +35,11 @@ const FINALIZED_EXAM = {
   total_marks: 100,
   status: 'finalized',
   created_at: '2026-06-01T00:00:00Z',
+  course_id: 3,
+  course_name: 'Intro to CS',
+  offering_section: 'A',
+  offering_term: 'Fall',
+  offering_year: 2026,
 }
 
 function renderPage() {
@@ -57,7 +62,11 @@ describe('ExamDetailPage', () => {
   it('renders exam detail header and variant panel', async () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Back to Exams' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
+      'href',
+      '/courses/3?offering=1'
+    )
     expect(screen.getByText('Exam #5')).toBeInTheDocument()
     expect(screen.getByText(/finalized/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()

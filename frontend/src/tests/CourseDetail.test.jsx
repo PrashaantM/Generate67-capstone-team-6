@@ -81,6 +81,31 @@ beforeEach(() => {
   fetchRoster.mockResolvedValue([])
 })
 
+describe('CourseDetail breadcrumb', () => {
+  it('shows the course name when no offering is selected', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [] })
+
+    renderCourseDetail('/courses/1')
+
+    expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByText('Capstone Project', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('shows the selected offering label when an offering is in the URL', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail('/courses/1?offering=10')
+
+    expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Winter Term 1 2026 · Section 001', { selector: 'span' })
+    ).toBeInTheDocument()
+  })
+})
+
 describe('CourseDetail roster mutation guards', () => {
   it('hides roster mutation, new bank, and new exam actions when the course is archived', async () => {
     const user = userEvent.setup()

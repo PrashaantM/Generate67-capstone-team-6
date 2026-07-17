@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { NavLink, useParams } from "react-router-dom";
 import { getExamSimilarity, getExamSummary } from "../api/analysis";
+import { fetchExam } from "../api/exams";
+import { useSetPageMeta } from "../components/Layout";
 import styles from "./ExamAnalysisPage.module.css";
 
 function formatPercent(score) {
@@ -31,10 +33,13 @@ function getMaxDistributionCount(buckets) {
 export default function ExamAnalysisPage() {
   const { examId } = useParams();
 
+  const [exam, setExam] = useState(null);
   const [similarity, setSimilarity] = useState(null);
   const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useSetPageMeta({ hideSidebar: true });
 
   useEffect(() => {
     async function loadAnalysis() {
@@ -42,11 +47,13 @@ export default function ExamAnalysisPage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const [similarityData, summaryData] = await Promise.all([
+        const [examData, similarityData, summaryData] = await Promise.all([
+          fetchExam(examId),
           getExamSimilarity(Number(examId)),
           getExamSummary(Number(examId)),
         ]);
 
+        setExam(examData);
         setSimilarity(similarityData);
         setSummary(summaryData);
       } catch {
@@ -75,6 +82,26 @@ export default function ExamAnalysisPage() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
+        {exam && (
+          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <NavLink to="/courses" className={styles.breadcrumbLink}>
+              Courses
+            </NavLink>
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <NavLink
+              to={`/courses/${exam.course_id}?offering=${exam.offering_id}`}
+              className={styles.breadcrumbLink}
+            >
+              {exam.offering_term} {exam.offering_year} · Section {exam.offering_section}
+            </NavLink>
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <NavLink to={`/exams/${examId}`} className={styles.breadcrumbLink}>
+              {exam.exam_title}
+            </NavLink>
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <span className={styles.breadcrumbCurrent}>Analysis</span>
+          </nav>
+        )}
         <h1>Exam Analysis</h1>
         <p>
           Review class performance, score distribution, question difficulty,
