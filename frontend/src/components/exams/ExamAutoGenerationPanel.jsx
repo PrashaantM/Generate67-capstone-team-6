@@ -621,9 +621,7 @@ export default function ExamAutoGenerationPanel({
 
       {nonMandatoryAttachedCount > 0 && (
         <p className={styles.warningText}>
-          Generating an exam draft will automatically remove the {nonMandatoryAttachedCount}{' '}
-          already selected non-mandatory question(s). Select mandatory questions below or in
-          Tab 3 (Order and Finalize).
+          Generating replaces non-mandatory draft questions.
         </p>
       )}
 

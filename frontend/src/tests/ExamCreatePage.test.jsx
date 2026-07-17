@@ -418,5 +418,5 @@ it('locks offering while editing existing metadata', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
   expect(screen.getByLabelText(/Course Offering/)).toBeDisabled()
-  expect(screen.getByText('Offering cannot be changed after exam creation.')).toBeInTheDocument()
+  expect(screen.getByText('Offering locked after creation.')).toBeInTheDocument()
 })

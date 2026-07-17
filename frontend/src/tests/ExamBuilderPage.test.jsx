@@ -335,7 +335,7 @@ it('shows selection feedback when Finalize is opened without questions', async (
     'Select questions first before finalizing this exam.'
   )
   expect(screen.getByRole('heading', { name: 'No questions attached' })).toBeInTheDocument()
-  expect(screen.getByText('Complete the missing requirements before finalizing.')).toBeInTheDocument()
+  expect(screen.getByText('Complete requirements before finalizing.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeDisabled()
 })
 
@@ -592,7 +592,7 @@ it('saves dirty review edits before returning to question selection', async () =
   expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
 })
 
-it('moves questions and saves reordered draft', async () => {
+it('drags questions and saves the reordered draft', async () => {
   fetchExamQuestions.mockResolvedValueOnce({
     data: [attachedQuestion, secondAttachedQuestion],
   })
@@ -610,8 +610,14 @@ it('moves questions and saves reordered draft', async () => {
   renderBuilder()
   await openReviewStep()
 
-  const moveUpButtons = await screen.findAllByRole('button', { name: 'Move up' })
-  fireEvent.click(moveUpButtons[1])
+  const firstQuestion = await screen.findByLabelText('Drag Existing question to reorder')
+  const secondQuestion = screen.getByLabelText('Drag Second existing question to reorder')
+  fireEvent.dragStart(secondQuestion)
+  fireEvent.dragOver(firstQuestion)
+  fireEvent.drop(firstQuestion)
+
+  expect(screen.queryByRole('button', { name: 'Move up' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Move down' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
 
   await waitFor(() => {

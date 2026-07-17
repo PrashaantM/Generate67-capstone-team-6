@@ -239,6 +239,21 @@
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   padding: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.attachedList li[draggable='true'] {
+  cursor: grab;
+}
+
+.attachedList li[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.attachedList li.dragging {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px #dbeafe;
+  opacity: 0.65;
 }
 
 .attachedQuestion {

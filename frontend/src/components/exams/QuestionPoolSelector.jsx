@@ -24,7 +24,7 @@ export default function QuestionPoolSelector({
   return (
     <section className={styles.section} aria-labelledby="pools-heading">
       <h3 id="pools-heading">Question Pools</h3>
-      <p>Link question banks that the auto-generator can draw from.</p>
+      <p>Link banks for generation.</p>
 
       <div className={`${styles.actions} ${styles.poolActions}`}>
         <label className={`${styles.field} ${styles.poolField}`}>

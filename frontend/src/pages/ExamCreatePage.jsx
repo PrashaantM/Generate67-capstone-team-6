@@ -335,9 +335,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           )}
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>{isEditMode ? 'Edit Exam Metadata' : 'Create New Exam'}</h1>
-          <p className={styles.description}>
-            Set exam metadata first, then continue into the builder to select questions.
-          </p>
+          <p className={styles.description}>Set core exam details.</p>
         </div>
       </div>
 
@@ -376,9 +374,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
         <div className={styles.toolbar}>
           <div>
             <h2 id="create-exam-heading">Exam Details</h2>
-            <p className={styles.muted}>
-              Draft details can be adjusted before building exam questions.
-            </p>
+            <p className={styles.muted}>Update core exam details.</p>
           </div>
         </div>
 
@@ -418,7 +414,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
               </select>
               {isEditMode && (
                 <span className={styles.muted}>
-                  Offering cannot be changed after exam creation.
+                  Offering locked after creation.
                 </span>
               )}
             </label>

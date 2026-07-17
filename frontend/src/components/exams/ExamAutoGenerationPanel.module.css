@@ -149,7 +149,8 @@
 }
 
 .configurationFieldGrid .field label,
-.configurationRows > .field label {
+.configurationRows > .field label,
+.configurationGroup > .field label {
   display: grid;
   gap: 0.5rem;
   grid-template-columns: 7rem minmax(0, 1fr);
@@ -157,7 +158,8 @@
 }
 
 .configurationFieldGrid .field input,
-.configurationRows > .field input {
+.configurationRows > .field input,
+.configurationGroup > .field input {
   width: 100%;
 }
 

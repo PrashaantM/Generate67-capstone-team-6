@@ -20,7 +20,7 @@ export default function DifficultyDistributionConfig({
       <div className={styles.configurationRows}>
         <div className={styles.configurationGroup}>
           <h4>Question Counts</h4>
-          <p>Choose the exam size and how many questions to select at each difficulty.</p>
+          <p>Configure question counts.</p>
 
           <div className={styles.field}>
             <label htmlFor="questions-per-exam">
@@ -47,7 +47,7 @@ export default function DifficultyDistributionConfig({
         {marksByDifficulty && (
           <div className={styles.configurationGroup}>
             <h4>Marks by Difficulty</h4>
-            <p>Set the marks assigned to each generated question based on its difficulty.</p>
+            <p>Set marks by difficulty.</p>
             <div className={styles.configurationFieldGrid}>
               {DIFFICULTY_LEVELS.map((level) => (
                 <div key={level} className={styles.field}>
