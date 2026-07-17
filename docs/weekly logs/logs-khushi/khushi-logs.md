@@ -11,7 +11,7 @@
 ### Current Tasks
 * [UBCO-COSC499-S2026/capstone-team-6#442](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/442)
     * Add workflow breadcrumbs across instructor pages:
-        * Display Course → Offering → Feature navigation.
+        * Display Course > Offering > Feature navigation.
         * Dynamically resolve course, offering, question bank, and exam names.
         * Move breadcrumbs into the page header.
         * Keep the current page as a non-clickable breadcrumb.
@@ -190,7 +190,7 @@
     </tr>
     <tr>
         <td>[UBCO-COSC499-S2026/capstone-team-6#333](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/333)</td>
-        <td>Completed</td>
+        <td>In Progress</td>
         <td>L</td>
     </tr>
 </table>
