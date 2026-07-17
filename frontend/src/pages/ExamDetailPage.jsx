@@ -1,19 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { NavLink, useNavigate, useParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
+import ExamExportPanel from '../components/exams/ExamExportPanel'
 import StatusBadge from '../components/common/StatusBadge'
+import Tabs from '../components/common/Tabs'
 import { useSetPageMeta } from '../components/Layout'
+import {
+  EXAM_WORKFLOW_TAB_OPTIONS,
+  defaultExamWorkflowTab,
+  resolveExamWorkflowTab,
+} from './examWorkflowTabs'
 import styles from './ExamDetailPage.module.css'
 
 export default function ExamDetailPage() {
   const { examId } = useParams()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [activeTab, setActiveTab] = useState(resolveExamWorkflowTab(searchParams.get('tab')))
 
   const loadExam = useCallback(async () => {
     setLoading(true)
@@ -35,6 +44,24 @@ export default function ExamDetailPage() {
 
 
   useSetPageMeta({ title: 'Exam Details', hideSidebar: true })
+
+  useEffect(() => {
+    if (!exam) return
+
+    const requestedTab = searchParams.get('tab')
+    if (requestedTab) {
+      setActiveTab(resolveExamWorkflowTab(requestedTab))
+      return
+    }
+
+    setActiveTab(defaultExamWorkflowTab(exam.status))
+  }, [exam, searchParams])
+
+  function handleTabChange(nextTab) {
+    const resolved = resolveExamWorkflowTab(nextTab)
+    setActiveTab(resolved)
+    setSearchParams({ tab: resolved }, { replace: true })
+  }
 
   if (loading) {
     return <div className={styles.loading}>Loading exam…</div>
@@ -128,13 +155,35 @@ export default function ExamDetailPage() {
         )}
       </header>
 
-      <section className={styles.panel}>
-        <ExamParametersPanel examId={examId} examStatus={exam.status} />
-      </section>
+      <div className={styles.workflowTabs}>
+        <Tabs
+          value={activeTab}
+          onChange={handleTabChange}
+          options={EXAM_WORKFLOW_TAB_OPTIONS}
+          ariaLabel="Exam workflow"
+        />
+        <p className={styles.workflowHint}>
+          Move through parameters, variants, and export for this exam without leaving the page.
+        </p>
+      </div>
 
-      <section className={styles.panel}>
-        <ExamVariantPanel examId={examId} examStatus={exam.status} />
-      </section>
+      {activeTab === 'parameters' && (
+        <section className={styles.panel} role="tabpanel" aria-label="Parameters">
+          <ExamParametersPanel examId={examId} examStatus={exam.status} />
+        </section>
+      )}
+
+      {activeTab === 'variants' && (
+        <section className={styles.panel} role="tabpanel" aria-label="Variants">
+          <ExamVariantPanel examId={examId} examStatus={exam.status} />
+        </section>
+      )}
+
+      {activeTab === 'export' && (
+        <section className={styles.panel} role="tabpanel" aria-label="Export">
+          <ExamExportPanel examId={examId} />
+        </section>
+      )}
     </div>
   )
 }
