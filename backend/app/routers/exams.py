@@ -50,8 +50,12 @@ _VARIANT_SELECT = """
         ev.variant_label,
         ev.status,
         ev.generated_at,
-        ev.generation_id
+        ev.generation_id,
+        vgs.strategy,
+        vgs.count AS generation_count
     FROM exam_variant ev
+    LEFT JOIN variant_generation_session vgs
+      ON vgs.generation_id = ev.generation_id
     WHERE ev.exam_id = $1
     ORDER BY ev.generated_at ASC, ev.variant_label, ev.variant_id
 """
