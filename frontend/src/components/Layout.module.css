@@ -216,16 +216,12 @@
 
 .breadcrumb {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
-  min-height: 24px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .breadcrumbItem {
   display: flex;
-  align-items: center;
 }
 
 .breadcrumbLink {
@@ -233,24 +229,17 @@
   font-weight: 500;
   color: var(--text-3);
   text-decoration: none;
-  padding: 2px 0;
+  padding: 4px 0;
 }
 .breadcrumbLink:hover {
   color: var(--primary);
-  text-decoration: underline;
 }
 
 .breadcrumbCurrent {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
-  padding: 2px 0;
-}
-
-.breadcrumbSeparator {
-  font-size: 12px;
-  color: var(--text-3);
-  user-select: none;
+  padding: 4px 0;
 }
 
 .sidebarSection {
