@@ -122,6 +122,29 @@ it('renders create exam metadata form with latest offering prefilled', async () 
   expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
 })
 
+it('shows an Exams > New Exam breadcrumb when there is no offering context', async () => {
+  renderPage('/exams/new')
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
+  expect(screen.getByText('New Exam', { selector: 'span' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+})
+
+it('shows a Courses > Offering > New Exam breadcrumb when arriving with an offering context', async () => {
+  renderPage('/exams/new?offering=33')
+
+  await screen.findByRole('heading', { name: 'Create New Exam' })
+
+  expect(await screen.findByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+  expect(screen.getByRole('link', { name: 'Summer 2026 · Section 001' })).toHaveAttribute(
+    'href',
+    '/courses/7?offering=33'
+  )
+  expect(screen.queryByRole('link', { name: 'Exams' })).not.toBeInTheDocument()
+})
+
 
 it('creates first exam when instructor has no existing exams', async () => {
   fetchExams.mockResolvedValue({ data: [] })

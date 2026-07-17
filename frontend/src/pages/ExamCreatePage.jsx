@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   createExam,
   fetchExamById,
@@ -12,6 +12,7 @@ import {
   fetchCourses,
 } from '../api/courses'
 import ExamWizardSteps from '../components/exams/ExamWizardSteps'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamListView.module.css'
 
 const WIZARD_STEPS = [
@@ -50,9 +51,13 @@ function normalizeExamDateValue (dateValue, tomorrowDate) {
 export default function ExamCreatePage ({ mode = 'create' }) {
   const navigate = useNavigate()
   const { examId } = useParams()
+  const [searchParams] = useSearchParams()
+  const originOfferingId = searchParams.get('offering')
   const isEditMode = mode === 'edit'
   const metadataExamId = isEditMode ? examId : null
   const tomorrowDate = getTomorrowDateString()
+
+  useSetPageMeta(isEditMode ? null : { hideSidebar: true })
 
   const [offeringOptions, setOfferingOptions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -164,6 +169,11 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     }
   }, [metadataExamId, isEditMode, tomorrowDate])
 
+  const originOffering = originOfferingId
+    ? offeringOptions.find(
+        offering => String(offering.offering_id) === String(originOfferingId)
+      )
+    : null
 
   function updateField (field, value) {
     setForm(current => ({
@@ -261,6 +271,35 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
+          {!isEditMode && (
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              {originOfferingId ? (
+                originOffering && (
+                  <>
+                    <NavLink to="/courses" className={styles.breadcrumbLink}>
+                      Courses
+                    </NavLink>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${originOffering.course_id}?offering=${originOffering.offering_id}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      {originOffering.term} {originOffering.year} · Section {originOffering.section}
+                    </NavLink>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                  </>
+                )
+              ) : (
+                <>
+                  <NavLink to="/exams" className={styles.breadcrumbLink}>
+                    Exams
+                  </NavLink>
+                  <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                </>
+              )}
+              <span className={styles.breadcrumbCurrent}>New Exam</span>
+            </nav>
+          )}
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>{isEditMode ? 'Edit Exam Metadata' : 'Create New Exam'}</h1>
           <p className={styles.description}>
@@ -268,15 +307,17 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           </p>
         </div>
 
-        <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => navigate('/exams')}
-          >
-            Back to Exams
-          </button>
-        </div>
+        {isEditMode && (
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => navigate('/exams')}
+            >
+              Back to Exams
+            </button>
+          </div>
+        )}
       </div>
 
       {!isEditMode && (

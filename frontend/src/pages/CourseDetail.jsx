@@ -552,7 +552,7 @@ export default function CourseDetail() {
                   <button
                     type="button"
                     className={styles.linkButton}
-                    onClick={() => navigate('/exams/new')}
+                    onClick={() => navigate(`/exams/new?offering=${selectedOfferingId}`)}
                   >
                     + New Exam
                   </button>
@@ -566,7 +566,7 @@ export default function CourseDetail() {
                   title="No exams for this offering"
                   description="Create an exam and assign it to this offering."
                   actionLabel={canMutateOffering ? '+ New Exam' : undefined}
-                  onAction={canMutateOffering ? () => navigate('/exams/new') : undefined}
+                  onAction={canMutateOffering ? () => navigate(`/exams/new?offering=${selectedOfferingId}`) : undefined}
                 />
               ) : (
                 <ul className={styles.linkList}>
