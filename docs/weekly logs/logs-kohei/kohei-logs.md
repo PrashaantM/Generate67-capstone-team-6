@@ -1,3 +1,108 @@
+## 7/14 - 7/16
+
+### Timesheet
+Clockify report
+![alt text](kohei-13-clockify.png)
+- Total hours this cycle: 7:00:27
+
+### Current Tasks (Provide sufficient detail)
+
+  * #441 Add contextual back navigation to workflow pages (PR#450)
+      * Workflow pages had no visible way back: users depended on browser history, and what existed was inconsistent and duplicated (a sidebar back button, a sidebar vertical breadcrumb, and page-local "Back to X" buttons all coexisting). Replaced all of it with a single horizontal breadcrumb across 8 pages (Exam Detail, Question Bank Detail and list, Exam Analysis, Course Detail, Offering Roster, New/Edit Exam, Exam Builder), and hid the now-redundant shared sidebar on those pages. Extended the exam and question-bank detail endpoints to return course/offering fields so breadcrumbs resolve on direct URL access, and added per-page tests for the link targets. Fixed a review finding that opening New Exam from an older offering showed that offering in the breadcrumb while the form still defaulted to the newest one, which could create the exam under the wrong offering. Approved by junkiesy; awaiting a second approval to merge. Closes #441.
+
+  * Review: Fix/UI workflow 2 (PR#440)
+      * Reviewed Prashaant's UI workflow redesign (course cards, Question Banks overview, Export Exam filters and download-all). Requested changes on a silent data-loss bug: dragging to reorder while a filter was active saved an order containing only the visible banks, dropping the rest, and corrupted the sibling page's ordering through the same storage key. Fixed; approved and merged.
+
+  * Review: Split/01/frontend foundation (PR#436)
+      * Reviewed the foundation PR for the instructor-workspace redesign (shared UI kit, design tokens, API error fallbacks). Requested changes on two latent defects: the shared FormField silently lost its label/input association for any multi-child usage, and the JWT payload decoder threw uncaught on malformed or truncated tokens. Both fixed; approved and merged.
+
+  * Review: Fix: Automatically refresh variants after generation (PR#445, Issue#444)
+      * Reviewed the automatic variant-list refresh. Requested changes on two issues: the reported count came from a value echoed back by the backend rather than the variants actually rendered, so it could drift; and the reassuring "displayed variants were preserved" message this PR added never rendered on network failure, so a blocked refresh showed a red error and a green success message at the same time. Both addressed; approved. PR open pending the other reviewer's re-review.
+
+  * Review: Improve exam finalization and pool feedback (PR#449, Issue#448)
+      * Reviewed the exam finalization and pool-availability changes. Requested changes on two issues: "Generate exam draft" stays clickable during a pool shortage and the PR's own error handling swallows the resulting failure, so the user gets a spinner and then nothing at all; and the page auto-saves a hardcoded default difficulty distribution on first load, so the shortage error blames the instructor for counts they never set. PR open pending changes.
+
+  * Team meeting: Post peer testing
+      * Post-peer-testing meeting where the team agreed on a merge freeze for demo days (branches merged by noon the day before each event), logged the July 14th testing feedback and remaining bugs into the backlog, and decided that remaining tasks are picked up by whoever is available rather than divided up in advance.
+
+### Progress Update (since 7/14)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>#441 Add contextual back navigation to workflow pages (PR#450)
+        </td>
+        <td>In progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Fix/UI workflow 2 (PR#440)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Split/01/frontend foundation (PR#436)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Automatically refresh variants after generation (PR#445)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Improve exam finalization and pool feedback (PR#449)
+        </td>
+        <td>In progress
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Team meeting: Post peer testing
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+Peer testing on Tuesday exposed that a UI change merged right before the event had broken parts of the system, so testers hit failures that had nothing to do with the features being tested. In the post-peer-testing meeting the team put a rule in place to prevent this: branches must be merged by noon the day before each demo event, so there is time to confirm the current implementation actually works before anyone tests it. The same meeting addressed the fact that our pace is not enough to finish on the current plan, so we also tightened how PR reviews are managed. We then collected the peer testing responses from the Google Form, combined them with the existing issues, and produced a single bug fix list of 51 items to work through in order.
+
+My own work this cycle was the back navigation fix. The number of pages it touched was larger than expected, so most of the effort went into identifying every affected page and reasoning about the overall system flow rather than the implementation itself. Having acted as an observer during peer testing helped here: watching where users actually got stuck made it much easier to design the navigation from the user's point of view instead of from the page structure.
+
+What did not go well is the plan itself. Three issues were supposed to be merged by Friday night, and that is not on track.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+Work through the shared bug fix list.
+
+- Merge the carry-over back navigation work (#441 / PR#450) and the remaining issues that did not land by this cycle's Friday deadline.
+- Pick up items from the bug fix list based on priority and dependencies. Picked up #451 (Add Results Upload Action to Exam Pages), and will pick the next one after opening its PR.
+
+---
+
+
 ## 7/10 - 7/13
 
 ### Timesheet
