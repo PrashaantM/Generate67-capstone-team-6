@@ -5,6 +5,8 @@ import {
   fetchVariantDetail,
   fetchVariantAnswerKey,
   formatVariantDisplayLabel,
+  formatVariantStatusLabel,
+  formatVariantStrategyLabel,
 } from '../../api/variants'
 import { getBackendErrorMessage } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
@@ -250,6 +252,8 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             <thead>
               <tr>
                 <th>Variant</th>
+                <th>Status</th>
+                <th>Strategy</th>
                 <th>Generated</th>
                 <th>Preview</th>
                 <th>Answer Key</th>
@@ -261,6 +265,8 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   <span className={styles.variantLabel}>V1</span>
                 </td>
                 <td>—</td>
+                <td>—</td>
+                <td>—</td>
                 <td colSpan={2}>
                   <span className={styles.hint}>Original exam (not shuffled)</span>
                 </td>
@@ -270,6 +276,17 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   <td>
                     <span className={styles.variantLabel}>
                       {formatVariantDisplayLabel(variant)}
+                    </span>
+                  </td>
+                  <td>{formatVariantStatusLabel(variant.status)}</td>
+                  <td>
+                    <span title={variant.generation_id ? `Generation #${variant.generation_id}` : undefined}>
+                      {formatVariantStrategyLabel(variant.strategy)}
+                      {variant.generation_count != null ? (
+                        <span className={styles.hint}>
+                          {` · batch of ${variant.generation_count}`}
+                        </span>
+                      ) : null}
                     </span>
                   </td>
                   <td>{new Date(variant.generated_at).toLocaleString()}</td>

@@ -19,6 +19,9 @@ class VariantResponse(BaseModel):
     status: VariantStatus
     generated_at: datetime
     version_number: int | None = None
+    generation_id: int | None = None
+    strategy: VariantStrategy | None = None
+    generation_count: int | None = None
 
 
 class VariantAnswerOptionDetail(BaseModel):

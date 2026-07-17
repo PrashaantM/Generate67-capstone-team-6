@@ -14,7 +14,12 @@ vi.mock('../api/client', () => ({
 }))
 
 import { fetchExam } from '../api/exams'
-import { fetchVariants, generateVariants } from '../api/variants'
+import {
+  fetchVariants,
+  formatVariantStatusLabel,
+  formatVariantStrategyLabel,
+  generateVariants,
+} from '../api/variants'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -42,5 +47,15 @@ describe('variants api client', () => {
     mockPost.mockResolvedValueOnce({ data: { variants: [] } })
     await generateVariants(7, payload)
     expect(mockPost).toHaveBeenCalledWith('/exams/7/generate-variants', payload)
+  })
+
+  it('formats strategy and status labels for generation metadata', () => {
+    expect(formatVariantStrategyLabel('both')).toBe('Questions and answers')
+    expect(formatVariantStrategyLabel('questions')).toBe('Questions only')
+    expect(formatVariantStrategyLabel('answers')).toBe('Answers only')
+    expect(formatVariantStrategyLabel(null)).toBe('—')
+    expect(formatVariantStatusLabel('generated')).toBe('Generated')
+    expect(formatVariantStatusLabel('exported')).toBe('Exported')
+    expect(formatVariantStatusLabel(null)).toBe('—')
   })
 })
