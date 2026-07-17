@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchCourses } from '../api/courses'
-import { fetchQuestionBanks } from '../api/question_bank'
+import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
@@ -9,7 +10,17 @@ import styles from './QuestionBanks.module.css'
 
 const COLLAPSED_VISIBLE_COUNT = 4
 
-function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggleExpand, dragEnabled }) {
+function CourseBankRow({
+  course,
+  banks,
+  sectionRef,
+  navigate,
+  expanded,
+  onToggleExpand,
+  dragEnabled,
+  busyBankId,
+  onToggleStatus,
+}) {
   const orderKey = `course-${course.course_id}`
   const [order, setOrder] = useState(() => loadOrder(orderKey))
   const orderedBanks = applyOrder(banks, order)
@@ -33,7 +44,11 @@ function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggle
             key={bank.bank_id}
             id={`bank-card-${bank.bank_id}`}
             className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
-            onClick={() => navigate(`/banks/${bank.bank_id}`, { state: { bankName: bank.bank_name } })}
+            onClick={() =>
+              navigate(`/banks/${bank.bank_id}?courseId=${course.course_id}`, {
+                state: { bankName: bank.bank_name },
+              })
+            }
             {...(dragEnabled ? dropProps(bank) : {})}
           >
             {dragEnabled && (
@@ -59,6 +74,19 @@ function CourseBankRow({ course, banks, sectionRef, navigate, expanded, onToggle
             </div>
             <div className={styles.cardFooter}>
               <StatusBadge status={bank.status} />
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busyBankId === bank.bank_id}
+                onClick={e => {
+                  e.stopPropagation()
+                  onToggleStatus(course.course_id, bank)
+                }}
+              >
+                {busyBankId === bank.bank_id
+                  ? 'Updating...'
+                  : bank.status === 'active' ? 'Archive' : 'Activate'}
+              </button>
             </div>
           </div>
         ))}
@@ -85,6 +113,8 @@ export default function QuestionBanksOverview() {
   const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [expandedCourses, setExpandedCourses] = useState({})
   const [pendingScrollBankId, setPendingScrollBankId] = useState(null)
+  const [busyBankId, setBusyBankId] = useState(null)
+  const [statusError, setStatusError] = useState('')
   const sectionRefs = useRef({})
 
   useEffect(() => {
@@ -111,6 +141,29 @@ export default function QuestionBanksOverview() {
     }
     load()
   }, [])
+
+  function handleToggleStatus(courseId, bank) {
+    const newStatus = bank.status === 'active' ? 'archived' : 'active'
+    setBusyBankId(bank.bank_id)
+    setStatusError('')
+    updateBankStatus(bank.bank_id, courseId, newStatus)
+      .then(() => {
+        setCourseGroups(prev =>
+          prev.map(group =>
+            group.course.course_id === courseId
+              ? {
+                  ...group,
+                  banks: group.banks.map(b =>
+                    b.bank_id === bank.bank_id ? { ...b, status: newStatus } : b
+                  ),
+                }
+              : group
+          )
+        )
+      })
+      .catch(err => setStatusError(getBackendErrorMessage(err, 'Failed to update status.')))
+      .finally(() => setBusyBankId(null))
+  }
 
   function scrollToCourse(courseId) {
     sectionRefs.current[courseId]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -162,6 +215,12 @@ export default function QuestionBanksOverview() {
           </p>
         </div>
       </div>
+
+      {statusError && (
+        <p className={styles.error} role="alert">
+          {statusError}
+        </p>
+      )}
 
       {courseGroups.length === 0 && (
         <p className={styles.empty}>No question banks found. Create one from the Courses page.</p>
@@ -243,6 +302,8 @@ export default function QuestionBanksOverview() {
                     setExpandedCourses(prev => ({ ...prev, [course.course_id]: !prev[course.course_id] }))
                   }
                   dragEnabled={dragEnabled}
+                  busyBankId={busyBankId}
+                  onToggleStatus={handleToggleStatus}
                 />
               ))}
             </div>

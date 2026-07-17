@@ -84,16 +84,16 @@ function getDefaultBreadcrumb(pathname) {
     if (segments[2] === 'banks') {
       crumbs.push({ label: 'Question Banks' })
     } else if (segments[2] === 'offerings') {
-      crumbs.push({ label: 'Course Detail', to: `/courses/${courseId}` })
-      crumbs.push({ label: 'Offering Detail' })
+      crumbs.push({ label: 'Course Details', to: `/courses/${courseId}` })
+      crumbs.push({ label: 'Offering Details' })
     } else {
-      crumbs.push({ label: 'Course Detail' })
+      crumbs.push({ label: 'Course Details' })
     }
     return crumbs
   }
 
   if (segments[0] === 'banks' && segments.length >= 2) {
-    return [{ label: 'Question Banks', to: '/question-banks' }, { label: 'Question Bank Detail' }]
+    return [{ label: 'Question Banks', to: '/question-banks' }, { label: 'Question Bank Details' }]
   }
 
   if (segments[0] === 'offerings' && segments[2] === 'roster') {

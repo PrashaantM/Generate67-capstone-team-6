@@ -39,6 +39,16 @@ const VARIANT_B = {
   generated_at: '2026-07-02T00:00:00Z',
 }
 
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   fetchVariants.mockResolvedValue([])
@@ -128,7 +138,7 @@ describe('ExamVariantPanel', () => {
     expect(generateVariants).not.toHaveBeenCalled()
   })
 
-  it('generates variants with count only (shuffle handled by backend)', async () => {
+  it('refreshes the displayed list after generation and reports the generated count', async () => {
     fetchVariants.mockResolvedValueOnce([]).mockResolvedValueOnce([VARIANT_A])
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
@@ -142,8 +152,113 @@ describe('ExamVariantPanel', () => {
 
     await waitFor(() => {
       expect(generateVariants).toHaveBeenCalledWith('5', { count: 1, strategy: 'both' })
+      expect(fetchVariants).toHaveBeenCalledTimes(2)
     })
     expect(await screen.findByText('Generated 1 new variant(s) (V2).')).toBeInTheDocument()
+    expect(screen.getByText('V2')).toBeInTheDocument()
+  })
+
+  it('reports the actual returned variant count when the echoed count disagrees', async () => {
+    fetchVariants
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([VARIANT_A])
+    generateVariants.mockResolvedValueOnce({
+      count: 99,
+      variants: [VARIANT_A],
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V1')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(
+      await screen.findByText('Generated 1 new variant(s) (V2).')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Generated 99 new variant/)
+    ).not.toBeInTheDocument()
+    expect(screen.getAllByText('V2')).toHaveLength(1)
+  })
+
+  it('shows a loading state while generation is in progress', async () => {
+    const generation = createDeferred()
+    generateVariants.mockReturnValueOnce(generation.promise)
+    fetchVariants.mockResolvedValueOnce([]).mockResolvedValueOnce([VARIANT_A])
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V1')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(await screen.findByRole('button', { name: 'Generating…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+
+    generation.resolve({ count: 1, variants: [VARIANT_A] })
+
+    expect(await screen.findByText('Generated 1 new variant(s) (V2).')).toBeInTheDocument()
+  })
+
+  it('preserves existing variants when generation fails', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    generateVariants.mockRejectedValueOnce({
+      response: { data: { detail: 'Generation failed' } },
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(await screen.findByText('Generation failed')).toBeInTheDocument()
+    expect(screen.getByText('V2')).toBeInTheDocument()
+    expect(fetchVariants).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves variants and uses the purpose-built message for a network refresh failure', async () => {
+    fetchVariants
+      .mockResolvedValueOnce([VARIANT_A])
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: undefined,
+        message: 'Network Error',
+      })
+    generateVariants.mockResolvedValueOnce({ count: 1, variants: [VARIANT_B] })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(
+      await screen.findByText(
+        'Variants were generated, but the latest list could not be refreshed. Displayed variants were preserved.'
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(
+        'Unable to reach the server. Check your connection and try again.'
+      )
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Generated 1 new variant(s) (V3).')).toBeInTheDocument()
+    expect(screen.getByText('V2')).toBeInTheDocument()
+    expect(screen.getByText('V3')).toBeInTheDocument()
+  })
+
+  it('does not add duplicate variant rows when the refreshed list repeats an id', async () => {
+    fetchVariants
+      .mockResolvedValueOnce([VARIANT_A])
+      .mockResolvedValueOnce([VARIANT_A, VARIANT_B, VARIANT_B])
+    generateVariants.mockResolvedValueOnce({ count: 1, variants: [VARIANT_B] })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    await screen.findByText('Generated 1 new variant(s) (V3).')
+    expect(screen.getAllByText('V2')).toHaveLength(1)
+    expect(screen.getAllByText('V3')).toHaveLength(1)
   })
 
   it('labels generated variants sequentially starting at V2', async () => {

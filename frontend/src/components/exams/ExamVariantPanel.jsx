@@ -19,6 +19,22 @@ function validateCount(rawCount) {
   return null
 }
 
+function mergeUniqueVariants(...variantGroups) {
+  const variantsById = new Map()
+
+  variantGroups.flat().forEach((variant) => {
+    if (variant?.variant_id == null) return
+
+    const existing = variantsById.get(variant.variant_id)
+    variantsById.set(
+      variant.variant_id,
+      existing ? { ...existing, ...variant } : variant
+    )
+  })
+
+  return Array.from(variantsById.values())
+}
+
 export default function ExamVariantPanel({ examId, examStatus }) {
   const isFinalized = examStatus === 'finalized'
   const [variants, setVariants] = useState([])
@@ -42,17 +58,33 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [answerKeyError, setAnswerKeyError] = useState(null)
   const [answerKey, setAnswerKey] = useState(null)
 
-  const loadVariants = useCallback(async () => {
-    setLoading(true)
+  const loadVariants = useCallback(async ({
+    preserveExisting = false,
+    mergeWithExisting = false,
+    showLoading = true,
+    errorFallback = 'Failed to load variants',
+    preferErrorFallback = false,
+  } = {}) => {
+    if (showLoading) setLoading(true)
     setLoadError(null)
     try {
       const variantData = await fetchVariants(examId)
-      setVariants(variantData)
+      setVariants((currentVariants) => (
+        mergeWithExisting
+          ? mergeUniqueVariants(currentVariants, variantData)
+          : mergeUniqueVariants(variantData)
+      ))
+      return variantData
     } catch (err) {
-      setLoadError(getBackendErrorMessage(err, 'Failed to load variants'))
-      setVariants([])
+      setLoadError(
+        preferErrorFallback
+          ? errorFallback
+          : getBackendErrorMessage(err, errorFallback)
+      )
+      if (!preserveExisting) setVariants([])
+      return null
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [examId])
 
@@ -91,10 +123,23 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const priorCount = variants.length
       const payload = { count: Number(count), strategy: 'both' }
       const result = await generateVariants(examId, payload)
-      const newCount = result.variants.length
+      const newVariants = mergeUniqueVariants(result.variants).map((variant, index) => ({
+        ...variant,
+        version_number: variant.version_number ?? priorCount + index + 2,
+      }))
+      const newCount = newVariants.length
 
-      // Reload variants to show all (including newly generated)
-      await loadVariants()
+      // Show successful generation immediately, then merge the authoritative
+      // list without removing displayed rows if that refresh fails.
+      setVariants((currentVariants) => mergeUniqueVariants(currentVariants, newVariants))
+      await loadVariants({
+        preserveExisting: true,
+        mergeWithExisting: true,
+        showLoading: false,
+        errorFallback:
+          'Variants were generated, but the latest list could not be refreshed. Displayed variants were preserved.',
+        preferErrorFallback: true,
+      })
 
       const startLabel = priorCount + 2
       const endLabel = priorCount + 1 + newCount
@@ -269,7 +314,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               Generate new exam variants with optimally shuffled questions and answers.
               The algorithm automatically reduces similarities between variants and avoids consecutive questions with the same correct answer.
             </p>
-            <form onSubmit={handleGenerateSubmit} noValidate>
+            <form onSubmit={handleGenerateSubmit} noValidate aria-busy={submitting}>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="variant-count">
                   Number of Variants to Generate
