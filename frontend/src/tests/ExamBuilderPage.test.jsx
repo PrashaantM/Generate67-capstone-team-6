@@ -36,16 +36,10 @@ vi.mock('../api/variants', () => ({
 }))
 
 vi.mock('../components/exams/ExamAutoGenerationPanel', () => ({
-  default: function MockExamAutoGenerationPanel ({ onConfigureParameters }) {
+  default: function MockExamAutoGenerationPanel ({ targetTotalMarks }) {
     return (
       <div>
-        <p>Exam parameters need to be configured</p>
-        <button
-          type="button"
-          onClick={onConfigureParameters}
-        >
-          Configure Exam Parameters
-        </button>
+        <p>Auto-generation target: {targetTotalMarks} marks</p>
       </div>
     )
   },
@@ -282,33 +276,13 @@ it('opens exam parameter controls from the builder route', async () => {
   expect(screen.getByLabelText('Questions per exam')).toHaveValue(10)
 })
 
-it('opens exam parameter controls from the auto-generation prerequisite action', async () => {
-  fetchExamConstructionConfig.mockResolvedValue({
-    data: {
-      number_of_versions: 1,
-      questions_per_exam: 10,
-      shuffle_strategy: 'both',
-      randomization_seed: null,
-      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
-    },
-  })
-  fetchExamParameterHistory.mockResolvedValue({ data: [] })
-  fetchExamPresets.mockResolvedValue({ data: [] })
-
+it('passes the exam marks target into auto-generation controls', async () => {
   renderBuilder()
 
   fireEvent.click(await screen.findByRole('tab', { name: 'Auto-Generate' }))
 
   expect(
-    screen.getByText('Exam parameters need to be configured')
-  ).toBeInTheDocument()
-
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Configure Exam Parameters' })
-  )
-
-  expect(
-    await screen.findByRole('heading', { name: 'Exam Parameters' })
+    screen.getByText('Auto-generation target: 2 marks')
   ).toBeInTheDocument()
 })
 

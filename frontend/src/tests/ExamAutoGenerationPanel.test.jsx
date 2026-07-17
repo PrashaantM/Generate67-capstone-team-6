@@ -569,7 +569,7 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
-  it('shows the configure notice for the current missing construction config message', async () => {
+  it('keeps configuration editable and disables generation when availability cannot load', async () => {
     fetchExamConstructionConfig.mockResolvedValue({
       data: {
         number_of_versions: 1,
@@ -600,8 +600,6 @@ describe('ExamAutoGenerationPanel', () => {
     })
 
     const onError = vi.fn()
-    const onConfigureParameters = vi.fn()
-
     render(
       <ExamAutoGenerationPanel
         examId={5}
@@ -611,25 +609,18 @@ describe('ExamAutoGenerationPanel', () => {
         attachedQuestions={[]}
         onGenerated={vi.fn()}
         onError={onError}
-        onConfigureParameters={onConfigureParameters}
       />
     )
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Exam format needs to be configured',
+        name: 'Generation Configuration',
       })
     ).toBeInTheDocument()
-
     expect(
-      screen.getByRole('button', {
-        name: 'Configure Exam Parameters',
-      })
-    ).toBeInTheDocument()
-
-    expect(onError).not.toHaveBeenCalledWith(
-      'Please select the difficulty distribution for the exam you want to auto-generate'
-    )
+      screen.getByRole('button', { name: 'Generate exam draft' })
+    ).toBeDisabled()
+    expect(onError).toHaveBeenCalledWith('Unable to load auto-generation settings.')
   })
 
   it('links to Manage Question Banks when no banks are available for the offering', async () => {
