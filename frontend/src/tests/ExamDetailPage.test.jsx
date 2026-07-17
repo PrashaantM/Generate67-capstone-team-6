@@ -110,6 +110,7 @@ describe('ExamDetailPage', () => {
     expect(screen.getByText(/^Finalized$/i)).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Variants' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeEnabled()
     expect(screen.queryByText('Parameters panel content')).not.toBeInTheDocument()
   })
 
@@ -125,6 +126,28 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Export' }))
     expect(await screen.findByText('Export panel content')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+  })
+
+  it('resets to the status default when the tab query param is removed', async () => {
+    const { unmount } = renderPage('/exams/5?tab=export')
+    expect(await screen.findByText('Export panel content')).toBeInTheDocument()
+    unmount()
+
+    renderPage('/exams/5')
+    expect(await screen.findByRole('tab', { name: 'Variants' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+  })
+
+  it('preserves sibling query params when changing tabs', async () => {
+    renderPage('/exams/5?offering=9&tab=parameters')
+
+    expect(await screen.findByText('Parameters panel content')).toBeInTheDocument()
+    expect(screen.getByTestId('search-string')).toHaveTextContent('offering=9')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Export' }))
+    expect(await screen.findByText('Export panel content')).toBeInTheDocument()
+    expect(screen.getByTestId('search-string')).toHaveTextContent('offering=9')
+    expect(screen.getByTestId('search-string')).toHaveTextContent('tab=export')
   })
 
   it('returns directly to Exam Management', async () => {

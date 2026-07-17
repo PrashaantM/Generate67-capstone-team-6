@@ -25,3 +25,15 @@ export function defaultExamWorkflowTab(status) {
 
   return DEFAULT_EXAM_WORKFLOW_TAB
 }
+
+/**
+ * Resolve the active workflow tab from the URL, falling back to the
+ * status-aware default when `?tab=` is missing or invalid.
+ */
+export function resolveActiveExamWorkflowTab(tabParam, examStatus) {
+  if (tabParam) {
+    return resolveExamWorkflowTab(tabParam)
+  }
+
+  return defaultExamWorkflowTab(examStatus)
+}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
@@ -8,9 +8,10 @@ import ExamExportPanel from '../components/exams/ExamExportPanel'
 import StatusBadge from '../components/common/StatusBadge'
 import Tabs from '../components/common/Tabs'
 import { useSetPageMeta } from '../components/Layout'
+import { updateSearchParam } from '../utils/searchParams'
 import {
   EXAM_WORKFLOW_TAB_OPTIONS,
-  defaultExamWorkflowTab,
+  resolveActiveExamWorkflowTab,
   resolveExamWorkflowTab,
 } from './examWorkflowTabs'
 import styles from './ExamDetailPage.module.css'
@@ -22,7 +23,6 @@ export default function ExamDetailPage() {
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-  const [activeTab, setActiveTab] = useState(resolveExamWorkflowTab(searchParams.get('tab')))
 
   const loadExam = useCallback(async () => {
     setLoading(true)
@@ -45,22 +45,17 @@ export default function ExamDetailPage() {
 
   useSetPageMeta({ title: 'Exam Details', hideSidebar: true })
 
-  useEffect(() => {
-    if (!exam) return
-
-    const requestedTab = searchParams.get('tab')
-    if (requestedTab) {
-      setActiveTab(resolveExamWorkflowTab(requestedTab))
-      return
-    }
-
-    setActiveTab(defaultExamWorkflowTab(exam.status))
-  }, [exam, searchParams])
+  // Derive the tab from the URL (and exam status when `?tab=` is absent) so
+  // React state cannot drift from searchParams the way a mirrored useState can.
+  const activeTab = useMemo(
+    () => resolveActiveExamWorkflowTab(searchParams.get('tab'), exam?.status),
+    [searchParams, exam?.status],
+  )
 
   function handleTabChange(nextTab) {
     const resolved = resolveExamWorkflowTab(nextTab)
-    setActiveTab(resolved)
-    setSearchParams({ tab: resolved }, { replace: true })
+    // Merge like CourseDetail's offering picker so sibling query params stay put.
+    updateSearchParam(searchParams, setSearchParams, 'tab', resolved)
   }
 
   if (loading) {

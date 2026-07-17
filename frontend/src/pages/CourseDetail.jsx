@@ -21,6 +21,7 @@ import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
 import EditableText from '../components/common/EditableText'
 import { useSetPageMeta } from '../components/Layout'
+import { updateSearchParam } from '../utils/searchParams'
 import styles from './CourseDetail.module.css'
 
 function formatEnrolledDate(value) {
@@ -214,9 +215,7 @@ export default function CourseDetail() {
       const fallbackId = String(sortedOfferings[0].offering_id)
       setRosterLoading(true)
       setSelectedOfferingId(fallbackId)
-      const next = new URLSearchParams(searchParams)
-      next.set('offering', fallbackId)
-      setSearchParams(next, { replace: true })
+      updateSearchParam(searchParams, setSearchParams, 'offering', fallbackId)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedOfferings])
@@ -361,9 +360,7 @@ export default function CourseDetail() {
   function handleSelectOffering(offeringId) {
     setRosterLoading(true)
     setSelectedOfferingId(offeringId)
-    const next = new URLSearchParams(searchParams)
-    next.set('offering', offeringId)
-    setSearchParams(next, { replace: true })
+    updateSearchParam(searchParams, setSearchParams, 'offering', offeringId)
   }
 
   function openCreateOfferingModal() {

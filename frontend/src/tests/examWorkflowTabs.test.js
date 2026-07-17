@@ -4,6 +4,7 @@ import {
   DEFAULT_EXAM_WORKFLOW_TAB,
   EXAM_WORKFLOW_TAB_OPTIONS,
   defaultExamWorkflowTab,
+  resolveActiveExamWorkflowTab,
   resolveExamWorkflowTab,
 } from '../pages/examWorkflowTabs'
 
@@ -26,5 +27,12 @@ describe('examWorkflowTabs', () => {
     expect(defaultExamWorkflowTab('draft')).toBe('parameters')
     expect(defaultExamWorkflowTab('finalized')).toBe('variants')
     expect(defaultExamWorkflowTab('published')).toBe('variants')
+  })
+
+  it('prefers an explicit tab query and resets to the status default when it is missing', () => {
+    expect(resolveActiveExamWorkflowTab('export', 'finalized')).toBe('export')
+    expect(resolveActiveExamWorkflowTab(null, 'finalized')).toBe('variants')
+    expect(resolveActiveExamWorkflowTab(undefined, 'draft')).toBe('parameters')
+    expect(resolveActiveExamWorkflowTab('not-a-tab', 'finalized')).toBe('parameters')
   })
 })
