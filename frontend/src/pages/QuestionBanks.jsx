@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { NavLink, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
-import { fetchCourse } from '../api/courses'
+import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
+import { useSetPageMeta } from '../components/Layout'
 import styles from './QuestionBanks.module.css'
 
 function getErrorMessage(error, fallback) {
@@ -37,8 +38,11 @@ export default function QuestionBanks() {
   const [deleting, setDeleting] = useState(false)
   const [busyBankId, setBusyBankId] = useState(null)
   const [order, setOrder] = useState([])
+  const [selectedOffering, setSelectedOffering] = useState(null)
 
   const orderKey = `course-${courseId}`
+
+  useSetPageMeta({ hideSidebar: true })
 
   useEffect(() => {
     setLoading(true)
@@ -54,6 +58,21 @@ export default function QuestionBanks() {
     setOrder(loadOrder(orderKey))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
+
+  useEffect(() => {
+    if (!offeringId) {
+      setSelectedOffering(null)
+      return
+    }
+    fetchCourseOfferings(courseId)
+      .then((res) => {
+        const match = res.data.find(
+          (offering) => String(offering.offering_id) === String(offeringId)
+        )
+        setSelectedOffering(match ?? null)
+      })
+      .catch(() => setSelectedOffering(null))
+  }, [courseId, offeringId])
 
   function handleSubmit(e) {
     e.preventDefault()
@@ -144,18 +163,24 @@ export default function QuestionBanks() {
     <div className={styles.page}>
       <div className={styles.header}>
         <div className={styles.titleBlock}>
-          <button
-            className={styles.backLink}
-            onClick={() => {
-              if (offeringId) {
-                navigate(`/courses/${courseId}/offerings/${offeringId}`)
-              } else {
-                navigate('/courses')
-              }
-            }}
-          >
-            Back to Course Offering
-          </button>
+          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <NavLink to="/courses" className={styles.breadcrumbLink}>
+              Courses
+            </NavLink>
+            {selectedOffering && (
+              <>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink
+                  to={`/courses/${courseId}?offering=${offeringId}`}
+                  className={styles.breadcrumbLink}
+                >
+                  {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}
+                </NavLink>
+              </>
+            )}
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <span className={styles.breadcrumbCurrent}>Question Banks</span>
+          </nav>
           <h1>Question Banks</h1>
           <p className={styles.description}>
             Create and organize this course's question banks. Filter to find what you need,

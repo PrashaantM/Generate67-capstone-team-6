@@ -11,7 +11,7 @@ import {
   updateBankStatus,
   deleteQuestionBank,
 } from '../api/question_bank'
-import { fetchCourse } from '../api/courses'
+import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import QuestionBanks from '../pages/QuestionBanks'
 
 vi.mock('../api/question_bank', () => ({
@@ -24,6 +24,7 @@ vi.mock('../api/question_bank', () => ({
 
 vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
 }))
 
 const BANK = { bank_id: 1, bank_name: 'Midterm Bank', course_id: 1, status: 'active' }
@@ -42,6 +43,33 @@ function renderPage(initialEntry = '/courses/1/banks') {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
+})
+
+describe('QuestionBanks breadcrumb', () => {
+  it('shows Courses > Question Banks when no offeringId is in the URL', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    renderPage('/courses/1/banks')
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+    expect(screen.getByText('Question Banks', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('shows Courses > Offering > Question Banks when offeringId is in the URL', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchCourseOfferings.mockResolvedValue({
+      data: [{ offering_id: 1, term: 'Fall', year: 2026, section: 'A' }],
+    })
+    renderPage('/courses/1/banks?offeringId=1')
+    await screen.findByText('Midterm Bank')
+
+    expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
+      'href',
+      '/courses/1?offering=1'
+    )
+  })
 })
 
 describe('QuestionBanks page', () => {

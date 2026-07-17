@@ -160,6 +160,10 @@ describe('QuestionBankDetailPage', () => {
       'href',
       '/courses/3?offering=132'
     )
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/3/banks?offeringId=132'
+    )
   })
 
   it('loads and displays questions for the selected bank', async () => {
