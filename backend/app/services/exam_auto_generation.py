@@ -135,7 +135,7 @@ async def _fetch_construction_config(
     )
     if not row:
         raise MissingConstructionConfigError(
-            f"No construction config found for exam {exam_id}"
+            f"Please select the difficulty distribution for the exam you want to auto-generate"
         )
     config = dict(row)
     config["difficulty_distribution"] = normalize_distribution(
