@@ -172,6 +172,7 @@ export default function ExamListView () {
       state: {
         examTitle: exam.exam_title,
         offering: formatOfferingContext(exam),
+        uploadOrigin: 'exam-list',
       },
     })
   }

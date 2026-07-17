@@ -6,6 +6,7 @@ import { getBackendErrorMessage } from "../api/client"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
 import CsvPreviewTable from "../components/common/CsvPreviewTable"
 import StatusBadge from "../components/common/StatusBadge"
+import { useSetPageMeta } from "../components/Layout"
 import { validateCsvPreview } from "../utils/csvPreviewValidation"
 import styles from "./ResultsUploadPage.module.css"
 
@@ -74,7 +75,39 @@ export default function ResultsUploadPage() {
     return () => { cancelled = true }
   }, [exam?.exam_id, historyRefreshToken])
 
-  const offeringLabel = useMemo(() => formatOffering(exam, location.state?.offering), [exam, location.state])
+  const offeringLabel = useMemo(
+    () => formatOffering(exam, location.state?.offering),
+    [exam, location.state]
+  )
+
+  const uploadOrigin = location.state?.uploadOrigin === "exam-list"
+    ? "exam-list"
+    : "exam-detail"
+  const selectedExamTitle = location.state?.examTitle || exam?.exam_title || "Exam Details"
+  const backTo = uploadOrigin === "exam-list"
+    ? "/exams"
+    : `/exams/${examId}`
+  const backLabel = uploadOrigin === "exam-list"
+    ? "Back to Exams"
+    : "Back to Exam Details"
+  const breadcrumb = uploadOrigin === "exam-list"
+    ? [
+        { label: "Exams", to: "/exams" },
+        { label: "Upload Results" },
+      ]
+    : [
+        { label: "Exams", to: "/exams" },
+        { label: selectedExamTitle, to: `/exams/${examId}` },
+        { label: "Upload Results" },
+      ]
+
+  useSetPageMeta({
+    title: "Result Upload",
+    backTo,
+    backLabel,
+    emphasizeBack: true,
+    breadcrumb,
+  })
 
   function handleFileSelected(selectedFile) {
     setFile(selectedFile); setUploadResult(null); setErrorMessage("")
@@ -114,7 +147,6 @@ export default function ResultsUploadPage() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <button type="button" onClick={() => navigate(`/exams/${exam.exam_id}`)}>Back to Exam</button>
         <h1>Result Upload</h1>
         <p>Upload a CSV of student answers for the selected exam so they can be graded against its finalized variants and turned into analysis.</p>
       </header>

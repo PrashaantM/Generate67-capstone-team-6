@@ -126,6 +126,7 @@ export default function ExamDetailPage() {
                         state: {
                           examTitle: exam.exam_title,
                           offering: exam.offering_context || null,
+                          uploadOrigin: 'exam-detail',
                         },
                       })
                     }}
