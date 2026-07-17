@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
-import { fetchRoster } from '../api/roster'
-import { fetchQuestionBanks } from '../api/question_bank'
+import { fetchRoster, removeRosterStudent } from '../api/roster'
+import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams } from '../api/client'
 
 vi.mock('../api/courses', () => ({
@@ -23,10 +23,12 @@ vi.mock('../api/courses', () => ({
 vi.mock('../api/roster', () => ({
   fetchRoster: vi.fn(),
   addRosterStudent: vi.fn(),
+  removeRosterStudent: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
+  updateBankStatus: vi.fn(),
 }))
 
 vi.mock('../api/client', () => ({
@@ -79,6 +81,8 @@ beforeEach(() => {
   fetchQuestionBanks.mockResolvedValue({ data: [] })
   fetchExams.mockResolvedValue({ data: [] })
   fetchRoster.mockResolvedValue([])
+  removeRosterStudent.mockResolvedValue(undefined)
+  updateBankStatus.mockResolvedValue({ data: {} })
 })
 
 describe('CourseDetail breadcrumb', () => {
@@ -115,8 +119,8 @@ describe('CourseDetail roster mutation guards', () => {
     renderCourseDetail()
 
     expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ New Bank' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ New Exam' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Question Bank' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Exam' })).not.toBeInTheDocument()
 
     await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
     expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
@@ -131,8 +135,8 @@ describe('CourseDetail roster mutation guards', () => {
     renderCourseDetail()
 
     expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ New Bank' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ New Exam' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Question Bank' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Exam' })).not.toBeInTheDocument()
 
     await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
     expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
@@ -145,10 +149,9 @@ describe('CourseDetail roster mutation guards', () => {
 
     renderCourseDetail()
 
-    expect((await screen.findAllByRole('button', { name: '+ New Bank' })).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('button', { name: '+ New Exam' }).length).toBeGreaterThan(0)
-
-    expect(screen.getAllByRole('button', { name: 'Add Student' }).length).toBeGreaterThan(0)
+    expect(await screen.findAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add Student' })).toHaveLength(1)
 
     await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
     expect(screen.getByRole('menuitem', { name: 'Manage Roster (CSV import)' })).toBeInTheDocument()
@@ -208,5 +211,158 @@ describe('CourseDetail roster loading race', () => {
 
     expect(screen.getByText('Beta Student')).toBeInTheDocument()
     expect(screen.queryByText('Alpha Student')).not.toBeInTheDocument()
+  })
+})
+
+describe('CourseDetail duplicate action buttons', () => {
+  it('does not render the course description on the course detail page', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await screen.findByRole('heading', { name: 'Capstone Project' })
+    expect(screen.queryByText(COURSE.course_description)).not.toBeInTheDocument()
+  })
+
+  it('shows only one Add New Offering action, not a duplicate empty-state button', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [] })
+
+    renderCourseDetail()
+
+    await screen.findByText('No offerings yet')
+    expect(screen.getAllByRole('button', { name: 'Add New Offering' })).toHaveLength(1)
+  })
+
+  it('does not duplicate the plus-icon action with a second empty-state button', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await screen.findByText('No students yet')
+    await screen.findByText('No question banks yet')
+    await screen.findByText('No exams for this offering')
+
+    expect(screen.getAllByRole('button', { name: 'Add Student' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
+  })
+})
+
+describe('CourseDetail roster deletion', () => {
+  const STUDENT = {
+    offering_roster_id: 1,
+    student_id: 55,
+    first_name: 'Max',
+    last_name: 'Oberhellman',
+    student_number: '12345678',
+  }
+
+  it('removes a student from the roster', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: 'Remove Max Oberhellman' }))
+
+    await waitFor(() => {
+      expect(removeRosterStudent).toHaveBeenCalledWith(10, 55)
+    })
+  })
+
+  it('shows a fallback error message when removal fails', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+    removeRosterStudent.mockRejectedValue(new Error('network error'))
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: 'Remove Max Oberhellman' }))
+
+    expect(await screen.findByText('Failed to remove student.')).toBeInTheDocument()
+  })
+
+  it('hides the remove action when the offering is archived', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ARCHIVED_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    expect(screen.queryByRole('button', { name: 'Remove Max Oberhellman' })).not.toBeInTheDocument()
+  })
+})
+
+describe('CourseDetail question bank archiving', () => {
+  const BANK = { bank_id: 5, bank_name: 'Midterm Bank', question_count: 3 }
+
+  it('requests only active banks so archived banks are excluded from the panel', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchQuestionBanks.mockResolvedValue({ data: [] })
+
+    renderCourseDetail()
+
+    await waitFor(() => {
+      expect(fetchQuestionBanks).toHaveBeenCalledWith('1', { status: 'active' })
+    })
+  })
+
+  it('archives a bank and removes it from the active list', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchQuestionBanks
+      .mockResolvedValueOnce({ data: [BANK] })
+      .mockResolvedValueOnce({ data: [] })
+
+    renderCourseDetail()
+
+    await screen.findByText('Midterm Bank')
+    await user.click(screen.getByRole('button', { name: 'Archive Midterm Bank' }))
+
+    await waitFor(() => {
+      expect(updateBankStatus).toHaveBeenCalledWith(5, '1', 'archived')
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText('Midterm Bank')).not.toBeInTheDocument()
+    })
+  })
+
+  it('shows a fallback error message when archiving fails', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    updateBankStatus.mockRejectedValue(new Error('network error'))
+
+    renderCourseDetail()
+
+    await screen.findByText('Midterm Bank')
+    await user.click(screen.getByRole('button', { name: 'Archive Midterm Bank' }))
+
+    expect(await screen.findByText('Failed to archive question bank.')).toBeInTheDocument()
+  })
+
+  it('hides the archive action when the offering is archived', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ARCHIVED_OFFERING] })
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+
+    renderCourseDetail()
+
+    await screen.findByText('Midterm Bank')
+    expect(screen.queryByRole('button', { name: 'Archive Midterm Bank' })).not.toBeInTheDocument()
   })
 })

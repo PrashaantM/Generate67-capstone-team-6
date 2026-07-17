@@ -8,8 +8,8 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
-import { addRosterStudent, fetchRoster } from '../api/roster'
-import { fetchQuestionBanks } from '../api/question_bank'
+import { addRosterStudent, fetchRoster, removeRosterStudent } from '../api/roster'
+import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
@@ -127,11 +127,14 @@ export default function CourseDetail() {
 
   const [banks, setBanks] = useState([])
   const [banksLoading, setBanksLoading] = useState(true)
+  const [banksError, setBanksError] = useState('')
+  const [archivingBankId, setArchivingBankId] = useState(null)
 
   const [roster, setRoster] = useState([])
   const [rosterLoading, setRosterLoading] = useState(false)
   const [rosterError, setRosterError] = useState('')
   const [showAddStudent, setShowAddStudent] = useState(false)
+  const [removingStudentId, setRemovingStudentId] = useState(null)
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
@@ -161,13 +164,17 @@ export default function CourseDetail() {
     loadCourseWorkspace()
   }, [loadCourseWorkspace])
 
-  useEffect(() => {
+  const loadBanks = useCallback(() => {
     setBanksLoading(true)
-    fetchQuestionBanks(courseId)
+    fetchQuestionBanks(courseId, { status: 'active' })
       .then((res) => setBanks(res.data))
       .catch(() => setBanks([]))
       .finally(() => setBanksLoading(false))
   }, [courseId])
+
+  useEffect(() => {
+    loadBanks()
+  }, [loadBanks])
 
   useEffect(() => {
     setExamsLoading(true)
@@ -243,6 +250,33 @@ export default function CourseDetail() {
   useEffect(() => {
     loadRoster()
   }, [loadRoster])
+
+  async function handleRemoveStudent(studentId) {
+    if (!selectedOffering) return
+    setRemovingStudentId(studentId)
+    setRosterError('')
+    try {
+      await removeRosterStudent(selectedOffering.offering_id, studentId)
+      loadRoster()
+    } catch (err) {
+      setRosterError(getBackendErrorMessage(err, 'Failed to remove student.'))
+    } finally {
+      setRemovingStudentId(null)
+    }
+  }
+
+  async function handleArchiveBank(bank) {
+    setArchivingBankId(bank.bank_id)
+    setBanksError('')
+    try {
+      await updateBankStatus(bank.bank_id, courseId, 'archived')
+      loadBanks()
+    } catch (err) {
+      setBanksError(getBackendErrorMessage(err, 'Failed to archive question bank.'))
+    } finally {
+      setArchivingBankId(null)
+    }
+  }
 
   const offeringExams = useMemo(() => {
     if (!selectedOffering) return []
@@ -395,67 +429,62 @@ export default function CourseDetail() {
         </p>
       )}
 
-      <section className={styles.card}>
-        <div className={styles.code}>{course.course_code}</div>
-
-        <div className={styles.titleRow}>
+      <section className={styles.headerBar}>
+        <div className={styles.titleGroup}>
+          <span className={styles.code}>{course.course_code}</span>
           <h1>{course.course_name}</h1>
           <StatusBadge status={course.status} />
         </div>
 
-        <p>{course.course_description || 'No description added.'}</p>
-      </section>
+        <div className={styles.offeringGroup}>
+          <FormField label="Offering">
+            <select
+              className={styles.offeringSelect}
+              value={selectedOfferingId || ''}
+              onChange={(event) => handleSelectOffering(event.target.value)}
+              disabled={offerings.length === 0}
+            >
+              {activeOfferings.length > 0 && (
+                <optgroup label="Active">
+                  {activeOfferings.map((offering) => (
+                    <option key={offering.offering_id} value={offering.offering_id}>
+                      {offeringLabel(offering)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {archivedOfferings.length > 0 && (
+                <optgroup label="Archived">
+                  {archivedOfferings.map((offering) => (
+                    <option key={offering.offering_id} value={offering.offering_id}>
+                      {offeringLabel(offering)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </FormField>
 
-      <section className={styles.offeringBar}>
-        <FormField label="Offering">
-          <select
-            className={styles.offeringSelect}
-            value={selectedOfferingId || ''}
-            onChange={(event) => handleSelectOffering(event.target.value)}
-            disabled={offerings.length === 0}
-          >
-            {activeOfferings.length > 0 && (
-              <optgroup label="Active">
-                {activeOfferings.map((offering) => (
-                  <option key={offering.offering_id} value={offering.offering_id}>
-                    {offeringLabel(offering)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {archivedOfferings.length > 0 && (
-              <optgroup label="Archived">
-                {archivedOfferings.map((offering) => (
-                  <option key={offering.offering_id} value={offering.offering_id}>
-                    {offeringLabel(offering)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </FormField>
+          {selectedOffering && (
+            <div className={styles.offeringMeta}>
+              <span className={styles.offeringDates}>
+                {selectedOffering.start_date || 'No start date'} – {selectedOffering.end_date || 'No end date'}
+              </span>
+              <StatusBadge status={selectedOffering.status} />
+              <OverflowMenu label="Offering actions" items={offeringMenuItems} />
+            </div>
+          )}
 
-        {selectedOffering && (
-          <div className={styles.offeringMeta}>
-            <span className={styles.offeringDates}>
-              {selectedOffering.start_date || 'No start date'} – {selectedOffering.end_date || 'No end date'}
-            </span>
-            <StatusBadge status={selectedOffering.status} />
-            <OverflowMenu label="Offering actions" items={offeringMenuItems} />
-          </div>
-        )}
-
-        {!isCourseArchived && (
-          <PlusIconButton label="Add New Offering" onClick={openCreateOfferingModal} />
-        )}
+          {!isCourseArchived && (
+            <PlusIconButton label="Add New Offering" onClick={openCreateOfferingModal} />
+          )}
+        </div>
       </section>
 
       {offerings.length === 0 ? (
         <EmptyState
           title="No offerings yet"
           description="Create a term/section offering to manage its roster, question banks, and exams."
-          actionLabel={!isCourseArchived ? '+ New Offering' : undefined}
-          onAction={!isCourseArchived ? openCreateOfferingModal : undefined}
         />
       ) : (
         selectedOffering && (
@@ -483,8 +512,6 @@ export default function CourseDetail() {
                 <EmptyState
                   title="No students yet"
                   description="Add students individually or import a CSV roster."
-                  actionLabel={canMutateOffering ? 'Add Student' : undefined}
-                  onAction={canMutateOffering ? () => setShowAddStudent(true) : undefined}
                 />
               ) : (
                 <ul className={styles.rosterList}>
@@ -496,6 +523,17 @@ export default function CourseDetail() {
                         </div>
                         <div className={styles.rosterSub}>{student.student_number}</div>
                       </div>
+                      {canMutateOffering && (
+                        <button
+                          type="button"
+                          className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
+                          onClick={() => handleRemoveStudent(student.student_id)}
+                          disabled={removingStudentId === student.student_id}
+                          aria-label={`Remove ${student.first_name} ${student.last_name}`}
+                        >
+                          {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -506,15 +544,18 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Question Banks</h2>
                 {canMutateOffering && (
-                  <button
-                    type="button"
-                    className={styles.linkButton}
+                  <PlusIconButton
+                    label="Add Question Bank"
                     onClick={() => navigate(`/courses/${courseId}/banks`)}
-                  >
-                    + New Bank
-                  </button>
+                  />
                 )}
               </div>
+
+              {banksError && (
+                <p className={styles.error} role="alert">
+                  {banksError}
+                </p>
+              )}
 
               {banksLoading ? (
                 <p className={styles.panelLoading}>Loading question banks…</p>
@@ -522,13 +563,11 @@ export default function CourseDetail() {
                 <EmptyState
                   title="No question banks yet"
                   description="Create a question bank to start writing questions for this course."
-                  actionLabel={canMutateOffering ? '+ New Bank' : undefined}
-                  onAction={canMutateOffering ? () => navigate(`/courses/${courseId}/banks`) : undefined}
                 />
               ) : (
                 <ul className={styles.linkList}>
                   {banks.map((bank) => (
-                    <li key={bank.bank_id}>
+                    <li key={bank.bank_id} className={styles.linkListItem}>
                       <button
                         type="button"
                         className={styles.linkRow}
@@ -539,6 +578,17 @@ export default function CourseDetail() {
                         <span className={styles.linkRowTitle}>{bank.bank_name}</span>
                         <span className={styles.linkRowMeta}>{bank.question_count ?? 0} questions</span>
                       </button>
+                      {canMutateOffering && (
+                        <button
+                          type="button"
+                          className={styles.rowActionBtn}
+                          onClick={() => handleArchiveBank(bank)}
+                          disabled={archivingBankId === bank.bank_id}
+                          aria-label={`Archive ${bank.bank_name}`}
+                        >
+                          {archivingBankId === bank.bank_id ? 'Archiving…' : 'Archive'}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -549,13 +599,10 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Exams</h2>
                 {canMutateOffering && (
-                  <button
-                    type="button"
-                    className={styles.linkButton}
+                  <PlusIconButton
+                    label="Add Exam"
                     onClick={() => navigate(`/exams/new?offering=${selectedOfferingId}`)}
-                  >
-                    + New Exam
-                  </button>
+                  />
                 )}
               </div>
 
@@ -565,8 +612,6 @@ export default function CourseDetail() {
                 <EmptyState
                   title="No exams for this offering"
                   description="Create an exam and assign it to this offering."
-                  actionLabel={canMutateOffering ? '+ New Exam' : undefined}
-                  onAction={canMutateOffering ? () => navigate(`/exams/new?offering=${selectedOfferingId}`) : undefined}
                 />
               ) : (
                 <ul className={styles.linkList}>
