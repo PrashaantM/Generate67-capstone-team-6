@@ -32,32 +32,11 @@
   font-weight: 500;
 }
 
-.card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: 1.5rem;
-}
-
 .code {
   color: var(--primary);
   font-weight: 800;
   letter-spacing: 0.05em;
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0.35rem 0;
-}
-
-.titleRow h1 {
-  margin: 0;
-}
-
-.card p {
-  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .primaryButton {
@@ -98,17 +77,37 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* ── offering selector bar ── */
+/* ── course header + offering selector, one row ── */
 
-.offeringBar {
+.headerBar {
   display: flex;
-  align-items: flex-end;
-  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   padding: 1.25rem 1.5rem;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.titleGroup h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.offeringGroup {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .offeringSelect {
@@ -177,21 +176,6 @@
   font-size: 0.9rem;
 }
 
-.linkButton {
-  border: none;
-  background: none;
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  padding: 0;
-  white-space: nowrap;
-}
-
-.linkButton:hover {
-  text-decoration: underline;
-}
-
 /* ── roster list ── */
 
 .rosterList {
@@ -206,6 +190,10 @@
 }
 
 .rosterRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.6rem 0.4rem;
   border-bottom: 1px solid var(--border);
 }
@@ -239,8 +227,15 @@
   overflow-y: auto;
 }
 
+.linkListItem {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .linkRow {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -272,6 +267,37 @@
   color: var(--text-3);
   font-size: 0.8rem;
   white-space: nowrap;
+}
+
+/* ── small row-level actions (remove student, archive bank) ── */
+
+.rowActionBtn {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.rowActionBtn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.rowActionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rowActionBtnDanger:hover:not(:disabled) {
+  background: var(--red-light);
+  color: var(--red);
 }
 
 @media (max-width: 1100px) {

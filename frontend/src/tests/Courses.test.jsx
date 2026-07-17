@@ -122,7 +122,6 @@ it('creates a course from the modal', async () => {
 
   await user.type(within(dialog).getByLabelText(/course code/i), 'COSC101')
   await user.type(within(dialog).getByLabelText(/course name/i), 'Intro CS')
-  await user.type(within(dialog).getByLabelText(/description/i), 'Basics')
 
   await user.click(within(dialog).getByRole('button', { name: /^create course$/i }))
 
@@ -130,7 +129,6 @@ it('creates a course from the modal', async () => {
     expect(createCourse).toHaveBeenCalledWith({
       course_code: 'COSC101',
       course_name: 'Intro CS',
-      course_description: 'Basics',
     })
   })
 
@@ -199,7 +197,6 @@ it('edits an active course', async () => {
     expect(updateCourse).toHaveBeenCalledWith(1, {
       course_code: 'COSC499',
       course_name: 'Updated Capstone',
-      course_description: 'ExamForge course',
     })
   })
 })
