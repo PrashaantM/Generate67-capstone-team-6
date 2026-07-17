@@ -150,6 +150,33 @@ it('shows a Courses > Offering > New Exam breadcrumb when arriving with an offer
   expect(screen.queryByRole('link', { name: 'Exams' })).not.toBeInTheDocument()
 })
 
+it('selects the offering from the query context instead of the default latest offering', async () => {
+  renderPage('/exams/new?offering=32')
+
+  expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('32')
+
+  fireEvent.change(screen.getByLabelText(/Exam Title/), {
+    target: { value: 'Context Exam' },
+  })
+  fireEvent.change(screen.getByLabelText(/Exam Date/), {
+    target: { value: '2026-07-20' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
+
+  await waitFor(() => {
+    expect(createExam).toHaveBeenCalledWith(expect.objectContaining({
+      offering_id: 32,
+    }))
+  })
+})
+
+it('falls back to the default latest offering when the query offering is invalid', async () => {
+  renderPage('/exams/new?offering=999')
+
+  expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('33')
+})
+
 
 it('creates first exam when instructor has no existing exams', async () => {
   fetchExams.mockResolvedValue({ data: [] })

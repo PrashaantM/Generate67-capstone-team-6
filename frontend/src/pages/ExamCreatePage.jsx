@@ -151,10 +151,18 @@ export default function ExamCreatePage ({ mode = 'create' }) {
 
         setOfferingOptions(nextOfferingOptions)
 
-        if (nextOfferingOptions.length > 0) {
+        const matchingOriginOffering = originOfferingId
+          ? nextOfferingOptions.find(
+              offering => String(offering.offering_id) === String(originOfferingId)
+            )
+          : null
+
+        const defaultOffering = matchingOriginOffering ?? nextOfferingOptions[0]
+
+        if (defaultOffering) {
           setForm(current => ({
             ...current,
-            offering_id: String(nextOfferingOptions[0].offering_id),
+            offering_id: String(defaultOffering.offering_id),
           }))
         }
       } catch (requestError) {
@@ -169,7 +177,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     return () => {
       active = false
     }
-  }, [metadataExamId, isEditMode, tomorrowDate])
+  }, [metadataExamId, isEditMode, tomorrowDate, originOfferingId])
 
   const originOffering = originOfferingId
     ? offeringOptions.find(
