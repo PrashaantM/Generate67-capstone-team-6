@@ -57,13 +57,14 @@ export default function ExamCreatePage ({ mode = 'create' }) {
   const metadataExamId = isEditMode ? examId : null
   const tomorrowDate = getTomorrowDateString()
 
-  useSetPageMeta(isEditMode ? null : { hideSidebar: true })
+  useSetPageMeta({ hideSidebar: true })
 
   const [offeringOptions, setOfferingOptions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [existingExams, setExistingExams] = useState([])
+  const [examMeta, setExamMeta] = useState(null)
 
   const [form, setForm] = useState({
     offering_id: '',
@@ -137,6 +138,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           }
 
           setOfferingOptions(nextOfferingOptions)
+          setExamMeta(exam)
           setForm({
             offering_id: String(exam.offering_id || ''),
             exam_title: exam.exam_title || '',
@@ -271,7 +273,28 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
-          {!isEditMode && (
+          {isEditMode ? (
+            examMeta && (
+              <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+                <NavLink to="/courses" className={styles.breadcrumbLink}>
+                  Courses
+                </NavLink>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink
+                  to={`/courses/${examMeta.course_id}?offering=${examMeta.offering_id}`}
+                  className={styles.breadcrumbLink}
+                >
+                  {examMeta.offering_term} {examMeta.offering_year} · Section {examMeta.offering_section}
+                </NavLink>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <NavLink to={`/exams/${examId}`} className={styles.breadcrumbLink}>
+                  {examMeta.exam_title}
+                </NavLink>
+                <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                <span className={styles.breadcrumbCurrent}>Edit</span>
+              </nav>
+            )
+          ) : (
             <nav className={styles.breadcrumb} aria-label="Breadcrumb">
               {originOfferingId ? (
                 originOffering && (
@@ -306,18 +329,6 @@ export default function ExamCreatePage ({ mode = 'create' }) {
             Set exam metadata first, then continue into the builder to select questions.
           </p>
         </div>
-
-        {isEditMode && (
-          <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => navigate('/exams')}
-            >
-              Back to Exams
-            </button>
-          </div>
-        )}
       </div>
 
       {!isEditMode && (

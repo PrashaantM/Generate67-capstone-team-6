@@ -56,6 +56,9 @@ function renderBuilder(path = '/exams/5/build') {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
+        <Route path="/courses" element={<h1>Courses list opened</h1>} />
+        <Route path="/courses/:courseId" element={<h1>Course detail opened</h1>} />
+        <Route path="/exams/:examId" element={<h1>Exam detail opened</h1>} />
       </Routes>
     </MemoryRouter>
   )
@@ -112,6 +115,11 @@ beforeEach(() => {
       instructions: 'Answer all questions.',
       total_marks: 2,
       status: 'draft',
+      course_id: 1,
+      course_name: 'COSC 121',
+      offering_section: '001',
+      offering_term: 'Fall',
+      offering_year: 2026,
     },
   })
   fetchCourses.mockResolvedValue({ data: [{ course_id: 1, course_code: 'COSC 121' }] })
@@ -189,6 +197,44 @@ it('loads available and attached exam questions', async () => {
 
   expect(fetchAvailableExamQuestions).toHaveBeenCalledWith('5')
   expect(fetchExamQuestions).toHaveBeenCalledWith('5')
+})
+
+it('renders a Courses > Offering > Exam > Build breadcrumb', async () => {
+  renderBuilder()
+
+  expect(await screen.findByRole('button', { name: 'Courses' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: 'Fall 2026 · Section 001' })
+  ).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Midterm Exam' })).toBeInTheDocument()
+  expect(screen.getByText('Build', { selector: 'span' })).toBeInTheDocument()
+})
+
+it('navigates to the exam detail page when the breadcrumb exam link is clicked', async () => {
+  renderBuilder()
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Midterm Exam' }))
+
+  expect(await screen.findByRole('heading', { name: 'Exam detail opened' })).toBeInTheDocument()
+})
+
+it('saves an unsaved draft before following a breadcrumb link away from the builder', async () => {
+  renderBuilder()
+  await openReviewStep()
+
+  const marksInput = await screen.findByLabelText('Marks for Existing question')
+  fireEvent.change(marksInput, { target: { value: '4' } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Courses' }))
+
+  await waitFor(() => {
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+      marks: 4,
+      is_mandatory: false,
+    })
+  })
+
+  expect(await screen.findByRole('heading', { name: 'Courses list opened' })).toBeInTheDocument()
 })
 
 it('opens exam parameter controls from the builder route', async () => {

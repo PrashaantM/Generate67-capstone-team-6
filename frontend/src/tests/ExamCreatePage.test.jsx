@@ -71,6 +71,11 @@ const exams = [
     exam_date: '2026-07-05',
     total_marks: 0,
     status: 'draft',
+    course_id: 7,
+    course_name: 'Capstone',
+    offering_section: '002',
+    offering_term: 'Summer',
+    offering_year: 2026,
   },
   {
     exam_id: 37,
@@ -277,6 +282,24 @@ it('snaps exam dates before tomorrow to the minimum allowed date', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Exam date must be tomorrow or later.')
   expect(dateInput).toHaveValue(minimumDate)
+})
+
+it('shows a Courses > Offering > Exam > Edit breadcrumb in edit mode', async () => {
+  renderPage('/exams/36/edit')
+
+  await screen.findByRole('heading', { name: 'Edit Exam Metadata' })
+
+  expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
+  expect(screen.getByRole('link', { name: 'Summer 2026 · Section 002' })).toHaveAttribute(
+    'href',
+    '/courses/7?offering=32'
+  )
+  expect(screen.getByRole('link', { name: 'Feature 11 Demo Exam' })).toHaveAttribute(
+    'href',
+    '/exams/36'
+  )
+  expect(screen.getByText('Edit', { selector: 'span' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Back to Exams' })).not.toBeInTheDocument()
 })
 
 it('edits existing exam metadata and returns to exam list', async () => {
