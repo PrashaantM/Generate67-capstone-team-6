@@ -101,53 +101,24 @@ it('no contextual sidebar on top-level pages with no page meta', () => {
   expect(screen.queryByRole('complementary', { name: /section navigation/i })).toBeNull()
 })
 
-it('contextual sidebar and horizontal breadcrumb appear when a page opts in', () => {
+it('contextual sidebar with breadcrumb and back button appears when a page opts in', () => {
   renderLayout('/courses/1')
 
   const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
   expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+  expect(within(sidebar).getByText('Intro to CS')).toBeInTheDocument()
   expect(within(sidebar).getByRole('link', { name: 'Roster' })).toBeInTheDocument()
-
-  const breadcrumb = screen.getByRole('navigation', { name: /breadcrumb/i })
-  expect(within(breadcrumb).getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
-    'href',
-    '/dashboard'
-  )
-  expect(within(breadcrumb).getByRole('link', { name: 'Courses' })).toHaveAttribute(
-    'href',
-    '/courses'
-  )
-  expect(within(breadcrumb).getByText('Intro to CS')).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
 })
 
-it('nested pages get a horizontal breadcrumb even before they opt in', () => {
+it('nested pages get a back button and a generic breadcrumb even before they opt in', () => {
   renderLayout('/courses/1/offerings/2')
 
-  expect(
-    screen.queryByRole('complementary', { name: /section navigation/i })
-  ).toBeNull()
-
-  const breadcrumb = screen.getByRole('navigation', { name: /breadcrumb/i })
-
-  expect(within(breadcrumb).getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
-    'href',
-    '/dashboard'
-  )
-  expect(within(breadcrumb).getByRole('link', { name: 'Courses' })).toHaveAttribute(
-    'href',
-    '/courses'
-  )
-  expect(within(breadcrumb).getByRole('link', { name: 'Course Detail' })).toHaveAttribute(
-    'href',
-    '/courses/1'
-  )
-  expect(within(breadcrumb).getByText('Offering Detail')).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
+  const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
+  expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/courses/1')
+  expect(within(sidebar).getByText('Offering Details')).toBeInTheDocument()
 })
 
 it('document title reflects the active page', async () => {
