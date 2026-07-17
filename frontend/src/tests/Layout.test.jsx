@@ -217,10 +217,13 @@ it('renders Exports nav link', () => {
   expect(screen.getByRole('link', { name: 'Exports' })).toBeInTheDocument()
 })
 
-it('renders Results Upload nav link', () => {
+it('does not render Results Upload as global primary navigation', () => {
   renderLayout('/dashboard')
-  expect(screen.getByRole('link', { name: 'Results Upload' })).toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: 'Results Upload' })
+  ).not.toBeInTheDocument()
 })
+
 
 // --- href attributes ---
 
@@ -260,14 +263,6 @@ it('Exports link has correct href', () => {
   )
 })
 
-it('Results Upload link has correct href', () => {
-  renderLayout('/dashboard')
-
-  expect(screen.getByRole('link', { name: 'Results Upload' })).toHaveAttribute(
-    'href',
-    '/results/upload'
-  )
-})
 
 // --- profile popup ---
 
