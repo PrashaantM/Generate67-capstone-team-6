@@ -76,7 +76,8 @@ export default function ExamDetailPage() {
               Review &amp; Finalize in Builder
             </button>
             <p className={styles.finalizeHint}>
-              Preview the saved exam before permanently locking its structure.
+              Finalize this exam before uploading results. Preview and lock its
+              structure in the builder first.
             </p>
           </div>
         )}
