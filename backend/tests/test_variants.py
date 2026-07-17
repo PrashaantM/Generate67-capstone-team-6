@@ -246,6 +246,8 @@ class TestListVariants:
                 "status": "generated",
                 "generated_at": datetime(2026, 6, 25, 12, 0, 0),
                 "generation_id": 1,
+                "strategy": "both",
+                "generation_count": 3,
             }
         ]
         mock_db.fetch.side_effect = _list_variants_fetch_side_effect(variant_rows)
@@ -258,6 +260,35 @@ class TestListVariants:
         assert len(body) == 1
         assert body[0]["variant_label"] == "1"
         assert body[0]["version_number"] == 2
+        assert body[0]["generation_id"] == 1
+        assert body[0]["strategy"] == "both"
+        assert body[0]["generation_count"] == 3
+
+    def test_returns_null_generation_metadata_for_legacy_variants(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        variant_rows = [
+            {
+                "variant_id": 2,
+                "exam_id": 10,
+                "variant_label": "2",
+                "status": "generated",
+                "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                "generation_id": None,
+                "strategy": None,
+                "generation_count": None,
+            }
+        ]
+        mock_db.fetch.side_effect = _list_variants_fetch_side_effect(variant_rows)
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/variants", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body[0]["generation_id"] is None
+        assert body[0]["strategy"] is None
+        assert body[0]["generation_count"] is None
 
     def test_returns_empty_list_when_no_variants(self, client):
         mock_db = AsyncMock()
