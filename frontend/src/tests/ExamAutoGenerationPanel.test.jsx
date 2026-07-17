@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +15,6 @@ vi.mock('../api/client', () => ({
   previewExamSelection: vi.fn(),
   saveExamConstructionConfig: vi.fn(),
   unlinkExamQuestionPool: vi.fn(),
-  updateExam: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -31,7 +30,6 @@ import {
   linkExamQuestionPool,
   previewExamSelection,
   saveExamConstructionConfig,
-  updateExam,
 } from '../api/client'
 import { fetchOfferingBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
@@ -73,7 +71,6 @@ beforeEach(() => {
   autoGenerateExamQuestions.mockResolvedValue({
     data: { total_marks: 18 },
   })
-  updateExam.mockResolvedValue({ data: {} })
   previewExamSelection.mockResolvedValue({
     data: {
       is_valid: true,
@@ -127,12 +124,12 @@ describe('ExamAutoGenerationPanel', () => {
     expect(await screen.findByText(/Starting defaults are shown but have not been saved/i)).toBeInTheDocument()
     expect(saveExamConstructionConfig).not.toHaveBeenCalled()
     expect(fetchPoolAvailability).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: 'Pool Availability' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Question Availability' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Preview selection' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
   })
 
-  it('saves starting defaults only when the instructor checks pool availability', async () => {
+  it('saves starting defaults only when the instructor checks question availability', async () => {
     fetchExamConstructionConfig.mockResolvedValueOnce({ data: null })
 
     render(
@@ -146,7 +143,7 @@ describe('ExamAutoGenerationPanel', () => {
       />
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Check Pool Availability' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Check Question Availability' }))
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
@@ -160,7 +157,7 @@ describe('ExamAutoGenerationPanel', () => {
       })
       expect(fetchPoolAvailability).toHaveBeenCalledTimes(1)
     })
-    expect(await screen.findByRole('heading', { name: 'Pool Availability' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Question Availability' })).toBeInTheDocument()
   })
 
   it('does not validate unsaved defaults when the first bank is linked', async () => {
@@ -192,7 +189,7 @@ describe('ExamAutoGenerationPanel', () => {
     })
     expect(saveExamConstructionConfig).not.toHaveBeenCalled()
     expect(fetchPoolAvailability).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: 'Pool Availability' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Question Availability' })).not.toBeInTheDocument()
     expect(screen.getByText(/Starting defaults are shown but have not been saved/i)).toBeInTheDocument()
   })
 
@@ -255,7 +252,7 @@ describe('ExamAutoGenerationPanel', () => {
       />
     )
 
-    const availabilityHeading = await screen.findByText('Pool Availability')
+    const availabilityHeading = await screen.findByText('Question Availability')
     const countsHeading = screen.getByText('Question Counts')
     const marksHeading = screen.getByText('Marks by Difficulty')
     const difficultySection = screen.getByRole('region', { name: 'Difficulty Distribution' })
@@ -273,12 +270,86 @@ describe('ExamAutoGenerationPanel', () => {
     expect(marksHeading.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(marksSection).toBe(difficultySection)
     expect(actions.compareDocumentPosition(mandatorySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(availabilitySection).toHaveTextContent(
-      'Banks available to link: 0 easy · 0 medium · 0 hard · 1 mixed'
+    expect(availabilitySection).not.toHaveTextContent('Banks available to link')
+    expect(availabilitySection).not.toHaveTextContent('Live validation against linked banks')
+    expect(screen.getByRole('option', { name: 'Bank B — 0 easy · 0 medium · 0 hard' })).toBeInTheDocument()
+  })
+
+  it('shows question counts for each bank in the link-bank dropdown', async () => {
+    const difficulties = [
+      ...Array(4).fill('easy'),
+      ...Array(5).fill('medium'),
+      'hard',
+    ]
+
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={difficulties.map((difficulty, index) => ({
+          question_id: index + 1,
+          bank_id: 4,
+          bank_name: 'Bank B',
+          question_text: `Question ${index + 1}`,
+          difficulty,
+          option_count: 4,
+        }))}
+        attachedQuestions={[]}
+        targetTotalMarks={20}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
     )
-    expect(screen.getByText('unclassified questions')).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Bank B (Mixed)' })).toBeInTheDocument()
-    expect(poolsSection).toHaveTextContent('Mixed bank')
+
+    expect(await screen.findByRole('option', {
+      name: 'Bank B — 4 easy · 5 medium · 1 hard',
+    })).toBeInTheDocument()
+    expect(screen.getByText('Total marks:')).toHaveTextContent('19 / 20')
+  })
+
+  it('highlights shortages and readiness and consolidates no-spare warnings', async () => {
+    fetchPoolAvailability.mockResolvedValueOnce({
+      data: {
+        ...baseAvailability,
+        is_valid: false,
+        available_by_difficulty: { easy: 0, medium: 5, hard: 1 },
+        required_by_difficulty: { easy: 4, medium: 5, hard: 1 },
+        warnings: [
+          'Using all 4 available easy questions from linked pools.',
+          'Using all 5 available medium questions from linked pools.',
+        ],
+        errors: ['Insufficient questions for difficulty distribution: need 4 more easy'],
+      },
+    })
+
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    const availabilitySection = (await screen.findByRole('heading', {
+      name: 'Question Availability',
+    })).closest('section')
+    const shortageStatus = within(availabilitySection).getByText('4 more needed')
+    const readyStatuses = within(availabilitySection).getAllByText('Ready')
+
+    expect(shortageStatus.closest('div').className).toMatch(/availabilityShortage/)
+    expect(readyStatuses).toHaveLength(2)
+    readyStatuses.forEach((status) => {
+      expect(status.closest('div').className).toMatch(/availabilityReady/)
+    })
+    expect(within(availabilitySection).getByText(
+      'No spare easy and medium questions — variants will reuse the same ones.'
+    )).toBeInTheDocument()
+    expect(within(availabilitySection).queryByText(
+      'Using all 4 available easy questions from linked pools.'
+    )).not.toBeInTheDocument()
   })
 
   it('explains how to resolve an insufficient difficulty distribution', async () => {
@@ -349,7 +420,7 @@ describe('ExamAutoGenerationPanel', () => {
       expect(fetchPoolAvailability).toHaveBeenCalledTimes(3)
     })
     expect(onError).toHaveBeenCalledWith(
-      'Fix the shortage shown in Pool Availability before continuing.'
+      'Fix the shortage shown in Question Availability before continuing.'
     )
   })
 
@@ -397,8 +468,8 @@ describe('ExamAutoGenerationPanel', () => {
       expect(linkExamQuestionPool).toHaveBeenCalledWith('5', { bank_id: 4 })
       expect(fetchPoolAvailability).toHaveBeenCalledTimes(2)
     })
-    const availabilitySection = screen.getByRole('heading', { name: 'Pool Availability' }).closest('section')
-    expect(availabilitySection).toHaveTextContent('13questions')
+    const availabilitySection = screen.getByRole('heading', { name: 'Question Availability' }).closest('section')
+    expect(availabilitySection).toHaveTextContent('hard13✓ Ready')
     expect(screen.getByText('Bank B')).toBeInTheDocument()
   })
 

@@ -63,6 +63,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [existingExams, setExistingExams] = useState([])
   const [examMeta, setExamMeta] = useState(null)
 
@@ -249,6 +250,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
 
     setSaving(true)
     setError('')
+    setSuccess('')
 
     const payload = {
       exam_title: title,
@@ -264,7 +266,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     try {
       if (isEditMode) {
         await updateExam(metadataExamId, payload)
-        navigate('/exams')
+        setSuccess('Exam metadata saved.')
         return
       }
 
@@ -339,13 +341,34 @@ export default function ExamCreatePage ({ mode = 'create' }) {
         </div>
       </div>
 
-      {!isEditMode && (
-        <ExamWizardSteps activeStep="details" steps={WIZARD_STEPS} />
-      )}
+      <ExamWizardSteps
+        activeStep="details"
+        steps={isEditMode
+          ? [
+              { key: 'details', label: 'Exam Details' },
+              {
+                key: 'select',
+                label: 'Select Questions',
+                onClick: () => navigate(`/exams/${metadataExamId}/build?step=select`),
+              },
+              {
+                key: 'review',
+                label: 'Order and Finalize',
+                onClick: () => navigate(`/exams/${metadataExamId}/build?step=review`),
+              },
+            ]
+          : WIZARD_STEPS}
+      />
 
       {error && (
         <p className={styles.error} role="alert">
           {error}
+        </p>
+      )}
+
+      {success && (
+        <p className={styles.success} role="status">
+          {success}
         </p>
       )}
 
@@ -414,7 +437,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
             </label>
 
             <label className={styles.field} htmlFor="total-marks">
-              Initial Total Marks
+              Target Total Marks
               <input
                 id="total-marks"
                 className={styles.input}
@@ -424,6 +447,9 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 value={form.total_marks}
                 onChange={event => updateField('total_marks', event.target.value)}
               />
+              <span className={styles.muted}>
+                Assigned question marks are calculated in the builder against this target.
+              </span>
             </label>
 
             <label className={styles.field} htmlFor="instructions">

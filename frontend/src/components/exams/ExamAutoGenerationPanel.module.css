@@ -66,6 +66,26 @@
   font-weight: 700;
 }
 
+.totalMarksSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  margin: 0.85rem 0 0 !important;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d1d5db;
+  color: #111827 !important;
+}
+
+.totalMarksSummary strong {
+  font-size: 1.05rem;
+}
+
+.totalMarksSummary span {
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
 .configurationNotice {
   border-left: 4px solid #2563eb;
   border-radius: 4px;
@@ -158,11 +178,6 @@
   font-size: 0.9rem;
 }
 
-.section .bankSummary {
-  margin-bottom: 0.75rem;
-  color: #374151;
-}
-
 .poolList,
 .questionList {
   display: grid;
@@ -246,13 +261,58 @@
 .availabilityCell {
   border: 1px solid #e5e7eb;
   border-radius: 6px;
-  padding: 0.65rem;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem;
   text-align: center;
 }
 
 .availabilityCell strong {
   display: block;
-  font-size: 1.1rem;
+  font-size: 1.4rem;
+}
+
+.availabilityLevel {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.availabilityStatus {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.availabilityReady {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.availabilityShortage {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.availabilityWarning {
+  border: 1px solid #fcd34d;
+  border-radius: 6px;
+  display: flex;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.availabilityWarning p {
+  margin: 0;
+  color: inherit;
+}
+
+.availabilityWarning p + p {
+  margin-top: 0.35rem;
 }
 
 .modalBackdrop {

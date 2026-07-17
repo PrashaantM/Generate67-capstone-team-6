@@ -4,10 +4,16 @@ import styles from './ExamAutoGenerationPanel.module.css'
 
 export default function DifficultyDistributionConfig({
   questionsPerExam, distribution, onQuestionsPerExamChange, onDistributionChange,
-  availability, marksByDifficulty, onMarksChange, markErrors = [], compact = false,
+  availability, marksByDifficulty, onMarksChange, markErrors = [], targetTotalMarks = 0,
+  compact = false,
 }) {
   const distributionErrors = validateDistribution(questionsPerExam, distribution)
   const total = distributionTotal(distribution)
+  const calculatedTotalMarks = DIFFICULTY_LEVELS.reduce(
+    (sum, level) =>
+      sum + Number(distribution[level] || 0) * Number(marksByDifficulty?.[level] || 0),
+    0
+  )
 
   return (
     <section className={`${styles.section} ${compact ? styles.compactSection : ''}`} aria-label="Difficulty Distribution">
@@ -55,6 +61,11 @@ export default function DifficultyDistributionConfig({
           </div>
         )}
       </div>
+
+      <p className={styles.totalMarksSummary}>
+        Total marks: <strong>{calculatedTotalMarks} / {Number(targetTotalMarks) || 0}</strong>
+        <span>Calculated from question counts and marks · target from Exam Details</span>
+      </p>
 
       {[...distributionErrors, ...markErrors].map((message) => <p key={message} className={styles.errorText} role="alert">{message}</p>)}
     </section>

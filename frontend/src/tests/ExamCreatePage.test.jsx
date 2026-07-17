@@ -124,7 +124,7 @@ it('renders create exam metadata form with latest offering prefilled', async () 
 
   expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
   expect(await screen.findByLabelText(/Course Offering/)).toHaveValue('33')
-  expect(screen.getByLabelText(/Initial Total Marks/)).toHaveValue(0)
+  expect(screen.getByLabelText(/Target Total Marks/)).toHaveValue(0)
 })
 
 it('shows an Exams > New Exam breadcrumb when there is no offering context', async () => {
@@ -216,7 +216,7 @@ it('creates draft exam from metadata and navigates to builder', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Date/), {
     target: { value: '2026-07-20' },
   })
-  fireEvent.change(screen.getByLabelText(/Initial Total Marks/), {
+  fireEvent.change(screen.getByLabelText(/Target Total Marks/), {
     target: { value: '10' },
   })
   fireEvent.change(screen.getByLabelText(/Instructions/), {
@@ -329,7 +329,7 @@ it('shows a Courses > Offering > Exam > Edit breadcrumb in edit mode', async () 
   expect(screen.queryByRole('button', { name: 'Back to Exams' })).not.toBeInTheDocument()
 })
 
-it('edits existing exam metadata and returns to exam list', async () => {
+it('edits existing exam metadata and stays in the edit workflow', async () => {
   renderPage('/exams/36/edit')
 
   expect(await screen.findByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
@@ -352,7 +352,20 @@ it('edits existing exam metadata and returns to exam list', async () => {
   })
 
   expect(createExam).not.toHaveBeenCalled()
-  expect(await screen.findByRole('heading', { name: 'Exam list opened' })).toBeInTheDocument()
+  expect(await screen.findByText('Exam metadata saved.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Edit Exam Metadata' })).toBeInTheDocument()
+})
+
+it('keeps wizard navigation available while editing metadata', async () => {
+  renderPage('/exams/36/edit')
+
+  expect(await screen.findByRole('button', { name: /Exam Details/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Select Questions/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Order and Finalize/ })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: /Order and Finalize/ }))
+
+  expect(await screen.findByRole('heading', { name: 'Builder opened' })).toBeInTheDocument()
 })
 
 it('shows backend validation message when exam update fails', async () => {

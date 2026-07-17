@@ -524,15 +524,6 @@ async def auto_generate_exam_questions(
             exam_id,
         )
         total_marks = Decimal(str(total_marks_row["total_marks"]))
-        await db.execute(
-            """
-            UPDATE exam
-            SET total_marks = $2
-            WHERE exam_id = $1
-            """,
-            exam_id,
-            total_marks,
-        )
 
     breakdown = _empty_difficulty_counts()
     for selection in selections:

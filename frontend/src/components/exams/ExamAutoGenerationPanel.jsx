@@ -11,7 +11,6 @@ import {
   previewExamSelection,
   saveExamConstructionConfig,
   unlinkExamQuestionPool,
-  updateExam,
 } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
@@ -68,6 +67,16 @@ function getAvailabilityErrorGuidance(message) {
   return `Not enough questions: need ${shortageList}. Reduce ${countLabel} in Generation Configuration or link banks with more ${difficultyList} questions.`
 }
 
+function getNoSpareQuestionWarning(warnings = []) {
+  const levels = warnings.flatMap((message) => {
+    const match = message.match(/^Using all \d+ available (easy|medium|hard) questions/)
+    return match ? [match[1]] : []
+  })
+
+  if (levels.length === 0) return null
+  return `No spare ${formatDifficultyList(levels)} questions — variants will reuse the same ones.`
+}
+
 export default function ExamAutoGenerationPanel({
   examId,
   courseId,
@@ -76,6 +85,7 @@ export default function ExamAutoGenerationPanel({
   attachedQuestions,
   onGenerated,
   onError,
+  targetTotalMarks = 0,
   disabled = false,
 }) {
   const [config, setConfig] = useState(DEFAULT_CONFIG)
@@ -103,14 +113,6 @@ export default function ExamAutoGenerationPanel({
     [availableQuestions, linkedBankIds]
   )
 
-  const mixedQuestionCount = useMemo(
-    () =>
-      poolQuestions.filter(
-        (question) => !DIFFICULTY_LEVELS.includes(question.difficulty)
-      ).length,
-    [poolQuestions]
-  )
-
   const banksById = useMemo(
     () => new Map(availableBanks.map((bank) => [bank.bank_id, bank])),
     [availableBanks]
@@ -121,19 +123,30 @@ export default function ExamAutoGenerationPanel({
     [availableBanks, linkedBankIds]
   )
 
-  const availableBankCounts = useMemo(
-    () =>
-      unlinkedBanks.reduce(
-        (counts, bank) => {
-          const level = DIFFICULTY_LEVELS.includes(bank.difficulty)
-            ? bank.difficulty
-            : 'mixed'
-          counts[level] += 1
-          return counts
-        },
-        { easy: 0, medium: 0, hard: 0, mixed: 0 }
-      ),
-    [unlinkedBanks]
+  const questionCountsByBank = useMemo(() => {
+    const countsByBank = new Map()
+
+    availableQuestions.forEach((question) => {
+      if (!DIFFICULTY_LEVELS.includes(question.difficulty)) return
+      const bankId = Number(question.bank_id)
+      const counts = countsByBank.get(bankId) || { easy: 0, medium: 0, hard: 0 }
+      counts[question.difficulty] += 1
+      countsByBank.set(bankId, counts)
+    })
+
+    return countsByBank
+  }, [availableQuestions])
+
+  const noSpareQuestionWarning = useMemo(
+    () => getNoSpareQuestionWarning(availability?.warnings),
+    [availability]
+  )
+
+  const otherAvailabilityWarnings = useMemo(
+    () => (availability?.warnings || []).filter(
+      (message) => !message.startsWith('Using all ')
+    ),
+    [availability]
   )
 
   const attachedMandatoryIds = useMemo(
@@ -182,7 +195,7 @@ export default function ExamAutoGenerationPanel({
     if (message.startsWith('Insufficient questions for difficulty distribution')) {
       try {
         await refreshAvailability()
-        onError('Fix the shortage shown in Pool Availability before continuing.')
+        onError('Fix the shortage shown in Question Availability before continuing.')
         return
       } catch {
         // Fall through to the page-level error if availability cannot refresh.
@@ -312,7 +325,7 @@ export default function ExamAutoGenerationPanel({
     try {
       const nextAvailability = await persistConfig()
       if (!nextAvailability.is_valid) {
-        onError('Fix the shortage shown in Pool Availability before continuing.')
+        onError('Fix the shortage shown in Question Availability before continuing.')
       }
     } catch (error) {
       onError(getBackendErrorMessage(error, 'Unable to check pool availability.'))
@@ -413,7 +426,7 @@ export default function ExamAutoGenerationPanel({
     }
 
     if (configNeedsSaving || availability?.is_valid !== true) {
-      onError('Check Pool Availability and fix any shortage before previewing.')
+      onError('Check Question Availability and fix any shortage before previewing.')
       return
     }
 
@@ -424,7 +437,7 @@ export default function ExamAutoGenerationPanel({
     try {
       const latestAvailability = await persistConfig()
       if (!latestAvailability.is_valid) {
-        onError('Fix the shortage shown in Pool Availability before continuing.')
+        onError('Fix the shortage shown in Question Availability before continuing.')
         return
       }
       await syncMandatoryQuestions()
@@ -452,7 +465,7 @@ export default function ExamAutoGenerationPanel({
     }
 
     if (configNeedsSaving || availability?.is_valid !== true) {
-      onError('Check Pool Availability and fix any shortage before generating.')
+      onError('Check Question Availability and fix any shortage before generating.')
       return false
     }
 
@@ -462,7 +475,7 @@ export default function ExamAutoGenerationPanel({
     try {
       const latestAvailability = await persistConfig()
       if (!latestAvailability.is_valid) {
-        onError('Fix the shortage shown in Pool Availability before continuing.')
+        onError('Fix the shortage shown in Question Availability before continuing.')
         return false
       }
       await syncMandatoryQuestions()
@@ -470,10 +483,6 @@ export default function ExamAutoGenerationPanel({
         examId,
         buildGenerationPayload(clearExistingNonMandatory)
       )
-
-      await updateExam(examId, {
-        total_marks: response.data.total_marks,
-      })
 
       setPreview(null)
       onGenerated(response.data)
@@ -510,7 +519,7 @@ export default function ExamAutoGenerationPanel({
         {configNeedsSaving && (
           <p className={styles.configurationNotice}>
             Starting defaults are shown but have not been saved. Adjust them, link a question
-            bank, then check Pool Availability before previewing or generating.
+            bank, then check Question Availability before previewing or generating.
           </p>
         )}
         <div className={styles.configurationGrid}>
@@ -523,6 +532,7 @@ export default function ExamAutoGenerationPanel({
             marksByDifficulty={marksByDifficulty}
             onMarksChange={updateMarks}
             markErrors={markErrors}
+            targetTotalMarks={targetTotalMarks}
             compact
           />
         </div>
@@ -540,7 +550,7 @@ export default function ExamAutoGenerationPanel({
               configErrors.length > 0
             }
           >
-            {checkingAvailability ? 'Checking...' : 'Check Pool Availability'}
+            {checkingAvailability ? 'Checking...' : 'Check Question Availability'}
           </button>
         </div>
       </section>
@@ -550,7 +560,10 @@ export default function ExamAutoGenerationPanel({
           ...pool,
           difficulty: banksById.get(pool.bank_id)?.difficulty ?? null,
         }))}
-        availableBanks={unlinkedBanks}
+        availableBanks={unlinkedBanks.map((bank) => ({
+          ...bank,
+          questionCounts: questionCountsByBank.get(Number(bank.bank_id)),
+        }))}
         selectedBankId={selectedBankId}
         onSelectedBankChange={setSelectedBankId}
         onLinkPool={handleLinkPool}
@@ -562,30 +575,28 @@ export default function ExamAutoGenerationPanel({
 
       {availability && (
         <section className={styles.section} aria-labelledby="availability-heading">
-          <h3 id="availability-heading">Pool Availability</h3>
-          <p>Live validation against linked banks and your configured distribution.</p>
-          <p className={styles.bankSummary}>
-            <strong>Banks available to link:</strong>{' '}
-            {DIFFICULTY_LEVELS.map(
-              (level) => `${availableBankCounts[level]} ${level}`
-            ).join(' · ')}{' · '}
-            {availableBankCounts.mixed} mixed
-          </p>
+          <h3 id="availability-heading">Question Availability</h3>
           <div className={styles.availabilityGrid}>
-            {DIFFICULTY_LEVELS.map((level) => (
-              <div key={level} className={styles.availabilityCell}>
-                <span className={styles.meta}>{level}</span>
-                <strong>{availability.available_by_difficulty?.[level] ?? 0}</strong>
-                <span className={styles.meta}>
-                  questions · need {availability.required_by_difficulty?.[level] ?? 0}
-                </span>
-              </div>
-            ))}
-            <div className={styles.availabilityCell}>
-              <span className={styles.meta}>mixed</span>
-              <strong>{mixedQuestionCount}</strong>
-              <span className={styles.meta}>unclassified questions</span>
-            </div>
+            {DIFFICULTY_LEVELS.map((level) => {
+              const availableCount = availability.available_by_difficulty?.[level] ?? 0
+              const requiredCount = availability.required_by_difficulty?.[level] ?? 0
+              const missingCount = Math.max(0, requiredCount - availableCount)
+              const ready = missingCount === 0
+
+              return (
+                <div
+                  key={level}
+                  className={`${styles.availabilityCell} ${ready ? styles.availabilityReady : styles.availabilityShortage}`}
+                >
+                  <span className={styles.availabilityLevel}>{level}</span>
+                  <strong>{availableCount}</strong>
+                  <span className={styles.availabilityStatus}>
+                    <span aria-hidden="true">{ready ? '✓' : '✕'}</span>{' '}
+                    {ready ? 'Ready' : `${missingCount} more needed`}
+                  </span>
+                </div>
+              )
+            })}
           </div>
           {!availability.is_valid && availability.errors?.length > 0 && (
             <div className={styles.inlineErrors}>
@@ -596,8 +607,14 @@ export default function ExamAutoGenerationPanel({
               </ul>
             </div>
           )}
-          {availability.warnings?.length > 0 && (
-            <p className={styles.warningText}>{availability.warnings.join(' ')}</p>
+          {(noSpareQuestionWarning || otherAvailabilityWarnings.length > 0) && (
+            <div className={styles.availabilityWarning} role="status">
+              <span aria-hidden="true">⚠</span>
+              <div>
+                {noSpareQuestionWarning && <p>{noSpareQuestionWarning}</p>}
+                {otherAvailabilityWarnings.map((message) => <p key={message}>{message}</p>)}
+              </div>
+            </div>
           )}
         </section>
       )}

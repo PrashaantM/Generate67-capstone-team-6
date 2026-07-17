@@ -253,6 +253,13 @@ it('saves an unsaved draft before following a breadcrumb link away from the buil
   expect(await screen.findByRole('heading', { name: 'Courses list opened' })).toBeInTheDocument()
 })
 
+it('opens the requested review tab without leaving the builder workflow', async () => {
+  renderBuilder('/exams/5/build?step=review')
+
+  expect(await screen.findByRole('heading', { name: 'Finalization requirements' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Order and Finalize/ })).toBeInTheDocument()
+})
+
 it('opens exam parameter controls from the builder route', async () => {
   fetchExamConstructionConfig.mockResolvedValue({
     data: {
@@ -370,7 +377,7 @@ it('previews the saved exam and requires acknowledgement before finalizing', asy
 
   expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
   expect(screen.getByText('1 question')).toBeInTheDocument()
-  expect(screen.getByText('2 total marks')).toBeInTheDocument()
+  expect(screen.getByText('2 / 2 total marks')).toBeInTheDocument()
   expect(screen.getByText('Answer all questions.')).toBeInTheDocument()
   expect(screen.getByText('First answer')).toBeInTheDocument()
   expect(screen.getByText('Second answer')).toBeInTheDocument()
@@ -392,22 +399,26 @@ it('previews the saved exam and requires acknowledgement before finalizing', asy
   expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
-it('saves unsaved question changes before opening the final preview', async () => {
+it('saves unsaved question changes without overwriting the target total', async () => {
   renderBuilder()
   await openReviewStep()
 
   fireEvent.change(screen.getByLabelText('Marks for Existing question'), {
     target: { value: '4' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Preview & Finalize' }))
+  expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
 
-  expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
-  expect(reorderExamQuestions).toHaveBeenCalled()
-  expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
-    marks: 4,
-    is_mandatory: false,
+  await waitFor(() => {
+    expect(reorderExamQuestions).toHaveBeenCalled()
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+      marks: 4,
+      is_mandatory: false,
+    })
   })
-  expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 4 })
+  expect(screen.queryByRole('heading', { name: 'Midterm Exam' })).not.toBeInTheDocument()
+  expect(screen.getByText('Match assigned marks to the Exam Details target (2).')).toBeInTheDocument()
+  expect(updateExam).not.toHaveBeenCalledWith('5', { total_marks: 4 })
 })
 
 it('returns from the final preview without changing exam status', async () => {
@@ -534,9 +545,7 @@ it('saves updated marks for the draft', async () => {
     marks: 4,
     is_mandatory: false,
   })
-  expect(updateExam).toHaveBeenCalledWith('5', {
-    total_marks: 4,
-  })
+  expect(updateExam).not.toHaveBeenCalledWith('5', { total_marks: 4 })
   expect(await screen.findByText('Exam draft saved.')).toBeInTheDocument()
 })
 

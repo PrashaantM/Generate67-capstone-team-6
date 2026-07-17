@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
@@ -71,9 +71,12 @@ function renumberQuestions (questions) {
 export default function ExamBuilderPage () {
   const navigate = useNavigate()
   const { examId } = useParams()
+  const [searchParams] = useSearchParams()
   const validExamId = /^\d+$/.test(examId || '')
 
-  const [activeStep, setActiveStep] = useState('select')
+  const [activeStep, setActiveStep] = useState(
+    searchParams.get('step') === 'review' ? 'review' : 'select'
+  )
   const [selectionMode, setSelectionMode] = useState('manual')
   const [courseId, setCourseId] = useState(null)
   const [examDetails, setExamDetails] = useState(null)
@@ -102,6 +105,8 @@ export default function ExamBuilderPage () {
     [attachedQuestions]
   )
 
+  const targetTotalMarks = Number(examDetails?.total_marks || 0)
+
   const finalizationRequirements = useMemo(() => {
     const hasQuestions = attachedQuestions.length > 0
     const hasValidQuestions = hasQuestions && attachedQuestions.every(
@@ -110,6 +115,7 @@ export default function ExamBuilderPage () {
     const hasCompleteOrder = hasQuestions && attachedQuestions.every(
       (question, index) => Number(question.question_number) === index + 1
     )
+    const hasMatchingTotalMarks = hasQuestions && totalMarks === targetTotalMarks
 
     return [
       {
@@ -127,8 +133,13 @@ export default function ExamBuilderPage () {
         label: 'Keep a complete question order starting at 1.',
         met: hasCompleteOrder,
       },
+      {
+        key: 'total-marks',
+        label: `Match assigned marks to the Exam Details target (${targetTotalMarks}).`,
+        met: hasMatchingTotalMarks,
+      },
     ]
-  }, [attachedQuestions])
+  }, [attachedQuestions, targetTotalMarks, totalMarks])
 
   const canFinalize = finalizationRequirements.every(requirement => requirement.met)
 
@@ -280,15 +291,6 @@ export default function ExamBuilderPage () {
         ...attachedQuestions,
         ...response.data,
       ])
-      const savedTotalMarks = savedQuestions.reduce(
-        (sum, question) => sum + Number(question.marks || 0),
-        0
-      )
-
-      await updateExam(examId, {
-        total_marks: savedTotalMarks,
-      })
-
       setAttachedQuestions(savedQuestions)
       const attachedIds = new Set(response.data.map(question => question.question_id))
       setAvailableQuestions(current =>
@@ -388,15 +390,6 @@ export default function ExamBuilderPage () {
       const savedQuestions = sortByQuestionNumber(
         updatedRows.map(response => response.data)
       )
-      const savedTotalMarks = savedQuestions.reduce(
-        (sum, question) => sum + Number(question.marks || 0),
-        0
-      )
-
-      await updateExam(examId, {
-        total_marks: savedTotalMarks,
-      })
-
       setAttachedQuestions(savedQuestions)
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
@@ -704,7 +697,7 @@ export default function ExamBuilderPage () {
               onError={message => {
                 setError(getAutoGenerationErrorMessage(message))
               }}
-              onConfigureParameters={() => setShowParameters(true)}
+              targetTotalMarks={targetTotalMarks}
               disabled={saving}
             />
           )}
@@ -719,7 +712,7 @@ export default function ExamBuilderPage () {
               <p>Review order, marks, mandatory questions, and removals.</p>
             </div>
             <span>
-              {attachedQuestions.length} attached · {totalMarks} marks ·{' '}
+              {attachedQuestions.length} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
               {draftDirty ? 'Unsaved changes' : 'Saved'}
             </span>
           </div>
@@ -885,7 +878,7 @@ export default function ExamBuilderPage () {
                 {attachedQuestions.length}{' '}
                 {attachedQuestions.length === 1 ? 'question' : 'questions'}
               </strong>
-              <span>{totalMarks} total marks</span>
+              <span>{totalMarks} / {targetTotalMarks} total marks</span>
             </div>
           </div>
 
