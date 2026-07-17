@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
 import { fetchExam } from '../api/exams'
 import { getBackendErrorMessage } from '../api/client'
@@ -14,6 +14,8 @@ export default function ExamDetailPage() {
   const [exam, setExam] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const actionsRef = useRef(null)
 
   const loadExam = useCallback(async () => {
     setLoading(true)
@@ -32,6 +34,30 @@ export default function ExamDetailPage() {
   useEffect(() => {
     loadExam()
   }, [loadExam])
+
+  useEffect(() => {
+    if (!actionsOpen) return undefined
+
+    const handlePointerDown = (event) => {
+      if (!actionsRef.current?.contains(event.target)) {
+        setActionsOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setActionsOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [actionsOpen])
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -60,12 +86,58 @@ export default function ExamDetailPage() {
           <span className={styles.breadcrumbSeparator}>{'>'}</span>
           <span className={styles.breadcrumbCurrent}>{exam.exam_title}</span>
         </nav>
-        <h1 className={styles.title}>{exam.exam_title}</h1>
-        <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
-        <p className={styles.meta}>
-          Status: <StatusBadge status={exam.status} />
-          {exam.exam_date ? ` · Date: ${new Date(exam.exam_date).toLocaleDateString()}` : ''}
-        </p>
+        <div className={styles.headerMain}>
+          <div className={styles.headerCopy}>
+            <h1 className={styles.title}>{exam.exam_title}</h1>
+            <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
+            <p className={styles.meta}>
+              Status: <StatusBadge status={exam.status} />
+              {exam.exam_date ? ` · Date: ${new Date(exam.exam_date).toLocaleDateString()}` : ''}
+            </p>
+          </div>
+
+          {exam.status === 'finalized' && (
+            <div className={styles.actionsMenu} ref={actionsRef}>
+              <button
+                type="button"
+                className={styles.actionsTrigger}
+                aria-haspopup="menu"
+                aria-expanded={actionsOpen}
+                onClick={() => setActionsOpen((open) => !open)}
+              >
+                Actions
+                <span
+                  className={`${styles.actionsChevron}${actionsOpen ? ` ${styles.actionsChevronOpen}` : ''}`}
+                  aria-hidden="true"
+                >
+                  ▾
+                </span>
+              </button>
+
+              {actionsOpen && (
+                <div className={styles.actionsDropdown} role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.actionsItem}
+                    onClick={() => {
+                      setActionsOpen(false)
+                      navigate(`/exams/${examId}/results/upload`, {
+                        state: {
+                          examTitle: exam.exam_title,
+                          offering: exam.offering_context || null,
+                        },
+                      })
+                    }}
+                  >
+                    Upload Results
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         {exam.status === 'draft' && (
           <div className={styles.headerActions}>
             <button
@@ -78,25 +150,6 @@ export default function ExamDetailPage() {
             <p className={styles.finalizeHint}>
               Finalize this exam before uploading results. Preview and lock its
               structure in the builder first.
-            </p>
-          </div>
-        )}
-        {exam.status === 'finalized' && (
-          <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.finalizeButton}
-              onClick={() => navigate(`/exams/${examId}/results/upload`, {
-                state: {
-                  examTitle: exam.exam_title,
-                  offering: exam.offering_context || null,
-                },
-              })}
-            >
-              Upload Results
-            </button>
-            <p className={styles.finalizeHint}>
-              Upload student responses for this finalized exam.
             </p>
           </div>
         )}
