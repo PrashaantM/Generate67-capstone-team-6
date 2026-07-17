@@ -291,6 +291,71 @@ describe('ExamListView Component', () => {
     expect(screen.queryByRole('menuitem', { name: 'Archive Math Final' })).not.toBeInTheDocument()
   })
 
+  it('opens results upload from a finalized exam with selected route context', async () => {
+    api.fetchExams.mockResolvedValue({
+      data: [{
+        ...EXAM,
+        status: 'finalized',
+        course_code: 'COSC 499',
+        offering_section: '001',
+        offering_term: 'Summer',
+        offering_year: 2026,
+      }],
+    })
+
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    openMenu('Math Final')
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Upload Results for Math Final' })
+    )
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/exams/101/results/upload',
+      {
+        state: {
+          examTitle: 'Math Final',
+          offering: 'COSC 499 · Section 001 · Summer 2026',
+        },
+      }
+    )
+  })
+
+  it('explains why results upload is unavailable for a draft exam', async () => {
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    openMenu('Math Final')
+
+    const unavailableAction = screen.getByRole('menuitem', {
+      name: 'Upload Results unavailable for Math Final: finalize exam first',
+    })
+
+    expect(unavailableAction).toBeDisabled()
+    expect(unavailableAction).toHaveTextContent(
+      'Upload Results — Finalize exam first'
+    )
+  })
+
+  it('does not expose results upload when exam access is unauthorized', async () => {
+    api.fetchExams.mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: { detail: 'You do not have access to these exams.' },
+      },
+    })
+
+    renderWithRouter(<ExamListView />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You do not have access to these exams.'
+    )
+    expect(
+      screen.queryByRole('menuitem', { name: /Upload Results/i })
+    ).not.toBeInTheDocument()
+  })
+
   it('shows View Exam Details for finalized exams and navigates to detail', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{ ...EXAM, status: 'finalized' }],

@@ -1,6 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchExam } from '../api/exams'
@@ -40,6 +40,19 @@ const FINALIZED_EXAM = {
   offering_section: 'A',
   offering_term: 'Fall',
   offering_year: 2026,
+  offering_context: 'Intro to CS · Section A · Fall 2026',
+}
+
+function SelectedResultsUpload() {
+  const location = useLocation()
+
+  return (
+    <div>
+      <p>Selected exam results upload</p>
+      <p data-testid="selected-exam-title">{location.state?.examTitle}</p>
+      <p data-testid="selected-offering">{location.state?.offering}</p>
+    </div>
+  )
 }
 
 function renderPage() {
@@ -48,7 +61,10 @@ function renderPage() {
       <Routes>
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
         <Route path="/exams/:examId/build" element={<p>Exam builder finalization</p>} />
-        <Route path="/exams/:examId/results/upload" element={<p>Selected exam results upload</p>} />
+        <Route
+          path="/exams/:examId/results/upload"
+          element={<SelectedResultsUpload />}
+        />
       </Routes>
     </MemoryRouter>
   )
@@ -81,10 +97,44 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
   })
 
-  it('opens results upload from a finalized exam', async () => {
+  it('opens results upload from a finalized exam with selected context', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Upload Results' }))
+
     expect(await screen.findByText('Selected exam results upload')).toBeInTheDocument()
+    expect(screen.getByTestId('selected-exam-title')).toHaveTextContent('Midterm A')
+    expect(screen.getByTestId('selected-offering')).toHaveTextContent(
+      'Intro to CS · Section A · Fall 2026'
+    )
+  })
+
+  it('explains that a draft exam must be finalized before results upload', async () => {
+    fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
+
+    renderPage()
+
+    expect(
+      await screen.findByText(/Finalize this exam before uploading results/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Upload Results' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not expose results upload when exam access is unauthorized', async () => {
+    fetchExam.mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: { detail: 'You do not have access to this exam.' },
+      },
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('You do not have access to this exam.')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Upload Results' })
+    ).not.toBeInTheDocument()
   })
 
   it('sends draft exams to the canonical builder finalization flow', async () => {
