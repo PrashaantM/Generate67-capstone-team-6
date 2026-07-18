@@ -309,14 +309,6 @@ export default function QuestionForm ({
                       onChange={() => toggleCorrect(index)}
                       aria-label={`Mark option ${label} as correct`}
                     />
-
-                    {correct.includes(index) ? (
-                      <span className={styles.correctBadge}>
-                        Correct
-                      </span>
-                    ) : (
-                      <span className={styles.correctBadgePlaceholder} aria-hidden="true" />
-                    )}
                   </div>
 
                   <button
