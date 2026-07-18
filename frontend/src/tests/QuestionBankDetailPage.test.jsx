@@ -361,27 +361,76 @@ describe('QuestionBankDetailPage', () => {
     expect(headerButtons[1]).toBe(createButton)
   })
 
-  it('does not import until a file is selected', async () => {
+  function selectQuestionFile(content, filename = 'questions.csv') {
+    const file = new File([content], filename, { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText('Question import CSV file'), {
+      target: { files: [file] },
+    })
+    return file
+  }
+
+  it('opens an import panel showing the destination bank and does not import until a file is selected', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
     fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
 
+    expect(screen.getByText(/Importing into:/)).toHaveTextContent('Midterm Bank')
+    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
-  it('imports csv successfully and reloads questions', async () => {
+  it('shows a preview of the parsed question fields after a file is selected', async () => {
     renderPage()
     await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
 
-    const file = new File(
-      ['prompt,option_a,option_b,correct\nQ?,yes,no,A\n'],
-      'questions.csv',
-      { type: 'text/csv' }
+    selectQuestionFile('prompt,option_a,option_b,correct\nWhat is 2+2?,3,4,B\n')
+
+    expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Questions' })).not.toBeDisabled()
+  })
+
+  it('marks invalid rows with an explanation and does not silently import them', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
+
+    selectQuestionFile('prompt,option_a,option_b,correct\n,3,4,Z\n')
+
+    expect(await screen.findByText(/Missing required field: prompt/)).toBeInTheDocument()
+    expect(screen.getByText(/Correct answer Z does not match any option/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
+    expect(importQuestionsCsv).not.toHaveBeenCalled()
+  })
+
+  it('lets a user cancel the import without saving', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
+
+    selectQuestionFile('prompt,option_a,option_b,correct\nWhat is 2+2?,3,4,B\n')
+    await screen.findByText('What is 2+2?')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByText('What is 2+2?')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Question' })).toBeInTheDocument()
+    expect(importQuestionsCsv).not.toHaveBeenCalled()
+  })
+
+  it('imports csv successfully, reloads questions, and reports imported/rejected counts', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
+
+    const file = selectQuestionFile(
+      'prompt,option_a,option_b,correct\n' +
+      'What is 2+2?,3,4,B\n' +
+      'What is 3+3?,5,6,B\n'
     )
-    fireEvent.change(screen.getByLabelText('question import file'), {
-      target: { files: [file] },
-    })
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     await waitFor(() => {
       expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
@@ -389,30 +438,30 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
     expect(
-      await screen.findByText('Imported 2 question(s).')
+      await screen.findByText('Imported 2 question(s), 0 rejected.')
     ).toBeInTheDocument()
   })
 
-  it('shows single csv validation error with row number', async () => {
+  it('shows single csv validation error with row number from the backend', async () => {
     importQuestionsCsv.mockRejectedValueOnce({
       response: {
         data: {
           added: 0,
-          errors: [{ row: 3, message: 'Missing required field: prompt' }],
+          errors: [{ row: 3, message: 'A question with this prompt already exists' }],
         },
       },
     })
 
     renderPage()
     await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
 
-    const file = new File(['bad'], 'questions.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('question import file'), {
-      target: { files: [file] },
-    })
+    selectQuestionFile('prompt,option_a,option_b,correct\nWhat is 2+2?,3,4,B\n')
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(
-      await screen.findByText(/Row 3: Missing required field: prompt/)
+      await screen.findByText(/Row 3: A question with this prompt already exists/)
     ).toBeInTheDocument()
   })
 
@@ -426,11 +475,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
 
-    const file = new File(['csv'], 'questions.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('question import file'), {
-      target: { files: [file] },
-    })
+    selectQuestionFile('prompt,option_a,option_b,correct\nWhat is 2+2?,3,4,B\n')
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(
       await screen.findByText(/Question bank not found/i)
@@ -440,14 +489,14 @@ describe('QuestionBankDetailPage', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('shows multiple csv validation errors', async () => {
+  it('shows multiple csv validation errors from the backend', async () => {
     importQuestionsCsv.mockRejectedValueOnce({
       response: {
         data: {
           added: 0,
           errors: [
-            { row: 2, message: 'Missing required field: prompt' },
-            { row: 3, message: 'Invalid correct answer: Z' },
+            { row: 2, message: 'A question with this prompt already exists' },
+            { row: 3, message: 'A question with this prompt already exists' },
           ],
         },
       },
@@ -455,18 +504,15 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
 
-    const file = new File(['bad'], 'questions.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('question import file'), {
-      target: { files: [file] },
-    })
+    selectQuestionFile('prompt,option_a,option_b,correct\nWhat is 2+2?,3,4,B\n')
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(
-      await screen.findByText(/Row 2: Missing required field: prompt/)
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(/Row 3: Invalid correct answer: Z/)
-    ).toBeInTheDocument()
+      await screen.findAllByText(/A question with this prompt already exists/)
+    ).toHaveLength(2)
   })
 
   it('documents supported import formats in the UI', async () => {
@@ -474,5 +520,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.getByText('Supports CSV')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Import Question' }))
+    expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct/)).toBeInTheDocument()
   })
 })
