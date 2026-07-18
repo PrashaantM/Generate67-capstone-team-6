@@ -82,7 +82,7 @@ export default function EditableText({
     <Tag
       className={`${styles.display} ${disabled ? '' : styles.editable} ${className}`}
       onDoubleClick={startEditing}
-      title={disabled ? undefined : 'Double-click to edit'}
+      data-tooltip={disabled ? undefined : 'Double-click to edit'}
       tabIndex={disabled ? undefined : 0}
       onKeyDown={
         disabled

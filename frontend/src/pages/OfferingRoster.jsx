@@ -26,6 +26,13 @@ const EMPTY_FORM = {
   email: '',
 }
 
+function formatEnrolledDate(value) {
+  if (!value) return 'Unknown'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Unknown'
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 export default function OfferingRoster() {
   const { offeringId } = useParams()
   const [searchParams] = useSearchParams()
@@ -471,9 +478,7 @@ export default function OfferingRoster() {
               <div className={previewTableStyles.wrapper}>
                 <div className={styles.emptyState}>No students on this roster yet.</div>
               </div>
-            ) : (
-              <p className={styles.editHint}>Double-click any field below to edit it.</p>
-            )}
+            ) : null}
             {!loading && students.length > 0 && (
               <div className={styles.rosterLayout}>
                 <div className={`${previewTableStyles.wrapper} ${styles.rosterTableWrapper}`}>
@@ -485,6 +490,7 @@ export default function OfferingRoster() {
                           <th>First Name</th>
                           <th>Last Name</th>
                           <th>Email</th>
+                          <th>Enrolled</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -519,6 +525,7 @@ export default function OfferingRoster() {
                               ariaLabel={`Email for ${student.first_name} ${student.last_name}`}
                               onSave={(value) => handleFieldSave(student, 'email', value)}
                             />
+                            <td className={styles.enrolledCell}>{formatEnrolledDate(student.enrolled_at)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -533,7 +540,7 @@ export default function OfferingRoster() {
                         type="button"
                         className={styles.removeIconButton}
                         onClick={() => handleRemove(student)}
-                        title="Remove Student"
+                        data-tooltip="Remove Student"
                         aria-label={`Remove ${student.first_name} ${student.last_name}`}
                       >
                         −

@@ -217,12 +217,6 @@
   margin: 8px 0 0 18px;
 }
 
-.editHint {
-  font-size: 12px;
-  color: var(--text-3);
-  margin: -4px 0 0;
-}
-
 .rosterLayout {
   display: flex;
   align-items: flex-start;
@@ -238,6 +232,18 @@
 .rosterTable td {
   height: 44px;
   box-sizing: border-box;
+}
+
+.rosterTable th {
+  resize: horizontal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 64px;
+  max-width: 480px;
+}
+
+.enrolledCell {
+  color: var(--text-2);
 }
 
 .removeColumn {
@@ -272,11 +278,39 @@
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
+  position: relative;
+  transition: background-color 60ms ease, color 60ms ease;
 }
 
 .removeIconButton:hover {
   background: var(--red);
   color: #fff;
+}
+
+.removeIconButton[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translate(-50%, -6px);
+  background: var(--text);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease, visibility 0ms linear 100ms;
+  z-index: 20;
+}
+
+.removeIconButton[data-tooltip]:hover::before {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 100ms ease 120ms, visibility 0ms linear 120ms;
 }
 
 .emptyState {
