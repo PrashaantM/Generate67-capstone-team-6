@@ -17,7 +17,7 @@ import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
-import { buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
+import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
 function getErrorMessage (error) {
@@ -238,13 +238,16 @@ export default function QuestionBankDetailPage () {
     setError('')
     setSuccess('')
     Papa.parse(file, {
-      header: true,
+      header: false,
       skipEmptyLines: true,
       complete: (results) => {
+        const [headerRow, ...dataRows] = results.data
+        const headers = headerRow || []
+        const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
         setCsvPreview({
-          headers: results.meta.fields || [],
-          rows: results.data,
-          totalRowCount: results.data.length,
+          headers,
+          rows,
+          totalRowCount: rows.length,
         })
       },
       error: () => setCsvPreview(null),
@@ -305,7 +308,7 @@ export default function QuestionBankDetailPage () {
     [csvPreview]
   )
   const csvRowResults = useMemo(
-    () => (csvPreview ? validateQuestionRows(csvPreview.rows) : []),
+    () => (csvPreview ? validateQuestionRows(csvPreview.rows, csvPreview.headers) : []),
     [csvPreview]
   )
   const hasBlockingCsvErrors =

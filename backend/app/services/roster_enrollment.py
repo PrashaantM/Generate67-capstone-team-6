@@ -198,12 +198,16 @@ async def update_student(
     db: Any,
     offering_id: int,
     student_id: int,
+    instructor_id: int,
     payload: StudentUpdateInput,
 ) -> dict:
     """
     Update a student's profile fields, enforcing the same uniqueness rules as
-    enrollment. The `student` table is shared across offerings, so this edit
-    is visible on every roster the student appears on.
+    enrollment. The `student` table is shared across offerings, so edits here
+    would otherwise be visible on every roster the student appears on. To
+    keep one instructor from silently overwriting how a student's identity
+    shows up on another instructor's roster, the edit is blocked whenever the
+    student is enrolled in any offering owned by a different instructor.
     """
     enrolled = await db.fetchrow(
         """
@@ -217,6 +221,28 @@ async def update_student(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Student not found on this roster",
+        )
+
+    other_instructor_enrollment = await db.fetchrow(
+        """
+        SELECT 1
+        FROM offering_roster r
+        JOIN course_offering co ON co.offering_id = r.offering_id
+        JOIN course c ON c.course_id = co.course_id
+        WHERE r.student_id = $1
+          AND c.created_by_user_id != $2
+        LIMIT 1
+        """,
+        student_id,
+        instructor_id,
+    )
+    if other_instructor_enrollment is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This student is enrolled in an offering owned by another "
+                "instructor, so shared profile fields cannot be edited here"
+            ),
         )
 
     current = await db.fetchrow(

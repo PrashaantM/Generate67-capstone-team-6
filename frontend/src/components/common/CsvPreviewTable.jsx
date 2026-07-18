@@ -14,8 +14,8 @@ export default function CsvPreviewTable ({ headers, rows, totalRowCount, maxRows
           <thead>
             <tr>
               {previewMeta && <th>Row</th>}
-              {headers.map(header => (
-                <th key={header}>{header}</th>
+              {headers.map((header, headerIndex) => (
+                <th key={`${header}-${headerIndex}`}>{header}</th>
               ))}
               {previewMeta && <th>Issues</th>}
             </tr>
@@ -27,8 +27,8 @@ export default function CsvPreviewTable ({ headers, rows, totalRowCount, maxRows
               return (
                 <tr key={rowIndex} className={hasErrors ? styles.invalidRow : undefined}>
                   {meta && <td>{meta.rowNumber}</td>}
-                  {headers.map(header => (
-                    <td key={header}>{row[header]}</td>
+                  {headers.map((header, headerIndex) => (
+                    <td key={`${header}-${headerIndex}`}>{row[header]}</td>
                   ))}
                   {meta && (
                     <td className={hasErrors ? styles.issueCell : undefined}>

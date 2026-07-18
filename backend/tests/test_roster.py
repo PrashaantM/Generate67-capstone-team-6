@@ -429,6 +429,8 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                return None
             if "created_by_user_id" in query:
                 requested_user_id = args[1] if len(args) > 1 else None
 
@@ -527,6 +529,8 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                return None
             if "created_by_user_id" in query:
                 requested_user_id = args[1] if len(args) > 1 else None
 
@@ -569,6 +573,8 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                return None
             if "created_by_user_id" in query:
                 requested_user_id = args[1] if len(args) > 1 else None
 
@@ -640,6 +646,51 @@ class TestUpdateRosterEntry:
             )
 
         assert response.status_code == 404
+
+    def test_update_rejects_student_shared_with_other_instructor_offering(self, client):
+        """
+        Ada is enrolled on offering 10 (owned by instructor 2, the caller) and
+        also on offering 20 (owned by instructor 99). Because the `student`
+        row is shared globally, instructor 2 must not be able to edit Ada's
+        identity fields here, since that edit would also change what
+        instructor 99 sees on offering 20's roster.
+        """
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                # Ada (student_id=5) is also enrolled on offering 20, owned
+                # by a different instructor (99), so instructor 2 (the
+                # caller) must be blocked from editing her shared fields.
+                return {"?column?": 1}
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"first_name": "Grace"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "another" in response.json()["detail"]
 
 
 class TestRemoveRosterEntry:

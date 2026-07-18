@@ -442,6 +442,7 @@ async def update_roster_entry(
             db,
             offering_id,
             student_id,
+            int(current_user["sub"]),
             StudentUpdateInput(
                 student_number=payload.student_number,
                 first_name=payload.first_name,
