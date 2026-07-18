@@ -37,6 +37,7 @@ class QuestionBankResponse(QuestionBankBase):
     topics: list[str] | None = None
     learning_outcomes: list[str] | None = None
     is_assigned: bool | None = None
+    source_bank_id: int | None = None
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
@@ -96,6 +97,18 @@ class QuestionBankUpdate(BaseModel):
         if all(v is None for v in (self.bank_name, self.description, self.status)):
             raise ValueError("At least one field must be provided")
         return self
+
+class QuestionBankDuplicateRequest(BaseModel):
+    new_name: str = Field(min_length=1, max_length=200)
+    target_course_id: int = Field(..., gt=0)
+
+    @field_validator("new_name")
+    @classmethod
+    def new_name_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
 
 class QuestionBankMeta(BaseModel):
     difficulty: str | None = None

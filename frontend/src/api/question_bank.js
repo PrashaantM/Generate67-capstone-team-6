@@ -13,6 +13,10 @@ export function fetchSharedBanks() {
   return client.get(`/banks/shared`)
 }
 
+export function duplicateQuestionBank(bankId, { new_name, target_course_id }) {
+  return client.post(`/banks/${bankId}/duplicate`, { new_name, target_course_id })
+}
+
 export function createQuestionBank(questionBankCreate){
   return client.post(`/banks`, questionBankCreate)
 }

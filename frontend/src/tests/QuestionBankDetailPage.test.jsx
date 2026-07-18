@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,8 +17,18 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
-import { fetchQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings } from '../api/courses'
+import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+
+const mockNavigate = vi.fn()
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  }
+})
 
 vi.mock('../api/client', () => ({
   archiveQuestion: vi.fn(),
@@ -32,10 +43,12 @@ vi.mock('../api/client', () => ({
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBank: vi.fn(),
+  duplicateQuestionBank: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
   fetchCourseOfferings: vi.fn(),
+  fetchCourses: vi.fn(),
 }))
 
 vi.mock('../components/questions/QuestionForm', async () => {
@@ -131,6 +144,14 @@ beforeEach(() => {
     data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank' },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
+  fetchCourses.mockResolvedValue({
+    data: [
+      { course_id: 1, course_name: 'Data Structures', status: 'active' },
+      { course_id: 2, course_name: 'Archived Course', status: 'archived' },
+    ],
+  })
+  duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -497,6 +518,7 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Import Question' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
   })
 
   it('shows edit controls and no banner for owners', async () => {
@@ -532,5 +554,145 @@ describe('QuestionBankDetailPage', () => {
     })
     expect(screen.queryByRole('button', { name: 'Import Question' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  })
+
+  describe('duplicate dialog', () => {
+    function submitDuplicateButton () {
+      const dialog = screen.getByText('Duplicate Question Bank').closest('div')
+      return within(dialog).getByRole('button', { name: 'Duplicate' })
+    }
+
+    it('shows the Duplicate action on a read-only shared bank', async () => {
+      fetchQuestionBank.mockResolvedValue({
+        data: {
+          bank_id: 7,
+          course_id: 3,
+          bank_name: 'Midterm Bank',
+          course_name: 'Data Structures',
+          is_owner: false,
+        },
+      })
+
+      renderPage()
+      await screen.findByText('Existing question')
+
+      expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
+    })
+
+    it('pre-fills the name and only lists active courses', async () => {
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+
+      expect(await screen.findByText('Duplicate Question Bank')).toBeInTheDocument()
+      expect(screen.getByLabelText('New bank name')).toHaveValue('Midterm Bank (Copy)')
+
+      await waitFor(() => expect(fetchCourses).toHaveBeenCalled())
+      expect(
+        await screen.findByRole('option', { name: 'Data Structures' })
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Archived Course' })).not.toBeInTheDocument()
+    })
+
+    it('cancel closes the dialog without sending a request', async () => {
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await screen.findByText('Duplicate Question Bank')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByText('Duplicate Question Bank')).not.toBeInTheDocument()
+      expect(duplicateQuestionBank).not.toHaveBeenCalled()
+    })
+
+    it('submits the name and selected course to the API', async () => {
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await screen.findByText('Duplicate Question Bank')
+      await waitFor(() => expect(fetchCourses).toHaveBeenCalled())
+
+      fireEvent.change(screen.getByLabelText('New bank name'), {
+        target: { value: 'A Great Copy' },
+      })
+      fireEvent.change(screen.getByLabelText('Target course'), {
+        target: { value: '1' },
+      })
+      fireEvent.click(submitDuplicateButton())
+
+      await waitFor(() => {
+        expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
+          new_name: 'A Great Copy',
+          target_course_id: 1,
+        })
+      })
+    })
+
+    it('shows a loading state while the request is in flight', async () => {
+      let resolveDuplicate
+      duplicateQuestionBank.mockReturnValue(
+        new Promise(resolve => { resolveDuplicate = resolve })
+      )
+
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await screen.findByText('Duplicate Question Bank')
+      await waitFor(() => expect(fetchCourses).toHaveBeenCalled())
+
+      fireEvent.change(screen.getByLabelText('Target course'), { target: { value: '1' } })
+      fireEvent.click(submitDuplicateButton())
+
+      expect(await screen.findByRole('button', { name: 'Duplicating...' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+
+      resolveDuplicate({ data: { bank_id: 99 } })
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalled())
+    })
+
+    it('shows a 409 name conflict inline and keeps the dialog open', async () => {
+      duplicateQuestionBank.mockRejectedValue({
+        response: { status: 409, data: { detail: 'A question bank with this name already exists for this course' } },
+      })
+
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await screen.findByText('Duplicate Question Bank')
+      await waitFor(() => expect(fetchCourses).toHaveBeenCalled())
+
+      fireEvent.change(screen.getByLabelText('Target course'), { target: { value: '1' } })
+      fireEvent.click(submitDuplicateButton())
+
+      expect(
+        await screen.findByText('A question bank with this name already exists for this course')
+      ).toBeInTheDocument()
+      expect(screen.getByText('Duplicate Question Bank')).toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('navigates to the new bank detail route on success', async () => {
+      duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 42 } })
+
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await screen.findByText('Duplicate Question Bank')
+      await waitFor(() => expect(fetchCourses).toHaveBeenCalled())
+
+      fireEvent.change(screen.getByLabelText('Target course'), { target: { value: '1' } })
+      fireEvent.click(submitDuplicateButton())
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/banks/42')
+      })
+    })
   })
 })

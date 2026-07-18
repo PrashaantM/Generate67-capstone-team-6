@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveQuestion,
   createQuestion,
@@ -7,8 +7,8 @@ import {
   importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
-import { fetchQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings } from '../api/courses'
+import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionTags from '../components/questions/QuestionTags'
 import { useSetPageMeta } from '../components/Layout'
@@ -64,6 +64,7 @@ function toFormValues (question) {
 
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
   const [bank, setBank] = useState(null)
@@ -78,6 +79,13 @@ export default function QuestionBankDetailPage () {
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
   const fileInputRef = useRef(null)
+  const [duplicateOpen, setDuplicateOpen] = useState(false)
+  const [duplicateName, setDuplicateName] = useState('')
+  const [duplicateCourseId, setDuplicateCourseId] = useState('')
+  const [duplicateCourses, setDuplicateCourses] = useState([])
+  const [duplicating, setDuplicating] = useState(false)
+  const [duplicateNameError, setDuplicateNameError] = useState('')
+  const [duplicateError, setDuplicateError] = useState('')
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
@@ -258,6 +266,48 @@ export default function QuestionBankDetailPage () {
     }
   }
 
+  function openDuplicateDialog () {
+    setDuplicateName(`${bankName} (Copy)`)
+    setDuplicateCourseId('')
+    setDuplicateNameError('')
+    setDuplicateError('')
+    setDuplicateOpen(true)
+    fetchCourses()
+      .then(res => setDuplicateCourses(res.data.filter(course => course.status === 'active')))
+      .catch(() => setDuplicateCourses([]))
+  }
+
+  function closeDuplicateDialog () {
+    if (duplicating) return
+    setDuplicateOpen(false)
+  }
+
+  async function handleDuplicateSubmit (event) {
+    event.preventDefault()
+    if (duplicating || !duplicateCourseId) return
+
+    setDuplicating(true)
+    setDuplicateNameError('')
+    setDuplicateError('')
+
+    try {
+      const response = await duplicateQuestionBank(bankId, {
+        new_name: duplicateName,
+        target_course_id: Number(duplicateCourseId),
+      })
+      navigate(`/banks/${response.data.bank_id}`)
+    } catch (requestError) {
+      const message = getErrorMessage(requestError)
+      if (requestError.response?.status === 409) {
+        setDuplicateNameError(message)
+      } else {
+        setDuplicateError(message)
+      }
+    } finally {
+      setDuplicating(false)
+    }
+  }
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -294,35 +344,47 @@ export default function QuestionBankDetailPage () {
           <h1>{bankName}</h1>
         </div>
 
-        {!formOpen && isOwner && (
+        {!formOpen && (
           <div className={styles.headerActions}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              aria-label="question import file"
-              className={styles.hiddenFileInput}
-              disabled={!validBankId || importing}
-              onChange={handleFileSelected}
-            />
+            {isOwner && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-label="question import file"
+                  className={styles.hiddenFileInput}
+                  disabled={!validBankId || importing}
+                  onChange={handleFileSelected}
+                />
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={openImportPicker}
+                  disabled={!validBankId || importing || saving}
+                >
+                  {importing ? 'Importing…' : 'Import Question'}
+                </button>
+                <span className={styles.importHint}>
+                  Supports CSV
+                </span>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={openCreateForm}
+                  disabled={!validBankId || saving || importing}
+                >
+                  Create Question
+                </button>
+              </>
+            )}
             <button
               type="button"
               className={styles.secondary}
-              onClick={openImportPicker}
-              disabled={!validBankId || importing || saving}
+              onClick={openDuplicateDialog}
+              disabled={!validBankId}
             >
-              {importing ? 'Importing…' : 'Import Question'}
-            </button>
-            <span className={styles.importHint}>
-              Supports CSV
-            </span>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={openCreateForm}
-              disabled={!validBankId || saving || importing}
-            >
-              Create Question
+              Duplicate
             </button>
           </div>
         )}
@@ -484,6 +546,64 @@ export default function QuestionBankDetailPage () {
               />
             </article>
           ))}
+        </div>
+      )}
+
+      {duplicateOpen && (
+        <div className={styles.overlay}>
+          <div className={styles.dialog}>
+            <h2>Duplicate Question Bank</h2>
+            <form onSubmit={handleDuplicateSubmit}>
+              <label htmlFor="duplicate-name">New bank name</label>
+              <input
+                id="duplicate-name"
+                type="text"
+                value={duplicateName}
+                onChange={event => setDuplicateName(event.target.value)}
+                disabled={duplicating}
+              />
+              {duplicateNameError && (
+                <p className={styles.fieldError}>{duplicateNameError}</p>
+              )}
+
+              <label htmlFor="duplicate-course">Target course</label>
+              <select
+                id="duplicate-course"
+                value={duplicateCourseId}
+                onChange={event => setDuplicateCourseId(event.target.value)}
+                disabled={duplicating}
+              >
+                <option value="">Select a course</option>
+                {duplicateCourses.map(course => (
+                  <option key={course.course_id} value={course.course_id}>
+                    {course.course_name}
+                  </option>
+                ))}
+              </select>
+
+              {duplicateError && (
+                <p className={styles.error} role="alert">{duplicateError}</p>
+              )}
+
+              <div className={styles.dialogActions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={closeDuplicateDialog}
+                  disabled={duplicating}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={styles.primary}
+                  disabled={duplicating || !duplicateCourseId}
+                >
+                  {duplicating ? 'Duplicating...' : 'Duplicate'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

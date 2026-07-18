@@ -18,6 +18,7 @@ import {
   assignBankToOffering,
   removeBankFromOffering,
   fetchSharedBanks,
+  duplicateQuestionBank,
 } from '../api/question_bank'
 
 beforeEach(() => {
@@ -70,5 +71,18 @@ describe('question_bank api client', () => {
 
     expect(mockGet).toHaveBeenCalledWith('/banks/shared')
     expect(result).toEqual({ data: banks })
+  })
+
+  it('duplicateQuestionBank posts the new name and target course', async () => {
+    const created = { bank_id: 42, bank_name: 'Copy' }
+    mockPost.mockResolvedValueOnce({ data: created })
+
+    const result = await duplicateQuestionBank(7, { new_name: 'Copy', target_course_id: 3 })
+
+    expect(mockPost).toHaveBeenCalledWith('/banks/7/duplicate', {
+      new_name: 'Copy',
+      target_course_id: 3,
+    })
+    expect(result).toEqual({ data: created })
   })
 })

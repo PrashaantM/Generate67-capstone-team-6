@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth_utils import require_instructor
 from app.routers.courses import ensure_course_is_active
+from app.routers.questions import _recalculate_bank_stats
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
     QuestionBankDetailResponse,
+    QuestionBankDuplicateRequest,
     QuestionBankResponse,
     QuestionBankQuestionCreate,
     QuestionBankQuestionResponse,
@@ -261,6 +263,155 @@ async def get_question_bank(
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     return dict(row)
+
+
+@router.post("/{bank_id}/duplicate", response_model=QuestionBankResponse, status_code=201)
+async def duplicate_question_bank(
+    bank_id: int,
+    payload: QuestionBankDuplicateRequest,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Deep-copy a bank (any owner, any status) into one of the requester's own courses."""
+
+    user_id = int(current_user["sub"])
+
+    source_bank = await db.fetchrow(
+        """
+        SELECT bank_id, description, difficulty, topics, learning_outcomes
+        FROM question_bank
+        WHERE bank_id = $1
+        """,
+        bank_id,
+    )
+
+    if not source_bank:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    question_count = await db.fetchval(
+        "SELECT COUNT(*) FROM question_bank_question WHERE bank_id = $1",
+        bank_id,
+    )
+
+    if not question_count:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot duplicate a question bank with no questions",
+        )
+
+    await verify_course_owner(
+        db,
+        payload.target_course_id,
+        user_id,
+        require_active=True,
+    )
+
+    await ensure_question_bank_name_is_unique(
+        db,
+        payload.target_course_id,
+        user_id,
+        payload.new_name,
+    )
+
+    async with db.transaction():
+        new_bank = await db.fetchrow(
+            """
+            INSERT INTO question_bank (
+                course_id, created_by_user_id, bank_name, description,
+                status, difficulty, topics, learning_outcomes, source_bank_id
+            )
+            VALUES ($1, $2, $3, $4, 'active', $5, $6, $7, $8)
+            RETURNING bank_id, course_id, created_by_user_id, bank_name, description,
+                      status, difficulty, topics, learning_outcomes, source_bank_id
+            """,
+            payload.target_course_id,
+            user_id,
+            payload.new_name,
+            source_bank["description"],
+            source_bank["difficulty"],
+            source_bank["topics"],
+            source_bank["learning_outcomes"],
+            bank_id,
+        )
+
+        source_questions = await db.fetch(
+            """
+            SELECT
+                qbq.source_label, qbq.source_exam_name, qbq.source_year, qbq.notes,
+                q.question_id, q.question_text, q.difficulty, q.topic, q.learning_outcome
+            FROM question_bank_question qbq
+            JOIN question q ON q.question_id = qbq.question_id
+            WHERE qbq.bank_id = $1
+            ORDER BY qbq.question_bank_question_id
+            """,
+            bank_id,
+        )
+
+        for source_question in source_questions:
+            new_question_id = await db.fetchval(
+                """
+                INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)
+                VALUES ($1, $2, $3, $4, 'active')
+                RETURNING question_id
+                """,
+                source_question["question_text"],
+                source_question["difficulty"],
+                source_question["topic"],
+                source_question["learning_outcome"],
+            )
+
+            answer_options = await db.fetch(
+                """
+                SELECT option_text, default_label, is_correct
+                FROM answer_option
+                WHERE question_id = $1
+                ORDER BY answer_option_id
+                """,
+                source_question["question_id"],
+            )
+
+            for option in answer_options:
+                await db.execute(
+                    """
+                    INSERT INTO answer_option (question_id, option_text, default_label, is_correct)
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    new_question_id,
+                    option["option_text"],
+                    option["default_label"],
+                    option["is_correct"],
+                )
+
+            await db.execute(
+                """
+                INSERT INTO question_bank_question (
+                    bank_id, question_id, source_label, source_exam_name, source_year, notes
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
+                """,
+                new_bank["bank_id"],
+                new_question_id,
+                source_question["source_label"],
+                source_question["source_exam_name"],
+                source_question["source_year"],
+                source_question["notes"],
+            )
+
+            tags = await db.fetch(
+                "SELECT tag FROM question_tag WHERE question_id = $1",
+                source_question["question_id"],
+            )
+
+            for tag_row in tags:
+                await db.execute(
+                    "INSERT INTO question_tag (question_id, tag) VALUES ($1, $2)",
+                    new_question_id,
+                    tag_row["tag"],
+                )
+
+    await _recalculate_bank_stats(db, new_bank["bank_id"])
+
+    return dict(new_bank)
 
 
 @router.get("/{course_id}", response_model=list[QuestionBankResponse])
