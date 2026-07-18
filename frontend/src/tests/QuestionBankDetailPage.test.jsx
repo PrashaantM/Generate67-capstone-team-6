@@ -156,10 +156,11 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(fetchCourseOfferings).toHaveBeenCalledWith(3)
-    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
-      'href',
-      '/courses/3?offering=132'
-    )
+    // Wait for the offering fetch to resolve before asserting the breadcrumb.
+    // Questions can finish before offerings, so getByRole races in CI.
+    expect(
+      await screen.findByRole('link', { name: 'Fall 2026 · Section A' })
+    ).toHaveAttribute('href', '/courses/3?offering=132')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
       'href',
       '/courses/3/banks?offeringId=132'
