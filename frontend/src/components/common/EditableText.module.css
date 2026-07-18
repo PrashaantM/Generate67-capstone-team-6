@@ -1,0 +1,42 @@
+.display {
+  cursor: default;
+}
+
+.editable {
+  cursor: text;
+  border-radius: var(--radius-sm);
+}
+
+.editable:hover {
+  background: var(--surface-2);
+}
+
+.editable:hover::after {
+  content: '✎';
+  margin-left: 6px;
+  font-size: 0.75em;
+  color: var(--text-3);
+  opacity: 0.8;
+}
+
+.editable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.editingCell {
+  padding: 0.3rem 0.5rem !important;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: inherit;
+  color: var(--text);
+  background: var(--surface);
+  outline: none;
+}

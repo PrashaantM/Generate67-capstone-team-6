@@ -186,6 +186,85 @@ async def import_enrollment_rows(
     return added
 
 
+@dataclass(frozen=True)
+class StudentUpdateInput:
+    student_number: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    email: str | None = None
+
+
+async def update_student(
+    db: Any,
+    offering_id: int,
+    student_id: int,
+    payload: StudentUpdateInput,
+) -> dict:
+    """
+    Update a student's profile fields, enforcing the same uniqueness rules as
+    enrollment. The `student` table is shared across offerings, so this edit
+    is visible on every roster the student appears on.
+    """
+    enrolled = await db.fetchrow(
+        """
+        SELECT offering_roster_id FROM offering_roster
+        WHERE offering_id = $1 AND student_id = $2
+        """,
+        offering_id,
+        student_id,
+    )
+    if enrolled is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found on this roster",
+        )
+
+    current = await db.fetchrow(
+        "SELECT student_number, first_name, last_name, email FROM student WHERE student_id = $1",
+        student_id,
+    )
+
+    new_student_number = payload.student_number or current["student_number"]
+    new_first_name = payload.first_name or current["first_name"]
+    new_last_name = payload.last_name or current["last_name"]
+    new_email = payload.email or current["email"]
+
+    if new_student_number != current["student_number"]:
+        conflict = await db.fetchrow(
+            "SELECT student_id FROM student WHERE student_number = $1 AND student_id != $2",
+            new_student_number,
+            student_id,
+        )
+        if conflict:
+            raise RosterEnrollmentConflictError(
+                "student_number already in use by a different student"
+            )
+
+    if new_email.lower() != current["email"].lower():
+        conflict = await db.fetchrow(
+            "SELECT student_id FROM student WHERE lower(email) = lower($1) AND student_id != $2",
+            new_email,
+            student_id,
+        )
+        if conflict:
+            raise RosterEnrollmentConflictError(
+                "Email already in use by a different student"
+            )
+
+    await db.execute(
+        """
+        UPDATE student
+        SET student_number = $1, first_name = $2, last_name = $3, email = $4
+        WHERE student_id = $5
+        """,
+        new_student_number,
+        new_first_name,
+        new_last_name,
+        new_email,
+        student_id,
+    )
+
+
 def enrollment_conflict_http(exc: RosterEnrollmentConflictError) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,

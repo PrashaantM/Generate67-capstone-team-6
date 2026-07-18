@@ -103,14 +103,14 @@ export default function CsvImportPanel ({
         <div className={styles.headingRow}>
           <div className={styles.heading}>{heading}</div>
           <div className={styles.submitControls}>
-            {chooseButtonLabel}
-            {chooseFileInput}
             {submitButton}
+            {cancelButton}
           </div>
         </div>
         <div className={styles.fileStatusRow}>
+          {chooseButtonLabel}
+          {chooseFileInput}
           {fileStatus}
-          {cancelButton}
         </div>
         {children}
       </form>

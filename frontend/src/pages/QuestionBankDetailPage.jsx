@@ -400,8 +400,6 @@ export default function QuestionBankDetailPage () {
           file={csvFile}
           onFileSelect={handleCsvFileSelect}
           onRemoveFile={handleCsvRemoveFile}
-          onCancel={closeImportPanel}
-          cancelLabel="Cancel Import"
           onSubmit={handleImportSubmit}
           submitting={importing}
           submitLabel="Import Questions"

@@ -404,7 +404,7 @@ describe('QuestionBankDetailPage', () => {
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
-  it('lets a user cancel the import without saving', async () => {
+  it('lets a user cancel the import without saving by closing the modal', async () => {
     renderPage()
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
@@ -412,11 +412,19 @@ describe('QuestionBankDetailPage', () => {
     selectQuestionFile('prompt,option_a,option_b,correct\nWhat is 2+2?,3,4,B\n')
     await screen.findByText('What is 2+2?')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel Import' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
     expect(screen.queryByText('What is 2+2?')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeInTheDocument()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
+  })
+
+  it('does not render a redundant Cancel Import button', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+
+    expect(screen.queryByRole('button', { name: 'Cancel Import' })).not.toBeInTheDocument()
   })
 
   it('imports csv successfully, reloads questions, and reports imported/rejected counts', async () => {

@@ -6,6 +6,7 @@ import {
   fetchRoster,
   importRosterCsv,
   removeRosterStudent,
+  updateRosterStudent,
 } from '../api/roster'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
@@ -13,6 +14,7 @@ import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
+import EditableText from '../components/common/EditableText'
 import { buildRosterStructuralChecks, validateRosterRows } from '../utils/csvRosterValidation'
 import previewTableStyles from '../components/common/CsvPreviewTable.module.css'
 import styles from './OfferingRoster.module.css'
@@ -140,6 +142,20 @@ export default function OfferingRoster() {
       setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
     } finally {
       setAddingStudent(false)
+    }
+  }
+
+  async function handleFieldSave(student, field, value) {
+    setActionError(null)
+    try {
+      const updated = await updateRosterStudent(offeringId, student.student_id, { [field]: value })
+      setStudents((prev) =>
+        prev.map((s) => (s.offering_roster_id === student.offering_roster_id ? updated : s))
+      )
+      setSuccessMessage('Student updated.')
+    } catch (err) {
+      setActionError(getBackendErrorMessage(err, 'Failed to update student.'))
+      throw err
     }
   }
 
@@ -339,84 +355,86 @@ export default function OfferingRoster() {
 
           {showAddRow ? (
             <div className={styles.addRowWrapper}>
-              <div className={previewTableStyles.wrapper}>
-                <div className={previewTableStyles.tableScroll}>
-                  <table className={`${previewTableStyles.table} ${styles.addRowTable}`}>
-                    <colgroup>
-                      <col className={styles.addRowCol} />
-                      <col className={styles.addRowCol} />
-                      <col className={styles.addRowCol} />
-                      <col className={styles.addRowCol} />
-                    </colgroup>
-                    <thead>
-                      <tr>
-                        <th>Student Number <span className={styles.required}>*</span></th>
-                        <th>First Name <span className={styles.required}>*</span></th>
-                        <th>Last Name <span className={styles.required}>*</span></th>
-                        <th>Email <span className={styles.required}>*</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className={addRowHasIssues ? previewTableStyles.invalidRow : undefined}>
-                        <td>
-                          <input
-                            aria-label="New student number"
-                            className={styles.addRowInput}
-                            value={addForm.student_number}
-                            onChange={updateAddField('student_number')}
-                            disabled={addingStudent}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label="New student first name"
-                            className={styles.addRowInput}
-                            value={addForm.first_name}
-                            onChange={updateAddField('first_name')}
-                            disabled={addingStudent}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label="New student last name"
-                            className={styles.addRowInput}
-                            value={addForm.last_name}
-                            onChange={updateAddField('last_name')}
-                            disabled={addingStudent}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label="New student email"
-                            type="email"
-                            className={styles.addRowInput}
-                            value={addForm.email}
-                            onChange={updateAddField('email')}
-                            disabled={addingStudent}
-                          />
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+              <div className={styles.addRowContent}>
+                <div className={`${previewTableStyles.wrapper} ${styles.addRowTableWrapper}`}>
+                  <div className={previewTableStyles.tableScroll}>
+                    <table className={`${previewTableStyles.table} ${styles.addRowTable}`}>
+                      <colgroup>
+                        <col className={styles.addRowCol} />
+                        <col className={styles.addRowCol} />
+                        <col className={styles.addRowCol} />
+                        <col className={styles.addRowCol} />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th>Student Number <span className={styles.required}>*</span></th>
+                          <th>First Name <span className={styles.required}>*</span></th>
+                          <th>Last Name <span className={styles.required}>*</span></th>
+                          <th>Email <span className={styles.required}>*</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className={addRowHasIssues ? previewTableStyles.invalidRow : undefined}>
+                          <td>
+                            <input
+                              aria-label="New student number"
+                              className={styles.addRowInput}
+                              value={addForm.student_number}
+                              onChange={updateAddField('student_number')}
+                              disabled={addingStudent}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              aria-label="New student first name"
+                              className={styles.addRowInput}
+                              value={addForm.first_name}
+                              onChange={updateAddField('first_name')}
+                              disabled={addingStudent}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              aria-label="New student last name"
+                              className={styles.addRowInput}
+                              value={addForm.last_name}
+                              onChange={updateAddField('last_name')}
+                              disabled={addingStudent}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              aria-label="New student email"
+                              type="email"
+                              className={styles.addRowInput}
+                              value={addForm.email}
+                              onChange={updateAddField('email')}
+                              disabled={addingStudent}
+                            />
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
-              <div className={styles.addRowActions}>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnSecondary}`}
-                  onClick={cancelAddRow}
-                  disabled={addingStudent}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  onClick={handleAddStudent}
-                  disabled={addingStudent || isArchived}
-                >
-                  {addingStudent ? 'Adding…' : 'Add a Student'}
-                </button>
+                <div className={styles.addRowActions}>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnPrimary}`}
+                    onClick={handleAddStudent}
+                    disabled={addingStudent || isArchived}
+                  >
+                    {addingStudent ? 'Adding…' : 'Add a Student'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnSecondary}`}
+                    onClick={cancelAddRow}
+                    disabled={addingStudent}
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -444,47 +462,88 @@ export default function OfferingRoster() {
         </button>
 
         {rosterPanelOpen && (
-          <div className={previewTableStyles.wrapper}>
+          <>
             {loading ? (
-              <div className={styles.loading}>Loading roster…</div>
+              <div className={previewTableStyles.wrapper}>
+                <div className={styles.loading}>Loading roster…</div>
+              </div>
             ) : students.length === 0 ? (
-              <div className={styles.emptyState}>No students on this roster yet.</div>
+              <div className={previewTableStyles.wrapper}>
+                <div className={styles.emptyState}>No students on this roster yet.</div>
+              </div>
             ) : (
-              <div className={previewTableStyles.tableScroll}>
-                <table className={previewTableStyles.table}>
-                  <thead>
-                    <tr>
-                      <th>Student #</th>
-                      <th>First Name</th>
-                      <th>Last Name</th>
-                      <th>Email</th>
-                      <th aria-hidden="true"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {students.map((student) => (
-                      <tr key={student.offering_roster_id}>
-                        <td>{student.student_number}</td>
-                        <td>{student.first_name}</td>
-                        <td>{student.last_name}</td>
-                        <td>{student.email}</td>
-                        <td className={styles.removeCell}>
-                          <button
-                            type="button"
-                            className={styles.removeIconButton}
-                            onClick={() => handleRemove(student)}
-                            aria-label={`Remove ${student.first_name} ${student.last_name}`}
-                          >
-                            −
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <p className={styles.editHint}>Double-click any field below to edit it.</p>
+            )}
+            {!loading && students.length > 0 && (
+              <div className={styles.rosterLayout}>
+                <div className={`${previewTableStyles.wrapper} ${styles.rosterTableWrapper}`}>
+                  <div className={previewTableStyles.tableScroll}>
+                    <table className={`${previewTableStyles.table} ${styles.rosterTable}`}>
+                      <thead>
+                        <tr>
+                          <th>Student #</th>
+                          <th>First Name</th>
+                          <th>Last Name</th>
+                          <th>Email</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {students.map((student) => (
+                          <tr key={student.offering_roster_id}>
+                            <EditableText
+                              as="td"
+                              value={student.student_number}
+                              disabled={isArchived}
+                              ariaLabel={`Student number for ${student.first_name} ${student.last_name}`}
+                              onSave={(value) => handleFieldSave(student, 'student_number', value)}
+                            />
+                            <EditableText
+                              as="td"
+                              value={student.first_name}
+                              disabled={isArchived}
+                              ariaLabel={`First name for ${student.first_name} ${student.last_name}`}
+                              onSave={(value) => handleFieldSave(student, 'first_name', value)}
+                            />
+                            <EditableText
+                              as="td"
+                              value={student.last_name}
+                              disabled={isArchived}
+                              ariaLabel={`Last name for ${student.first_name} ${student.last_name}`}
+                              onSave={(value) => handleFieldSave(student, 'last_name', value)}
+                            />
+                            <EditableText
+                              as="td"
+                              type="email"
+                              value={student.email}
+                              disabled={isArchived}
+                              ariaLabel={`Email for ${student.first_name} ${student.last_name}`}
+                              onSave={(value) => handleFieldSave(student, 'email', value)}
+                            />
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className={styles.removeColumn}>
+                  <div className={styles.removeColumnHeader} aria-hidden="true" />
+                  {students.map((student) => (
+                    <div key={student.offering_roster_id} className={styles.removeColumnRow}>
+                      <button
+                        type="button"
+                        className={styles.removeIconButton}
+                        onClick={() => handleRemove(student)}
+                        title="Remove Student"
+                        aria-label={`Remove ${student.first_name} ${student.last_name}`}
+                      >
+                        −
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-          </div>
+          </>
         )}
       </section>
     </div>

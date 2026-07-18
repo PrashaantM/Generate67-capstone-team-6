@@ -1,0 +1,98 @@
+import React, { useEffect, useRef, useState } from 'react'
+import styles from './EditableText.module.css'
+
+export default function EditableText({
+  value,
+  onSave,
+  disabled = false,
+  type = 'text',
+  ariaLabel,
+  as: Tag = 'span',
+  className = '',
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(value)
+  const [saving, setSaving] = useState(false)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    if (!editing) setDraft(value)
+  }, [value, editing])
+
+  useEffect(() => {
+    if (editing) inputRef.current?.focus()
+  }, [editing])
+
+  function startEditing() {
+    if (disabled) return
+    setDraft(value)
+    setEditing(true)
+  }
+
+  function cancel() {
+    setDraft(value)
+    setEditing(false)
+  }
+
+  async function commit() {
+    const trimmed = draft.trim()
+    if (trimmed === value) {
+      setEditing(false)
+      return
+    }
+    setSaving(true)
+    try {
+      await onSave(trimmed)
+      setEditing(false)
+    } catch {
+      // Keep the field open on failure so the user can retry or press Escape to cancel.
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (editing) {
+    return (
+      <Tag className={`${styles.editingCell} ${className}`}>
+        <input
+          ref={inputRef}
+          type={type}
+          className={styles.input}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              cancel()
+            }
+          }}
+          disabled={saving}
+          aria-label={ariaLabel}
+        />
+      </Tag>
+    )
+  }
+
+  return (
+    <Tag
+      className={`${styles.display} ${disabled ? '' : styles.editable} ${className}`}
+      onDoubleClick={startEditing}
+      title={disabled ? undefined : 'Double-click to edit'}
+      tabIndex={disabled ? undefined : 0}
+      onKeyDown={
+        disabled
+          ? undefined
+          : (e) => {
+              if (e.key === 'Enter') startEditing()
+            }
+      }
+    >
+      {value}
+    </Tag>
+  )
+}

@@ -8,7 +8,7 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
-import { addRosterStudent, fetchRoster, removeRosterStudent } from '../api/roster'
+import { addRosterStudent, fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
@@ -19,6 +19,7 @@ import PlusIconButton from '../components/common/PlusIconButton'
 import Modal from '../components/common/Modal'
 import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
+import EditableText from '../components/common/EditableText'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './CourseDetail.module.css'
 
@@ -308,6 +309,19 @@ export default function CourseDetail() {
     }
   }
 
+  async function handleStudentFieldSave(field, value) {
+    if (!selectedOffering || !popoverStudent) return
+    const updated = await updateRosterStudent(
+      selectedOffering.offering_id,
+      popoverStudent.student_id,
+      { [field]: value }
+    )
+    setRoster((prev) =>
+      prev.map((s) => (s.offering_roster_id === updated.offering_roster_id ? updated : s))
+    )
+    setPopoverStudent(updated)
+  }
+
   function openStudentPopover(student, anchorEl) {
     setPopoverStudent(student)
     setPopoverAnchor(anchorEl)
@@ -593,7 +607,20 @@ export default function CourseDetail() {
                 {popoverStudent && (
                   <div className={styles.studentPopover}>
                     <div className={styles.studentPopoverHeader}>
-                      <h3>{popoverStudent.first_name} {popoverStudent.last_name}</h3>
+                      <h3>
+                        <EditableText
+                          value={popoverStudent.first_name}
+                          disabled={!canMutateOffering}
+                          ariaLabel="First name"
+                          onSave={(value) => handleStudentFieldSave('first_name', value)}
+                        />{' '}
+                        <EditableText
+                          value={popoverStudent.last_name}
+                          disabled={!canMutateOffering}
+                          ariaLabel="Last name"
+                          onSave={(value) => handleStudentFieldSave('last_name', value)}
+                        />
+                      </h3>
                       <button
                         type="button"
                         className={styles.studentPopoverClose}
@@ -605,9 +632,24 @@ export default function CourseDetail() {
                     </div>
                     <dl className={styles.studentPopoverList}>
                       <dt>Student number</dt>
-                      <dd>{popoverStudent.student_number}</dd>
+                      <dd>
+                        <EditableText
+                          value={popoverStudent.student_number}
+                          disabled={!canMutateOffering}
+                          ariaLabel="Student number"
+                          onSave={(value) => handleStudentFieldSave('student_number', value)}
+                        />
+                      </dd>
                       <dt>Email</dt>
-                      <dd>{popoverStudent.email}</dd>
+                      <dd>
+                        <EditableText
+                          type="email"
+                          value={popoverStudent.email}
+                          disabled={!canMutateOffering}
+                          ariaLabel="Email"
+                          onSave={(value) => handleStudentFieldSave('email', value)}
+                        />
+                      </dd>
                       <dt>Enrolled</dt>
                       <dd>{formatEnrolledDate(popoverStudent.enrolled_at)}</dd>
                     </dl>
