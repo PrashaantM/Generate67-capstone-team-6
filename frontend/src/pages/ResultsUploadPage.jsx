@@ -96,30 +96,13 @@ export default function ResultsUploadPage() {
   const uploadOrigin = location.state?.uploadOrigin === "exam-list"
     ? "exam-list"
     : "exam-detail"
-  const selectedExamTitle = location.state?.examTitle || exam?.exam_title || "Exam Details"
-  const backTo = uploadOrigin === "exam-list"
-    ? "/exams"
-    : `/exams/${examId}`
-  const backLabel = uploadOrigin === "exam-list"
-    ? "Back to Exams"
-    : "Back to Exam Details"
-  const breadcrumb = uploadOrigin === "exam-list"
-    ? [
-        { label: "Exams", to: "/exams" },
-        { label: "Upload Results" },
-      ]
-    : [
-        { label: "Exams", to: "/exams" },
-        { label: selectedExamTitle, to: `/exams/${examId}` },
-        { label: "Upload Results" },
-      ]
+  const returnToExams = !examId || uploadOrigin === "exam-list"
+  const backTo = returnToExams ? "/exams" : `/exams/${examId}`
+  const backLabel = returnToExams ? "Back to Exams" : "Back to Exam Details"
 
   useSetPageMeta({
     title: "Result Upload",
-    backTo,
-    backLabel,
-    emphasizeBack: true,
-    breadcrumb,
+    hideSidebar: true,
   })
 
   function handleFileSelected(selectedFile) {
@@ -154,12 +137,42 @@ export default function ResultsUploadPage() {
   const validationChecks = preview ? validateCsvPreview(preview.headers, preview.totalRowCount) : []
   if (examLoading) return <main className={styles.page}>Loading selected exam…</main>
   if (contextError || !exam) {
-    return <main className={styles.page}><header className={styles.header}><h1>Result Upload</h1></header><section className={styles.uploadCard}><p className={styles.error} role="alert">{contextError || "Choose an exam before opening results upload."}</p><button type="button" onClick={() => navigate("/exams")}>Choose an Exam</button></section></main>
+    return (
+      <main className={styles.page}>
+        <header className={styles.header}>
+          <button
+            type="button"
+            className={styles.backButton}
+            onClick={() => navigate(backTo)}
+          >
+            <span aria-hidden="true">←</span>
+            {backLabel}
+          </button>
+          <h1>Result Upload</h1>
+        </header>
+        <section className={styles.uploadCard}>
+          <p className={styles.error} role="alert">
+            {contextError || "Choose an exam before opening results upload."}
+          </p>
+          <button type="button" onClick={() => navigate("/exams")}>
+            Choose an Exam
+          </button>
+        </section>
+      </main>
+    )
   }
 
   return (
     <main className={styles.page}>
       <header className={styles.header}>
+        <button
+          type="button"
+          className={styles.backButton}
+          onClick={() => navigate(backTo)}
+        >
+          <span aria-hidden="true">←</span>
+          {backLabel}
+        </button>
         <h1>Result Upload</h1>
         <p>Upload a CSV of student answers for the selected exam so they can be graded against its finalized variants and turned into analysis.</p>
       </header>

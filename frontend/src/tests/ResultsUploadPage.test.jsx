@@ -62,42 +62,40 @@ beforeEach(() => {
 })
 
 describe("ResultsUploadPage selected exam context", () => {
-  it("uses Exam Details navigation when opened from an exam", async () => {
+  it("uses full-width Exam Details return navigation", async () => {
     renderPage()
 
     await screen.findByText("Midterm")
 
     expect(useSetPageMeta).toHaveBeenLastCalledWith({
       title: "Result Upload",
-      backTo: "/exams/1",
-      backLabel: "Back to Exam Details",
-      emphasizeBack: true,
-      breadcrumb: [
-        { label: "Exams", to: "/exams" },
-        { label: "Midterm", to: "/exams/1" },
-        { label: "Upload Results" },
-      ],
+      hideSidebar: true,
     })
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to Exam Details" })
+    )
     expect(
-      screen.queryByRole("button", { name: "Back to Exam" })
-    ).not.toBeInTheDocument()
+      await screen.findByRole("heading", { name: "Exam Detail" })
+    ).toBeInTheDocument()
   })
 
-  it("uses Exams navigation when opened from the exam list", async () => {
-    renderPage("/exams/1/results/upload", "exam-list")
+  it("uses full-width Exams return navigation when opened from the list", async () => {
+    renderPage("/exams/1/results/upload", "exam-list", undefined)
 
     await screen.findByText("Midterm")
 
     expect(useSetPageMeta).toHaveBeenLastCalledWith({
       title: "Result Upload",
-      backTo: "/exams",
-      backLabel: "Back to Exams",
-      emphasizeBack: true,
-      breadcrumb: [
-        { label: "Exams", to: "/exams" },
-        { label: "Upload Results" },
-      ],
+      hideSidebar: true,
     })
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to Exams" })
+    )
+    expect(
+      await screen.findByRole("heading", { name: "Exam Selection" })
+    ).toBeInTheDocument()
   })
 
   it("loads and displays the selected exam and offering without manual ID entry", async () => { renderPage(); expect(await screen.findByRole("heading", { name: "Result Upload" })).toBeInTheDocument(); expect(fetchExam).toHaveBeenCalledWith("1"); expect(screen.getByText("Midterm")).toBeInTheDocument(); expect(screen.getByText(/COSC 499 · Section 001 · Summer 2026/)).toBeInTheDocument(); expect(screen.queryByLabelText(/^Exam$/i)).not.toBeInTheDocument(); expect(screen.queryByText(/exam id/i)).not.toBeInTheDocument() })

@@ -23,23 +23,6 @@ function formatMarks (value) {
   return value
 }
 
-function formatOfferingContext (exam) {
-  if (typeof exam.offering_context === 'string' && exam.offering_context.trim()) {
-    return exam.offering_context.trim()
-  }
-
-  const section = exam.offering_section ?? exam.section
-  const term = exam.offering_term ?? exam.term
-  const year = exam.offering_year ?? exam.year
-  const period = [term, year].filter(Boolean).join(' ')
-  const parts = [
-    exam.course_code,
-    section ? `Section ${section}` : null,
-    period || null,
-  ].filter(Boolean)
-
-  return parts.length ? parts.join(' · ') : null
-}
 
 export default function ExamListView () {
   const navigate = useNavigate()
@@ -171,7 +154,6 @@ export default function ExamListView () {
     navigate(`/exams/${exam.exam_id}/results/upload`, {
       state: {
         examTitle: exam.exam_title,
-        offering: formatOfferingContext(exam),
         uploadOrigin: 'exam-list',
       },
     })
@@ -421,8 +403,11 @@ export default function ExamListView () {
                                 type="button"
                                 role="menuitem"
                                 className={styles.menuItem}
-                                aria-label={`Upload Results unavailable for ${exam.exam_title}: finalize exam first`}
-                                disabled
+                                aria-label={`Finalize ${exam.exam_title} before uploading results`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleOpenExamDetails(exam.exam_id)
+                                }}
                               >
                                 Upload Results — Finalize exam first
                               </button>

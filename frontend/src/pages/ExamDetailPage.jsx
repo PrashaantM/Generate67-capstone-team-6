@@ -34,7 +34,7 @@ export default function ExamDetailPage() {
   }, [loadExam])
 
 
-  useSetPageMeta({ hideSidebar: true })
+  useSetPageMeta({ title: 'Exam Details', hideSidebar: true })
 
   if (loading) {
     return <div className={styles.loading}>Loading exam…</div>
@@ -47,6 +47,15 @@ export default function ExamDetailPage() {
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
+        <button
+          type="button"
+          className={styles.backButton}
+          onClick={() => navigate('/exams')}
+        >
+          <span aria-hidden="true">←</span>
+          Back to Exams
+        </button>
+
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
           <NavLink to="/courses" className={styles.breadcrumbLink}>
             Courses

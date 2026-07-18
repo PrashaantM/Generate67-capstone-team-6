@@ -316,27 +316,28 @@ describe('ExamListView Component', () => {
       {
         state: {
           examTitle: 'Math Final',
-          offering: 'COSC 499 · Section 001 · Summer 2026',
           uploadOrigin: 'exam-list',
         },
       }
     )
   })
 
-  it('explains why results upload is unavailable for a draft exam', async () => {
+  it('routes draft upload guidance to the exam finalization page', async () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
     openMenu('Math Final')
 
-    const unavailableAction = screen.getByRole('menuitem', {
-      name: 'Upload Results unavailable for Math Final: finalize exam first',
+    const guidanceAction = screen.getByRole('menuitem', {
+      name: 'Finalize Math Final before uploading results',
     })
 
-    expect(unavailableAction).toBeDisabled()
-    expect(unavailableAction).toHaveTextContent(
+    expect(guidanceAction).toHaveTextContent(
       'Upload Results — Finalize exam first'
     )
+
+    fireEvent.click(guidanceAction)
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
   })
 
   it('does not expose results upload when exam access is unauthorized', async () => {

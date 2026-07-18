@@ -59,6 +59,7 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/exams/5']}>
       <Routes>
+        <Route path="/exams" element={<p>Exam management opened</p>} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
         <Route path="/exams/:examId/build" element={<p>Exam builder finalization</p>} />
         <Route
@@ -87,6 +88,16 @@ describe('ExamDetailPage', () => {
     expect(screen.getByText('Exam #5')).toBeInTheDocument()
     expect(screen.getByText(/^Finalized$/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+  })
+
+  it('returns directly to Exam Management', async () => {
+    renderPage()
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Back to Exams' })
+    )
+
+    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
   })
 
   it('shows load error when exam fetch fails', async () => {

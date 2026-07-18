@@ -260,19 +260,9 @@ export default function Layout() {
       <div className={styles.body}>
         {showSidebar && (
           <aside className={styles.sidebar} aria-label="Section navigation">
-            <button
-              type="button"
-              className={`${styles.backBtn}${pageMeta?.emphasizeBack ? ` ${styles.backBtnEmphasis}` : ''}`}
-              onClick={() => {
-                if (pageMeta?.backTo) {
-                  navigate(pageMeta.backTo)
-                } else {
-                  navigate(-1)
-                }
-              }}
-            >
+            <button type="button" className={styles.backBtn} onClick={() => navigate(-1)}>
               <NavIcon path="M12 15l-5-5 5-5M7 10h8" />
-              {pageMeta?.backLabel ?? 'Back'}
+              Back
             </button>
 
             {breadcrumb.length > 0 && (

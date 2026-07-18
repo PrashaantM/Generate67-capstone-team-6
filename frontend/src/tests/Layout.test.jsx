@@ -29,20 +29,6 @@ function ExamPage() {
   return <h1>Exam page</h1>
 }
 
-function ResultsUploadContextPage() {
-  useSetPageMeta({
-    title: 'Result Upload',
-    backTo: '/exams/5',
-    backLabel: 'Back to Exam Details',
-    emphasizeBack: true,
-    breadcrumb: [
-      { label: 'Exams', to: '/exams' },
-      { label: 'Midterm A', to: '/exams/5' },
-      { label: 'Upload Results' },
-    ],
-  })
-  return <h1>Result Upload page</h1>
-}
 
 // Simulates a page that hasn't been updated to call useSetPageMeta yet
 function PlainNestedPage() {
@@ -78,10 +64,6 @@ function renderLayout(path = '/', { token, role, user } = {}) {
             <Route path="/results/upload" element={<h1>Results Upload</h1>} />
             <Route path="/pair2" element={<h1>Pair 2</h1>} />
             <Route path="/exams/:examId" element={<ExamPage />} />
-            <Route
-              path="/exams/:examId/results/upload"
-              element={<ResultsUploadContextPage />}
-            />
           </Route>
 
           <Route path="/login" element={<div>Login</div>} />
@@ -140,31 +122,6 @@ it('nested pages get a back button and a generic breadcrumb even before they opt
   expect(within(sidebar).getByText('Offering Details')).toBeInTheDocument()
 })
 
-it('uses a clear deterministic back target for contextual results upload', () => {
-  renderLayout('/exams/5/results/upload')
-
-  const sidebar = screen.getByRole('complementary', {
-    name: /section navigation/i,
-  })
-
-  expect(
-    within(sidebar).getByRole('button', { name: 'Back to Exam Details' })
-  ).toBeInTheDocument()
-  expect(within(sidebar).getByRole('link', { name: 'Exams' })).toHaveAttribute(
-    'href',
-    '/exams'
-  )
-  expect(within(sidebar).getByRole('link', { name: 'Midterm A' })).toHaveAttribute(
-    'href',
-    '/exams/5'
-  )
-  expect(within(sidebar).getByText('Upload Results')).toBeInTheDocument()
-
-  fireEvent.click(
-    within(sidebar).getByRole('button', { name: 'Back to Exam Details' })
-  )
-  expect(screen.getByRole('heading', { name: 'Exam page' })).toBeInTheDocument()
-})
 
 it('document title reflects the active page', async () => {
   renderLayout('/exams/5', {

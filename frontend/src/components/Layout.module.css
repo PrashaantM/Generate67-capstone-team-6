@@ -214,28 +214,6 @@
   opacity: 1;
 }
 
-.backBtnEmphasis {
-  width: 100%;
-  align-self: stretch;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13.5px;
-  box-shadow: var(--shadow-sm);
-}
-
-.backBtnEmphasis:hover {
-  border-color: var(--primary);
-  background: var(--primary-light);
-  color: var(--primary-h);
-}
-
-.backBtnEmphasis .navIcon {
-  width: 16px;
-  height: 16px;
-}
 
 .breadcrumb {
   display: flex;
