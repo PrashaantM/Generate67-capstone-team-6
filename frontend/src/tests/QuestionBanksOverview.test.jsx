@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBanksOverview from '../pages/QuestionBanksOverview'
 import { fetchCourses } from '../api/courses'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { fetchQuestionBanks, fetchSharedBanks, updateBankStatus } from '../api/question_bank'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
@@ -15,6 +15,7 @@ vi.mock('../api/courses', () => ({
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
+  fetchSharedBanks: vi.fn(),
   updateBankStatus: vi.fn(),
 }))
 
@@ -64,6 +65,7 @@ beforeEach(() => {
     Promise.resolve({ data: courseId === 1 ? BANKS_1 : BANKS_2 })
   )
   updateBankStatus.mockResolvedValue({ data: {} })
+  fetchSharedBanks.mockResolvedValue({ data: [] })
 })
 
 describe('QuestionBanksOverview', () => {
@@ -182,5 +184,47 @@ describe('QuestionBanksOverview', () => {
     expect(
       await screen.findByText('Cannot archive a bank used by a finalized exam.')
     ).toBeInTheDocument()
+  })
+
+  it('renders a Shared Banks section populated from fetchSharedBanks, including archived banks with a status badge, without owner info', async () => {
+    fetchSharedBanks.mockResolvedValue({
+      data: [
+        {
+          bank_id: 30,
+          bank_name: 'Other Instructor Bank',
+          status: 'archived',
+          course_name: 'Data Structures',
+          question_count: 4,
+        },
+      ],
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Shared Banks' })).toBeInTheDocument()
+    const card = screen.getByText('Other Instructor Bank').closest('div').parentElement
+    expect(within(card).getByText('Archived')).toBeInTheDocument()
+    expect(screen.getByText('Course: Data Structures')).toBeInTheDocument()
+    expect(screen.getByText('4 questions')).toBeInTheDocument()
+    expect(screen.queryByText(/Owner:/)).not.toBeInTheDocument()
+  })
+
+  it('navigating from a shared bank card goes to the bank detail page', async () => {
+    const user = userEvent.setup()
+    fetchSharedBanks.mockResolvedValue({
+      data: [{
+        bank_id: 30,
+        bank_name: 'Other Instructor Bank',
+        course_name: 'Data Structures',
+        question_count: 4,
+      }],
+    })
+
+    renderPage()
+    await screen.findByText('Other Instructor Bank')
+
+    await user.click(screen.getByText('Other Instructor Bank'))
+
+    expect(await screen.findByRole('heading', { name: 'Bank Detail' })).toBeInTheDocument()
   })
 })

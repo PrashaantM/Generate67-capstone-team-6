@@ -335,22 +335,18 @@ async def list_questions(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List non-archived questions in an instructor-owned question bank.
+    """List non-archived questions in a question bank visible to any instructor.
 
     Optionally filter to questions carrying a specific tag.
     """
-
-    instructor_id = int(current_user["sub"])
 
     bank = await db.fetchrow(
         """
         SELECT bank_id
         FROM question_bank
         WHERE bank_id = $1
-          AND created_by_user_id = $2
         """,
         bank_id,
-        instructor_id,
     )
 
     if not bank:

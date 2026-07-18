@@ -17,6 +17,7 @@ import {
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
+  fetchSharedBanks,
 } from '../api/question_bank'
 
 beforeEach(() => {
@@ -59,5 +60,15 @@ describe('question_bank api client', () => {
     await removeBankFromOffering(9, 5)
 
     expect(mockDelete).toHaveBeenCalledWith('/offerings/9/banks/5')
+  })
+
+  it('fetchSharedBanks calls the shared banks endpoint', async () => {
+    const banks = [{ bank_id: 3, bank_name: 'Shared Bank' }]
+    mockGet.mockResolvedValueOnce({ data: banks })
+
+    const result = await fetchSharedBanks()
+
+    expect(mockGet).toHaveBeenCalledWith('/banks/shared')
+    expect(result).toEqual({ data: banks })
   })
 })

@@ -107,4 +107,21 @@ describe('QuestionTags', () => {
     })
     expect(await screen.findByText('added')).toBeInTheDocument()
   })
+
+  it('hides add, remove, and history controls when readOnly', () => {
+    render(
+      <QuestionTags
+        bankId="7"
+        questionId={10}
+        tags={['algebra']}
+        onTagsChange={vi.fn()}
+        readOnly
+      />
+    )
+
+    expect(screen.getByText('algebra')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Add tag')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Remove tag algebra')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument()
+  })
 })

@@ -158,6 +158,15 @@
   color: var(--text-2);
 }
 
+.readOnlyBanner {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+}
+
 .formSection {
   max-width: 58rem;
 }

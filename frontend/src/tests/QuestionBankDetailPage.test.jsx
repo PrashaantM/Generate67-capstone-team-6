@@ -475,4 +475,40 @@ describe('QuestionBankDetailPage', () => {
 
     expect(screen.getByText('Supports CSV')).toBeInTheDocument()
   })
+
+  it('hides edit controls and shows a read-only banner for non-owners', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        course_name: 'Data Structures',
+        is_owner: false,
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(
+      screen.getByText('This question bank belongs to the course "Data Structures" and is read-only.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+  })
+
+  it('shows edit controls and no banner for owners', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', is_owner: true },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByText(/is read-only/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create Question' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+  })
 })

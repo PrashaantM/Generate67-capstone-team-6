@@ -38,6 +38,15 @@ class QuestionBankResponse(BaseModel):
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
+    is_owner: bool
+
+class SharedQuestionBankResponse(BaseModel):
+    bank_id: int
+    bank_name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    status: Literal["active", "archived"] = "active"
+    course_name: str
+    question_count: int = 0
 
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int

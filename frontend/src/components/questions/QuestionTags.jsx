@@ -10,7 +10,7 @@ function formatTimestamp (value) {
   return new Date(value).toLocaleString()
 }
 
-export default function QuestionTags ({ bankId, questionId, tags, onTagsChange }) {
+export default function QuestionTags ({ bankId, questionId, tags, onTagsChange, readOnly = false }) {
   const [tagInput, setTagInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -73,45 +73,51 @@ export default function QuestionTags ({ bankId, questionId, tags, onTagsChange }
         {tags.map(tag => (
           <span key={tag} className={styles.chip}>
             {tag}
-            <button
-              type="button"
-              className={styles.chipRemove}
-              aria-label={`Remove tag ${tag}`}
-              onClick={() => handleRemoveTag(tag)}
-              disabled={busy}
-            >
-              ×
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                className={styles.chipRemove}
+                aria-label={`Remove tag ${tag}`}
+                onClick={() => handleRemoveTag(tag)}
+                disabled={busy}
+              >
+                ×
+              </button>
+            )}
           </span>
         ))}
 
-        <form className={styles.addForm} onSubmit={handleAddTag}>
-          <input
-            type="text"
-            className={styles.tagInput}
-            placeholder="Add tag"
-            aria-label="Add tag"
-            value={tagInput}
-            onChange={event => setTagInput(event.target.value)}
-            disabled={busy}
-          />
-          <button type="submit" className={styles.addButton} disabled={busy || !tagInput.trim()}>
-            Add
-          </button>
-        </form>
+        {!readOnly && (
+          <form className={styles.addForm} onSubmit={handleAddTag}>
+            <input
+              type="text"
+              className={styles.tagInput}
+              placeholder="Add tag"
+              aria-label="Add tag"
+              value={tagInput}
+              onChange={event => setTagInput(event.target.value)}
+              disabled={busy}
+            />
+            <button type="submit" className={styles.addButton} disabled={busy || !tagInput.trim()}>
+              Add
+            </button>
+          </form>
+        )}
 
-        <button
-          type="button"
-          className={styles.historyToggle}
-          onClick={toggleHistory}
-        >
-          {historyOpen ? 'Hide history' : 'History'}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className={styles.historyToggle}
+            onClick={toggleHistory}
+          >
+            {historyOpen ? 'Hide history' : 'History'}
+          </button>
+        )}
       </div>
 
       {error && <p className={styles.tagError}>{error}</p>}
 
-      {historyOpen && (
+      {!readOnly && historyOpen && (
         <div className={styles.historyPanel}>
           {historyLoading ? (
             <p className={styles.historyEmpty}>Loading history...</p>

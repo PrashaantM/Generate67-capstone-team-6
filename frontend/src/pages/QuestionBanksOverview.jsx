@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchCourses } from '../api/courses'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { fetchQuestionBanks, fetchSharedBanks, updateBankStatus } from '../api/question_bank'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import useDragReorder from '../hooks/useDragReorder'
@@ -104,6 +104,7 @@ function CourseBankRow({
 export default function QuestionBanksOverview() {
   const navigate = useNavigate()
   const [courseGroups, setCourseGroups] = useState([])
+  const [sharedBanks, setSharedBanks] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [indexOpen, setIndexOpen] = useState(true)
@@ -140,6 +141,10 @@ export default function QuestionBanksOverview() {
       }
     }
     load()
+
+    fetchSharedBanks()
+      .then(res => setSharedBanks(res.data))
+      .catch(() => setSharedBanks([]))
   }, [])
 
   function handleToggleStatus(courseId, bank) {
@@ -349,6 +354,31 @@ export default function QuestionBanksOverview() {
             </aside>
           </div>
         </>
+      )}
+
+      {sharedBanks.length > 0 && (
+        <div className={styles.courseSection}>
+          <h2 className={styles.courseSectionHeader}>Shared Banks</h2>
+          <div className={styles.bankGrid}>
+            {sharedBanks.map(bank => (
+              <div
+                key={bank.bank_id}
+                className={styles.bankCard}
+                onClick={() => navigate(`/banks/${bank.bank_id}`)}
+              >
+                <div className={styles.cardTitle}>{bank.bank_name}</div>
+                {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+                <div className={styles.cardMeta}>Course: {bank.course_name}</div>
+                <div className={styles.cardMeta}>
+                  {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                </div>
+                <div className={styles.cardFooter}>
+                  <StatusBadge status={bank.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   )

@@ -14,6 +14,7 @@ from app.schemas.question_banks import (
     QuestionBankUpdate,
     QuestionBankMeta,
     QuestionBankUpdateStatus,
+    SharedQuestionBankResponse,
 )
 from app.database import get_db
 from app.services.audit_log import write_audit_log
@@ -195,6 +196,38 @@ async def create_question_bank(
     return dict(row)
 
 
+@router.get("/shared", response_model=list[SharedQuestionBankResponse])
+async def list_shared_question_banks(
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """List banks owned by other instructors with at least one non-archived question."""
+
+    user_id = int(current_user["sub"])
+
+    rows = await db.fetch(
+        """
+        SELECT qb.bank_id, qb.bank_name, qb.description, qb.status,
+               c.course_name,
+               COUNT(qbq.question_bank_question_id) FILTER (
+                   WHERE q.status != 'archived'
+               ) AS question_count
+        FROM question_bank qb
+            INNER JOIN course c ON c.course_id = qb.course_id
+            LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
+            LEFT JOIN question q ON q.question_id = qbq.question_id
+        WHERE qb.created_by_user_id != $1
+        GROUP BY qb.bank_id, qb.bank_name, qb.description, qb.status, c.course_name
+        HAVING COUNT(qbq.question_bank_question_id) FILTER (
+            WHERE q.status != 'archived'
+        ) > 0
+        """,
+        user_id,
+    )
+
+    return [dict(row) for row in rows]
+
+
 @router.get("/detail/{bank_id}", response_model=QuestionBankDetailResponse)
 async def get_question_bank(
     bank_id: int,
@@ -208,15 +241,15 @@ async def get_question_bank(
         SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                qb.status, qb.difficulty, qb.topics, qb.learning_outcomes,
                c.course_name,
+               (qb.created_by_user_id = $2) AS is_owner,
                COUNT(qbq.question_bank_question_id) FILTER (
                    WHERE q.status != 'archived'
                ) AS question_count
         FROM question_bank qb
-            INNER JOIN course c ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN course c ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
-          AND qb.created_by_user_id = $2
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                  qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
         """,

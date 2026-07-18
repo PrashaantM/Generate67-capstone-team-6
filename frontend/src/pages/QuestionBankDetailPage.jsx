@@ -81,6 +81,7 @@ export default function QuestionBankDetailPage () {
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
+  const isOwner = bank?.is_owner !== false
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -292,7 +293,7 @@ export default function QuestionBankDetailPage () {
           <h1>{bankName}</h1>
         </div>
 
-        {!formOpen && (
+        {!formOpen && isOwner && (
           <div className={styles.headerActions}>
             <input
               ref={fileInputRef}
@@ -325,6 +326,12 @@ export default function QuestionBankDetailPage () {
           </div>
         )}
       </div>
+
+      {!isOwner && bank && (
+        <p className={styles.readOnlyBanner} role="status">
+          This question bank belongs to the course "{bank.course_name}" and is read-only.
+        </p>
+      )}
 
       {success && (
         <p className={styles.success} role="status">
@@ -412,22 +419,24 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openEditForm(question)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    onClick={() => handleArchive(question)}
-                  >
-                    Archive
-                  </button>
-                </div>
+                {isOwner && (
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => openEditForm(question)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.danger}
+                      onClick={() => handleArchive(question)}
+                    >
+                      Archive
+                    </button>
+                  </div>
+                )}
               </div>
 
               <h2 className={styles.questionText}>
@@ -461,6 +470,7 @@ export default function QuestionBankDetailPage () {
                 bankId={bankId}
                 questionId={question.question_id}
                 tags={question.tags || []}
+                readOnly={!isOwner}
                 onTagsChange={newTags => {
                   setQuestions(current =>
                     current.map(q =>

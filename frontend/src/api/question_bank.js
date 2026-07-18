@@ -9,6 +9,10 @@ export function fetchQuestionBank(bankId) {
   return client.get(`/banks/detail/${bankId}`)
 }
 
+export function fetchSharedBanks() {
+  return client.get(`/banks/shared`)
+}
+
 export function createQuestionBank(questionBankCreate){
   return client.post(`/banks`, questionBankCreate)
 }
