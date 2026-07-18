@@ -29,6 +29,7 @@ function ExamPage() {
   return <h1>Exam page</h1>
 }
 
+
 // Simulates a page that hasn't been updated to call useSetPageMeta yet
 function PlainNestedPage() {
   return <h1>Offering page</h1>
@@ -120,6 +121,7 @@ it('nested pages get a back button and a generic breadcrumb even before they opt
   expect(within(sidebar).getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/courses/1')
   expect(within(sidebar).getByText('Offering Details')).toBeInTheDocument()
 })
+
 
 it('document title reflects the active page', async () => {
   renderLayout('/exams/5', {
@@ -217,10 +219,13 @@ it('renders Exports nav link', () => {
   expect(screen.getByRole('link', { name: 'Exports' })).toBeInTheDocument()
 })
 
-it('renders Results Upload nav link', () => {
+it('does not render Results Upload as global primary navigation', () => {
   renderLayout('/dashboard')
-  expect(screen.getByRole('link', { name: 'Results Upload' })).toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: 'Results Upload' })
+  ).not.toBeInTheDocument()
 })
+
 
 // --- href attributes ---
 
@@ -260,14 +265,6 @@ it('Exports link has correct href', () => {
   )
 })
 
-it('Results Upload link has correct href', () => {
-  renderLayout('/dashboard')
-
-  expect(screen.getByRole('link', { name: 'Results Upload' })).toHaveAttribute(
-    'href',
-    '/results/upload'
-  )
-})
 
 // --- profile popup ---
 

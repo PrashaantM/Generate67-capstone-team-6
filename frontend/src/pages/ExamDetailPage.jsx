@@ -33,7 +33,8 @@ export default function ExamDetailPage() {
     loadExam()
   }, [loadExam])
 
-  useSetPageMeta({ hideSidebar: true })
+
+  useSetPageMeta({ title: 'Exam Details', hideSidebar: true })
 
   if (loading) {
     return <div className={styles.loading}>Loading exam…</div>
@@ -46,6 +47,15 @@ export default function ExamDetailPage() {
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
+        <button
+          type="button"
+          className={styles.backButton}
+          onClick={() => navigate('/exams')}
+        >
+          <span aria-hidden="true">←</span>
+          Back to Exams
+        </button>
+
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
           <NavLink to="/courses" className={styles.breadcrumbLink}>
             Courses
@@ -60,12 +70,47 @@ export default function ExamDetailPage() {
           <span className={styles.breadcrumbSeparator}>{'>'}</span>
           <span className={styles.breadcrumbCurrent}>{exam.exam_title}</span>
         </nav>
-        <h1 className={styles.title}>{exam.exam_title}</h1>
-        <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
-        <p className={styles.meta}>
-          Status: <StatusBadge status={exam.status} />
-          {exam.exam_date ? ` · Date: ${new Date(exam.exam_date).toLocaleDateString()}` : ''}
-        </p>
+        <div className={styles.headerMain}>
+          <div className={styles.headerCopy}>
+            <h1 className={styles.title}>{exam.exam_title}</h1>
+            <p className={styles.subtitle}>Exam #{exam.exam_id}</p>
+            <p className={styles.meta}>
+              Status: <StatusBadge status={exam.status} />
+              {exam.exam_date ? ` · Date: ${new Date(exam.exam_date).toLocaleDateString()}` : ''}
+            </p>
+          </div>
+
+          {exam.status === 'finalized' && (
+            <button
+              type="button"
+              className={styles.uploadResultsButton}
+              onClick={() => {
+                const offering = [
+                  exam.course_name || exam.course_code,
+                  exam.offering_section
+                    ? `Section ${exam.offering_section}`
+                    : null,
+                  exam.offering_term && exam.offering_year
+                    ? `${exam.offering_term} ${exam.offering_year}`
+                    : exam.offering_term || exam.offering_year,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+
+                navigate(`/exams/${examId}/results/upload`, {
+                  state: {
+                    examTitle: exam.exam_title,
+                    offering,
+                    uploadOrigin: 'exam-detail',
+                  },
+                })
+              }}
+            >
+              Upload Results
+            </button>
+          )}
+        </div>
+
         {exam.status === 'draft' && (
           <div className={styles.headerActions}>
             <button
@@ -76,7 +121,8 @@ export default function ExamDetailPage() {
               Review &amp; Finalize in Builder
             </button>
             <p className={styles.finalizeHint}>
-              Preview the saved exam before permanently locking its structure.
+              Finalize this exam before uploading results. Preview and lock its
+              structure in the builder first.
             </p>
           </div>
         )}

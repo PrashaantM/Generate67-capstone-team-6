@@ -1,15 +1,22 @@
 .wrapper {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 
 .tableScroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
 }
 
 .table {
   width: 100%;
+  min-width: max-content;
   border-collapse: collapse;
   font-size: 0.85rem;
 }

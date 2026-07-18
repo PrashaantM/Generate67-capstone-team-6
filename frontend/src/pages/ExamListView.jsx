@@ -23,6 +23,7 @@ function formatMarks (value) {
   return value
 }
 
+
 export default function ExamListView () {
   const navigate = useNavigate()
 
@@ -116,7 +117,7 @@ export default function ExamListView () {
     }
   }, [openMenu])
 
-  const MENU_HEIGHT_ESTIMATE = 200
+  const MENU_HEIGHT_ESTIMATE = 240
 
   function toggleMenu (event, examId) {
     if (openMenu === examId) {
@@ -147,6 +148,15 @@ export default function ExamListView () {
 
   function handleOpenExamDetails (examId) {
     navigate(`/exams/${examId}`)
+  }
+
+  function handleUploadResults (exam) {
+    navigate(`/exams/${exam.exam_id}/results/upload`, {
+      state: {
+        examTitle: exam.exam_title,
+        uploadOrigin: 'exam-list',
+      },
+    })
   }
 
   async function handleDuplicate (examId) {
@@ -372,6 +382,34 @@ export default function ExamListView () {
                                 }}
                               >
                                 View Exam Details
+                              </button>
+                            )}
+                            {exam.status === 'finalized' && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.menuItem}
+                                aria-label={`Upload Results for ${exam.exam_title}`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleUploadResults(exam)
+                                }}
+                              >
+                                Upload Results
+                              </button>
+                            )}
+                            {exam.status === 'draft' && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.menuItem}
+                                aria-label={`Finalize ${exam.exam_title} before uploading results`}
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  handleOpenExamDetails(exam.exam_id)
+                                }}
+                              >
+                                Upload Results — Finalize exam first
                               </button>
                             )}
                             <button
