@@ -36,16 +36,10 @@ vi.mock('../api/variants', () => ({
 }))
 
 vi.mock('../components/exams/ExamAutoGenerationPanel', () => ({
-  default: function MockExamAutoGenerationPanel ({ onConfigureParameters }) {
+  default: function MockExamAutoGenerationPanel ({ targetTotalMarks }) {
     return (
       <div>
-        <p>Exam parameters need to be configured</p>
-        <button
-          type="button"
-          onClick={onConfigureParameters}
-        >
-          Configure Exam Parameters
-        </button>
+        <p>Auto-generation target: {targetTotalMarks} marks</p>
       </div>
     )
   },
@@ -82,7 +76,7 @@ function renderBuilder(path = '/exams/5/build') {
 
 async function openReviewStep () {
   fireEvent.click(
-    await screen.findByRole('button', { name: /Order & Marks/ })
+    await screen.findByRole('button', { name: /Order and Finalize/ })
   )
 }
 
@@ -253,6 +247,13 @@ it('saves an unsaved draft before following a breadcrumb link away from the buil
   expect(await screen.findByRole('heading', { name: 'Courses list opened' })).toBeInTheDocument()
 })
 
+it('opens the requested review tab without leaving the builder workflow', async () => {
+  renderBuilder('/exams/5/build?step=review')
+
+  expect(await screen.findByRole('heading', { name: 'Finalization requirements' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Order and Finalize/ })).toBeInTheDocument()
+})
+
 it('opens exam parameter controls from the builder route', async () => {
   fetchExamConstructionConfig.mockResolvedValue({
     data: {
@@ -275,33 +276,13 @@ it('opens exam parameter controls from the builder route', async () => {
   expect(screen.getByLabelText('Questions per exam')).toHaveValue(10)
 })
 
-it('opens exam parameter controls from the auto-generation prerequisite action', async () => {
-  fetchExamConstructionConfig.mockResolvedValue({
-    data: {
-      number_of_versions: 1,
-      questions_per_exam: 10,
-      shuffle_strategy: 'both',
-      randomization_seed: null,
-      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
-    },
-  })
-  fetchExamParameterHistory.mockResolvedValue({ data: [] })
-  fetchExamPresets.mockResolvedValue({ data: [] })
-
+it('passes the exam marks target into auto-generation controls', async () => {
   renderBuilder()
 
   fireEvent.click(await screen.findByRole('tab', { name: 'Auto-Generate' }))
 
   expect(
-    screen.getByText('Exam parameters need to be configured')
-  ).toBeInTheDocument()
-
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Configure Exam Parameters' })
-  )
-
-  expect(
-    await screen.findByRole('heading', { name: 'Exam Parameters' })
+    screen.getByText('Auto-generation target: 2 marks')
   ).toBeInTheDocument()
 })
 
@@ -309,9 +290,27 @@ it('shows the preview and finalize action before variant generation for draft ex
   renderBuilder()
   await openReviewStep()
 
+  expect(screen.getByRole('button', { name: /Order and Finalize Draft/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Finalization requirements' })).toBeInTheDocument()
+  expect(screen.getByText('Current status:', { exact: false })).toHaveTextContent('Current status: Draft')
+  expect(screen.getByText('Select at least one question.')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Open Exam Details to Finalize' })).not.toBeInTheDocument()
+})
+
+it('shows selection feedback when Finalize is opened without questions', async () => {
+  fetchExamQuestions.mockResolvedValueOnce({ data: [] })
+
+  renderBuilder()
+  fireEvent.click(await screen.findByRole('button', { name: /Order and Finalize Draft/ }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Select questions first before finalizing this exam.'
+  )
+  expect(screen.getByRole('heading', { name: 'No questions attached' })).toBeInTheDocument()
+  expect(screen.getByText('Complete requirements before finalizing.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeDisabled()
 })
 
 it('blocks preview and finalization when the draft has no attached questions', async () => {
@@ -352,7 +351,7 @@ it('previews the saved exam and requires acknowledgement before finalizing', asy
 
   expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
   expect(screen.getByText('1 question')).toBeInTheDocument()
-  expect(screen.getByText('2 total marks')).toBeInTheDocument()
+  expect(screen.getByText('2 / 2 total marks')).toBeInTheDocument()
   expect(screen.getByText('Answer all questions.')).toBeInTheDocument()
   expect(screen.getByText('First answer')).toBeInTheDocument()
   expect(screen.getByText('Second answer')).toBeInTheDocument()
@@ -374,22 +373,26 @@ it('previews the saved exam and requires acknowledgement before finalizing', asy
   expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
-it('saves unsaved question changes before opening the final preview', async () => {
+it('saves unsaved question changes without overwriting the target total', async () => {
   renderBuilder()
   await openReviewStep()
 
   fireEvent.change(screen.getByLabelText('Marks for Existing question'), {
     target: { value: '4' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Preview & Finalize' }))
+  expect(screen.getByRole('button', { name: 'Preview & Finalize' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
 
-  expect(await screen.findByRole('heading', { name: 'Midterm Exam' })).toBeInTheDocument()
-  expect(reorderExamQuestions).toHaveBeenCalled()
-  expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
-    marks: 4,
-    is_mandatory: false,
+  await waitFor(() => {
+    expect(reorderExamQuestions).toHaveBeenCalled()
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 10, {
+      marks: 4,
+      is_mandatory: false,
+    })
   })
-  expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 4 })
+  expect(screen.queryByRole('heading', { name: 'Midterm Exam' })).not.toBeInTheDocument()
+  expect(screen.getByText('Match assigned marks to the Exam Details target (2).')).toBeInTheDocument()
+  expect(updateExam).not.toHaveBeenCalledWith('5', { total_marks: 4 })
 })
 
 it('returns from the final preview without changing exam status', async () => {
@@ -433,6 +436,7 @@ it('shows variant generation controls in the builder for finalized exams', async
   renderBuilder()
   await openReviewStep()
 
+  expect(screen.getByRole('button', { name: /Order and Finalize Finalized/ })).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
@@ -515,9 +519,7 @@ it('saves updated marks for the draft', async () => {
     marks: 4,
     is_mandatory: false,
   })
-  expect(updateExam).toHaveBeenCalledWith('5', {
-    total_marks: 4,
-  })
+  expect(updateExam).not.toHaveBeenCalledWith('5', { total_marks: 4 })
   expect(await screen.findByText('Exam draft saved.')).toBeInTheDocument()
 })
 
@@ -564,7 +566,7 @@ it('saves dirty review edits before returning to question selection', async () =
   expect(await screen.findByText('Selected questions added to the exam draft.')).toBeInTheDocument()
 })
 
-it('moves questions and saves reordered draft', async () => {
+it('drags questions and saves the reordered draft', async () => {
   fetchExamQuestions.mockResolvedValueOnce({
     data: [attachedQuestion, secondAttachedQuestion],
   })
@@ -582,8 +584,14 @@ it('moves questions and saves reordered draft', async () => {
   renderBuilder()
   await openReviewStep()
 
-  const moveUpButtons = await screen.findAllByRole('button', { name: 'Move up' })
-  fireEvent.click(moveUpButtons[1])
+  const firstQuestion = await screen.findByLabelText('Drag Existing question to reorder')
+  const secondQuestion = screen.getByLabelText('Drag Second existing question to reorder')
+  fireEvent.dragStart(secondQuestion)
+  fireEvent.dragOver(firstQuestion)
+  fireEvent.drop(firstQuestion)
+
+  expect(screen.queryByRole('button', { name: 'Move up' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Move down' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
 
   await waitFor(() => {

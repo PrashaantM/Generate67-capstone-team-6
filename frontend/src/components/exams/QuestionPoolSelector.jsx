@@ -2,9 +2,10 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import styles from './ExamAutoGenerationPanel.module.css'
 
-function difficultyLabel(difficulty) {
-  if (!difficulty) return 'Mixed'
-  return `${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)}`
+function questionCountLabel(counts = {}) {
+  return ['easy', 'medium', 'hard']
+    .map((level) => `${counts[level] || 0} ${level}`)
+    .join(' · ')
 }
 
 export default function QuestionPoolSelector({
@@ -23,7 +24,7 @@ export default function QuestionPoolSelector({
   return (
     <section className={styles.section} aria-labelledby="pools-heading">
       <h3 id="pools-heading">Question Pools</h3>
-      <p>Link question banks that the auto-generator can draw from.</p>
+      <p>Link banks for generation.</p>
 
       <div className={`${styles.actions} ${styles.poolActions}`}>
         <label className={`${styles.field} ${styles.poolField}`}>
@@ -35,7 +36,7 @@ export default function QuestionPoolSelector({
             <option value="">Select a bank</option>
             {availableBanks.map((bank) => (
               <option key={bank.bank_id} value={String(bank.bank_id)}>
-                {bank.bank_name} ({difficultyLabel(bank.difficulty)})
+                {bank.bank_name} — {questionCountLabel(bank.questionCounts)}
               </option>
             ))}
           </select>
@@ -68,9 +69,7 @@ export default function QuestionPoolSelector({
             <div key={pool.pool_id} className={styles.poolRow}>
               <div>
                 <strong>{pool.bank_name}</strong>
-                <div className={styles.meta}>
-                  {difficultyLabel(pool.difficulty)} bank · Bank #{pool.bank_id}
-                </div>
+                <div className={styles.meta}>Bank #{pool.bank_id}</div>
               </div>
               <button
                 type="button"

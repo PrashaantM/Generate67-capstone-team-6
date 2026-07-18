@@ -32,8 +32,8 @@
   color: #1d4ed8;
 }
 
-.stepButton span,
-.activeStep span {
+.stepButton > span:first-child,
+.activeStep > span:first-child {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -45,9 +45,29 @@
   font-size: 0.8rem;
 }
 
-.activeStep span {
+.activeStep > span:first-child {
   background: #2563eb;
   color: #fff;
+}
+
+.stepLabel {
+  margin-right: 0.5rem;
+}
+
+.stepStatus {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: #e5e7eb;
+  padding: 0.2rem 0.55rem;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.activeStep .stepStatus {
+  background: #dbeafe;
+  color: #1e40af;
 }
 
 @media (max-width: 720px) {

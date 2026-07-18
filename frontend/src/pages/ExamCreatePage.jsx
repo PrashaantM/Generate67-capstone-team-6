@@ -18,7 +18,7 @@ import styles from './ExamListView.module.css'
 const WIZARD_STEPS = [
   { key: 'details', label: 'Exam Details' },
   { key: 'select', label: 'Select Questions' },
-  { key: 'review', label: 'Order & Marks' },
+  { key: 'review', label: 'Order and Finalize' },
 ]
 
 function getErrorMessage (error) {
@@ -63,6 +63,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [existingExams, setExistingExams] = useState([])
   const [examMeta, setExamMeta] = useState(null)
 
@@ -249,6 +250,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
 
     setSaving(true)
     setError('')
+    setSuccess('')
 
     const payload = {
       exam_title: title,
@@ -264,7 +266,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     try {
       if (isEditMode) {
         await updateExam(metadataExamId, payload)
-        navigate('/exams')
+        setSuccess('Exam metadata saved.')
         return
       }
 
@@ -333,15 +335,28 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           )}
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>{isEditMode ? 'Edit Exam Metadata' : 'Create New Exam'}</h1>
-          <p className={styles.description}>
-            Set exam metadata first, then continue into the builder to select questions.
-          </p>
+          <p className={styles.description}>Set core exam details.</p>
         </div>
       </div>
 
-      {!isEditMode && (
-        <ExamWizardSteps activeStep="details" steps={WIZARD_STEPS} />
-      )}
+      <ExamWizardSteps
+        activeStep="details"
+        steps={isEditMode
+          ? [
+              { key: 'details', label: 'Exam Details' },
+              {
+                key: 'select',
+                label: 'Select Questions',
+                onClick: () => navigate(`/exams/${metadataExamId}/build?step=select`),
+              },
+              {
+                key: 'review',
+                label: 'Order and Finalize',
+                onClick: () => navigate(`/exams/${metadataExamId}/build?step=review`),
+              },
+            ]
+          : WIZARD_STEPS}
+      />
 
       {error && (
         <p className={styles.error} role="alert">
@@ -349,13 +364,17 @@ export default function ExamCreatePage ({ mode = 'create' }) {
         </p>
       )}
 
+      {success && (
+        <p className={styles.success} role="status">
+          {success}
+        </p>
+      )}
+
       <section className={styles.panel} aria-labelledby="create-exam-heading">
         <div className={styles.toolbar}>
           <div>
             <h2 id="create-exam-heading">Exam Details</h2>
-            <p className={styles.muted}>
-              Draft details can be adjusted before building exam questions.
-            </p>
+            <p className={styles.muted}>Update core exam details.</p>
           </div>
         </div>
 
@@ -395,7 +414,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
               </select>
               {isEditMode && (
                 <span className={styles.muted}>
-                  Offering cannot be changed after exam creation.
+                  Offering locked after creation.
                 </span>
               )}
             </label>
@@ -414,7 +433,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
             </label>
 
             <label className={styles.field} htmlFor="total-marks">
-              Initial Total Marks
+              Target Total Marks
               <input
                 id="total-marks"
                 className={styles.input}
@@ -424,6 +443,9 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 value={form.total_marks}
                 onChange={event => updateField('total_marks', event.target.value)}
               />
+              <span className={styles.muted}>
+                Assigned question marks are calculated in the builder against this target.
+              </span>
             </label>
 
             <label className={styles.field} htmlFor="instructions">

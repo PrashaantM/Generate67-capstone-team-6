@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
   deleteExamQuestion,
@@ -71,10 +71,14 @@ function renumberQuestions (questions) {
 export default function ExamBuilderPage () {
   const navigate = useNavigate()
   const { examId } = useParams()
+  const [searchParams] = useSearchParams()
   const validExamId = /^\d+$/.test(examId || '')
 
-  const [activeStep, setActiveStep] = useState('select')
+  const [activeStep, setActiveStep] = useState(
+    searchParams.get('step') === 'review' ? 'review' : 'select'
+  )
   const [selectionMode, setSelectionMode] = useState('manual')
+  const [draggedQuestionId, setDraggedQuestionId] = useState(null)
   const [courseId, setCourseId] = useState(null)
   const [examDetails, setExamDetails] = useState(null)
   const [examStatus, setExamStatus] = useState(null)
@@ -101,6 +105,44 @@ export default function ExamBuilderPage () {
       ),
     [attachedQuestions]
   )
+
+  const targetTotalMarks = Number(examDetails?.total_marks || 0)
+
+  const finalizationRequirements = useMemo(() => {
+    const hasQuestions = attachedQuestions.length > 0
+    const hasValidQuestions = hasQuestions && attachedQuestions.every(
+      question => question.status === 'active' && Number(question.marks) > 0
+    )
+    const hasCompleteOrder = hasQuestions && attachedQuestions.every(
+      (question, index) => Number(question.question_number) === index + 1
+    )
+    const hasMatchingTotalMarks = hasQuestions && totalMarks === targetTotalMarks
+
+    return [
+      {
+        key: 'questions',
+        label: 'Select at least one question.',
+        met: hasQuestions,
+      },
+      {
+        key: 'marks',
+        label: 'Use active questions with marks greater than zero.',
+        met: hasValidQuestions,
+      },
+      {
+        key: 'order',
+        label: 'Keep a complete question order starting at 1.',
+        met: hasCompleteOrder,
+      },
+      {
+        key: 'total-marks',
+        label: `Match assigned marks to the Exam Details target (${targetTotalMarks}).`,
+        met: hasMatchingTotalMarks,
+      },
+    ]
+  }, [attachedQuestions, targetTotalMarks, totalMarks])
+
+  const canFinalize = finalizationRequirements.every(requirement => requirement.met)
 
   const selectedQuestions = useMemo(
     () =>
@@ -181,19 +223,22 @@ export default function ExamBuilderPage () {
     setSuccess('')
   }
 
-  function moveAttachedQuestion (examQuestionId, direction) {
-    setAttachedQuestions(current => {
-      const index = current.findIndex(
-        question => question.exam_question_id === examQuestionId
-      )
+  function reorderAttachedQuestions (targetQuestionId) {
+    if (!draggedQuestionId || draggedQuestionId === targetQuestionId) return
 
-      const targetIndex = index + direction
-      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
+    setAttachedQuestions(current => {
+      const sourceIndex = current.findIndex(
+        question => question.exam_question_id === draggedQuestionId
+      )
+      const targetIndex = current.findIndex(
+        question => question.exam_question_id === targetQuestionId
+      )
+      if (sourceIndex < 0 || targetIndex < 0) {
         return current
       }
 
       const reordered = [...current]
-      const [movedQuestion] = reordered.splice(index, 1)
+      const [movedQuestion] = reordered.splice(sourceIndex, 1)
       reordered.splice(targetIndex, 0, movedQuestion)
       return renumberQuestions(reordered)
     })
@@ -250,15 +295,6 @@ export default function ExamBuilderPage () {
         ...attachedQuestions,
         ...response.data,
       ])
-      const savedTotalMarks = savedQuestions.reduce(
-        (sum, question) => sum + Number(question.marks || 0),
-        0
-      )
-
-      await updateExam(examId, {
-        total_marks: savedTotalMarks,
-      })
-
       setAttachedQuestions(savedQuestions)
       const attachedIds = new Set(response.data.map(question => question.question_id))
       setAvailableQuestions(current =>
@@ -358,15 +394,6 @@ export default function ExamBuilderPage () {
       const savedQuestions = sortByQuestionNumber(
         updatedRows.map(response => response.data)
       )
-      const savedTotalMarks = savedQuestions.reduce(
-        (sum, question) => sum + Number(question.marks || 0),
-        0
-      )
-
-      await updateExam(examId, {
-        total_marks: savedTotalMarks,
-      })
-
       setAttachedQuestions(savedQuestions)
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
@@ -418,8 +445,11 @@ export default function ExamBuilderPage () {
       return
     }
 
-    if (attachedQuestions.length > 0) {
-      setActiveStep('review')
+    setActiveStep('review')
+
+    if (attachedQuestions.length === 0) {
+      setSuccess('')
+      setError('Select questions first before finalizing this exam.')
     }
   }
 
@@ -430,7 +460,7 @@ export default function ExamBuilderPage () {
   }
 
   async function handleOpenFinalizePreview () {
-    if (saving || finalizing || attachedQuestions.length === 0) return
+    if (saving || finalizing || !canFinalize) return
 
     const saved = await handleSaveDraft()
     if (!saved) return
@@ -510,10 +540,7 @@ export default function ExamBuilderPage () {
           )}
           <p className={styles.eyebrow}>Exam Builder</p>
           <h1>Build Exam {examId}</h1>
-          <p className={styles.description}>
-            Choose manual selection or auto-generate from linked question pools,
-            then review order, marks, and mandatory settings.
-          </p>
+          <p className={styles.description}>Select and organize questions.</p>
         </div>
 
         <div className={styles.headerActions}>
@@ -566,13 +593,10 @@ export default function ExamBuilderPage () {
           },
           {
             key: 'review',
-            label: 'Order & Marks',
+            label: 'Order and Finalize',
+            status: examStatus === 'finalized' ? 'Finalized' : 'Draft',
             onClick: handleReviewStep,
-            disabled:
-              saving ||
-              (activeStep === 'select' &&
-                selectedQuestions.length === 0 &&
-                attachedQuestions.length === 0),
+            disabled: saving,
           },
         ]}
       />
@@ -623,7 +647,6 @@ export default function ExamBuilderPage () {
           <div className={styles.panelHeader}>
             <div>
               <h2 id="available-heading">Available Questions</h2>
-              <p>Select questions to add to this exam draft.</p>
             </div>
             <span>
               {availableQuestions.length} available · {selectedQuestions.length} selected
@@ -674,7 +697,7 @@ export default function ExamBuilderPage () {
               onError={message => {
                 setError(getAutoGenerationErrorMessage(message))
               }}
-              onConfigureParameters={() => setShowParameters(true)}
+              targetTotalMarks={targetTotalMarks}
               disabled={saving}
             />
           )}
@@ -686,10 +709,10 @@ export default function ExamBuilderPage () {
           <div className={styles.panelHeader}>
             <div>
               <h2 id="attached-heading">Exam Draft Questions</h2>
-              <p>Review order, marks, mandatory questions, and removals.</p>
+              <p>Drag questions to reorder.</p>
             </div>
             <span>
-              {attachedQuestions.length} attached · {totalMarks} marks ·{' '}
+              {attachedQuestions.length} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
               {draftDirty ? 'Unsaved changes' : 'Saved'}
             </span>
           </div>
@@ -701,8 +724,29 @@ export default function ExamBuilderPage () {
             </div>
           ) : (
             <ol className={styles.attachedList}>
-              {attachedQuestions.map((question, index) => (
-                <li key={question.exam_question_id}>
+              {attachedQuestions.map(question => (
+                <li
+                  key={question.exam_question_id}
+                  draggable={!saving && examStatus !== 'finalized'}
+                  className={draggedQuestionId === question.exam_question_id ? styles.dragging : ''}
+                  aria-label={`Drag ${question.question_text} to reorder`}
+                  onDragStart={(event) => {
+                    setDraggedQuestionId(question.exam_question_id)
+                    if (event.dataTransfer) {
+                      event.dataTransfer.effectAllowed = 'move'
+                      event.dataTransfer.setData('text/plain', String(question.exam_question_id))
+                    }
+                  }}
+                  onDragOver={(event) => {
+                    if (!saving && examStatus !== 'finalized') event.preventDefault()
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    reorderAttachedQuestions(question.exam_question_id)
+                    setDraggedQuestionId(null)
+                  }}
+                  onDragEnd={() => setDraggedQuestionId(null)}
+                >
                   <div className={styles.attachedQuestion}>
                     <div className={styles.questionNumber}>
                       {question.question_number}
@@ -754,28 +798,6 @@ export default function ExamBuilderPage () {
 
                       <button
                         type="button"
-                        className={styles.smallButton}
-                        onClick={() =>
-                          moveAttachedQuestion(question.exam_question_id, -1)
-                        }
-                        disabled={saving || examStatus === 'finalized' || index === 0}
-                      >
-                        Move up
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.smallButton}
-                        onClick={() =>
-                          moveAttachedQuestion(question.exam_question_id, 1)
-                        }
-                        disabled={saving || examStatus === 'finalized' || index === attachedQuestions.length - 1}
-                      >
-                        Move down
-                      </button>
-
-                      <button
-                        type="button"
                         className={styles.dangerButton}
                         onClick={() =>
                           handleRemoveQuestion(question.exam_question_id)
@@ -796,24 +818,43 @@ export default function ExamBuilderPage () {
               This exam is finalized. Questions, order, and marks are locked.
             </p>
           ) : (
-            <div className={styles.footerActions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => handleSaveDraft()}
-                disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
-              >
-                {saving ? 'Saving...' : 'Save Draft'}
-              </button>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={handleOpenFinalizePreview}
-                disabled={!validExamId || saving || finalizing || attachedQuestions.length === 0}
-              >
-                {saving ? 'Saving...' : 'Preview & Finalize'}
-              </button>
-            </div>
+            <>
+              <div className={styles.finalizationRequirements} aria-labelledby="finalization-requirements-heading">
+                <div className={styles.requirementsHeader}>
+                  <h3 id="finalization-requirements-heading">Finalization requirements</h3>
+                  <span>Current status: <strong>Draft</strong></span>
+                </div>
+                <ul>
+                  {finalizationRequirements.map(requirement => (
+                    <li key={requirement.key} className={requirement.met ? styles.requirementMet : styles.requirementMissing}>
+                      <span aria-hidden="true">{requirement.met ? '✓' : '!'}</span>
+                      {requirement.label}
+                    </li>
+                  ))}
+                </ul>
+                {!canFinalize && (
+                  <p>Complete requirements before finalizing.</p>
+                )}
+              </div>
+              <div className={styles.footerActions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => handleSaveDraft()}
+                  disabled={!validExamId || saving || attachedQuestions.length === 0 || !draftDirty}
+                >
+                  {saving ? 'Saving...' : 'Save Draft'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={handleOpenFinalizePreview}
+                  disabled={!validExamId || saving || finalizing || !canFinalize}
+                >
+                  {saving ? 'Saving...' : 'Preview & Finalize'}
+                </button>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -826,17 +867,14 @@ export default function ExamBuilderPage () {
               <h2 id="finalize-preview-heading">
                 {examDetails?.exam_title || `Exam ${examId}`}
               </h2>
-              <p>
-                This read-only preview shows the saved question order and marks
-                that will be locked.
-              </p>
+              <p>Review saved questions and marks.</p>
             </div>
             <div className={styles.previewSummary} aria-label="Exam summary">
               <strong>
                 {attachedQuestions.length}{' '}
                 {attachedQuestions.length === 1 ? 'question' : 'questions'}
               </strong>
-              <span>{totalMarks} total marks</span>
+              <span>{totalMarks} / {targetTotalMarks} total marks</span>
             </div>
           </div>
 
@@ -913,7 +951,7 @@ export default function ExamBuilderPage () {
               type="button"
               className={styles.primary}
               onClick={handleFinalizeExam}
-              disabled={finalizing || !finalizeAcknowledged}
+              disabled={finalizing || !finalizeAcknowledged || !canFinalize}
             >
               {finalizing ? 'Finalizing...' : 'Finalize Exam'}
             </button>
@@ -929,7 +967,7 @@ export default function ExamBuilderPage () {
             <div className={styles.panelHeader}>
               <div>
                 <h2 id="variant-controls-heading">Exam Variants</h2>
-                <p>Preview and finalize this exam before generating variants.</p>
+                <p>Finalize before generating variants.</p>
               </div>
             </div>
           </section>

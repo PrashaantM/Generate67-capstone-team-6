@@ -239,6 +239,21 @@
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   padding: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.attachedList li[draggable='true'] {
+  cursor: grab;
+}
+
+.attachedList li[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.attachedList li.dragging {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px #dbeafe;
+  opacity: 0.65;
 }
 
 .attachedQuestion {
@@ -311,6 +326,80 @@
   margin: 1rem 0 0;
   padding-top: 1rem;
   color: #4b5563;
+  font-weight: 700;
+}
+
+.finalizationRequirements {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  margin-top: 1rem;
+  background: #f9fafb;
+  padding: 1rem;
+}
+
+.requirementsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.requirementsHeader h3,
+.finalizationRequirements p {
+  margin: 0;
+}
+
+.requirementsHeader span {
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+
+.finalizationRequirements ul {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finalizationRequirements li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.finalizationRequirements li > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.requirementMet {
+  color: #166534;
+}
+
+.requirementMet > span {
+  background: #16a34a;
+}
+
+.requirementMissing {
+  color: #991b1b;
+}
+
+.requirementMissing > span {
+  background: #dc2626;
+}
+
+.finalizationRequirements p {
+  color: #991b1b;
   font-weight: 700;
 }
 
@@ -501,6 +590,11 @@
 
   .previewMetadata {
     grid-template-columns: 1fr;
+  }
+
+  .requirementsHeader {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .previewQuestionHeading {

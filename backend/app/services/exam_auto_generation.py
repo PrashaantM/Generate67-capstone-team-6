@@ -445,6 +445,42 @@ async def clear_non_mandatory_questions(
         """,
         exam_id,
     )
+
+    mandatory_rows = await db.fetch(
+        """
+        SELECT exam_question_id
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number, exam_question_id
+        """,
+        exam_id,
+    )
+    mandatory_ids = [int(row["exam_question_id"]) for row in mandatory_rows]
+    if mandatory_ids:
+        # Move every survivor out of the positive numbering range first so the
+        # per-exam unique constraint cannot collide while gaps are closed.
+        await db.execute(
+            """
+            UPDATE exam_question
+            SET question_number = -exam_question_id
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+        await db.execute(
+            """
+            UPDATE exam_question AS eq
+            SET question_number = numbering.question_number
+            FROM unnest($2::int[], $3::int[])
+                AS numbering(exam_question_id, question_number)
+            WHERE eq.exam_id = $1
+              AND eq.exam_question_id = numbering.exam_question_id
+            """,
+            exam_id,
+            mandatory_ids,
+            list(range(1, len(mandatory_ids) + 1)),
+        )
+
     return int(result.split()[-1]) if result else 0
 
 

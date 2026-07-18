@@ -76,6 +76,7 @@ def _create_exam_with_config(
     *,
     questions_per_exam: int = 6,
     distribution: dict[str, int] | None = None,
+    target_total_marks: int = 0,
 ):
     distribution = distribution or {"easy": 2, "medium": 3, "hard": 1}
     with db_connection.cursor() as cursor:
@@ -91,7 +92,7 @@ def _create_exam_with_config(
             VALUES (%s, %s, %s, %s, 'draft')
             RETURNING exam_id
             """,
-            (offering_id, instructor_id, "Parametric Auto Gen Exam", 0),
+            (offering_id, instructor_id, "Parametric Auto Gen Exam", target_total_marks),
         )
         exam_id = cursor.fetchone()[0]
         cursor.execute(
@@ -213,7 +214,7 @@ async def test_select_questions_is_deterministic_with_seed(
 
 
 @pytest.mark.asyncio
-async def test_auto_generate_attaches_questions_and_updates_usage(
+async def test_auto_generate_attaches_questions_updates_usage_and_syncs_total_marks(
     async_db, db_connection, instructor_user, offering_id
 ):
     with db_connection.cursor() as cursor:
@@ -224,7 +225,12 @@ async def test_auto_generate_attaches_questions_and_updates_usage(
         course_id = cursor.fetchone()[0]
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
-    exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
+    exam_id = _create_exam_with_config(
+        db_connection,
+        instructor_user,
+        offering_id,
+        target_total_marks=20,
+    )
     _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     result = await auto_generate_exam_questions(async_db, exam_id, seed=42)
@@ -233,6 +239,10 @@ async def test_auto_generate_attaches_questions_and_updates_usage(
     assert result["total_questions"] == 6
     assert result["difficulty_breakdown"] == {"easy": 2, "medium": 3, "hard": 1}
     assert result["total_marks"] == 2 * 1 + 3 * 2 + 1 * 3
+    assert await async_db.fetchval(
+        "SELECT total_marks FROM exam WHERE exam_id = $1",
+        exam_id,
+    ) == result["total_marks"]
 
     rows = await async_db.fetch(
         "SELECT question_id, marks, is_mandatory FROM exam_question WHERE exam_id = $1",
@@ -299,6 +309,67 @@ async def test_auto_generate_accounts_for_mandatory_questions(
     assert result["mandatory_questions"] == 1
     assert result["questions_added"] == 3
     assert result["total_questions"] == 4
+
+
+@pytest.mark.asyncio
+async def test_regeneration_closes_numbering_gaps_before_adding_questions(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(
+        db_connection,
+        instructor_user,
+        offering_id,
+        questions_per_exam=4,
+        distribution={"easy": 2, "medium": 1, "hard": 1},
+    )
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT q.question_id
+            FROM question q
+            JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+            WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+            LIMIT 1
+            """,
+            (bank_id,),
+        )
+        mandatory_question_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
+            VALUES (%s, %s, 4, 1.5, TRUE)
+            """,
+            (exam_id, mandatory_question_id),
+        )
+    db_connection.commit()
+
+    await auto_generate_exam_questions(
+        async_db,
+        exam_id,
+        seed=99,
+        clear_existing_non_mandatory=True,
+    )
+
+    question_numbers = await async_db.fetch(
+        """
+        SELECT question_number
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number
+        """,
+        exam_id,
+    )
+    assert [row["question_number"] for row in question_numbers] == [1, 2, 3, 4]
 
 
 @pytest.mark.asyncio

@@ -9,10 +9,6 @@ export default function MandatoryQuestionsSelector({
   return (
     <section className={styles.section} aria-labelledby="mandatory-heading">
       <h3 id="mandatory-heading">Select Mandatory Questions</h3>
-      <p>
-        Required questions are attached before generation and included in every
-        auto-generated exam draft.
-      </p>
 
       {questions.length === 0 ? (
         <p className={styles.meta}>

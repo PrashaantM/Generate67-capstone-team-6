@@ -4,38 +4,48 @@ import styles from './ExamAutoGenerationPanel.module.css'
 
 export default function DifficultyDistributionConfig({
   questionsPerExam, distribution, onQuestionsPerExamChange, onDistributionChange,
-  availability, marksByDifficulty, onMarksChange, markErrors = [], compact = false,
+  availability, marksByDifficulty, onMarksChange, markErrors = [], targetTotalMarks = 0,
+  compact = false,
 }) {
   const distributionErrors = validateDistribution(questionsPerExam, distribution)
   const total = distributionTotal(distribution)
+  const calculatedTotalMarks = DIFFICULTY_LEVELS.reduce(
+    (sum, level) =>
+      sum + Number(distribution[level] || 0) * Number(marksByDifficulty?.[level] || 0),
+    0
+  )
 
   return (
     <section className={`${styles.section} ${compact ? styles.compactSection : ''}`} aria-label="Difficulty Distribution">
-      <p>Set how many questions of each difficulty the auto-generator should select.</p>
-
       <div className={styles.configurationRows}>
-        <div className={styles.field}>
-          <label htmlFor="questions-per-exam">
-            Questions per exam
-            <input id="questions-per-exam" type="number" min="1" value={questionsPerExam} onChange={(event) => onQuestionsPerExamChange(event.target.value)} />
-          </label>
-        </div>
+        <div className={styles.configurationGroup}>
+          <h4>Question Counts</h4>
 
-        <div className={styles.configurationFieldGrid}>
-          {DIFFICULTY_LEVELS.map((level) => (
-            <div key={level} className={styles.field}>
-              <label htmlFor={`distribution-${level}`}>
-                {level.charAt(0).toUpperCase() + level.slice(1)}
-                <input id={`distribution-${level}`} type="number" min="0" value={distribution[level] ?? 0} onChange={(event) => onDistributionChange(level, event.target.value)} />
-              </label>
-              {availability?.available_by_difficulty && <span className={styles.meta}>{availability.available_by_difficulty[level] ?? 0} available · {availability.required_by_difficulty?.[level] ?? 0} required</span>}
-            </div>
-          ))}
+          <div className={styles.field}>
+            <label htmlFor="questions-per-exam">
+              Questions per exam
+              <input id="questions-per-exam" type="number" min="1" value={questionsPerExam} onChange={(event) => onQuestionsPerExamChange(event.target.value)} />
+            </label>
+          </div>
+
+          <div className={styles.configurationFieldGrid}>
+            {DIFFICULTY_LEVELS.map((level) => (
+              <div key={level} className={styles.field}>
+                <label htmlFor={`distribution-${level}`}>
+                  {level.charAt(0).toUpperCase() + level.slice(1)}
+                  <input id={`distribution-${level}`} type="number" min="0" value={distribution[level] ?? 0} onChange={(event) => onDistributionChange(level, event.target.value)} />
+                </label>
+                {availability?.available_by_difficulty && <span className={styles.meta}>{availability.available_by_difficulty[level] ?? 0} available · {availability.required_by_difficulty?.[level] ?? 0} required</span>}
+              </div>
+            ))}
+          </div>
+
+          <p className={styles.configurationTotal}>Total selected: {total} / {questionsPerExam}</p>
         </div>
 
         {marksByDifficulty && (
-          <>
-            <h4 className={styles.marksSubheading}>Marks by Difficulty</h4>
+          <div className={styles.configurationGroup}>
+            <h4>Marks by Difficulty</h4>
             <div className={styles.configurationFieldGrid}>
               {DIFFICULTY_LEVELS.map((level) => (
                 <div key={level} className={styles.field}>
@@ -46,11 +56,14 @@ export default function DifficultyDistributionConfig({
                 </div>
               ))}
             </div>
-          </>
+          </div>
         )}
       </div>
 
-      <p className={styles.meta}>Total selected: {total} / {questionsPerExam}</p>
+      <p className={styles.totalMarksSummary}>
+        Total marks: <strong>{calculatedTotalMarks} / {Number(targetTotalMarks) || 0}</strong>
+      </p>
+
       {[...distributionErrors, ...markErrors].map((message) => <p key={message} className={styles.errorText} role="alert">{message}</p>)}
     </section>
   )
