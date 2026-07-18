@@ -5,6 +5,8 @@ export default function CsvImportPanel ({
   fileInputId,
   fileInputLabel,
   accept = '.csv,text/csv',
+  heading,
+  collapsed = false,
   file,
   onFileSelect,
   onRemoveFile,
@@ -23,61 +25,107 @@ export default function CsvImportPanel ({
     if (selected) onFileSelect(selected)
   }
 
+  const chooseFileInput = (
+    <input
+      id={fileInputId}
+      type="file"
+      accept={accept}
+      aria-label={fileInputLabel}
+      className={styles.hiddenInput}
+      onChange={handleFileInputChange}
+      disabled={disabled || submitting}
+    />
+  )
+
+  const chooseButtonLabel = (
+    <label
+      htmlFor={fileInputId}
+      className={`${styles.chooseButton} ${disabled || submitting ? styles.chooseButtonDisabled : ''}`}
+    >
+      {file ? 'Replace File' : 'Choose File'}
+    </label>
+  )
+
+  const submitButton = (
+    <button
+      type="submit"
+      className={styles.submitButton}
+      disabled={disabled || submitting || !file || !canSubmit}
+    >
+      {submitting ? submittingLabel : submitLabel}
+    </button>
+  )
+
+  const fileStatus = file ? (
+    <span className={styles.fileChip}>
+      <span className={styles.fileName} title={file.name}>{file.name}</span>
+      <button
+        type="button"
+        className={styles.removeButton}
+        aria-label="Remove selected file"
+        onClick={onRemoveFile}
+        disabled={disabled || submitting}
+      >
+        ×
+      </button>
+    </span>
+  ) : (
+    <span className={styles.noFile}>No file selected</span>
+  )
+
+  const cancelButton = onCancel && (
+    <button
+      type="button"
+      className={styles.cancelButton}
+      onClick={onCancel}
+      disabled={submitting}
+    >
+      Cancel
+    </button>
+  )
+
+  if (heading && collapsed) {
+    return (
+      <div className={styles.panel}>
+        <div className={styles.headingRow}>
+          <div className={styles.heading}>{heading}</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (heading) {
+    return (
+      <form className={styles.panel} onSubmit={onSubmit} noValidate>
+        <div className={styles.headingRow}>
+          <div className={styles.heading}>{heading}</div>
+          <div className={styles.submitControls}>
+            {chooseButtonLabel}
+            {chooseFileInput}
+            {submitButton}
+          </div>
+        </div>
+        <div className={styles.fileStatusRow}>
+          {fileStatus}
+          {cancelButton}
+        </div>
+        {children}
+      </form>
+    )
+  }
+
   return (
     <form className={styles.panel} onSubmit={onSubmit} noValidate>
       <div className={styles.fileRow}>
         <div className={styles.fileControls}>
-          <label
-            htmlFor={fileInputId}
-            className={`${styles.chooseButton} ${disabled || submitting ? styles.chooseButtonDisabled : ''}`}
-          >
-            {file ? 'Replace File' : 'Choose File'}
-          </label>
-          <input
-            id={fileInputId}
-            type="file"
-            accept={accept}
-            aria-label={fileInputLabel}
-            className={styles.hiddenInput}
-            onChange={handleFileInputChange}
-            disabled={disabled || submitting}
-          />
-          {file ? (
-            <span className={styles.fileChip}>
-              <span className={styles.fileName} title={file.name}>{file.name}</span>
-              <button
-                type="button"
-                className={styles.removeButton}
-                aria-label="Remove selected file"
-                onClick={onRemoveFile}
-                disabled={disabled || submitting}
-              >
-                ×
-              </button>
-            </span>
-          ) : (
-            <span className={styles.noFile}>No file selected</span>
-          )}
+          {chooseButtonLabel}
+          {chooseFileInput}
+          {fileStatus}
         </div>
 
         <div className={styles.submitControls}>
-          {onCancel && (
-            <button
-              type="button"
-              className={styles.cancelButton}
-              onClick={onCancel}
-              disabled={submitting}
-            >
-              Cancel
-            </button>
-          )}
-          <button
-            type="submit"
-            className={styles.submitButton}
-            disabled={disabled || submitting || !file || !canSubmit}
-          >
-            {submitting ? submittingLabel : submitLabel}
-          </button>
+          {cancelButton}
+          {submitButton}
         </div>
       </div>
 

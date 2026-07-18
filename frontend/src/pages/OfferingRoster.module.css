@@ -33,56 +33,87 @@
   box-shadow: var(--shadow-sm);
 }
 
-.panelTitle {
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
-  margin-bottom: 14px;
+  cursor: pointer;
+  text-align: left;
 }
 
-.formGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  align-items: end;
+.chevron {
+  display: inline-flex;
+  width: 14px;
+  color: var(--text-2);
+  font-size: 11px;
 }
 
-.field {
+.addStudentToggle {
+  align-self: flex-start;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--primary);
+  padding: 10px 16px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.addStudentToggle:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.addStudentToggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.addRowWrapper {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-
-.input {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+.addRowInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   font-family: var(--font);
   font-size: 13px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--surface);
   outline: none;
 }
 
-.input:focus {
+.addRowInput:focus {
   border-color: var(--primary);
-  background: var(--surface);
 }
 
-.inputError {
-  border-color: var(--red);
+.addRowInput:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-.fieldError {
-  font-size: 12px;
+.addRowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.required {
   color: var(--red);
 }
 

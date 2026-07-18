@@ -126,3 +126,36 @@ describe('CsvImportPanel', () => {
     expect(screen.getByTestId('preview-slot')).toBeInTheDocument()
   })
 })
+
+describe('CsvImportPanel heading layout', () => {
+  it('renders the heading alongside the choose/submit buttons on one row', () => {
+    renderPanel({ heading: <span>Import students CSV File</span> })
+
+    expect(screen.getByText('Import students CSV File')).toBeInTheDocument()
+    expect(screen.getByText('Choose File')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Items' })).toBeInTheDocument()
+  })
+
+  it('shows the file status and Cancel row separately from the heading row', () => {
+    const file = new File(['a,b'], 'data.csv', { type: 'text/csv' })
+    const onCancel = vi.fn()
+    renderPanel({ heading: <span>Import students CSV File</span>, file, onCancel })
+
+    expect(screen.getByText('data.csv')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalled()
+  })
+
+  it('only shows the heading and hides file/submit controls and children when collapsed', () => {
+    renderPanel({
+      heading: <span>Import students CSV File</span>,
+      collapsed: true,
+      children: <div data-testid="preview-slot">preview content</div>,
+    })
+
+    expect(screen.getByText('Import students CSV File')).toBeInTheDocument()
+    expect(screen.queryByText('Choose File')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Items' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('preview-slot')).not.toBeInTheDocument()
+  })
+})

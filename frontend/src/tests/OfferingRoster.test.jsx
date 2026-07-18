@@ -147,7 +147,7 @@ describe('archived course', () => {
       await screen.findByText('Archived course offering cannot be edited')
     ).toBeInTheDocument()
     expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeDisabled()
     expect(screen.getByLabelText('Student roster CSV file')).toBeDisabled()
   })
 
@@ -160,7 +160,7 @@ describe('archived course', () => {
     expect(
       screen.queryByText('Archived course offering cannot be edited')
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeDisabled()
   })
 
   it('does not show the archived notice for an active offering', async () => {
@@ -171,59 +171,52 @@ describe('archived course', () => {
     expect(
       screen.queryByText('Archived course offering cannot be edited')
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Student' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '+ Add a Student' })).not.toBeDisabled()
   })
 })
 
-describe('add student form', () => {
-  it('validates required fields', async () => {
+describe('add a student row', () => {
+  it('is collapsed behind a toggle button until opened', async () => {
     renderPage()
     await screen.findByText('Ada')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
+    expect(screen.queryByLabelText('New student number')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    expect(screen.getByLabelText('New student number')).toBeInTheDocument()
+  })
 
-    expect(await screen.findAllByText('Required')).toHaveLength(4)
+  it('shows validation issues in the Issues column once a field is touched, and blocks adding', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '999' } })
+    fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'not-an-email' } })
+
+    expect(await screen.findByText(/student_number must be an 8-digit number/)).toBeInTheDocument()
+    expect(screen.getByText(/Invalid email address/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
     expect(addRosterStudent).not.toHaveBeenCalled()
   })
 
-  it('validates invalid email format', async () => {
+  it('shows a dash in the Issues column before any field is touched', async () => {
     renderPage()
     await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
 
-    fireEvent.change(screen.getByLabelText('Student Number'), {
-      target: { value: '999' },
-    })
-    fireEvent.change(screen.getByLabelText('First Name'), {
-      target: { value: 'Test' },
-    })
-    fireEvent.change(screen.getByLabelText('Last Name'), {
-      target: { value: 'User' },
-    })
-    fireEvent.change(screen.getByLabelText('Email'), {
-      target: { value: 'not-an-email' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
-
-    expect(await screen.findByText('Invalid email')).toBeInTheDocument()
-    expect(addRosterStudent).not.toHaveBeenCalled()
+    expect(screen.getByText('—')).toBeInTheDocument()
   })
 
-  it('adds a student and reloads roster', async () => {
+  it('adds a student and reloads roster, then collapses the row', async () => {
     renderPage()
     await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
 
-    fireEvent.change(screen.getByLabelText('Student Number'), {
-      target: { value: '87654321' },
-    })
-    fireEvent.change(screen.getByLabelText('First Name'), {
-      target: { value: 'Grace' },
-    })
-    fireEvent.change(screen.getByLabelText('Last Name'), {
-      target: { value: 'Hopper' },
-    })
-    fireEvent.change(screen.getByLabelText('Email'), {
-      target: { value: 'grace@example.com' },
-    })
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
+    fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
+    fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
+    fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
 
     await waitFor(() => {
@@ -237,6 +230,19 @@ describe('add student form', () => {
 
     expect(fetchRoster).toHaveBeenCalledTimes(2)
     expect(await screen.findByText('Student added to roster.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('New student number')).not.toBeInTheDocument()
+  })
+
+  it('cancels without adding a student', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+
+    fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByLabelText('New student number')).not.toBeInTheDocument()
+    expect(addRosterStudent).not.toHaveBeenCalled()
   })
 
   it('shows duplicate roster error from api', async () => {
@@ -245,19 +251,12 @@ describe('add student form', () => {
     })
     renderPage()
     await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
 
-    fireEvent.change(screen.getByLabelText('Student Number'), {
-      target: { value: '87654321' },
-    })
-    fireEvent.change(screen.getByLabelText('First Name'), {
-      target: { value: 'Grace' },
-    })
-    fireEvent.change(screen.getByLabelText('Last Name'), {
-      target: { value: 'Hopper' },
-    })
-    fireEvent.change(screen.getByLabelText('Email'), {
-      target: { value: 'grace@example.com' },
-    })
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
+    fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
+    fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
+    fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
 
     expect(
@@ -271,22 +270,40 @@ describe('add student form', () => {
     })
     renderPage()
     await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
 
-    fireEvent.change(screen.getByLabelText('Student Number'), {
-      target: { value: '87654321' },
-    })
-    fireEvent.change(screen.getByLabelText('First Name'), {
-      target: { value: 'Grace' },
-    })
-    fireEvent.change(screen.getByLabelText('Last Name'), {
-      target: { value: 'Hopper' },
-    })
-    fireEvent.change(screen.getByLabelText('Email'), {
-      target: { value: 'grace@example.com' },
-    })
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
+    fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
+    fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
+    fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
 
     expect(await screen.findByText('Server error')).toBeInTheDocument()
+  })
+})
+
+describe('collapsible sections', () => {
+  it('collapses and reopens the CSV import panel', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    expect(screen.getByRole('button', { name: 'Import Students' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Import students CSV File/ }))
+    expect(screen.queryByRole('button', { name: 'Import Students' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Import students CSV File/ }))
+    expect(screen.getByRole('button', { name: 'Import Students' })).toBeInTheDocument()
+  })
+
+  it('collapses and reopens the roster table', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByRole('button', { name: /Roster \(1\)/ }))
+    expect(screen.queryByText('Ada')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Roster \(1\)/ }))
+    expect(await screen.findByText('Ada')).toBeInTheDocument()
   })
 })
 
