@@ -2,13 +2,13 @@ import React from 'react'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { fetchRoster, removeRosterStudent } from '../api/roster'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams } from '../api/client'
 
 vi.mock('../api/courses', () => ({
@@ -27,7 +27,7 @@ vi.mock('../api/roster', () => ({
 }))
 
 vi.mock('../api/question_bank', () => ({
-  fetchQuestionBanks: vi.fn(),
+  fetchOfferingBanks: vi.fn(),
   updateBankStatus: vi.fn(),
 }))
 
@@ -66,11 +66,18 @@ const ARCHIVED_OFFERING = {
   status: 'archived',
 }
 
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="location-probe">{location.pathname}{location.search}</div>
+}
+
 function renderCourseDetail(initialPath = '/courses/1') {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route path="/courses/:courseId" element={<CourseDetail />} />
+        <Route path="/courses/:courseId/banks" element={<LocationProbe />} />
+        <Route path="/offerings/:offeringId/roster" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>
   )
@@ -78,7 +85,7 @@ function renderCourseDetail(initialPath = '/courses/1') {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  fetchQuestionBanks.mockResolvedValue({ data: [] })
+  fetchOfferingBanks.mockResolvedValue([])
   fetchExams.mockResolvedValue({ data: [] })
   fetchRoster.mockResolvedValue([])
   removeRosterStudent.mockResolvedValue(undefined)
@@ -112,7 +119,6 @@ describe('CourseDetail breadcrumb', () => {
 
 describe('CourseDetail roster mutation guards', () => {
   it('hides roster mutation, new bank, and new exam actions when the course is archived', async () => {
-    const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: { ...COURSE, status: 'archived' } })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
 
@@ -121,14 +127,11 @@ describe('CourseDetail roster mutation guards', () => {
     expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Question Bank' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Exam' })).not.toBeInTheDocument()
-
-    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
   })
 
   it('hides roster mutation actions when the selected offering is archived, even if the course is active', async () => {
-    const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ARCHIVED_OFFERING] })
 
@@ -137,13 +140,11 @@ describe('CourseDetail roster mutation guards', () => {
     expect(await screen.findByRole('heading', { name: 'Capstone Project' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Question Bank' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Exam' })).not.toBeInTheDocument()
-
-    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.queryByRole('menuitem', { name: 'Add Student' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Manage Roster (CSV import)' })).not.toBeInTheDocument()
   })
 
   it('shows roster mutation, new bank, and new exam actions for an active course and offering', async () => {
-    const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
 
@@ -151,10 +152,7 @@ describe('CourseDetail roster mutation guards', () => {
 
     expect(await screen.findAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Add Student' })).toHaveLength(1)
-
-    await user.click(await screen.findByRole('button', { name: 'Roster actions' }))
-    expect(screen.getByRole('menuitem', { name: 'Manage Roster (CSV import)' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add/import students' })).toHaveLength(1)
   })
 
   it('hides the empty-state Add Student action when the offering is archived', async () => {
@@ -165,7 +163,61 @@ describe('CourseDetail roster mutation guards', () => {
     renderCourseDetail()
 
     expect(await screen.findByText('No students yet')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Student' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add/import students' })).not.toBeInTheDocument()
+  })
+})
+
+describe('CourseDetail Add/import students modal', () => {
+  it('opens the existing Add Student form when the single plus icon is clicked', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Add/import students' }))
+
+    expect(screen.getByRole('heading', { name: 'Add Student' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Student number')).toBeInTheDocument()
+    expect(screen.getByLabelText('First name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Last name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+  })
+
+  it('shows a Manage Roster (CSV import) button above the student number field', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Add/import students' }))
+
+    const manageRosterButton = screen.getByRole('button', { name: 'Manage Roster (CSV import)' })
+    const studentNumberField = screen.getByLabelText('Student number')
+
+    expect(manageRosterButton).toBeInTheDocument()
+    expect(
+      manageRosterButton.compareDocumentPosition(studentNumberField) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('navigates to the roster import page when Manage Roster (CSV import) is clicked', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Add/import students' }))
+    await user.click(screen.getByRole('button', { name: 'Manage Roster (CSV import)' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/offerings/10/roster?courseId=1'
+      )
+    })
   })
 })
 
@@ -245,7 +297,7 @@ describe('CourseDetail duplicate action buttons', () => {
     await screen.findByText('No question banks yet')
     await screen.findByText('No exams for this offering')
 
-    expect(screen.getAllByRole('button', { name: 'Add Student' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add/import students' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
   })
@@ -306,15 +358,15 @@ describe('CourseDetail roster deletion', () => {
 describe('CourseDetail question bank archiving', () => {
   const BANK = { bank_id: 5, bank_name: 'Midterm Bank', question_count: 3 }
 
-  it('requests only active banks so archived banks are excluded from the panel', async () => {
+  it('requests only active banks assigned to the selected offering', async () => {
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
-    fetchQuestionBanks.mockResolvedValue({ data: [] })
+    fetchOfferingBanks.mockResolvedValue([])
 
     renderCourseDetail()
 
     await waitFor(() => {
-      expect(fetchQuestionBanks).toHaveBeenCalledWith('1', { status: 'active' })
+      expect(fetchOfferingBanks).toHaveBeenCalledWith(10, { status: 'active' })
     })
   })
 
@@ -322,9 +374,9 @@ describe('CourseDetail question bank archiving', () => {
     const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
-    fetchQuestionBanks
-      .mockResolvedValueOnce({ data: [BANK] })
-      .mockResolvedValueOnce({ data: [] })
+    fetchOfferingBanks
+      .mockResolvedValueOnce([BANK])
+      .mockResolvedValueOnce([])
 
     renderCourseDetail()
 
@@ -344,7 +396,7 @@ describe('CourseDetail question bank archiving', () => {
     const user = userEvent.setup()
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([BANK])
     updateBankStatus.mockRejectedValue(new Error('network error'))
 
     renderCourseDetail()
@@ -358,11 +410,29 @@ describe('CourseDetail question bank archiving', () => {
   it('hides the archive action when the offering is archived', async () => {
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ARCHIVED_OFFERING] })
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchOfferingBanks.mockResolvedValue([BANK])
 
     renderCourseDetail()
 
     await screen.findByText('Midterm Bank')
     expect(screen.queryByRole('button', { name: 'Archive Midterm Bank' })).not.toBeInTheDocument()
+  })
+
+  it('navigates to Manage Question Banks with the selected offering in the query string', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchOfferingBanks.mockResolvedValue([])
+
+    renderCourseDetail()
+
+    const addButton = await screen.findByRole('button', { name: 'Add Question Bank' })
+    await user.click(addButton)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/courses/1/banks?offeringId=10'
+      )
+    })
   })
 })

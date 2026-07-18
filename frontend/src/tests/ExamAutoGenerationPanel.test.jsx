@@ -1,5 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
@@ -18,7 +19,7 @@ vi.mock('../api/client', () => ({
 }))
 
 vi.mock('../api/question_bank', () => ({
-  fetchQuestionBanks: vi.fn(),
+  fetchOfferingBanks: vi.fn(),
 }))
 
 import {
@@ -30,7 +31,7 @@ import {
   saveExamConstructionConfig,
   updateExam,
 } from '../api/client'
-import { fetchQuestionBanks } from '../api/question_bank'
+import { fetchOfferingBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
 import { validateDistribution } from '../components/exams/autoGenerationUtils'
 
@@ -63,9 +64,7 @@ beforeEach(() => {
   fetchExamQuestionPools.mockResolvedValue({
     data: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A', created_at: '2026-07-11T00:00:00Z' }],
   })
-  fetchQuestionBanks.mockResolvedValue({
-    data: [{ bank_id: 4, bank_name: 'Bank B' }],
-  })
+  fetchOfferingBanks.mockResolvedValue([{ bank_id: 4, bank_name: 'Bank B' }])
   fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
   saveExamConstructionConfig.mockResolvedValue({ data: {} })
   autoGenerateExamQuestions.mockResolvedValue({
@@ -102,6 +101,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[
           {
             question_id: 11,
@@ -138,6 +138,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[
           {
             question_id: 12,
@@ -182,6 +183,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
@@ -211,6 +213,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
@@ -253,10 +256,6 @@ describe('ExamAutoGenerationPanel', () => {
       data: [],
     })
 
-    fetchQuestionBanks.mockResolvedValue({
-      data: [],
-    })
-
     fetchPoolAvailability.mockRejectedValue({
       response: {
         data: {
@@ -273,6 +272,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId={5}
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
@@ -296,5 +296,27 @@ describe('ExamAutoGenerationPanel', () => {
     expect(onError).not.toHaveBeenCalledWith(
       'Please select the difficulty distribution for the exam you want to auto-generate'
     )
+  })
+
+  it('links to Manage Question Banks when no banks are available for the offering', async () => {
+    fetchExamQuestionPools.mockResolvedValue({ data: [] })
+    fetchOfferingBanks.mockResolvedValue([])
+
+    render(
+      <MemoryRouter>
+        <ExamAutoGenerationPanel
+          examId="5"
+          courseId={1}
+          offeringId={7}
+          availableQuestions={[]}
+          attachedQuestions={[]}
+          onGenerated={vi.fn()}
+          onError={vi.fn()}
+        />
+      </MemoryRouter>
+    )
+
+    const link = await screen.findByRole('link', { name: 'Manage Question Banks' })
+    expect(link).toHaveAttribute('href', '/courses/1/banks?offeringId=7')
   })
 })

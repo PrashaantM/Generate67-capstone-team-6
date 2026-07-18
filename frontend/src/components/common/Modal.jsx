@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react'
 import styles from './Modal.module.css'
 
-export default function Modal ({ open, onClose, title, children, footer, wide = false }) {
+export default function Modal ({ open, onClose, title, titleActions, children, footer, wide = false }) {
   const titleId = useId()
   const dialogRef = useRef(null)
 
@@ -36,14 +36,17 @@ export default function Modal ({ open, onClose, title, children, footer, wide = 
         {title && (
           <div className={styles.header}>
             <h3 id={titleId} className={styles.title}>{title}</h3>
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={onClose}
-              aria-label="Close"
-            >
-              ×
-            </button>
+            <div className={styles.headerActions}>
+              {titleActions}
+              <button
+                type="button"
+                className={styles.closeButton}
+                onClick={onClose}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
           </div>
         )}
 

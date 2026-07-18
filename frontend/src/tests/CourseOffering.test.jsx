@@ -15,7 +15,7 @@ import {
   updateCourseOffering,
 } from '../api/courses'
 import { fetchRoster } from '../api/roster'
-import { fetchQuestionBanks } from '../api/question_bank'
+import { fetchOfferingBanks } from '../api/question_bank'
 import { fetchExams } from '../api/client'
 
 vi.mock('../api/courses', () => ({
@@ -33,7 +33,7 @@ vi.mock('../api/roster', () => ({
 }))
 
 vi.mock('../api/question_bank', () => ({
-  fetchQuestionBanks: vi.fn(),
+  fetchOfferingBanks: vi.fn(),
 }))
 
 vi.mock('../api/client', async () => {
@@ -94,7 +94,7 @@ beforeEach(() => {
   fetchCourse.mockResolvedValue({ data: course })
   fetchCourseOfferings.mockResolvedValue({ data: offerings })
   fetchRoster.mockResolvedValue([])
-  fetchQuestionBanks.mockResolvedValue({ data: [] })
+  fetchOfferingBanks.mockResolvedValue([])
   fetchExams.mockResolvedValue({ data: [] })
 })
 

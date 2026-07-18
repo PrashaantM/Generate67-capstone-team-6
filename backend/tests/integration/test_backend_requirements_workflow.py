@@ -222,6 +222,13 @@ def test_complete_backend_requirements_workflow(
         assert bank["course_id"] == course_id
         assert bank["created_by_user_id"] == instructor_user
 
+        assign_bank_response = api_client.post(
+            f"/api/v1/offerings/{offering_id}/banks",
+            headers=owner_headers,
+            json={"bank_id": bank_id},
+        )
+        _assert_response(assign_bank_response, 201)
+
         direct_question_response = api_client.post(
             f"/api/v1/banks/{bank_id}/questions",
             headers=owner_headers,

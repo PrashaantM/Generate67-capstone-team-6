@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react'
 import { NavLink, useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { fetchQuestionBanks, createQuestionBank, updateBankStatus, deleteQuestionBank, updateQuestionBank } from '../api/question_bank'
+import {
+  fetchQuestionBanks,
+  createQuestionBank,
+  updateBankStatus,
+  deleteQuestionBank,
+  updateQuestionBank,
+  fetchOfferingBanks,
+  assignBankToOffering,
+  removeBankFromOffering,
+} from '../api/question_bank'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
@@ -39,6 +48,9 @@ export default function QuestionBanks() {
   const [busyBankId, setBusyBankId] = useState(null)
   const [order, setOrder] = useState([])
   const [selectedOffering, setSelectedOffering] = useState(null)
+  const [assignedBankIds, setAssignedBankIds] = useState(new Set())
+  const [assigningBankId, setAssigningBankId] = useState(null)
+  const [assignError, setAssignError] = useState('')
 
   const orderKey = `course-${courseId}`
 
@@ -74,17 +86,62 @@ export default function QuestionBanks() {
       .catch(() => setSelectedOffering(null))
   }, [courseId, offeringId])
 
+  useEffect(() => {
+    if (!offeringId) {
+      setAssignedBankIds(new Set())
+      return
+    }
+    fetchOfferingBanks(offeringId)
+      .then((data) => setAssignedBankIds(new Set(data.map((bank) => bank.bank_id))))
+      .catch(() => setAssignedBankIds(new Set()))
+  }, [courseId, offeringId])
+
+  function handleAssignToggle(bank) {
+    if (!offeringId) return
+    setAssigningBankId(bank.bank_id)
+    setAssignError('')
+    const isAssigned = assignedBankIds.has(bank.bank_id)
+    const request = isAssigned
+      ? removeBankFromOffering(offeringId, bank.bank_id)
+      : assignBankToOffering(offeringId, bank.bank_id)
+
+    request
+      .then(() => {
+        setAssignedBankIds((prev) => {
+          const next = new Set(prev)
+          if (isAssigned) {
+            next.delete(bank.bank_id)
+          } else {
+            next.add(bank.bank_id)
+          }
+          return next
+        })
+      })
+      .catch((err) =>
+        setAssignError(getErrorMessage(err, 'Failed to update offering assignment.'))
+      )
+      .finally(() => setAssigningBankId(null))
+  }
+
   function handleSubmit(e) {
     e.preventDefault()
     const trimmed = form.bank_name.trim()
     if (!trimmed) { setFormError('Bank name cannot be blank.'); return }
     setFormError('')
     setCreating(true)
-    createQuestionBank({ course_id: Number(courseId), ...form, bank_name: trimmed })
+    createQuestionBank({
+      course_id: Number(courseId),
+      ...form,
+      bank_name: trimmed,
+      ...(offeringId ? { offering_id: Number(offeringId) } : {}),
+    })
       .then(res => {
         setBanks(prev => [...prev, res.data])
         setShowForm(false)
         setForm({ bank_name: '', description: '' })
+        if (offeringId) {
+          setAssignedBankIds(prev => new Set(prev).add(res.data.bank_id))
+        }
       })
       .catch(err => setFormError(getErrorMessage(err, 'Failed to create question bank.')))
       .finally(() => setCreating(false))
@@ -206,6 +263,12 @@ export default function QuestionBanks() {
       {error && (
         <p className={styles.error} role="alert">
           {error}
+        </p>
+      )}
+
+      {assignError && (
+        <p className={styles.error} role="alert">
+          {assignError}
         </p>
       )}
 
@@ -362,6 +425,41 @@ export default function QuestionBanks() {
                 <div className={styles.cardMeta}>
                   {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
                 </div>
+                {offeringId && (
+                  <div className={styles.assignmentRow} onClick={e => e.stopPropagation()}>
+                    <span
+                      className={
+                        assignedBankIds.has(bank.bank_id)
+                          ? styles.assignedBadge
+                          : styles.unassignedBadge
+                      }
+                    >
+                      {assignedBankIds.has(bank.bank_id)
+                        ? 'Assigned to this offering'
+                        : 'Not assigned'}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={
+                        assigningBankId === bank.bank_id ||
+                        (!assignedBankIds.has(bank.bank_id) && bank.status === 'archived')
+                      }
+                      title={
+                        !assignedBankIds.has(bank.bank_id) && bank.status === 'archived'
+                          ? 'Archived banks cannot be assigned'
+                          : undefined
+                      }
+                      onClick={() => handleAssignToggle(bank)}
+                    >
+                      {assigningBankId === bank.bank_id
+                        ? 'Updating...'
+                        : assignedBankIds.has(bank.bank_id)
+                          ? 'Unassign'
+                          : 'Assign to this offering'}
+                    </button>
+                  </div>
+                )}
                 <div className={styles.cardFooter}>
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>

@@ -1,4 +1,5 @@
 import random
+from contextlib import asynccontextmanager
 
 import pytest
 from fastapi import FastAPI
@@ -9,14 +10,25 @@ from app.database import get_db
 from app.routers.question_banks import router
 
 
+@asynccontextmanager
+async def _fake_transaction():
+    yield
+
+
 # Mimics asyncpg connection. fetchrow() dispatches on query content since
 # verify_course_owner adds a Course lookup before every operation.
 class QuestionBankFakePool:
     def __init__(self):
         self.fetchrow_queries = []
+        self.execute_calls = []
+
+    def transaction(self):
+        return _fake_transaction()
 
     async def fetchrow(self, query, *args):
         self.fetchrow_queries.append(query)
+        if "FROM course_offering" in query:
+            return {"offering_id": args[0], "status": "active"}
         if "FROM course" in query:
             return {
                 "course_id": args[0],
@@ -71,7 +83,8 @@ class QuestionBankFakePool:
             }
         ]
 
-    async def execute(self, _query, *_args):
+    async def execute(self, query, *args):
+        self.execute_calls.append((query, args))
         return "INSERT 1"
 
 
@@ -179,6 +192,98 @@ def test_create_question_bank_rejects_archived_course():
     assert response.json()["detail"] == (
         "Question banks cannot be modified under an archived course"
     )
+
+
+def test_create_question_bank_with_offering_id_assigns_bank():
+    fresh_pool = QuestionBankFakePool()
+    app.dependency_overrides[get_db] = lambda: fresh_pool
+    try:
+        response = client.post(
+            "/api/v1/banks",
+            json={"course_id": 1, "bank_name": "AssignedBank", "offering_id": 10},
+        )
+    finally:
+        app.dependency_overrides[get_db] = lambda: fake_pool
+
+    assert response.status_code == 201
+    assert any(
+        "INSERT INTO offering_question_bank" in query
+        for query, _args in fresh_pool.execute_calls
+    )
+
+
+def test_create_question_bank_with_archived_status_and_offering_returns_409():
+    response = client.post(
+        "/api/v1/banks",
+        json={
+            "course_id": 1,
+            "bank_name": "ArchivedAssignedBank",
+            "offering_id": 10,
+            "status": "archived",
+        },
+    )
+    assert response.status_code == 409
+    assert "Archived question banks cannot be assigned" in response.json()["detail"]
+
+
+class QuestionBankFakePoolArchivedOffering:
+    async def fetchrow(self, query, *args):
+        if "FROM course_offering" in query:
+            return {"offering_id": args[0], "status": "archived"}
+        if "FROM course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "LOWER(TRIM(bank_name))" in query:
+            return None
+        return None
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def execute(self, *_args):
+        return "INSERT 1"
+
+
+def test_create_question_bank_rejects_archived_offering():
+    app.dependency_overrides[get_db] = lambda: QuestionBankFakePoolArchivedOffering()
+    try:
+        response = client.post(
+            "/api/v1/banks",
+            json={"course_id": 1, "bank_name": "TestBank2", "offering_id": 10},
+        )
+    finally:
+        app.dependency_overrides[get_db] = lambda: fake_pool
+
+    assert response.status_code == 409
+
+
+class QuestionBankFakePoolMissingOffering:
+    async def fetchrow(self, query, *args):
+        if "FROM course_offering" in query:
+            return None
+        if "FROM course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "LOWER(TRIM(bank_name))" in query:
+            return None
+        return None
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def execute(self, *_args):
+        return "INSERT 1"
+
+
+def test_create_question_bank_rejects_offering_from_different_course():
+    app.dependency_overrides[get_db] = lambda: QuestionBankFakePoolMissingOffering()
+    try:
+        response = client.post(
+            "/api/v1/banks",
+            json={"course_id": 1, "bank_name": "TestBank3", "offering_id": 10},
+        )
+    finally:
+        app.dependency_overrides[get_db] = lambda: fake_pool
+
+    assert response.status_code == 404
 
 
 # Test for list question_banks
@@ -710,7 +815,7 @@ class QuestionBankFakePoolFilter:
             }
 
     async def fetch(self, _query, *args):
-        _course_id, _user_id, status, difficulty, topic, learning_outcome = args
+        _course_id, _user_id, status, difficulty, topic, learning_outcome, *_rest = args
         return [
             bank.copy()
             for bank in self.BANKS

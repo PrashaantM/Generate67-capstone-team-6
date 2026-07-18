@@ -94,3 +94,50 @@ def test_list_question_banks_question_count_excludes_archived(
     banks = response.json()
     bank = next(b for b in banks if b["bank_id"] == bank_id)
     assert bank["question_count"] == 3
+
+
+def test_list_question_banks_offering_id_annotates_is_assigned(
+    db_connection, api_client, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name) VALUES (%s, %s, %s) RETURNING bank_id",
+            (course_id, instructor_user, "Assigned Bank"),
+        )
+        assigned_bank_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name) VALUES (%s, %s, %s) RETURNING bank_id",
+            (course_id, instructor_user, "Unassigned Bank"),
+        )
+        unassigned_bank_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    headers = auth_headers(instructor_user)
+    assign_response = api_client.post(
+        f"/api/v1/offerings/{offering_id}/banks",
+        headers=headers,
+        json={"bank_id": assigned_bank_id},
+    )
+    assert assign_response.status_code == 201
+
+    response = api_client.get(
+        f"/api/v1/banks/{course_id}",
+        headers=headers,
+        params={"offering_id": offering_id},
+    )
+    assert response.status_code == 200
+    banks_by_id = {b["bank_id"]: b for b in response.json()}
+    assert banks_by_id[assigned_bank_id]["is_assigned"] is True
+    assert banks_by_id[unassigned_bank_id]["is_assigned"] is False
+
+    response_without_offering = api_client.get(f"/api/v1/banks/{course_id}", headers=headers)
+    assert response_without_offering.status_code == 200
+    for bank in response_without_offering.json():
+        assert bank["is_assigned"] is None

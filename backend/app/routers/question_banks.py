@@ -104,6 +104,37 @@ async def ensure_question_bank_name_is_unique(
         )
 
 
+async def _verify_offering_for_course(
+    db,
+    offering_id: int,
+    course_id: int,
+) -> None:
+    """
+    Confirm the offering belongs to this course and can accept new assignments.
+
+    Callers already verified course ownership, so this only needs to check
+    the course_id match and offering activity status.
+    """
+    offering = await db.fetchrow(
+        """
+        SELECT offering_id, status
+        FROM course_offering
+        WHERE offering_id = $1 AND course_id = $2
+        """,
+        offering_id,
+        course_id,
+    )
+
+    if not offering:
+        raise HTTPException(status_code=404, detail="Course offering not found")
+
+    if offering["status"] == "archived":
+        raise HTTPException(
+            status_code=409,
+            detail="Archived course offering rosters are read-only",
+        )
+
+
 # Create question bank with Course_id
 @router.post("", response_model=QuestionBankResponse, status_code=201)
 async def create_question_bank(
@@ -126,19 +157,41 @@ async def create_question_bank(
         question_bank.bank_name,
     )
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO question_bank (course_id, created_by_user_id, bank_name, description, status)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
-                  difficulty, topics, learning_outcomes;
-        """,
-        question_bank.course_id,
-        user_id,
-        question_bank.bank_name,
-        question_bank.description,
-        question_bank.status,
-    )
+    if question_bank.offering_id is not None:
+        if question_bank.status == "archived":
+            raise HTTPException(
+                status_code=409,
+                detail="Archived question banks cannot be assigned",
+            )
+        await _verify_offering_for_course(
+            db, question_bank.offering_id, question_bank.course_id
+        )
+
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            INSERT INTO question_bank (course_id, created_by_user_id, bank_name, description, status)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
+                      difficulty, topics, learning_outcomes;
+            """,
+            question_bank.course_id,
+            user_id,
+            question_bank.bank_name,
+            question_bank.description,
+            question_bank.status,
+        )
+
+        if question_bank.offering_id is not None:
+            await db.execute(
+                """
+                INSERT INTO offering_question_bank (offering_id, bank_id)
+                VALUES ($1, $2)
+                """,
+                question_bank.offering_id,
+                row["bank_id"],
+            )
+
     return dict(row)
 
 
@@ -184,6 +237,7 @@ async def list_question_banks(
     difficulty: Optional[Literal["easy", "medium", "hard"]] = None,
     topic: Optional[str] = None,
     learning_outcome: Optional[str] = None,
+    offering_id: Optional[int] = None,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -199,7 +253,14 @@ async def list_question_banks(
                qb.status, qb.difficulty, qb.topics, qb.learning_outcomes,
                COUNT(qbq.question_bank_question_id) FILTER (
                    WHERE q.status != 'archived'
-               ) AS question_count
+               ) AS question_count,
+               CASE
+                   WHEN $7::int IS NULL THEN NULL
+                   ELSE EXISTS (
+                       SELECT 1 FROM offering_question_bank oqb
+                       WHERE oqb.bank_id = qb.bank_id AND oqb.offering_id = $7::int
+                   )
+               END AS is_assigned
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
@@ -219,6 +280,7 @@ async def list_question_banks(
         difficulty,
         normalized_topic,
         normalized_lo,
+        offering_id,
     )
     return [dict(row) for row in rows]
 

@@ -9,7 +9,7 @@ import {
   updateCourseOffering,
 } from '../api/courses'
 import { addRosterStudent, fetchRoster, removeRosterStudent } from '../api/roster'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
@@ -27,7 +27,7 @@ function offeringLabel(offering) {
 
 const EMPTY_STUDENT_FORM = { student_number: '', first_name: '', last_name: '', email: '' }
 
-function AddStudentModal({ open, onClose, onAdded, offeringId }) {
+function AddStudentModal({ open, onClose, onAdded, offeringId, onManageRoster }) {
   const [form, setForm] = useState(EMPTY_STUDENT_FORM)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -57,7 +57,16 @@ function AddStudentModal({ open, onClose, onAdded, offeringId }) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Add Student">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add Student"
+      titleActions={
+        <button type="button" className={styles.modalHeaderButton} onClick={onManageRoster}>
+          Manage Roster (CSV import)
+        </button>
+      }
+    >
       <form
         onSubmit={handleSubmit}
         className={styles.form}
@@ -164,18 +173,6 @@ export default function CourseDetail() {
     loadCourseWorkspace()
   }, [loadCourseWorkspace])
 
-  const loadBanks = useCallback(() => {
-    setBanksLoading(true)
-    fetchQuestionBanks(courseId, { status: 'active' })
-      .then((res) => setBanks(res.data))
-      .catch(() => setBanks([]))
-      .finally(() => setBanksLoading(false))
-  }, [courseId])
-
-  useEffect(() => {
-    loadBanks()
-  }, [loadBanks])
-
   useEffect(() => {
     setExamsLoading(true)
     fetchExams()
@@ -250,6 +247,40 @@ export default function CourseDetail() {
   useEffect(() => {
     loadRoster()
   }, [loadRoster])
+
+  const banksRequestRef = useRef(0)
+
+  const loadBanks = useCallback(() => {
+    banksRequestRef.current += 1
+    const requestId = banksRequestRef.current
+
+    if (!selectedOffering) {
+      setBanks([])
+      setBanksError('')
+      setBanksLoading(false)
+      return
+    }
+    setBanksLoading(true)
+    setBanksError('')
+    fetchOfferingBanks(selectedOffering.offering_id, { status: 'active' })
+      .then((data) => {
+        if (requestId !== banksRequestRef.current) return
+        setBanks(data)
+      })
+      .catch((err) => {
+        if (requestId !== banksRequestRef.current) return
+        setBanksError(getBackendErrorMessage(err, 'Failed to load question banks.'))
+        setBanks([])
+      })
+      .finally(() => {
+        if (requestId !== banksRequestRef.current) return
+        setBanksLoading(false)
+      })
+  }, [selectedOffering])
+
+  useEffect(() => {
+    loadBanks()
+  }, [loadBanks])
 
   async function handleRemoveStudent(studentId) {
     if (!selectedOffering) return
@@ -401,16 +432,6 @@ export default function CourseDetail() {
     selectedOffering && !isCourseArchived && selectedOffering.status !== 'archived'
   )
 
-  const rosterMenuItems = canMutateOffering
-    ? [
-        {
-          label: 'Manage Roster (CSV import)',
-          onClick: () =>
-            navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`),
-        },
-      ]
-    : []
-
   return (
     <div className={styles.page}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
@@ -494,9 +515,8 @@ export default function CourseDetail() {
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
                   {canMutateOffering && (
-                    <PlusIconButton label="Add Student" onClick={() => setShowAddStudent(true)} />
+                    <PlusIconButton label="Add/import students" onClick={() => setShowAddStudent(true)} />
                   )}
-                  <OverflowMenu label="Roster actions" items={rosterMenuItems} />
                 </div>
               </div>
 
@@ -546,7 +566,7 @@ export default function CourseDetail() {
                 {canMutateOffering && (
                   <PlusIconButton
                     label="Add Question Bank"
-                    onClick={() => navigate(`/courses/${courseId}/banks`)}
+                    onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
                   />
                 )}
               </div>
@@ -654,6 +674,9 @@ export default function CourseDetail() {
             setShowAddStudent(false)
             loadRoster()
           }}
+          onManageRoster={() =>
+            navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`)
+          }
         />
       )}
     </div>

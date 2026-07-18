@@ -278,6 +278,40 @@ docker compose up
 
 ---
 
+# Applying a New `init/*.sql` File Without Wiping the Database
+
+Every file in `infrastructure/database/init/` (e.g. `14_offering_question_bank.sql`) is
+run by the official Postgres image's docker-entrypoint only the first time it
+initializes a **fresh, empty** data volume. On an existing `db` volume — any
+environment you've already run `docker compose up` against, including a
+teammate's local setup or a deployed environment — new init scripts merged
+into `dev` are silently skipped, because Postgres never re-runs
+`docker-entrypoint-initdb.d` against a volume that already has data.
+
+Do **not** run `docker compose down -v` on a shared or already-provisioned
+database just to pick up a new init script — that deletes all existing rows
+(exams, question banks, results, users, etc).
+
+Instead, apply the new file in place, once, against the running container:
+
+```bash
+docker compose exec -T db psql -U mcq_user -d mcq_platform \
+  < infrastructure/database/init/14_offering_question_bank.sql
+```
+
+`$POSTGRES_USER`/`$POSTGRES_DB` live in `.env` for Docker Compose's own
+substitution — they are not exported into your host shell, so referencing
+them this way would run `psql -U "" -d ""`. Use the concrete credentials
+from `.env` (`mcq_user` / `mcq_platform`) as shown above.
+
+This is safe to re-run: every init script uses `CREATE TABLE IF NOT EXISTS`
+(and similarly idempotent guards), so applying it against a database that
+already has the table is a no-op. Only skip this step if the volume is being
+created for the first time (a fresh `docker compose up` already runs every
+`init/*.sql` file, including new ones, automatically).
+
+---
+
 # Testing & Verification
 
 ## Check all containers are healthy
