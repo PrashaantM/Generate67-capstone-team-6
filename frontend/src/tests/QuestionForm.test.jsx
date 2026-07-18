@@ -135,6 +135,38 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows Correct answer: none selected until a correct option is marked', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: [] })
+
+    expect(
+      screen.getByRole('status')
+    ).toHaveTextContent('Correct answer: none selected')
+  })
+
+  it('shows an explicit Correct answer label for a single selection', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+
+    expect(
+      screen.getByRole('status')
+    ).toHaveTextContent('Correct answer: B')
+    expect(screen.getByText('Correct')).toBeInTheDocument()
+  })
+
+  it('shows Correct answers labels for multi-correct selections in preview', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['A', 'C'] })
+    continueToMetadata()
+
+    expect(
+      screen.getByRole('status')
+    ).toHaveTextContent('Correct answers: A, C')
+  })
+
   it('supports selecting one correct answer', () => {
     const { onSave } = renderForm()
     enterQuestion()
