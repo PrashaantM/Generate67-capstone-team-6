@@ -55,6 +55,7 @@ beforeEach(() => {
   fetchCourseOfferings.mockResolvedValue({
     data: [{ offering_id: 5, term: 'Fall', year: 2026, section: 'A', status: 'active' }],
   })
+  vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
 describe('OfferingRoster breadcrumb', () => {
@@ -185,27 +186,26 @@ describe('add a student row', () => {
     expect(screen.getByLabelText('New student number')).toBeInTheDocument()
   })
 
-  it('shows validation issues in the Issues column once a field is touched, and blocks adding', async () => {
+  it('does not render an Issues column for the add-a-student row', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+
+    expect(screen.queryByText('Issues')).not.toBeInTheDocument()
+  })
+
+  it('surfaces validation issues in the error banner and blocks adding', async () => {
     renderPage()
     await screen.findByText('Ada')
     fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '999' } })
     fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'not-an-email' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     expect(await screen.findByText(/student_number must be an 8-digit number/)).toBeInTheDocument()
     expect(screen.getByText(/Invalid email address/)).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
     expect(addRosterStudent).not.toHaveBeenCalled()
-  })
-
-  it('shows a dash in the Issues column before any field is touched', async () => {
-    renderPage()
-    await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
-
-    expect(screen.getByText('—')).toBeInTheDocument()
   })
 
   it('adds a student and reloads roster, then collapses the row', async () => {
@@ -217,7 +217,7 @@ describe('add a student row', () => {
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
     fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
     fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     await waitFor(() => {
       expect(addRosterStudent).toHaveBeenCalledWith('5', {
@@ -257,7 +257,7 @@ describe('add a student row', () => {
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
     fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
     fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     expect(
       await screen.findByText('Student is already on this roster.')
@@ -276,7 +276,7 @@ describe('add a student row', () => {
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
     fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
     fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     expect(await screen.findByText('Server error')).toBeInTheDocument()
   })
@@ -308,18 +308,32 @@ describe('collapsible sections', () => {
 })
 
 describe('remove student', () => {
-  it('removes a student from the roster', async () => {
+  it('prompts for confirmation with the student name before removing', async () => {
     renderPage()
     await screen.findByText('Ada')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
 
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Are you sure you want to remove Ada Lovelace from the roster?'
+    )
     await waitFor(() => {
       expect(removeRosterStudent).toHaveBeenCalledWith('5', 42)
     })
 
     expect(fetchRoster).toHaveBeenCalledTimes(2)
     expect(await screen.findByText('Student removed from roster.')).toBeInTheDocument()
+  })
+
+  it('does not remove when confirmation is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
+
+    expect(removeRosterStudent).not.toHaveBeenCalled()
+    expect(fetchRoster).toHaveBeenCalledTimes(1)
   })
 
   it('shows remove error from api', async () => {
@@ -329,7 +343,7 @@ describe('remove student', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
 
     expect(await screen.findByText('Cannot remove student')).toBeInTheDocument()
   })

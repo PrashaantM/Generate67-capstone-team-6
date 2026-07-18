@@ -119,6 +119,7 @@ export default function OfferingRoster() {
   async function handleAddStudent() {
     if (addRowIssues.length) {
       setAddTouched(true)
+      setActionError(addRowIssues.join('; '))
       return
     }
 
@@ -142,11 +143,16 @@ export default function OfferingRoster() {
     }
   }
 
-  async function handleRemove(studentId) {
+  async function handleRemove(student) {
+    const confirmed = window.confirm(
+      `Are you sure you want to remove ${student.first_name} ${student.last_name} from the roster?`
+    )
+    if (!confirmed) return
+
     setActionError(null)
     setSuccessMessage(null)
     try {
-      await removeRosterStudent(offeringId, studentId)
+      await removeRosterStudent(offeringId, student.student_id)
       setSuccessMessage('Student removed from roster.')
       await loadRoster()
     } catch (err) {
@@ -298,6 +304,7 @@ export default function OfferingRoster() {
           submitLabel="Import Students"
           canSubmit={!hasBlockingCsvErrors}
           disabled={isArchived}
+          chooseFileLabel="Import CSV File"
         >
           <p className={styles.hint}>
             Required columns: student_number, first_name, last_name, email
@@ -334,14 +341,19 @@ export default function OfferingRoster() {
             <div className={styles.addRowWrapper}>
               <div className={previewTableStyles.wrapper}>
                 <div className={previewTableStyles.tableScroll}>
-                  <table className={previewTableStyles.table}>
+                  <table className={`${previewTableStyles.table} ${styles.addRowTable}`}>
+                    <colgroup>
+                      <col className={styles.addRowCol} />
+                      <col className={styles.addRowCol} />
+                      <col className={styles.addRowCol} />
+                      <col className={styles.addRowCol} />
+                    </colgroup>
                     <thead>
                       <tr>
                         <th>Student Number <span className={styles.required}>*</span></th>
                         <th>First Name <span className={styles.required}>*</span></th>
                         <th>Last Name <span className={styles.required}>*</span></th>
                         <th>Email <span className={styles.required}>*</span></th>
-                        <th>Issues</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -383,9 +395,6 @@ export default function OfferingRoster() {
                             disabled={addingStudent}
                           />
                         </td>
-                        <td className={addRowHasIssues ? previewTableStyles.issueCell : undefined}>
-                          {addRowHasIssues ? addRowIssues.join('; ') : '—'}
-                        </td>
                       </tr>
                     </tbody>
                   </table>
@@ -406,7 +415,7 @@ export default function OfferingRoster() {
                   onClick={handleAddStudent}
                   disabled={addingStudent || isArchived}
                 >
-                  {addingStudent ? 'Adding…' : 'Add Student'}
+                  {addingStudent ? 'Adding…' : 'Add a Student'}
                 </button>
               </div>
             </div>
@@ -435,42 +444,45 @@ export default function OfferingRoster() {
         </button>
 
         {rosterPanelOpen && (
-          <div className={styles.tableWrap}>
+          <div className={previewTableStyles.wrapper}>
             {loading ? (
               <div className={styles.loading}>Loading roster…</div>
             ) : students.length === 0 ? (
               <div className={styles.emptyState}>No students on this roster yet.</div>
             ) : (
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Student #</th>
-                    <th>First Name</th>
-                    <th>Last Name</th>
-                    <th>Email</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {students.map((student) => (
-                    <tr key={student.offering_roster_id}>
-                      <td>{student.student_number}</td>
-                      <td>{student.first_name}</td>
-                      <td>{student.last_name}</td>
-                      <td>{student.email}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnDanger}`}
-                          onClick={() => handleRemove(student.student_id)}
-                        >
-                          Remove
-                        </button>
-                      </td>
+              <div className={previewTableStyles.tableScroll}>
+                <table className={previewTableStyles.table}>
+                  <thead>
+                    <tr>
+                      <th>Student #</th>
+                      <th>First Name</th>
+                      <th>Last Name</th>
+                      <th>Email</th>
+                      <th aria-hidden="true"></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {students.map((student) => (
+                      <tr key={student.offering_roster_id}>
+                        <td>{student.student_number}</td>
+                        <td>{student.first_name}</td>
+                        <td>{student.last_name}</td>
+                        <td>{student.email}</td>
+                        <td className={styles.removeCell}>
+                          <button
+                            type="button"
+                            className={styles.removeIconButton}
+                            onClick={() => handleRemove(student)}
+                            aria-label={`Remove ${student.first_name} ${student.last_name}`}
+                          >
+                            −
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         )}

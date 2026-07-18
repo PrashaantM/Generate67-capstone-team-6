@@ -1,0 +1,10 @@
+.card {
+  position: fixed;
+  z-index: 300;
+  width: min(280px, calc(100vw - 24px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 0.9rem;
+}

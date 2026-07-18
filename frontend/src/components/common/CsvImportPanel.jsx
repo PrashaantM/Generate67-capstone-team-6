@@ -11,12 +11,15 @@ export default function CsvImportPanel ({
   onFileSelect,
   onRemoveFile,
   onCancel,
+  cancelLabel = 'Cancel',
   onSubmit,
   submitting = false,
   submitLabel,
   submittingLabel = 'Importing…',
   canSubmit = true,
   disabled = false,
+  chooseFileLabel = 'Choose File',
+  replaceFileLabel = 'Replace File',
   children,
 }) {
   function handleFileInputChange (event) {
@@ -42,7 +45,7 @@ export default function CsvImportPanel ({
       htmlFor={fileInputId}
       className={`${styles.chooseButton} ${disabled || submitting ? styles.chooseButtonDisabled : ''}`}
     >
-      {file ? 'Replace File' : 'Choose File'}
+      {file ? replaceFileLabel : chooseFileLabel}
     </label>
   )
 
@@ -80,7 +83,7 @@ export default function CsvImportPanel ({
       onClick={onCancel}
       disabled={submitting}
     >
-      Cancel
+      {cancelLabel}
     </button>
   )
 

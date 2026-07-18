@@ -18,8 +18,16 @@ import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
 import Modal from '../components/common/Modal'
 import FormField from '../components/common/FormField'
+import PopoverCard from '../components/common/PopoverCard'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './CourseDetail.module.css'
+
+function formatEnrolledDate(value) {
+  if (!value) return 'Unknown'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Unknown'
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
 
 function offeringLabel(offering) {
   return `${offering.term} ${offering.year} · Section ${offering.section}`
@@ -144,6 +152,8 @@ export default function CourseDetail() {
   const [rosterError, setRosterError] = useState('')
   const [showAddStudent, setShowAddStudent] = useState(false)
   const [removingStudentId, setRemovingStudentId] = useState(null)
+  const [popoverStudent, setPopoverStudent] = useState(null)
+  const [popoverAnchor, setPopoverAnchor] = useState(null)
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
@@ -246,6 +256,8 @@ export default function CourseDetail() {
 
   useEffect(() => {
     loadRoster()
+    setPopoverStudent(null)
+    setPopoverAnchor(null)
   }, [loadRoster])
 
   const banksRequestRef = useRef(0)
@@ -294,6 +306,16 @@ export default function CourseDetail() {
     } finally {
       setRemovingStudentId(null)
     }
+  }
+
+  function openStudentPopover(student, anchorEl) {
+    setPopoverStudent(student)
+    setPopoverAnchor(anchorEl)
+  }
+
+  function closeStudentPopover() {
+    setPopoverStudent(null)
+    setPopoverAnchor(null)
   }
 
   async function handleArchiveBank(bank) {
@@ -537,12 +559,16 @@ export default function CourseDetail() {
                 <ul className={styles.rosterList}>
                   {roster.map((student) => (
                     <li key={student.offering_roster_id} className={styles.rosterRow}>
-                      <div>
+                      <button
+                        type="button"
+                        className={styles.rosterInfoButton}
+                        onClick={(event) => openStudentPopover(student, event.currentTarget)}
+                      >
                         <div className={styles.rosterName}>
                           {student.first_name} {student.last_name}
                         </div>
                         <div className={styles.rosterSub}>{student.student_number}</div>
-                      </div>
+                      </button>
                       {canMutateOffering && (
                         <button
                           type="button"
@@ -558,6 +584,36 @@ export default function CourseDetail() {
                   ))}
                 </ul>
               )}
+
+              <PopoverCard
+                open={Boolean(popoverStudent)}
+                onClose={closeStudentPopover}
+                anchorEl={popoverAnchor}
+              >
+                {popoverStudent && (
+                  <div className={styles.studentPopover}>
+                    <div className={styles.studentPopoverHeader}>
+                      <h3>{popoverStudent.first_name} {popoverStudent.last_name}</h3>
+                      <button
+                        type="button"
+                        className={styles.studentPopoverClose}
+                        aria-label="Close"
+                        onClick={closeStudentPopover}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <dl className={styles.studentPopoverList}>
+                      <dt>Student number</dt>
+                      <dd>{popoverStudent.student_number}</dd>
+                      <dt>Email</dt>
+                      <dd>{popoverStudent.email}</dd>
+                      <dt>Enrolled</dt>
+                      <dd>{formatEnrolledDate(popoverStudent.enrolled_at)}</dd>
+                    </dl>
+                  </div>
+                )}
+              </PopoverCard>
             </section>
 
             <section className={styles.panel}>

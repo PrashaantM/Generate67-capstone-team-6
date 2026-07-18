@@ -50,9 +50,16 @@
 
 .chevron {
   display: inline-flex;
-  width: 14px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 15px;
+  line-height: 1;
 }
 
 .addStudentToggle {
@@ -107,6 +114,15 @@
   cursor: not-allowed;
 }
 
+.addRowTable {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.addRowCol {
+  width: 25%;
+}
+
 .addRowActions {
   display: flex;
   justify-content: flex-end;
@@ -145,18 +161,6 @@
 
 .btnSecondary:hover:not(:disabled) {
   background: var(--surface-hover);
-}
-
-.btnDanger {
-  background: var(--red-light);
-  color: var(--red);
-  border: 1px solid var(--red-light);
-  padding: 6px 12px;
-  font-size: 12px;
-}
-
-.btnDanger:hover:not(:disabled) {
-  box-shadow: var(--shadow-sm);
 }
 
 .btn:disabled {
@@ -200,39 +204,30 @@
   margin: 8px 0 0 18px;
 }
 
-.tableWrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+.removeCell {
+  width: 40px;
+  text-align: right;
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.table th {
-  text-align: left;
-  padding: 12px 14px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 11px;
+.removeIconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--red-light);
+  border-radius: 50%;
+  background: var(--red-light);
+  color: var(--red);
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--border);
+  line-height: 1;
+  cursor: pointer;
 }
 
-.table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-}
-
-.table tr:last-child td {
-  border-bottom: none;
+.removeIconButton:hover {
+  background: var(--red);
+  color: #fff;
 }
 
 .emptyState {

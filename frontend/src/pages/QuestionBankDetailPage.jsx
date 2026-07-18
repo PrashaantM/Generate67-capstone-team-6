@@ -16,6 +16,7 @@ import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
+import Modal from '../components/common/Modal'
 import { buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
@@ -347,7 +348,7 @@ export default function QuestionBankDetailPage () {
           <h1>{bankName}</h1>
         </div>
 
-        {!formOpen && !importOpen && (
+        {!formOpen && (
           <div className={styles.headerActions}>
             <button
               type="button"
@@ -355,7 +356,7 @@ export default function QuestionBankDetailPage () {
               onClick={openImportPanel}
               disabled={!validBankId || saving}
             >
-              Import Question
+              Import CSV File
             </button>
             <span className={styles.importHint}>
               Supports CSV
@@ -366,7 +367,7 @@ export default function QuestionBankDetailPage () {
               onClick={openCreateForm}
               disabled={!validBankId || saving}
             >
-              Create Question
+              New Question
             </button>
           </div>
         )}
@@ -384,51 +385,55 @@ export default function QuestionBankDetailPage () {
         </p>
       )}
 
-      {importOpen && (
-        <div className={styles.formSection}>
-          <p className={styles.importHint}>
-            Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct.
-          </p>
-          <CsvImportPanel
-            fileInputId="question-csv-input"
-            fileInputLabel="Question import CSV file"
-            file={csvFile}
-            onFileSelect={handleCsvFileSelect}
-            onRemoveFile={handleCsvRemoveFile}
-            onCancel={closeImportPanel}
-            onSubmit={handleImportSubmit}
-            submitting={importing}
-            submitLabel="Import Questions"
-            canSubmit={!hasBlockingCsvErrors}
-          >
-            {csvPreview && (
-              <div className={styles.csvPreviewSection}>
-                <CsvPreviewTable
-                  headers={csvPreview.headers}
-                  rows={csvPreview.rows}
-                  totalRowCount={csvPreview.totalRowCount}
-                  maxRows={csvPreview.rows.length}
-                  rowMeta={csvRowResults}
-                />
-                <CsvValidationSummary checks={csvStructuralChecks} />
-              </div>
-            )}
-          </CsvImportPanel>
-          {importErrors.length > 0 && (
-            <div className={styles.importError} role="alert">
-              <strong>Import validation failed:</strong>
-              <ul className={styles.errorList}>
-                {importErrors.map((importError) => (
-                  <li key={`${importError.row}-${importError.message}`}>
-                    {importError.row > 0 ? `Row ${importError.row}: ` : ''}
-                    {importError.message}
-                  </li>
-                ))}
-              </ul>
+      <Modal
+        open={importOpen}
+        onClose={closeImportPanel}
+        title="Import Questions CSV File"
+        wide
+      >
+        <p className={styles.importHint}>
+          Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct.
+        </p>
+        <CsvImportPanel
+          fileInputId="question-csv-input"
+          fileInputLabel="Question import CSV file"
+          file={csvFile}
+          onFileSelect={handleCsvFileSelect}
+          onRemoveFile={handleCsvRemoveFile}
+          onCancel={closeImportPanel}
+          cancelLabel="Cancel Import"
+          onSubmit={handleImportSubmit}
+          submitting={importing}
+          submitLabel="Import Questions"
+          canSubmit={!hasBlockingCsvErrors}
+        >
+          {csvPreview && (
+            <div className={styles.csvPreviewSection}>
+              <CsvPreviewTable
+                headers={csvPreview.headers}
+                rows={csvPreview.rows}
+                totalRowCount={csvPreview.totalRowCount}
+                maxRows={csvPreview.rows.length}
+                rowMeta={csvRowResults}
+              />
+              <CsvValidationSummary checks={csvStructuralChecks} />
             </div>
           )}
-        </div>
-      )}
+        </CsvImportPanel>
+        {importErrors.length > 0 && (
+          <div className={styles.importError} role="alert">
+            <strong>Import validation failed:</strong>
+            <ul className={styles.errorList}>
+              {importErrors.map((importError) => (
+                <li key={`${importError.row}-${importError.message}`}>
+                  {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                  {importError.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Modal>
 
       {formOpen && (
         <div className={styles.formSection}>
@@ -455,18 +460,18 @@ export default function QuestionBankDetailPage () {
         </div>
       )}
 
-      {!formOpen && !importOpen && loading && (
+      {!formOpen && loading && (
         <p className={styles.message}>Loading questions...</p>
       )}
 
-      {!formOpen && !importOpen && !loading && !error && questions.length === 0 && (
+      {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
           <h2>No questions yet</h2>
           <p>Create a question or import questions from a CSV file.</p>
         </div>
       )}
 
-      {!formOpen && !importOpen && !loading && questions.length > 0 && (
+      {!formOpen && !loading && questions.length > 0 && (
         <div className={styles.questionList}>
           {questions.map((question, index) => (
             <article
