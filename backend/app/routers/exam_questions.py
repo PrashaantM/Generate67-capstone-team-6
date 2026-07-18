@@ -589,10 +589,15 @@ async def list_exam_question_pools(
         FROM exam_question_pool p
         JOIN exam e
           ON e.exam_id = p.exam_id
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
         JOIN question_bank qb
           ON qb.bank_id = p.bank_id
+        JOIN offering_question_bank oqb
+          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
           AND e.created_by_user_id = $2
+          AND qb.status = 'active'
         ORDER BY qb.bank_name, p.pool_id
         """,
         exam_id,
@@ -780,9 +785,13 @@ async def get_pool_availability(
             p.questions_to_draw
         FROM exam_question_pool p
         JOIN exam e ON e.exam_id = p.exam_id
+        JOIN course_offering co ON co.offering_id = e.offering_id
         JOIN question_bank qb ON qb.bank_id = p.bank_id
+        JOIN offering_question_bank oqb
+          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
           AND e.created_by_user_id = $2
+          AND qb.status = 'active'
         ORDER BY qb.bank_name, p.pool_id
         """,
         exam_id,

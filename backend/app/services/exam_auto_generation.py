@@ -155,8 +155,13 @@ async def _fetch_linked_pools(db: asyncpg.Connection, exam_id: int) -> list[dict
             p.difficulty_distribution,
             qb.bank_name
         FROM exam_question_pool p
+        JOIN exam e ON e.exam_id = p.exam_id
+        JOIN course_offering co ON co.offering_id = e.offering_id
         JOIN question_bank qb ON qb.bank_id = p.bank_id
+        JOIN offering_question_bank oqb
+          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
+          AND qb.status = 'active'
         ORDER BY p.pool_id
         """,
         exam_id,
@@ -208,6 +213,11 @@ async def _fetch_available_questions_from_pools(
             q.difficulty,
             q.usage_count
         FROM exam_question_pool ep
+        JOIN exam e ON e.exam_id = ep.exam_id
+        JOIN course_offering co ON co.offering_id = e.offering_id
+        JOIN question_bank qb ON qb.bank_id = ep.bank_id AND qb.status = 'active'
+        JOIN offering_question_bank oqb
+          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         JOIN question_bank_question qbq ON qbq.bank_id = ep.bank_id
         JOIN question q ON q.question_id = qbq.question_id
         WHERE ep.exam_id = $1

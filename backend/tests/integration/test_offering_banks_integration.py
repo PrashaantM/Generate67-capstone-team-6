@@ -49,6 +49,39 @@ def _create_bank(db_connection, instructor_id, course_id, *, status="active", wi
     return bank_id, question_id
 
 
+def _create_bank_with_difficulty_questions(db_connection, instructor_id, course_id):
+    """Create an active bank with enough easy/medium/hard questions for auto-generation."""
+    suffix = uuid.uuid4().hex[:8]
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO question_bank (course_id, created_by_user_id, bank_name, status)
+            VALUES (%s, %s, %s, 'active')
+            RETURNING bank_id
+            """,
+            (course_id, instructor_id, f"Gen Bank {suffix}"),
+        )
+        bank_id = cursor.fetchone()[0]
+
+        for difficulty, count in (("easy", 3), ("medium", 3), ("hard", 3)):
+            for index in range(count):
+                cursor.execute(
+                    """
+                    INSERT INTO question (question_text, difficulty, status)
+                    VALUES (%s, %s, 'active')
+                    RETURNING question_id
+                    """,
+                    (f"{difficulty.title()} question {index} {suffix}", difficulty),
+                )
+                question_id = cursor.fetchone()[0]
+                cursor.execute(
+                    "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
+                    (bank_id, question_id),
+                )
+    db_connection.commit()
+    return bank_id
+
+
 class TestAssignAndListOfferingBanks:
     def test_assign_list_and_remove_round_trip(
         self, api_client, db_connection, instructor_user, offering_id, course_id
@@ -251,3 +284,132 @@ class TestExamBuilderEligibilityRespectsAssignment:
         )
         assert questions_response.status_code == 200
         assert [q["question_id"] for q in questions_response.json()] == [question_id]
+
+
+class TestExamBuilderEligibilityRespectsAssignmentAfterLinking:
+    """
+    A bank that was assigned and linked as an exam question pool must stop
+    being usable for pool listing, availability, preview, and generation as
+    soon as it is unassigned or archived — even though the link row itself
+    (exam_question_pool) still exists.
+    """
+
+    def _link_pool_via_api(self, api_client, headers, exam_id, offering_id, bank_id):
+        assign_response = api_client.post(
+            f"/api/v1/offerings/{offering_id}/banks", headers=headers, json={"bank_id": bank_id}
+        )
+        assert assign_response.status_code == 201
+
+        pool_response = api_client.post(
+            f"/api/v1/exams/{exam_id}/question-pools",
+            headers=headers,
+            json={"bank_id": bank_id, "difficulty_distribution": {}},
+        )
+        assert pool_response.status_code == 201
+
+        config_response = api_client.put(
+            f"/api/v1/exams/{exam_id}/construction-config",
+            headers=headers,
+            json={
+                "number_of_versions": 1,
+                "questions_per_exam": 6,
+                "difficulty_distribution": {"easy": 2, "medium": 3, "hard": 1},
+            },
+        )
+        assert config_response.status_code == 200
+
+    def test_unassigned_bank_pool_blocks_preview_and_generation(
+        self, api_client, db_connection, instructor_user, offering_id, course_id
+    ):
+        bank_id = _create_bank_with_difficulty_questions(db_connection, instructor_user, course_id)
+        headers = auth_headers(instructor_user)
+        exam = create_exam_via_api(api_client, headers, offering_id)
+        exam_id = exam["exam_id"]
+
+        self._link_pool_via_api(api_client, headers, exam_id, offering_id, bank_id)
+
+        preview_before = api_client.post(f"/api/v1/exams/{exam_id}/preview-selection", headers=headers)
+        assert preview_before.status_code == 200
+        assert preview_before.json()["is_valid"] is True
+
+        unassign_response = api_client.delete(
+            f"/api/v1/offerings/{offering_id}/banks/{bank_id}", headers=headers
+        )
+        assert unassign_response.status_code == 204
+
+        pools_response = api_client.get(f"/api/v1/exams/{exam_id}/question-pools", headers=headers)
+        assert pools_response.status_code == 200
+        assert pools_response.json() == []
+
+        availability_response = api_client.get(
+            f"/api/v1/exams/{exam_id}/pool-availability", headers=headers
+        )
+        assert availability_response.status_code == 200
+        availability_body = availability_response.json()
+        assert availability_body["linked_pools"] == []
+        assert availability_body["is_valid"] is False
+
+        preview_after = api_client.post(f"/api/v1/exams/{exam_id}/preview-selection", headers=headers)
+        assert preview_after.status_code == 200
+        assert preview_after.json()["is_valid"] is False
+
+        generate_response = api_client.post(f"/api/v1/exams/{exam_id}/auto-generate", headers=headers)
+        assert generate_response.status_code in (400, 422)
+
+    def test_archived_bank_pool_blocks_preview_and_generation(
+        self, api_client, db_connection, instructor_user, offering_id, course_id
+    ):
+        bank_id = _create_bank_with_difficulty_questions(db_connection, instructor_user, course_id)
+        headers = auth_headers(instructor_user)
+        exam = create_exam_via_api(api_client, headers, offering_id)
+        exam_id = exam["exam_id"]
+
+        self._link_pool_via_api(api_client, headers, exam_id, offering_id, bank_id)
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE question_bank SET status = 'archived' WHERE bank_id = %s",
+                (bank_id,),
+            )
+        db_connection.commit()
+
+        pools_response = api_client.get(f"/api/v1/exams/{exam_id}/question-pools", headers=headers)
+        assert pools_response.status_code == 200
+        assert pools_response.json() == []
+
+        availability_response = api_client.get(
+            f"/api/v1/exams/{exam_id}/pool-availability", headers=headers
+        )
+        assert availability_response.status_code == 200
+        assert availability_response.json()["linked_pools"] == []
+
+        preview_after = api_client.post(f"/api/v1/exams/{exam_id}/preview-selection", headers=headers)
+        assert preview_after.status_code == 200
+        assert preview_after.json()["is_valid"] is False
+
+        generate_response = api_client.post(f"/api/v1/exams/{exam_id}/auto-generate", headers=headers)
+        assert generate_response.status_code in (400, 422)
+
+    def test_generated_questions_remain_visible_after_bank_unassigned(
+        self, api_client, db_connection, instructor_user, offering_id, course_id
+    ):
+        bank_id = _create_bank_with_difficulty_questions(db_connection, instructor_user, course_id)
+        headers = auth_headers(instructor_user)
+        exam = create_exam_via_api(api_client, headers, offering_id)
+        exam_id = exam["exam_id"]
+
+        self._link_pool_via_api(api_client, headers, exam_id, offering_id, bank_id)
+
+        generate_response = api_client.post(f"/api/v1/exams/{exam_id}/auto-generate", headers=headers)
+        assert generate_response.status_code == 201
+        generated_question_ids = {q["question_id"] for q in generate_response.json()["questions"]}
+        assert len(generated_question_ids) == 6
+
+        unassign_response = api_client.delete(
+            f"/api/v1/offerings/{offering_id}/banks/{bank_id}", headers=headers
+        )
+        assert unassign_response.status_code == 204
+
+        questions_response = api_client.get(f"/api/v1/exams/{exam_id}/questions", headers=headers)
+        assert questions_response.status_code == 200
+        assert {q["question_id"] for q in questions_response.json()} == generated_question_ids

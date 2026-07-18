@@ -112,8 +112,16 @@ def _create_exam_with_config(
     return exam_id
 
 
-def _link_pool(db_connection, exam_id: int, bank_id: int):
+def _link_pool(db_connection, offering_id: int, exam_id: int, bank_id: int):
     with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO offering_question_bank (offering_id, bank_id)
+            VALUES (%s, %s)
+            ON CONFLICT (offering_id, bank_id) DO NOTHING
+            """,
+            (offering_id, bank_id),
+        )
         cursor.execute(
             """
             INSERT INTO exam_question_pool (
@@ -141,7 +149,7 @@ async def test_validate_question_pool_reports_availability(async_db, db_connecti
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     result = await validate_question_pool(async_db, exam_id)
 
@@ -173,7 +181,7 @@ async def test_select_questions_respects_distribution(async_db, db_connection, i
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     selections = await select_questions_by_criteria(async_db, exam_id, seed="stable-seed")
     breakdown = {"easy": 0, "medium": 0, "hard": 0}
@@ -197,7 +205,7 @@ async def test_select_questions_is_deterministic_with_seed(
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     first = await select_questions_by_criteria(async_db, exam_id, seed="repeatable")
     second = await select_questions_by_criteria(async_db, exam_id, seed="repeatable")
@@ -217,7 +225,7 @@ async def test_auto_generate_attaches_questions_and_updates_usage(
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     result = await auto_generate_exam_questions(async_db, exam_id, seed=42)
 
@@ -263,7 +271,7 @@ async def test_auto_generate_accounts_for_mandatory_questions(
         questions_per_exam=4,
         distribution={"easy": 2, "medium": 1, "hard": 1},
     )
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     with db_connection.cursor() as cursor:
         cursor.execute(
@@ -312,7 +320,7 @@ async def test_auto_generate_raises_when_insufficient_questions(
         questions_per_exam=20,
         distribution={"easy": 10, "medium": 7, "hard": 3},
     )
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     with pytest.raises((InsufficientQuestionsError, ValueError)):
         await auto_generate_exam_questions(async_db, exam_id)
@@ -361,7 +369,7 @@ async def test_validate_question_pool_fails_for_mandatory_without_difficulty(
         questions_per_exam=4,
         distribution={"easy": 2, "medium": 1, "hard": 1},
     )
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     with db_connection.cursor() as cursor:
         cursor.execute(
@@ -409,7 +417,7 @@ async def test_auto_generate_does_not_inflate_usage_on_duplicate_attach(
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     first = await auto_generate_exam_questions(async_db, exam_id, seed=42)
     assert first["questions_added"] == 6
@@ -452,7 +460,7 @@ async def test_auto_generate_preserves_questions_when_selection_fails_with_clear
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     await auto_generate_exam_questions(async_db, exam_id, seed=42)
     questions_before = await async_db.fetch(
@@ -506,7 +514,7 @@ async def test_auto_generate_rolls_back_when_mutation_fails_mid_transaction(
 
     bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
     exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
-    _link_pool(db_connection, exam_id, bank_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
 
     await auto_generate_exam_questions(async_db, exam_id, seed=42)
     questions_before = await async_db.fetch(
