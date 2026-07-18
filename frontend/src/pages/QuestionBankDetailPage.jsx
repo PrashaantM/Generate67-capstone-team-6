@@ -295,6 +295,7 @@ export default function QuestionBankDetailPage () {
         new_name: duplicateName,
         target_course_id: Number(duplicateCourseId),
       })
+      setDuplicateOpen(false)
       navigate(`/banks/${response.data.bank_id}`)
     } catch (requestError) {
       const message = getErrorMessage(requestError)

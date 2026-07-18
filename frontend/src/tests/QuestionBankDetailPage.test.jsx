@@ -694,5 +694,23 @@ describe('QuestionBankDetailPage', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/banks/42')
       })
     })
+
+    it('closes the dialog on success, since navigating to /banks/:bankId does not remount the page', async () => {
+      duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 42 } })
+
+      renderPage()
+      await screen.findByText('Existing question')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await screen.findByText('Duplicate Question Bank')
+      await waitFor(() => expect(fetchCourses).toHaveBeenCalled())
+
+      fireEvent.change(screen.getByLabelText('Target course'), { target: { value: '1' } })
+      fireEvent.click(submitDuplicateButton())
+
+      await waitFor(() => {
+        expect(screen.queryByText('Duplicate Question Bank')).not.toBeInTheDocument()
+      })
+    })
   })
 })
