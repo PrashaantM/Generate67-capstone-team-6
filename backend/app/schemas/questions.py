@@ -162,6 +162,13 @@ class QuestionUpdate(BaseModel):
                     "correct_option_indices must not contain duplicates"
                 )
 
+            seen = set()
+            for option in self.answer_options:
+                key = option.option_text.lower()
+                if key in seen:
+                    raise ValueError("Answer options must not contain duplicate text")
+                seen.add(key)
+
         return self
 
 

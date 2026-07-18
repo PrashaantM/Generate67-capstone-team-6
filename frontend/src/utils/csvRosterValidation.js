@@ -23,6 +23,17 @@ export function getMissingRosterColumns (headers) {
   return REQUIRED_COLUMNS.filter((column) => !normalized.has(column))
 }
 
+// Mirrors _parse_csv_rows()'s duplicate_headers check in roster.py: normalized
+// (trimmed, lowercased) header names that appear more than once in the raw
+// header row.
+export function getDuplicateHeaders (headers) {
+  const normalized = headers.map(normalizeHeaderName)
+  const duplicates = new Set(
+    normalized.filter((name, index) => normalized.indexOf(name) !== index)
+  )
+  return Array.from(duplicates).sort()
+}
+
 export function buildRosterStructuralChecks (headers, rowCount) {
   const checks = []
 
@@ -31,6 +42,14 @@ export function buildRosterStructuralChecks (headers, rowCount) {
     message: rowCount > 0
       ? `${rowCount} data row(s) found.`
       : 'No data rows found in this file.',
+  })
+
+  const duplicateHeaders = getDuplicateHeaders(headers)
+  checks.push({
+    ok: duplicateHeaders.length === 0,
+    message: duplicateHeaders.length === 0
+      ? 'No duplicate column headers.'
+      : `Duplicate column header(s): ${duplicateHeaders.join(', ')}.`,
   })
 
   const missingColumns = getMissingRosterColumns(headers)

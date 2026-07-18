@@ -590,6 +590,25 @@ def test_update_question_replaces_options_when_unused():
     assert options[1]["is_correct"] is True
 
 
+def test_update_question_rejects_duplicate_answer_option_text():
+    mock_db = FakeQuestionEditDB()
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={
+            "answer_options": [
+                {"option_text": "Paris"},
+                {"option_text": "paris"},
+            ],
+            "correct_option_indices": [0],
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_update_question_rejects_option_changes_when_used():
     mock_db = FakeQuestionEditDB(question_used=True)
     client = build_test_client(mock_db)

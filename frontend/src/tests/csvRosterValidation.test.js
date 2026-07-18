@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildRosterStructuralChecks, getMissingRosterColumns, validateRosterRows } from '../utils/csvRosterValidation'
+import {
+  buildRosterStructuralChecks,
+  getDuplicateHeaders,
+  getMissingRosterColumns,
+  validateRosterRows,
+} from '../utils/csvRosterValidation'
 
 const HEADERS = ['student_number', 'first_name', 'last_name', 'email']
 
@@ -22,6 +27,22 @@ describe('buildRosterStructuralChecks', () => {
 
   it('is not fooled by header case or whitespace when checking required columns', () => {
     expect(getMissingRosterColumns([' Student_Number ', 'FIRST_NAME', 'Last_Name', 'EMAIL'])).toEqual([])
+  })
+
+  it('flags duplicate headers case-insensitively, mirroring the backend parser', () => {
+    expect(getDuplicateHeaders(['student_number', 'first_name', 'last_name', 'email', 'Email'])).toEqual(['email'])
+    expect(getDuplicateHeaders(HEADERS)).toEqual([])
+  })
+
+  it('flags duplicate headers that differ only by whitespace, mirroring the backend parser', () => {
+    expect(getDuplicateHeaders(['student_number', 'first_name', 'last_name', ' email', 'EMAIL '])).toEqual(['email'])
+  })
+
+  it('marks the structural checks as blocking when headers are duplicated', () => {
+    const checks = buildRosterStructuralChecks(['student_number', 'first_name', 'last_name', 'email', 'EMAIL'], 1)
+    const duplicateCheck = checks.find((check) => check.message.startsWith('Duplicate'))
+    expect(duplicateCheck.ok).toBe(false)
+    expect(duplicateCheck.message).toContain('email')
   })
 })
 
