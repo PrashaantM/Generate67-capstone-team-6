@@ -605,48 +605,57 @@ export default function ExamAutoGenerationPanel({
         offeringId={offeringId}
       />
 
-      {availability && (
+      {(availability || configErrors.length > 0) && (
         <section className={styles.section} aria-labelledby="availability-heading">
           <h3 id="availability-heading">Question Availability</h3>
-          <div className={styles.availabilityGrid}>
-            {DIFFICULTY_LEVELS.map((level) => {
-              const availableCount = availability.available_by_difficulty?.[level] ?? 0
-              const requiredCount = availability.required_by_difficulty?.[level] ?? 0
-              const missingCount = Math.max(0, requiredCount - availableCount)
-              const ready = missingCount === 0
+          {configErrors.length > 0 ? (
+            <p className={styles.configurationNotice} role="status">
+              Question Availability is paused until the difficulty counts add up to Questions
+              per exam. Adjust the easy, medium, or hard counts above to continue.
+            </p>
+          ) : (
+            <>
+              <div className={styles.availabilityGrid}>
+                {DIFFICULTY_LEVELS.map((level) => {
+                  const availableCount = availability.available_by_difficulty?.[level] ?? 0
+                  const requiredCount = availability.required_by_difficulty?.[level] ?? 0
+                  const missingCount = Math.max(0, requiredCount - availableCount)
+                  const ready = missingCount === 0
 
-              return (
-                <div
-                  key={level}
-                  className={`${styles.availabilityCell} ${ready ? styles.availabilityReady : styles.availabilityShortage}`}
-                >
-                  <span className={styles.availabilityLevel}>{level}</span>
-                  <strong>{availableCount}</strong>
-                  <span className={styles.availabilityStatus}>
-                    <span aria-hidden="true">{ready ? '✓' : '✕'}</span>{' '}
-                    {ready ? 'Ready' : `${missingCount} more needed`}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          {!availability.is_valid && availability.errors?.length > 0 && (
-            <div className={styles.inlineErrors}>
-              <ul>
-                {availability.errors.map((message) => (
-                  <li key={message}>{getAvailabilityErrorGuidance(message)}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {(noSpareQuestionWarning || otherAvailabilityWarnings.length > 0) && (
-            <div className={styles.availabilityWarning} role="status">
-              <span aria-hidden="true">⚠</span>
-              <div>
-                {noSpareQuestionWarning && <p>{noSpareQuestionWarning}</p>}
-                {otherAvailabilityWarnings.map((message) => <p key={message}>{message}</p>)}
+                  return (
+                    <div
+                      key={level}
+                      className={`${styles.availabilityCell} ${ready ? styles.availabilityReady : styles.availabilityShortage}`}
+                    >
+                      <span className={styles.availabilityLevel}>{level}</span>
+                      <strong>{availableCount}</strong>
+                      <span className={styles.availabilityStatus}>
+                        <span aria-hidden="true">{ready ? '✓' : '✕'}</span>{' '}
+                        {ready ? 'Ready' : `${missingCount} more needed`}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
-            </div>
+              {!availability.is_valid && availability.errors?.length > 0 && (
+                <div className={styles.inlineErrors}>
+                  <ul>
+                    {availability.errors.map((message) => (
+                      <li key={message}>{getAvailabilityErrorGuidance(message)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {(noSpareQuestionWarning || otherAvailabilityWarnings.length > 0) && (
+                <div className={styles.availabilityWarning} role="status">
+                  <span aria-hidden="true">⚠</span>
+                  <div>
+                    {noSpareQuestionWarning && <p>{noSpareQuestionWarning}</p>}
+                    {otherAvailabilityWarnings.map((message) => <p key={message}>{message}</p>)}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}

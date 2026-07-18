@@ -114,6 +114,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
@@ -182,6 +183,34 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
+  it('keeps Question Availability visible with guidance when the question count is invalid', async () => {
+    render(
+      <ExamAutoGenerationPanel
+        examId="5"
+        courseId={1}
+        availableQuestions={[]}
+        attachedQuestions={[]}
+        onGenerated={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+
+    const availabilityHeading = await screen.findByRole('heading', {
+      name: 'Question Availability',
+    })
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), {
+      target: { value: '11' },
+    })
+
+    expect(availabilityHeading).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Question Availability is paused until the difficulty counts add up to Questions per exam.'
+    )
+    expect(screen.getByText('Difficulty counts must add up to 11 (currently 10).')).toBeInTheDocument()
+    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
+  })
+
   it('automatically validates starting defaults when the first bank is linked', async () => {
     fetchExamConstructionConfig.mockResolvedValueOnce({ data: null })
     fetchExamQuestionPools
@@ -194,6 +223,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
@@ -317,6 +347,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={difficulties.map((difficulty, index) => ({
           question_id: index + 1,
           bank_id: 4,
@@ -365,6 +396,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
@@ -491,6 +523,7 @@ describe('ExamAutoGenerationPanel', () => {
       <ExamAutoGenerationPanel
         examId="5"
         courseId={1}
+        offeringId={7}
         availableQuestions={[]}
         attachedQuestions={[]}
         onGenerated={vi.fn()}
