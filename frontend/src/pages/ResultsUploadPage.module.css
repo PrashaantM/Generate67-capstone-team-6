@@ -312,24 +312,6 @@
   overflow: hidden;
 }
 
-.checklist {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-}
-
-.checkOk {
-  color: var(--green);
-}
-
-.checkWarn {
-  color: var(--amber);
-}
-
 .infoCard pre {
   margin: 1rem;
   padding: 1rem;

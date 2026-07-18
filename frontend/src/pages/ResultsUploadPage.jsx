@@ -5,6 +5,7 @@ import { fetchExam } from "../api/exams"
 import { getBackendErrorMessage } from "../api/client"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
 import CsvPreviewTable from "../components/common/CsvPreviewTable"
+import CsvValidationSummary from "../components/common/CsvValidationSummary"
 import StatusBadge from "../components/common/StatusBadge"
 import { useSetPageMeta } from "../components/Layout"
 import { validateCsvPreview } from "../utils/csvPreviewValidation"
@@ -192,7 +193,7 @@ export default function ResultsUploadPage() {
               <input key={fileInputKey} type="file" accept=".csv" onChange={(event) => handleFileSelected(event.target.files[0])} />
             </label>
             {file && <p className={styles.selectedFile}>Selected: {file.name}</p>}
-            {preview && <div className={styles.previewSection}><CsvPreviewTable headers={preview.headers} rows={preview.rows} totalRowCount={preview.totalRowCount} /><ul className={styles.checklist}>{validationChecks.map((check) => <li key={check.message} className={check.ok ? styles.checkOk : styles.checkWarn}>{check.ok ? "✓" : "⚠"} {check.message}</li>)}</ul></div>}
+            {preview && <div className={styles.previewSection}><CsvPreviewTable headers={preview.headers} rows={preview.rows} totalRowCount={preview.totalRowCount} /><CsvValidationSummary checks={validationChecks} /></div>}
             {errorMessage && <p className={styles.error} role="alert">{errorMessage}</p>}
             <button type="submit" disabled={isUploading}>{isUploading ? "Processing..." : "Upload and Process"}</button>
           </form>
