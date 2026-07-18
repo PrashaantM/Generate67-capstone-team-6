@@ -483,6 +483,24 @@ def test_create_question_rejects_duplicate_correct_indices():
     assert response.status_code == 422
 
 
+def test_create_question_rejects_duplicate_answer_option_text():
+    client = build_test_client(FakeQuestionDB())
+    payload = {
+        **VALID_PAYLOAD,
+        "answer_options": [
+            {"option_text": "Paris"},
+            {"option_text": "paris"},
+        ],
+        "correct_option_indices": [0],
+    }
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json=payload,
+    )
+    assert response.status_code == 422
+
+
 def test_create_question_rejects_invalid_difficulty():
     client = build_test_client(FakeQuestionDB())
 

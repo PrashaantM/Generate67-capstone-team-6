@@ -2,8 +2,25 @@ const REQUIRED_COLUMNS = ['student_number', 'first_name', 'last_name', 'email']
 const STUDENT_NUMBER_PATTERN = /^\d{8}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+function normalizeHeaderName (name) {
+  return String(name ?? '').trim().toLowerCase()
+}
+
+// Re-keys a raw row (keyed by original header text) to normalized
+// (trimmed, lowercased) column names, mirroring the backend's
+// `normalized_headers` lookup so header case/whitespace does not affect
+// validation.
+function normalizeRow (row, headers) {
+  const normalized = {}
+  for (const header of headers) {
+    normalized[normalizeHeaderName(header)] = row[header]
+  }
+  return normalized
+}
+
 export function getMissingRosterColumns (headers) {
-  return REQUIRED_COLUMNS.filter((column) => !headers.includes(column))
+  const normalized = new Set(headers.map(normalizeHeaderName))
+  return REQUIRED_COLUMNS.filter((column) => !normalized.has(column))
 }
 
 export function buildRosterStructuralChecks (headers, rowCount) {
@@ -27,26 +44,28 @@ export function buildRosterStructuralChecks (headers, rowCount) {
   return checks
 }
 
-export function validateRosterRows (rows) {
+export function validateRosterRows (rows, headers) {
   const seenNumbers = new Set()
   const seenEmails = new Set()
 
   return rows.map((row, index) => {
     const rowNumber = index + 2
     const errors = []
+    const rowHeaders = headers ?? Object.keys(row)
+    const normalizedRow = normalizeRow(row, rowHeaders)
 
     REQUIRED_COLUMNS.forEach((column) => {
-      if (!String(row[column] ?? '').trim()) {
+      if (!String(normalizedRow[column] ?? '').trim()) {
         errors.push(`Missing required field: ${column}`)
       }
     })
 
-    const studentNumber = String(row.student_number ?? '').trim()
+    const studentNumber = String(normalizedRow.student_number ?? '').trim()
     if (studentNumber && !STUDENT_NUMBER_PATTERN.test(studentNumber)) {
       errors.push('student_number must be an 8-digit number')
     }
 
-    const email = String(row.email ?? '').trim()
+    const email = String(normalizedRow.email ?? '').trim()
     if (email && !EMAIL_PATTERN.test(email)) {
       errors.push('Invalid email address')
     }

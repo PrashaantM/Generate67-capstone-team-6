@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
-import { fetchRoster, removeRosterStudent } from '../api/roster'
+import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams } from '../api/client'
 
@@ -24,6 +24,7 @@ vi.mock('../api/roster', () => ({
   fetchRoster: vi.fn(),
   addRosterStudent: vi.fn(),
   removeRosterStudent: vi.fn(),
+  updateRosterStudent: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -431,6 +432,32 @@ describe('CourseDetail student info popover', () => {
 
     await user.click(document.body)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows a fallback error message through rosterError when an inline field update is rejected', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+    updateRosterStudent.mockRejectedValue(new Error('network error'))
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: /^Max Oberhellman/ }))
+    const popover = await screen.findByRole('dialog')
+
+    const emailField = within(popover).getByText('max@example.com')
+    await user.dblClick(emailField)
+    const emailInput = within(popover).getByRole('textbox', { name: 'Email' })
+    await user.clear(emailInput)
+    await user.type(emailInput, 'new@example.com')
+    await user.tab()
+
+    expect(await screen.findByText('Failed to update student.')).toBeInTheDocument()
+    expect(updateRosterStudent).toHaveBeenCalledWith(10, 55, { email: 'new@example.com' })
+    // The field stays open for retry since EditableText keeps editing on a rejected save.
+    expect(within(popover).getByRole('textbox', { name: 'Email' })).toBeInTheDocument()
   })
 })
 

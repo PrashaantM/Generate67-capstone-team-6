@@ -311,15 +311,21 @@ export default function CourseDetail() {
 
   async function handleStudentFieldSave(field, value) {
     if (!selectedOffering || !popoverStudent) return
-    const updated = await updateRosterStudent(
-      selectedOffering.offering_id,
-      popoverStudent.student_id,
-      { [field]: value }
-    )
-    setRoster((prev) =>
-      prev.map((s) => (s.offering_roster_id === updated.offering_roster_id ? updated : s))
-    )
-    setPopoverStudent(updated)
+    setRosterError('')
+    try {
+      const updated = await updateRosterStudent(
+        selectedOffering.offering_id,
+        popoverStudent.student_id,
+        { [field]: value }
+      )
+      setRoster((prev) =>
+        prev.map((s) => (s.offering_roster_id === updated.offering_roster_id ? updated : s))
+      )
+      setPopoverStudent(updated)
+    } catch (err) {
+      setRosterError(getBackendErrorMessage(err, 'Failed to update student.'))
+      throw err
+    }
   }
 
   function openStudentPopover(student, anchorEl) {

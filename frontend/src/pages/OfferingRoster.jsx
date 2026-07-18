@@ -249,7 +249,7 @@ export default function OfferingRoster() {
     [csvPreview]
   )
   const csvRowResults = useMemo(
-    () => (csvPreview ? validateRosterRows(csvPreview.rows) : []),
+    () => (csvPreview ? validateRosterRows(csvPreview.rows, csvPreview.headers) : []),
     [csvPreview]
   )
   const hasBlockingCsvErrors =

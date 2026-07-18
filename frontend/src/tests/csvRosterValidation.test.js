@@ -19,6 +19,10 @@ describe('buildRosterStructuralChecks', () => {
       'first_name', 'last_name', 'email',
     ])
   })
+
+  it('is not fooled by header case or whitespace when checking required columns', () => {
+    expect(getMissingRosterColumns([' Student_Number ', 'FIRST_NAME', 'Last_Name', 'EMAIL'])).toEqual([])
+  })
 })
 
 describe('validateRosterRows', () => {
@@ -51,6 +55,33 @@ describe('validateRosterRows', () => {
       { student_number: '12345678', first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' },
       { student_number: '12345678', first_name: 'Grace', last_name: 'Hopper', email: 'ada@example.com' },
     ])
+    expect(rows[1].errors).toContain('Duplicate student_number in CSV file')
+    expect(rows[1].errors).toContain('Duplicate email in CSV file')
+  })
+
+  it('reads required fields correctly regardless of header case/whitespace', () => {
+    const headers = [' Student_Number ', 'FIRST_NAME', 'Last_Name', 'EMAIL']
+    const [result] = validateRosterRows([
+      { ' Student_Number ': '12345678', FIRST_NAME: 'Ada', Last_Name: 'Lovelace', EMAIL: 'ada@example.com' },
+    ], headers)
+    expect(result.errors).toEqual([])
+  })
+
+  it('flags a malformed student_number and invalid email when headers use mixed case', () => {
+    const headers = ['Student_Number', 'First_Name', 'Last_Name', 'Email']
+    const [result] = validateRosterRows([
+      { Student_Number: '123', First_Name: 'Ada', Last_Name: 'Lovelace', Email: 'not-an-email' },
+    ], headers)
+    expect(result.errors).toContain('student_number must be an 8-digit number')
+    expect(result.errors).toContain('Invalid email address')
+  })
+
+  it('flags duplicate student numbers and emails when headers use mixed case', () => {
+    const headers = ['STUDENT_NUMBER', 'FIRST_NAME', 'LAST_NAME', 'EMAIL']
+    const rows = validateRosterRows([
+      { STUDENT_NUMBER: '12345678', FIRST_NAME: 'Ada', LAST_NAME: 'Lovelace', EMAIL: 'ada@example.com' },
+      { STUDENT_NUMBER: '12345678', FIRST_NAME: 'Grace', LAST_NAME: 'Hopper', EMAIL: 'ada@example.com' },
+    ], headers)
     expect(rows[1].errors).toContain('Duplicate student_number in CSV file')
     expect(rows[1].errors).toContain('Duplicate email in CSV file')
   })

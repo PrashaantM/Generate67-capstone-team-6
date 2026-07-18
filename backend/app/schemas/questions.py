@@ -82,6 +82,17 @@ class QuestionCreate(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def answer_options_must_not_duplicate_text(self):
+        seen = set()
+        for option in self.answer_options:
+            key = option.option_text.lower()
+            if key in seen:
+                raise ValueError("Answer options must not contain duplicate text")
+            seen.add(key)
+
+        return self
+
 
 class QuestionUpdate(BaseModel):
     """Fields accepted when partially updating an existing question."""

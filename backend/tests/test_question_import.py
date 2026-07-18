@@ -230,6 +230,18 @@ class TestParseQuestionCsv:
         assert rows == []
         assert "difficulty" in errors[0].message
 
+    def test_rejects_duplicate_answer_option_text(self):
+        csv_content = _csv_bytes(
+            "prompt,option_a,option_b,option_c,correct\n"
+            "Capital of France?,Paris,London,paris,A\n"
+        )
+
+        rows, errors = parse_question_csv(csv_content)
+
+        assert rows == []
+        assert errors[0].row == 2
+        assert "duplicate text" in errors[0].message
+
     def test_skips_blank_rows(self):
         csv_content = _csv_bytes(
             "prompt,option_a,option_b,correct\n"
@@ -330,6 +342,26 @@ class TestImportQuestionsCsv:
         assert response.status_code == 400
         errors = response.json()["errors"]
         assert errors[0]["row"] == 2
+
+    def test_import_rejects_duplicate_answer_option_text(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
+        bad_csv = _csv_bytes(
+            "prompt,option_a,option_b,option_c,correct\n"
+            "Capital of France?,Paris,London,paris,A\n"
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.csv", bad_csv, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        errors = response.json()["errors"]
+        assert errors[0]["row"] == 2
+        assert "duplicate text" in errors[0]["message"]
 
     def test_import_preserves_source_metadata_in_bank_link(self, client):
         mock_db = AsyncMock()
