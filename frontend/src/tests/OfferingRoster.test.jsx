@@ -148,8 +148,7 @@ describe('archived course', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Student' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Upload CSV' })).toBeDisabled()
-    expect(screen.getByLabelText('CSV file')).toBeDisabled()
+    expect(screen.getByLabelText('Student roster CSV file')).toBeDisabled()
   })
 
   it('disables add/import controls and blames the course when the course itself is archived', async () => {
@@ -319,46 +318,101 @@ describe('remove student', () => {
   })
 })
 
-describe('csv import', () => {
-  it('requires a file before upload', async () => {
+describe('csv import preview', () => {
+  function selectRosterFile(content, filename = 'roster.csv') {
+    const file = new File([content], filename, { type: 'text/csv' })
+    fireEvent.change(screen.getByLabelText('Student roster CSV file'), {
+      target: { files: [file] },
+    })
+    return file
+  }
+
+  it('disables submission before a file is chosen', async () => {
     renderPage()
     await screen.findByText('Ada')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
-
-    expect(await screen.findByText('Choose a CSV file first.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
     expect(importRosterCsv).not.toHaveBeenCalled()
   })
 
-  it('imports csv successfully and reloads roster', async () => {
+  it('shows a preview table with the parsed rows after a file is selected', async () => {
     renderPage()
     await screen.findByText('Ada')
 
-    const file = new File(
-      ['student_number,first_name,last_name,email\n1,A,B,c@example.com'],
-      'roster.csv',
-      { type: 'text/csv' }
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+
+    expect(await screen.findByText('Grace')).toBeInTheDocument()
+    expect(screen.getByText(/1 row.* detected/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Students' })).not.toBeDisabled()
+  })
+
+  it('marks invalid rows with a row number and explanation, and blocks submission', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n123,Grace,Hopper,not-an-email')
+
+    expect(await screen.findByText(/student_number must be an 8-digit number/)).toBeInTheDocument()
+    expect(screen.getByText(/Invalid email address/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
+    expect(importRosterCsv).not.toHaveBeenCalled()
+  })
+
+  it('lets a user remove the selected file without submitting', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    await screen.findByText('Grace')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected file' }))
+
+    expect(screen.queryByText('Grace')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
+    expect(importRosterCsv).not.toHaveBeenCalled()
+  })
+
+  it('lets a user cancel the import without saving', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    await screen.findByText('Grace')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByText('Grace')).not.toBeInTheDocument()
+    expect(importRosterCsv).not.toHaveBeenCalled()
+  })
+
+  it('imports a valid csv and reports created and rejected counts', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    const file = selectRosterFile(
+      'student_number,first_name,last_name,email\n' +
+      '12345678,Grace,Hopper,grace@example.com\n' +
+      '87654321,Ada,Lovelace,ada2@example.com'
     )
-    fireEvent.change(screen.getByLabelText('CSV file'), {
-      target: { files: [file] },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
+    await screen.findByText('Grace')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import Students' }))
 
     await waitFor(() => {
       expect(importRosterCsv).toHaveBeenCalledWith('5', file)
     })
 
     expect(fetchRoster).toHaveBeenCalledTimes(2)
-    expect(await screen.findByText('Imported 2 student(s) from CSV.')).toBeInTheDocument()
+    expect(await screen.findByText('Imported 2 student(s), 0 rejected.')).toBeInTheDocument()
   })
 
-  it('shows single csv validation error with row number', async () => {
+  it('shows single csv validation error with row number from the backend', async () => {
     importRosterCsv.mockRejectedValueOnce({
       response: {
         data: {
           detail: {
             added: 0,
-            errors: [{ row: 3, message: 'Invalid email address' }],
+            errors: [{ row: 3, message: 'Student is already enrolled elsewhere' }],
           },
         },
       },
@@ -367,24 +421,22 @@ describe('csv import', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    const file = new File(['bad'], 'roster.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV file'), {
-      target: { files: [file] },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    await screen.findByText('Grace')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Students' }))
 
-    expect(await screen.findByText(/Row 3: Invalid email address/)).toBeInTheDocument()
+    expect(await screen.findByText(/Row 3: Student is already enrolled elsewhere/)).toBeInTheDocument()
   })
 
-  it('shows multiple csv validation errors', async () => {
+  it('shows multiple csv validation errors from the backend', async () => {
     importRosterCsv.mockRejectedValueOnce({
       response: {
         data: {
           detail: {
             added: 0,
             errors: [
-              { row: 2, message: 'Missing first_name' },
-              { row: 4, message: 'Duplicate student_number in CSV file' },
+              { row: 2, message: 'Student is already enrolled elsewhere' },
+              { row: 4, message: 'Student is already enrolled elsewhere' },
             ],
           },
         },
@@ -394,13 +446,10 @@ describe('csv import', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    const file = new File(['bad'], 'roster.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV file'), {
-      target: { files: [file] },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }))
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    await screen.findByText('Grace')
+    fireEvent.click(screen.getByRole('button', { name: 'Import Students' }))
 
-    expect(await screen.findByText(/Row 2: Missing first_name/)).toBeInTheDocument()
-    expect(screen.getByText(/Row 4: Duplicate student_number in CSV file/)).toBeInTheDocument()
+    expect(await screen.findAllByText(/Student is already enrolled elsewhere/)).toHaveLength(2)
   })
 })

@@ -133,16 +133,12 @@
   cursor: not-allowed;
 }
 
-.csvRow {
+.csvPreviewSection {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.fileInput {
-  font-size: 13px;
-  color: var(--text-2);
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hint {

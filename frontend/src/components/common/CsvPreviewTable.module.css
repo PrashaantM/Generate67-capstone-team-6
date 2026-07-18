@@ -48,3 +48,13 @@
   font-size: 0.8rem;
   background: var(--surface);
 }
+
+.invalidRow td {
+  background: var(--red-light);
+}
+
+.issueCell {
+  color: var(--red);
+  font-weight: 600;
+  white-space: normal;
+}

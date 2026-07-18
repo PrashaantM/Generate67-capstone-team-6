@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import Papa from 'papaparse'
 import {
   addRosterStudent,
   fetchRoster,
@@ -9,6 +10,10 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
+import CsvImportPanel from '../components/common/CsvImportPanel'
+import CsvPreviewTable from '../components/common/CsvPreviewTable'
+import CsvValidationSummary from '../components/common/CsvValidationSummary'
+import { buildRosterStructuralChecks, validateRosterRows } from '../utils/csvRosterValidation'
 import styles from './OfferingRoster.module.css'
 
 const EMPTY_FORM = {
@@ -49,6 +54,7 @@ export default function OfferingRoster() {
   const [actionError, setActionError] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
   const [csvFile, setCsvFile] = useState(null)
+  const [csvPreview, setCsvPreview] = useState(null)
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
 
@@ -136,12 +142,41 @@ export default function OfferingRoster() {
     }
   }
 
+  function handleCsvFileSelect(file) {
+    setCsvFile(file)
+    setImportErrors([])
+    setActionError(null)
+    setSuccessMessage(null)
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => {
+        setCsvPreview({
+          headers: results.meta.fields || [],
+          rows: results.data,
+          totalRowCount: results.data.length,
+        })
+      },
+      error: () => setCsvPreview(null),
+    })
+  }
+
+  function handleCsvRemoveFile() {
+    setCsvFile(null)
+    setCsvPreview(null)
+    setImportErrors([])
+  }
+
+  function handleCsvCancel() {
+    setCsvFile(null)
+    setCsvPreview(null)
+    setImportErrors([])
+    setActionError(null)
+  }
+
   async function handleImportCsv(e) {
     e.preventDefault()
-    if (!csvFile) {
-      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
-      return
-    }
+    if (!csvFile || hasBlockingCsvErrors) return
 
     setImporting(true)
     setImportErrors([])
@@ -149,9 +184,10 @@ export default function OfferingRoster() {
     setSuccessMessage(null)
     try {
       const result = await importRosterCsv(offeringId, csvFile)
-      setSuccessMessage(`Imported ${result.added} student(s) from CSV.`)
+      const rejected = csvPreview ? csvPreview.totalRowCount - result.added : 0
+      setSuccessMessage(`Imported ${result.added} student(s), ${rejected} rejected.`)
       setCsvFile(null)
-      e.target.reset()
+      setCsvPreview(null)
       await loadRoster()
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -166,6 +202,18 @@ export default function OfferingRoster() {
       setImporting(false)
     }
   }
+
+  const csvStructuralChecks = useMemo(
+    () => (csvPreview ? buildRosterStructuralChecks(csvPreview.headers, csvPreview.totalRowCount) : []),
+    [csvPreview]
+  )
+  const csvRowResults = useMemo(
+    () => (csvPreview ? validateRosterRows(csvPreview.rows) : []),
+    [csvPreview]
+  )
+  const hasBlockingCsvErrors =
+    csvStructuralChecks.some((check) => !check.ok) ||
+    csvRowResults.some((row) => row.errors.length > 0)
 
   const isArchived = isCourseArchived || isOfferingArchived
   const archivedMessage = isCourseArchived
@@ -277,28 +325,35 @@ export default function OfferingRoster() {
 
       <section className={styles.panel}>
         <h2 className={styles.panelTitle}>Import CSV</h2>
-        <form onSubmit={handleImportCsv}>
-          <div className={styles.csvRow}>
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              aria-label="CSV file"
-              className={styles.fileInput}
-              onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
-              disabled={isArchived}
-            />
-            <button
-              type="submit"
-              className={`${styles.btn} ${styles.btnSecondary}`}
-              disabled={importing || isArchived}
-            >
-              {importing ? 'Importing…' : 'Upload CSV'}
-            </button>
-          </div>
-          <p className={styles.hint}>
-            Required columns: student_number, first_name, last_name, email
-          </p>
-        </form>
+        <p className={styles.hint}>
+          Required columns: student_number, first_name, last_name, email
+        </p>
+        <CsvImportPanel
+          fileInputId="roster-csv-input"
+          fileInputLabel="Student roster CSV file"
+          file={csvFile}
+          onFileSelect={handleCsvFileSelect}
+          onRemoveFile={handleCsvRemoveFile}
+          onCancel={csvFile ? handleCsvCancel : undefined}
+          onSubmit={handleImportCsv}
+          submitting={importing}
+          submitLabel="Import Students"
+          canSubmit={!hasBlockingCsvErrors}
+          disabled={isArchived}
+        >
+          {csvPreview && (
+            <div className={styles.csvPreviewSection}>
+              <CsvPreviewTable
+                headers={csvPreview.headers}
+                rows={csvPreview.rows}
+                totalRowCount={csvPreview.totalRowCount}
+                maxRows={csvPreview.rows.length}
+                rowMeta={csvRowResults}
+              />
+              <CsvValidationSummary checks={csvStructuralChecks} />
+            </div>
+          )}
+        </CsvImportPanel>
         {importErrors.length > 0 && (
           <div className={`${styles.alert} ${styles.alertError}`} style={{ marginTop: 12 }} role="alert">
             <strong>CSV validation failed:</strong>
