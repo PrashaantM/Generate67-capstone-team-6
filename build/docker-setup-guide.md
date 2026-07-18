@@ -295,9 +295,14 @@ database just to pick up a new init script — that deletes all existing rows
 Instead, apply the new file in place, once, against the running container:
 
 ```bash
-docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+docker compose exec -T db psql -U mcq_user -d mcq_platform \
   < infrastructure/database/init/14_offering_question_bank.sql
 ```
+
+`$POSTGRES_USER`/`$POSTGRES_DB` live in `.env` for Docker Compose's own
+substitution — they are not exported into your host shell, so referencing
+them this way would run `psql -U "" -d ""`. Use the concrete credentials
+from `.env` (`mcq_user` / `mcq_platform`) as shown above.
 
 This is safe to re-run: every init script uses `CREATE TABLE IF NOT EXISTS`
 (and similarly idempotent guards), so applying it against a database that
