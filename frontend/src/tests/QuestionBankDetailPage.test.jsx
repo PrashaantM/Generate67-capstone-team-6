@@ -511,4 +511,26 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Create Question' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
   })
+
+  it('hides edit controls while the bank has not loaded yet, including after a failed fetch', async () => {
+    let rejectFetch
+    fetchQuestionBank.mockReturnValue(
+      new Promise((_, reject) => { rejectFetch = reject })
+    )
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByRole('button', { name: 'Create Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+
+    rejectFetch(new Error('network error'))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Create Question' })).not.toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: 'Import Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  })
 })

@@ -81,7 +81,8 @@ export default function QuestionBankDetailPage () {
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
-  const isOwner = bank?.is_owner !== false
+  // Hide owner-only controls until the bank has actually loaded, instead of assuming ownership.
+  const isOwner = !validBankId || (bank != null && bank.is_owner !== false)
 
   useSetPageMeta({ hideSidebar: true })
 

@@ -23,30 +23,28 @@ class QuestionBankCreate(BaseModel):
             return None
         return value.strip() if value is not None else value
 
-class QuestionBankResponse(BaseModel):
-    bank_id: int
-    course_id: int
-    created_by_user_id: int
+class QuestionBankBase(BaseModel):
     bank_name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
+    question_count: int = 0
+
+class QuestionBankResponse(QuestionBankBase):
+    bank_id: int
+    course_id: int
+    created_by_user_id: int
     difficulty: Literal["easy", "medium", "hard"] | None = None
     topics: list[str] | None = None
     learning_outcomes: list[str] | None = None
-    question_count: int = 0
     is_assigned: bool | None = None
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
     is_owner: bool
 
-class SharedQuestionBankResponse(BaseModel):
+class SharedQuestionBankResponse(QuestionBankBase):
     bank_id: int
-    bank_name: str = Field(min_length=1, max_length=200)
-    description: str | None = None
-    status: Literal["active", "archived"] = "active"
     course_name: str
-    question_count: int = 0
 
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int
