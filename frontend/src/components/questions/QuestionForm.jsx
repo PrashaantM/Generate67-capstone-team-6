@@ -264,6 +264,13 @@ export default function QuestionForm ({
               ANSWER OPTIONS
             </label>
 
+            <div className={styles.optionsHeader}>
+              <span />
+              <span />
+              <span className={styles.correctColumnLabel}>Correct</span>
+              <span />
+            </div>
+
             {options.map((option, index) => {
               const label = String.fromCharCode(65 + index)
               const cannotDelete = options.length <= 2

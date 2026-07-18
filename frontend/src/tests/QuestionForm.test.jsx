@@ -135,6 +135,13 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('labels the correct-answer checkbox column so it is not mistaken for decoration', () => {
+    renderForm()
+    enterQuestion()
+
+    expect(screen.getByText('Correct')).toBeInTheDocument()
+  })
+
   it('shows Correct answer: none selected until a correct option is marked', () => {
     renderForm()
     enterQuestion()
