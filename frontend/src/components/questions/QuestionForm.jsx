@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { formatCorrectAnswerLabel } from './correctAnswerLabels'
 import styles from './QuestionForm.module.css'
 
 function TrashIcon () {
@@ -163,6 +164,9 @@ export default function QuestionForm ({
     index,
   }))
 
+  const correctAnswerLabel = formatCorrectAnswerLabel(correct)
+  const hasCorrectSelection = correct.length > 0
+
   return (
     <div
       className={styles.form}
@@ -260,6 +264,13 @@ export default function QuestionForm ({
               ANSWER OPTIONS
             </label>
 
+            <div className={styles.optionsHeader}>
+              <span />
+              <span />
+              <span className={styles.correctColumnLabel}>Correct</span>
+              <span />
+            </div>
+
             {options.map((option, index) => {
               const label = String.fromCharCode(65 + index)
               const cannotDelete = options.length <= 2
@@ -290,13 +301,15 @@ export default function QuestionForm ({
                     }
                   />
 
-                  <input
-                    type="checkbox"
-                    checked={correct.includes(index)}
-                    disabled={!trimmedOptions[index]}
-                    onChange={() => toggleCorrect(index)}
-                    aria-label={`Mark option ${label} as correct`}
-                  />
+                  <div className={styles.correctControls}>
+                    <input
+                      type="checkbox"
+                      checked={correct.includes(index)}
+                      disabled={!trimmedOptions[index]}
+                      onChange={() => toggleCorrect(index)}
+                      aria-label={`Mark option ${label} as correct`}
+                    />
+                  </div>
 
                   <button
                     type="button"
@@ -331,6 +344,16 @@ export default function QuestionForm ({
                 Maximum of 26 answer options reached.
               </p>
             )}
+
+            <p
+              className={`${styles.correctAnswerLabel}${
+                hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              {correctAnswerLabel}
+            </p>
 
             {stepTwoAttempted && !allOptionsFilled && (
               <p className={styles.error} role="alert">
@@ -409,6 +432,15 @@ export default function QuestionForm ({
             <div className={styles.previewBody}>
               <p className={styles.previewQuestion}>
                 {normalizedPrompt}
+              </p>
+
+              <p
+                className={`${styles.correctAnswerLabel} ${styles.previewCorrectAnswerLabel}${
+                  hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
+                }`}
+                role="status"
+              >
+                {correctAnswerLabel}
               </p>
 
               <div className={styles.previewOptions}>
