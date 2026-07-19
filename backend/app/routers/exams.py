@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal, Optional
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
 from app.schemas.exams import (
+    ExamBlankCreate,
     ExamCreate,
     ExamDetailResponse,
     ExamListItemResponse,
@@ -492,6 +494,69 @@ async def create_exam(
     return dict(row)
 
 
+@router.post("/blank", response_model=ExamResponse, status_code=201)
+async def create_blank_exam(
+    payload: ExamBlankCreate,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Create a new exam as an empty draft for the given offering — every
+    field besides the offering starts blank, the same way a duplicate
+    starts blank except it has no source exam to copy from.
+    """
+    user_id = int(current_user["sub"])
+
+    await _require_owned_offering(
+        db,
+        payload.offering_id,
+        user_id,
+        require_active=True,
+    )
+
+    new_title = await _generate_blank_exam_title(db, payload.offering_id, user_id)
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO exam (
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status
+        )
+        VALUES ($1, $2, $3, NULL, NULL, 0, 'draft')
+        RETURNING
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        """,
+        payload.offering_id,
+        user_id,
+        new_title,
+    )
+
+    await write_audit_log(
+        db,
+        action="exam.create_blank",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=row["exam_id"],
+        target_label=row["exam_title"],
+    )
+
+    return dict(row)
+
+
 #add get to get a specific exam by its ID, ensuring it belongs to the current user.
 # This will be useful for the frontend when viewing or editing an exam.
 @router.get("/{exam_id}", response_model=ExamDetailResponse)
@@ -730,32 +795,70 @@ async def unarchive_exam(
     return dict(row)
 
 
+_COPY_SUFFIX_RE = re.compile(r"\s*\(Copy(?:\s+\d+)?\)$", re.IGNORECASE)
+
+
+def _strip_copy_suffix(title: str) -> str:
+    """Peels off a trailing "(Copy)"/"(Copy N)" so duplicating a duplicate
+    bases off the original title instead of chaining "(Copy) (Copy)"."""
+    while True:
+        stripped = _COPY_SUFFIX_RE.sub("", title).strip()
+        if stripped == title or not stripped:
+            return title
+        title = stripped
+
+
+async def _exam_title_taken(
+    db,
+    offering_id: int,
+    user_id: int,
+    title: str,
+) -> bool:
+    existing = await db.fetchrow(
+        """
+        SELECT exam_id
+        FROM exam
+        WHERE offering_id = $1
+          AND created_by_user_id = $2
+          AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+          AND status != 'archived'
+        """,
+        offering_id,
+        user_id,
+        title,
+    )
+    return existing is not None
+
+
 async def _generate_duplicate_title(
     db,
     offering_id: int,
     user_id: int,
-    base_title: str,
+    source_title: str,
 ) -> str:
+    """Generates "Title (Copy)", then "Title (Copy 1)", "Title (Copy 2)", ..."""
+    base_title = _strip_copy_suffix(source_title)
     candidate = f"{base_title} (Copy)"
-    suffix = 2
-    while True:
-        existing = await db.fetchrow(
-            """
-            SELECT exam_id
-            FROM exam
-            WHERE offering_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
-              AND status != 'archived'
-            """,
-            offering_id,
-            user_id,
-            candidate,
-        )
-        if existing is None:
-            return candidate
+    suffix = 1
+    while await _exam_title_taken(db, offering_id, user_id, candidate):
         candidate = f"{base_title} (Copy {suffix})"
         suffix += 1
+    return candidate
+
+
+async def _generate_blank_exam_title(
+    db,
+    offering_id: int,
+    user_id: int,
+    base_title: str = "Untitled Exam",
+) -> str:
+    """Generates "Untitled Exam", then "Untitled Exam (2)", "Untitled Exam (3)", ..."""
+    candidate = base_title
+    suffix = 2
+    while await _exam_title_taken(db, offering_id, user_id, candidate):
+        candidate = f"{base_title} ({suffix})"
+        suffix += 1
+    return candidate
 
 
 @router.post("/{exam_id}/duplicate", response_model=ExamResponse, status_code=201)

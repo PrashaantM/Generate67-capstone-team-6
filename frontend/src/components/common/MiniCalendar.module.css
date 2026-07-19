@@ -110,6 +110,70 @@
   max-width: 92px;
 }
 
+.yearControl {
+  position: relative;
+}
+
+.yearTrigger {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0.25rem 0.4rem;
+  width: 64px;
+  cursor: pointer;
+}
+
+.yearTrigger:hover {
+  background: var(--surface-hover);
+}
+
+/* Capped, always-scrollable list — kept the same visible size the old
+   native <select> had, regardless of how many years it now contains. */
+.yearMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 45;
+  width: 76px;
+  max-height: 160px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+}
+
+.yearOption {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: center;
+  padding: 0.3rem 0.2rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.yearOption:hover {
+  background: var(--surface-hover);
+}
+
+.yearOptionSelected {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
 .weekdayRow {
   display: grid;
   grid-template-columns: repeat(7, 1fr);

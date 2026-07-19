@@ -35,16 +35,22 @@ function buildMonthGrid (year, month) {
 
 export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYYY-MM-DD' }) {
   const [open, setOpen] = useState(false)
+  const [yearMenuOpen, setYearMenuOpen] = useState(false)
   const [textValue, setTextValue] = useState(value || '')
   const selectedDate = parseDate(value)
   const minDate = parseDate(min)
   const [viewDate, setViewDate] = useState(selectedDate || minDate || new Date())
   const wrapRef = useRef(null)
+  const yearMenuRef = useRef(null)
 
   useEffect(() => { setTextValue(value || '') }, [value])
 
   useEffect(() => {
-    if (open) setViewDate(selectedDate || minDate || new Date())
+    if (open) {
+      setViewDate(selectedDate || minDate || new Date())
+    } else {
+      setYearMenuOpen(false)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -64,6 +70,32 @@ export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYY
     }
   }, [open])
 
+  // The year list stays capped to a small, always-scrollable box (rather
+  // than a native <select> popup, which some environments render tall
+  // enough to span the whole page once it has thousands of <option>s).
+  useEffect(() => {
+    if (!yearMenuOpen) return
+    function handlePointerDown (event) {
+      if (!yearMenuRef.current?.contains(event.target)) setYearMenuOpen(false)
+    }
+    function handleEscape (event) {
+      if (event.key === 'Escape') setYearMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [yearMenuOpen])
+
+  useEffect(() => {
+    if (!yearMenuOpen) return
+    yearMenuRef.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'center' })
+  }, [yearMenuOpen])
+
   const cells = useMemo(
     () => buildMonthGrid(viewDate.getFullYear(), viewDate.getMonth()),
     [viewDate]
@@ -72,10 +104,12 @@ export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYY
   const yearOptions = useMemo(() => {
     const currentYear = new Date().getFullYear()
     const viewYear = viewDate.getFullYear()
-    // Extend the usual +/- window so the displayed year always has a
-    // matching <option>, even if the exam's date falls outside it.
+    // Extend the lower bound so the displayed year always has a matching
+    // <option>, even if the exam's date falls outside it. The upper bound
+    // goes as high as a 4-digit year allows — the <select> is natively
+    // scrollable, so a long list is fine.
     const startYear = Math.min(currentYear - 1, viewYear)
-    const endYear = Math.max(currentYear + 5, viewYear)
+    const endYear = 9999
     const years = []
     for (let year = startYear; year <= endYear; year += 1) years.push(year)
     return years
@@ -153,15 +187,41 @@ export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYY
                   <option key={label} value={index}>{label}</option>
                 ))}
               </select>
-              <select
-                aria-label="Year"
-                value={viewDate.getFullYear()}
-                onChange={(event) => setViewDate(new Date(Number(event.target.value), viewDate.getMonth(), 1))}
-              >
-                {yearOptions.map((year) => (
-                  <option key={year} value={year}>{year}</option>
-                ))}
-              </select>
+              <div className={styles.yearControl} ref={yearMenuRef}>
+                <button
+                  type="button"
+                  className={styles.yearTrigger}
+                  aria-haspopup="listbox"
+                  aria-expanded={yearMenuOpen}
+                  aria-label="Year"
+                  onClick={() => setYearMenuOpen((current) => !current)}
+                >
+                  {viewDate.getFullYear()}
+                </button>
+                {yearMenuOpen && (
+                  <ul className={styles.yearMenu} role="listbox" aria-label="Year options">
+                    {yearOptions.map((year) => {
+                      const isSelectedYear = year === viewDate.getFullYear()
+                      return (
+                        <li key={year}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={isSelectedYear}
+                            className={`${styles.yearOption} ${isSelectedYear ? styles.yearOptionSelected : ''}`}
+                            onClick={() => {
+                              setViewDate(new Date(year, viewDate.getMonth(), 1))
+                              setYearMenuOpen(false)
+                            }}
+                          >
+                            {year}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
             </div>
 
             <button

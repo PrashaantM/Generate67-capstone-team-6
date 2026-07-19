@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
 import os
 from unittest.mock import AsyncMock
@@ -689,3 +689,105 @@ def test_list_exams_rejects_negative_offset(client):
     )
 
     assert response.status_code == 422
+
+
+@asynccontextmanager
+async def _fake_transaction():
+    yield
+
+
+class _DuplicateFakeDb:
+    """Dispatches on query content so the collision-check loop inside
+    `_generate_duplicate_title`/`_generate_blank_exam_title` (variable
+    number of `fetchrow` calls) can be exercised without hardcoding a
+    call count via `side_effect`."""
+
+    def __init__(self, source_row=None, taken_titles=()):
+        self.source_row = source_row
+        self.taken_titles = {t.lower() for t in taken_titles}
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def fetchrow(self, query, *args):
+        if "course_status" in query and "FROM exam e" in query:
+            return self.source_row
+        if "LOWER(TRIM(exam_title))" in query:
+            candidate = args[2]
+            return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
+        if "INSERT INTO exam (" in query:
+            offering_id, user_id, exam_title, *_rest = args
+            return {
+                "exam_id": 42,
+                "offering_id": offering_id,
+                "created_by_user_id": user_id,
+                "exam_title": exam_title,
+                "exam_date": None,
+                "instructions": None,
+                "total_marks": 0,
+                "status": "draft",
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+            }
+        raise AssertionError(f"Unexpected fetchrow query: {query}")
+
+    async def execute(self, query, *args):
+        return None
+
+
+def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):
+    fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title="Midterm 1"))
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy)"
+
+
+def test_duplicate_numbers_copies_starting_at_one(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1"),
+        taken_titles=["Midterm 1 (Copy)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
+
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1"),
+        taken_titles=["Midterm 1 (Copy)", "Midterm 1 (Copy 1)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 2)"
+
+
+def test_duplicating_a_duplicate_does_not_chain_copy_suffixes(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1 (Copy)"),
+        taken_titles=["Midterm 1 (Copy)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
+
+
+def test_duplicating_a_numbered_duplicate_bases_off_the_root_title(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1 (Copy 3)"),
+        taken_titles=["Midterm 1 (Copy)", "Midterm 1 (Copy 1)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 2)"
