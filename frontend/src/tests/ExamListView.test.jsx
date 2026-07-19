@@ -365,9 +365,62 @@ describe('ExamListView Component', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
 
     await waitFor(() => {
-      expect(api.duplicateExam).toHaveBeenCalledWith(101)
+      expect(api.duplicateExam).toHaveBeenCalledWith(101, { keep_variants: false })
     })
     expect(mockNavigate).toHaveBeenCalledWith('/exams/202')
+  })
+
+  it('shows a Keep/Discard Variants dialog when duplicating a completed exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'completed' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+
+    expect(await screen.findByRole('heading', { name: 'Duplicate Exam' })).toBeInTheDocument()
+    expect(api.duplicateExam).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Variants' }))
+
+    await waitFor(() => {
+      expect(api.duplicateExam).toHaveBeenCalledWith(101, { keep_variants: true })
+    })
+  })
+
+  it('discards variants when chosen from the duplicate dialog', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'completed' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard Variants' }))
+
+    await waitFor(() => {
+      expect(api.duplicateExam).toHaveBeenCalledWith(101, { keep_variants: false })
+    })
+  })
+
+  it('warns that analytics will not carry over when duplicating an analytics_available exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'analytics_available' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+
+    expect(await screen.findByText(/Analytics and imported results will not carry over/)).toBeInTheDocument()
+  })
+
+  it('cancelling the duplicate dialog does not call duplicateExam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'completed' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+    await screen.findByRole('heading', { name: 'Duplicate Exam' })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('heading', { name: 'Duplicate Exam' })).not.toBeInTheDocument()
+    expect(api.duplicateExam).not.toHaveBeenCalled()
   })
 
   it('shows actionable feedback when duplication fails', async () => {

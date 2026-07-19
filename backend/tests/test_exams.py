@@ -874,6 +874,175 @@ def test_create_blank_exam_numbers_further_untitled_drafts(client):
     assert response.json()["exam_title"] == "Untitled Exam (2)"
 
 
+class _VariantCopyFakeDb:
+    """Simulates the exam/exam_question/exam_variant/variant_question/
+    variant_answer_option tables well enough to verify `_copy_exam_variants`
+    actually remaps ids correctly, rather than just counting query calls."""
+
+    def __init__(self, source_status="completed"):
+        self.source_status = source_status
+        self.next_exam_question_id = 100
+        self.next_variant_id = 200
+        self.next_variant_question_id = 300
+        self.exam_questions = {1: [{"exam_question_id": 1, "question_number": 1}]}
+        self.variants = {1: [{"variant_id": 10, "variant_label": "V2", "status": "generated"}]}
+        self.variant_questions = {10: [{"variant_question_id": 20, "exam_question_id": 1, "question_number": 1}]}
+        self.variant_answer_options = {
+            20: [
+                {"variant_question_id": 20, "answer_option_id": 500, "option_label": "A"},
+                {"variant_question_id": 20, "answer_option_id": 501, "option_label": "B"},
+            ],
+        }
+        self.inserted_variants = []
+        self.inserted_variant_questions = []
+        self.inserted_variant_answer_options = []
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def fetchrow(self, query, *args):
+        if "course_status" in query and "FROM exam e" in query:
+            return {
+                "exam_id": 1,
+                "offering_id": 2,
+                "created_by_user_id": 1,
+                "exam_title": "Final Exam",
+                "exam_date": None,
+                "instructions": None,
+                "total_marks": 10,
+                "status": self.source_status,
+                "previous_status": None,
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+                "course_status": "active",
+            }
+        if "LOWER(TRIM(exam_title))" in query:
+            return None
+        if "INSERT INTO exam (" in query:
+            offering_id, user_id, exam_title, instructions, total_marks = args
+            return {
+                "exam_id": 999,
+                "offering_id": offering_id,
+                "created_by_user_id": user_id,
+                "exam_title": exam_title,
+                "exam_date": None,
+                "instructions": instructions,
+                "total_marks": total_marks,
+                "status": "draft",
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+            }
+        if "INSERT INTO exam_variant" in query:
+            _new_exam_id, variant_label, variant_status = args
+            variant_id = self.next_variant_id
+            self.next_variant_id += 1
+            self.inserted_variants.append(
+                {"variant_label": variant_label, "status": variant_status, "variant_id": variant_id}
+            )
+            return {"variant_id": variant_id}
+        if "INSERT INTO variant_question" in query:
+            variant_id, exam_question_id, question_number = args
+            vq_id = self.next_variant_question_id
+            self.next_variant_question_id += 1
+            self.inserted_variant_questions.append(
+                {
+                    "variant_id": variant_id,
+                    "exam_question_id": exam_question_id,
+                    "question_number": question_number,
+                    "variant_question_id": vq_id,
+                }
+            )
+            return {"variant_question_id": vq_id}
+        raise AssertionError(f"Unexpected fetchrow query: {query}")
+
+    async def fetch(self, query, *args):
+        if "FROM exam_question" in query:
+            return self.exam_questions.get(args[0], [])
+        if "FROM exam_variant" in query and "WHERE exam_id" in query:
+            return self.variants.get(args[0], [])
+        if "FROM variant_question" in query and "WHERE variant_id" in query:
+            return self.variant_questions.get(args[0], [])
+        if "FROM variant_answer_option" in query:
+            results = []
+            for vq_id in args[0]:
+                results.extend(self.variant_answer_options.get(vq_id, []))
+            return results
+        raise AssertionError(f"Unexpected fetch query: {query}")
+
+    async def execute(self, query, *args):
+        if "INSERT INTO exam_question" in query:
+            new_exam_id, source_exam_id = args
+            copied = []
+            for source_question in self.exam_questions.get(source_exam_id, []):
+                new_id = self.next_exam_question_id
+                self.next_exam_question_id += 1
+                copied.append({"exam_question_id": new_id, "question_number": source_question["question_number"]})
+            self.exam_questions[new_exam_id] = copied
+            return None
+        if "INSERT INTO variant_answer_option" in query:
+            variant_question_id, answer_option_id, option_label = args
+            self.inserted_variant_answer_options.append(
+                {
+                    "variant_question_id": variant_question_id,
+                    "answer_option_id": answer_option_id,
+                    "option_label": option_label,
+                }
+            )
+            return None
+        return None
+
+
+def test_duplicate_copies_variants_with_remapped_ids_when_keep_variants_and_completed(client):
+    fake_db = _VariantCopyFakeDb(source_status="completed")
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"keep_variants": True},
+        )
+
+    assert response.status_code == 201
+    assert len(fake_db.inserted_variants) == 1
+    assert fake_db.inserted_variants[0]["variant_label"] == "V2"
+
+    assert len(fake_db.inserted_variant_questions) == 1
+    new_variant_question = fake_db.inserted_variant_questions[0]
+    # The copied variant_question must point at the *new* exam_question row
+    # (id >= 100), not the source's original exam_question_id (1).
+    assert new_variant_question["exam_question_id"] >= 100
+    assert new_variant_question["question_number"] == 1
+
+    assert len(fake_db.inserted_variant_answer_options) == 2
+    copied_labels = sorted(option["option_label"] for option in fake_db.inserted_variant_answer_options)
+    assert copied_labels == ["A", "B"]
+    for option in fake_db.inserted_variant_answer_options:
+        assert option["variant_question_id"] == new_variant_question["variant_question_id"]
+
+
+def test_duplicate_skips_variants_when_keep_variants_true_but_source_not_completed(client):
+    fake_db = _VariantCopyFakeDb(source_status="finalized")
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"keep_variants": True},
+        )
+
+    assert response.status_code == 201
+    assert fake_db.inserted_variants == []
+    assert fake_db.inserted_variant_questions == []
+
+
+def test_duplicate_skips_variants_by_default(client):
+    fake_db = _VariantCopyFakeDb(source_status="completed")
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert fake_db.inserted_variants == []
+
+
 def test_duplicating_a_numbered_duplicate_bases_off_the_root_title(client):
     fake_db = _DuplicateFakeDb(
         source_row=_sample_exam_row(1, exam_title="Midterm 1 (Copy 3)"),

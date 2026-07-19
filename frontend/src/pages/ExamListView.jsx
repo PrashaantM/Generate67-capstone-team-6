@@ -12,6 +12,7 @@ import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
+import Modal from '../components/common/Modal'
 import PopoverCard from '../components/common/PopoverCard'
 
 function formatOfferingLabel (offering) {
@@ -79,6 +80,8 @@ export default function ExamListView () {
   const [selectedOfferingId, setSelectedOfferingId] = useState('')
   const [creatingExam, setCreatingExam] = useState(false)
   const createButtonRef = useRef(null)
+
+  const [duplicateDialogExam, setDuplicateDialogExam] = useState(null)
 
   const courseOptions = useMemo(() => {
     const byCourse = new Map()
@@ -216,7 +219,7 @@ export default function ExamListView () {
     }
   }
 
-  async function handleDuplicate (examId) {
+  async function handleDuplicate (examId, keepVariants = false) {
     if (saving) return
 
     setSaving(true)
@@ -224,7 +227,7 @@ export default function ExamListView () {
     setSuccess('')
 
     try {
-      const response = await duplicateExam(examId)
+      const response = await duplicateExam(examId, { keep_variants: keepVariants })
       navigate(`/exams/${response.data.exam_id}`)
     } catch (requestError) {
       setError(
@@ -236,6 +239,21 @@ export default function ExamListView () {
     } finally {
       setSaving(false)
     }
+  }
+
+  function handleDuplicateClick (exam) {
+    if (exam.status === 'completed' || exam.status === 'analytics_available') {
+      setDuplicateDialogExam(exam)
+      return
+    }
+    handleDuplicate(exam.exam_id)
+  }
+
+  function confirmDuplicateWithVariants (keepVariants) {
+    const exam = duplicateDialogExam
+    setDuplicateDialogExam(null)
+    if (!exam) return
+    handleDuplicate(exam.exam_id, keepVariants)
   }
 
   async function handleFinalize (examId) {
@@ -590,7 +608,7 @@ export default function ExamListView () {
                                   icon="duplicate"
                                   label="Duplicate"
                                   disabled={saving}
-                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                  onClick={() => handleDuplicateClick(exam)}
                                 />
                                 <IconButton
                                   icon="archive"
@@ -619,7 +637,7 @@ export default function ExamListView () {
                                   icon="duplicate"
                                   label="Duplicate"
                                   disabled={saving}
-                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                  onClick={() => handleDuplicateClick(exam)}
                                 />
                                 <IconButton
                                   icon="archive"
@@ -636,7 +654,7 @@ export default function ExamListView () {
                                   icon="duplicate"
                                   label="Duplicate"
                                   disabled={saving}
-                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                  onClick={() => handleDuplicateClick(exam)}
                                 />
                                 <IconButton
                                   icon="upload"
@@ -659,7 +677,7 @@ export default function ExamListView () {
                                   icon="duplicate"
                                   label="Duplicate"
                                   disabled={saving}
-                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                  onClick={() => handleDuplicateClick(exam)}
                                 />
                                 <IconButton
                                   icon="analytics"
@@ -687,6 +705,32 @@ export default function ExamListView () {
           </>
         )}
       </section>
+
+      <Modal
+        open={Boolean(duplicateDialogExam)}
+        onClose={() => setDuplicateDialogExam(null)}
+        title="Duplicate Exam"
+        footer={
+          <>
+            <button type="button" className={styles.secondary} onClick={() => setDuplicateDialogExam(null)}>
+              Cancel
+            </button>
+            <button type="button" className={styles.secondary} onClick={() => confirmDuplicateWithVariants(false)}>
+              Discard Variants
+            </button>
+            <button type="button" className={styles.primary} onClick={() => confirmDuplicateWithVariants(true)}>
+              Keep Variants
+            </button>
+          </>
+        }
+      >
+        <p>The duplicate is created as a new draft. Choose whether to carry over its generated exam variants.</p>
+        {duplicateDialogExam?.status === 'analytics_available' && (
+          <p className={styles.warning}>
+            Analytics and imported results will not carry over to the duplicate.
+          </p>
+        )}
+      </Modal>
     </div>
   )
 }

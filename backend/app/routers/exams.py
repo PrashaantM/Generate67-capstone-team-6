@@ -12,6 +12,7 @@ from app.schemas.exams import (
     ExamBlankCreate,
     ExamCreate,
     ExamDetailResponse,
+    ExamDuplicateRequest,
     ExamListItemResponse,
     ExamResponse,
     ExamUpdate,
@@ -923,9 +924,106 @@ async def _generate_blank_exam_title(
     return candidate
 
 
+async def _copy_exam_variants(db, source_exam_id: int, new_exam_id: int) -> None:
+    """Deep-copies exam_variant -> variant_question -> variant_answer_option
+    from the source exam onto the new one.
+
+    variant_question references exam_question_id (not question_id), and the
+    new exam_question rows just inserted have different ids than the
+    source's — so old exam_question_id is bridged to new exam_question_id
+    via question_number, which is identical between the two since row order
+    is preserved by the earlier INSERT ... SELECT.
+    """
+    old_questions = await db.fetch(
+        "SELECT exam_question_id, question_number FROM exam_question WHERE exam_id = $1",
+        source_exam_id,
+    )
+    new_questions = await db.fetch(
+        "SELECT exam_question_id, question_number FROM exam_question WHERE exam_id = $1",
+        new_exam_id,
+    )
+    new_id_by_number = {row["question_number"]: row["exam_question_id"] for row in new_questions}
+    new_question_id_by_old_id = {
+        row["exam_question_id"]: new_id_by_number[row["question_number"]]
+        for row in old_questions
+        if row["question_number"] in new_id_by_number
+    }
+
+    variants = await db.fetch(
+        "SELECT variant_id, variant_label, status FROM exam_variant WHERE exam_id = $1",
+        source_exam_id,
+    )
+
+    for variant in variants:
+        new_variant = await db.fetchrow(
+            """
+            INSERT INTO exam_variant (exam_id, variant_label, status)
+            VALUES ($1, $2, $3)
+            RETURNING variant_id
+            """,
+            new_exam_id,
+            variant["variant_label"],
+            variant["status"],
+        )
+        new_variant_id = new_variant["variant_id"]
+
+        variant_questions = await db.fetch(
+            """
+            SELECT variant_question_id, exam_question_id, question_number
+            FROM variant_question
+            WHERE variant_id = $1
+            """,
+            variant["variant_id"],
+        )
+
+        new_vq_id_by_old_id = {}
+        for vq in variant_questions:
+            new_exam_question_id = new_question_id_by_old_id.get(vq["exam_question_id"])
+            if new_exam_question_id is None:
+                continue
+            new_vq = await db.fetchrow(
+                """
+                INSERT INTO variant_question (variant_id, exam_question_id, question_number)
+                VALUES ($1, $2, $3)
+                RETURNING variant_question_id
+                """,
+                new_variant_id,
+                new_exam_question_id,
+                vq["question_number"],
+            )
+            new_vq_id_by_old_id[vq["variant_question_id"]] = new_vq["variant_question_id"]
+
+        if not new_vq_id_by_old_id:
+            continue
+
+        answer_options = await db.fetch(
+            """
+            SELECT variant_question_id, answer_option_id, option_label
+            FROM variant_answer_option
+            WHERE variant_question_id = ANY($1::int[])
+            """,
+            list(new_vq_id_by_old_id.keys()),
+        )
+
+        for option in answer_options:
+            new_variant_question_id = new_vq_id_by_old_id.get(option["variant_question_id"])
+            if new_variant_question_id is None:
+                continue
+            await db.execute(
+                """
+                INSERT INTO variant_answer_option (variant_question_id, answer_option_id, option_label)
+                VALUES ($1, $2, $3)
+                """,
+                new_variant_question_id,
+                option["answer_option_id"],
+                option["option_label"],
+            )
+
+
 @router.post("/{exam_id}/duplicate", response_model=ExamResponse, status_code=201)
 async def duplicate_exam(
     exam_id: int,
+    payload: ExamDuplicateRequest = ExamDuplicateRequest(),
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
@@ -933,13 +1031,18 @@ async def duplicate_exam(
     Duplicate an exam as a new draft.
 
     Copies attached questions (with their marks, order, and mandatory flag)
-    and the construction config, but not variants or uploaded results. The
-    duplicate always starts as a draft with no exam date, since finalized/
-    results-uploaded source exams likely have a date already in the past.
+    and the construction config, but not uploaded results. Variants are only
+    copied when `keep_variants` is set and the source exam is "completed" or
+    "analytics_available" — every other source status either predates
+    variant generation or wouldn't have variants worth keeping. The
+    duplicate always starts as a draft with no exam date, since a source
+    exam this far into its lifecycle likely has a date already in the past.
     """
     user_id = int(current_user["sub"])
     source = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(source)
+
+    keep_variants = payload.keep_variants and source["status"] in ("completed", "analytics_available")
 
     new_title = await _generate_duplicate_title(
         db, source["offering_id"], user_id, source["exam_title"]
@@ -1003,6 +1106,9 @@ async def duplicate_exam(
             new_exam_id,
             exam_id,
         )
+
+        if keep_variants:
+            await _copy_exam_variants(db, exam_id, new_exam_id)
 
     await write_audit_log(
         db,

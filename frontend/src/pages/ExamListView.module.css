@@ -167,6 +167,15 @@
   color: var(--red);
 }
 
+.warning {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--amber-light);
+  background: var(--amber-light);
+  color: var(--amber);
+  padding: 0.75rem 1rem;
+  margin: 0;
+}
+
 .panel {
   border: 1px solid var(--border);
   border-radius: var(--radius);
