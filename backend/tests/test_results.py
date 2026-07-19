@@ -607,14 +607,10 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-<<<<<<< HEAD
-        assert response.json()["detail"].startswith("Row 2:")
-        assert "matches 2 generations" in response.json()["detail"]
-        assert "generation_id or variant_id" in response.json()["detail"]
-=======
-        assert "matches 2 generations" in detail_message(response)
-        assert "generation_id or variant_id" in detail_message(response)
->>>>>>> ba2ab64 (test(results): cover import validation summary responses)
+        message = detail_message(response)
+        assert message.startswith("Row 2:")
+        assert "matches 2 generations" in message
+        assert "generation_id or variant_id" in message
 
     def test_upload_results_rejects_unknown_generation(self):
         csv_data = (

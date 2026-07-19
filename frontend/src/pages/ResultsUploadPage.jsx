@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import Papa from "papaparse"
 import { fetchExam } from "../api/exams"
-import { getBackendErrorMessage } from "../api/client"
+import { getBackendErrorMessage, getBackendValidationSummary } from "../api/client"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
 import CsvPreviewTable from "../components/common/CsvPreviewTable"
 import CsvValidationSummary from "../components/common/CsvValidationSummary"
+import ResultImportValidationSummary from "../components/common/ResultImportValidationSummary"
 import StatusBadge from "../components/common/StatusBadge"
 import { useSetPageMeta } from "../components/Layout"
 import { validateCsvPreview } from "../utils/csvPreviewValidation"
@@ -46,6 +47,7 @@ export default function ResultsUploadPage() {
   const [preview, setPreview] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const [uploadResult, setUploadResult] = useState(null)
+  const [importSummary, setImportSummary] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const [uploadHistory, setUploadHistory] = useState([])
@@ -107,7 +109,7 @@ export default function ResultsUploadPage() {
   })
 
   function handleFileSelected(selectedFile) {
-    setFile(selectedFile); setUploadResult(null); setErrorMessage("")
+    setFile(selectedFile); setUploadResult(null); setImportSummary(null); setErrorMessage("")
     if (!selectedFile) { setPreview(null); return }
     Papa.parse(selectedFile, {
       header: true,
@@ -125,10 +127,13 @@ export default function ResultsUploadPage() {
     event.preventDefault()
     if (!exam?.exam_id || !file) { setErrorMessage("Choose a CSV file for the selected exam."); return }
     try {
-      setIsUploading(true); setErrorMessage(""); setUploadResult(null)
+      setIsUploading(true); setErrorMessage(""); setUploadResult(null); setImportSummary(null)
       const result = await uploadExamResults(exam.exam_id, file)
-      setUploadResult(result); setFile(null); setPreview(null); setFileInputKey((key) => key + 1)
+      setUploadResult(result)
+      setImportSummary(result.validation_summary || null)
+      setFile(null); setPreview(null); setFileInputKey((key) => key + 1)
     } catch (error) {
+      setImportSummary(getBackendValidationSummary(error))
       setErrorMessage(getBackendErrorMessage(error, "Unable to upload results. Check the selected exam, variant labels, and CSV columns."))
     } finally {
       setIsUploading(false); setHistoryRefreshToken((token) => token + 1)
@@ -195,9 +200,28 @@ export default function ResultsUploadPage() {
             {file && <p className={styles.selectedFile}>Selected: {file.name}</p>}
             {preview && <div className={styles.previewSection}><CsvPreviewTable headers={preview.headers} rows={preview.rows} totalRowCount={preview.totalRowCount} /><CsvValidationSummary checks={validationChecks} /></div>}
             {errorMessage && <p className={styles.error} role="alert">{errorMessage}</p>}
+            {importSummary && !uploadResult && (
+              <ResultImportValidationSummary
+                summary={importSummary}
+                title="Import validation summary"
+              />
+            )}
             <button type="submit" disabled={isUploading}>{isUploading ? "Processing..." : "Upload and Process"}</button>
           </form>
-          {uploadResult && <section className={styles.success}><h3>Results processed successfully</h3><p><strong>File:</strong> {uploadResult.file_name}</p><p><strong>Status:</strong> {uploadResult.status}</p><p><strong>Students imported:</strong> {uploadResult.students_imported}</p><p><strong>Responses imported:</strong> {uploadResult.responses_imported}</p><button type="button" onClick={() => uploadResult?.analyze_url && navigate(uploadResult.analyze_url)}>Analyze Results</button></section>}
+          {uploadResult && (
+            <section className={styles.success}>
+              <h3>Results processed successfully</h3>
+              <p><strong>File:</strong> {uploadResult.file_name}</p>
+              <p><strong>Status:</strong> {uploadResult.status}</p>
+              <p><strong>Students imported:</strong> {uploadResult.students_imported}</p>
+              <p><strong>Responses imported:</strong> {uploadResult.responses_imported}</p>
+              <ResultImportValidationSummary
+                summary={uploadResult.validation_summary || importSummary}
+                title="Import validation summary"
+              />
+              <button type="button" onClick={() => uploadResult?.analyze_url && navigate(uploadResult.analyze_url)}>Analyze Results</button>
+            </section>
+          )}
         </section>
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}><h2>Upload History</h2>{uploadHistory.length === 0 && <p className={styles.infoCardText}>No uploads yet for this exam.</p>}{uploadHistory.length > 0 && <table className={styles.historyTable}><thead><tr><th>File Name</th><th>Uploaded At</th><th>Status</th></tr></thead><tbody>{uploadHistory.map((upload) => <tr key={upload.upload_id}><td>{upload.file_name}</td><td>{formatUploadDate(upload.upload_date)}</td><td><StatusBadge status={upload.status} /></td></tr>)}</tbody></table>}</section>
@@ -206,6 +230,9 @@ export default function ResultsUploadPage() {
             <p className={styles.infoCardText}>Use <code>variant_label</code> alone when it is unique for the exam. For labels reused across generations, pair it with <code>generation_id</code>:</p>
             <pre>{`student_number,first_name,last_name,email,variant_label,generation_id,q1,q2\n100001,Asha,Patel,asha@example.com,1,12,A,B`}</pre>
             <p className={styles.infoCardText}>Alternatively, include <code>variant_id</code> as the unique variant reference. Any supplied label and generation must match that variant.</p>
+            <p className={styles.infoCardText}>
+              After upload, the validation summary lists accepted rows, rejected rows, and warnings such as incomplete scans or unrecognized student IDs.
+            </p>
           </section>
         </aside>
       </div>
