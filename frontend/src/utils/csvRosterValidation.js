@@ -18,6 +18,18 @@ function normalizeRow (row, headers) {
   return normalized
 }
 
+// Builds a row object keyed by the raw header text, matching what
+// Papa.parse({ header: true }) produces. Used with Papa.parse({ header: false })
+// so exact duplicate headers (e.g. "email","email") are not silently renamed
+// by PapaParse before reaching the duplicate-header check below.
+export function buildCsvRowFromValues (headers, values) {
+  const row = {}
+  headers.forEach((header, index) => {
+    row[header] = values[index] ?? ''
+  })
+  return row
+}
+
 export function getMissingRosterColumns (headers) {
   const normalized = new Set(headers.map(normalizeHeaderName))
   return REQUIRED_COLUMNS.filter((column) => !normalized.has(column))

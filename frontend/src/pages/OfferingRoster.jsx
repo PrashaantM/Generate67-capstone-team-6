@@ -15,7 +15,7 @@ import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import EditableText from '../components/common/EditableText'
-import { buildRosterStructuralChecks, validateRosterRows } from '../utils/csvRosterValidation'
+import { buildCsvRowFromValues, buildRosterStructuralChecks, validateRosterRows } from '../utils/csvRosterValidation'
 import previewTableStyles from '../components/common/CsvPreviewTable.module.css'
 import styles from './OfferingRoster.module.css'
 
@@ -189,13 +189,16 @@ export default function OfferingRoster() {
     setActionError(null)
     setSuccessMessage(null)
     Papa.parse(file, {
-      header: true,
+      header: false,
       skipEmptyLines: true,
       complete: (results) => {
+        const [headerRow, ...dataRows] = results.data
+        const headers = headerRow || []
+        const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
         setCsvPreview({
-          headers: results.meta.fields || [],
-          rows: results.data,
-          totalRowCount: results.data.length,
+          headers,
+          rows,
+          totalRowCount: rows.length,
         })
       },
       error: () => setCsvPreview(null),

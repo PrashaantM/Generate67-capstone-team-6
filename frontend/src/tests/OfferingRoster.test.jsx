@@ -389,6 +389,17 @@ describe('csv import preview', () => {
     expect(importRosterCsv).not.toHaveBeenCalled()
   })
 
+  it('blocks submission when the CSV has two identical headers, even after PapaParse auto-renames them', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email,email\n12345678,Grace,Hopper,grace@example.com,ignored@example.com')
+
+    expect(await screen.findByText(/Duplicate column header\(s\): email/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
+    expect(importRosterCsv).not.toHaveBeenCalled()
+  })
+
   it('lets a user remove the selected file without submitting', async () => {
     renderPage()
     await screen.findByText('Ada')
