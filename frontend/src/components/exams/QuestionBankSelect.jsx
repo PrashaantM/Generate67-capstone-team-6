@@ -1,23 +1,47 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import styles from './QuestionBankSelect.module.css'
 
 export default function QuestionBankSelect ({ banks, value, onChange, onPreview }) {
   const [open, setOpen] = useState(false)
+  const [menuPosition, setMenuPosition] = useState(null)
   const wrapRef = useRef(null)
+  const menuRef = useRef(null)
 
-  useEffect(() => {
-    if (!open) return undefined
+  // Portaled to document.body (rather than a normal in-flow child of .wrap)
+  // so the menu can't be clipped by an overflow:hidden ancestor, and its
+  // position tracks the trigger on scroll/resize instead of just closing.
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPosition(null)
+      return undefined
+    }
+
+    function updatePosition () {
+      if (!wrapRef.current) return
+      const rect = wrapRef.current.getBoundingClientRect()
+      setMenuPosition({ top: rect.bottom + 4, left: rect.left, width: rect.width })
+    }
+    updatePosition()
+
     function handlePointerDown (event) {
-      if (!wrapRef.current?.contains(event.target)) setOpen(false)
+      if (wrapRef.current?.contains(event.target)) return
+      if (menuRef.current?.contains(event.target)) return
+      setOpen(false)
     }
     function handleEscape (event) {
       if (event.key === 'Escape') setOpen(false)
     }
+
     document.addEventListener('mousedown', handlePointerDown)
     document.addEventListener('keydown', handleEscape)
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
     return () => {
       document.removeEventListener('mousedown', handlePointerDown)
       document.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
     }
   }, [open])
 
@@ -69,8 +93,18 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
         </button>
       </div>
 
-      {open && (
-        <ul className={styles.menu} role="listbox">
+      {open && menuPosition && createPortal(
+        <ul
+          ref={menuRef}
+          className={styles.menu}
+          role="listbox"
+          style={{
+            position: 'fixed',
+            top: menuPosition.top,
+            left: menuPosition.left,
+            width: Math.max(menuPosition.width, 260),
+          }}
+        >
           {banks.map(bank => (
             <li key={bank.bank_id} className={styles.menuItem} role="option" aria-selected={String(bank.bank_id) === String(value)}>
               <button
@@ -97,7 +131,8 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
               </button>
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body
       )}
     </div>
   )

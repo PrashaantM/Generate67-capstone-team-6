@@ -508,7 +508,134 @@
   color: var(--green);
 }
 
+/* ---- finalization requirements ---- */
+
+.finalizationRequirements {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-top: 1rem;
+  background: var(--surface-2);
+  padding: 1rem;
+}
+
+.requirementsHeader h3 {
+  margin: 0;
+}
+
+.finalizationRequirements ul {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finalizationRequirements li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.finalizationRequirements li > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.requirementMet {
+  color: var(--green);
+}
+
+.requirementMet > span {
+  background: var(--green);
+}
+
+.requirementMissing {
+  color: var(--red);
+}
+
+.requirementMissing > span {
+  background: var(--red);
+}
+
+.finalizationRequirements p {
+  margin: 0;
+  color: var(--red);
+  font-weight: 700;
+}
+
 /* ---- finalize modal ---- */
+
+.previewQuestionList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.previewQuestionList li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.previewQuestionHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.previewQuestionHeading span,
+.previewQuestionList p {
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.previewQuestionHeading span {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.previewQuestionList p {
+  margin: 0.4rem 0 0;
+}
+
+.previewOptions {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.previewOptions li {
+  border: 0;
+  padding: 0;
+}
+
+.previewOptions span {
+  display: inline-block;
+  min-width: 1.5rem;
+  color: var(--text-2);
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .previewQuestionHeading {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+}
 
 .acknowledgement {
   display: flex;

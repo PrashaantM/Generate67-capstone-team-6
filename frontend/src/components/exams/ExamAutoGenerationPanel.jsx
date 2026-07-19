@@ -291,6 +291,12 @@ export default function ExamAutoGenerationPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBankId, loading])
 
+  // A different bank's config has never been touched by the user, so the
+  // premature-error suppression below should apply again after switching.
+  useEffect(() => {
+    hasUserEditedConfigRef.current = false
+  }, [selectedBankId])
+
   useEffect(() => {
     if (
       loading ||

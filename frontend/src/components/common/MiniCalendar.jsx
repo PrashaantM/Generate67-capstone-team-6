@@ -71,10 +71,15 @@ export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYY
 
   const yearOptions = useMemo(() => {
     const currentYear = new Date().getFullYear()
+    const viewYear = viewDate.getFullYear()
+    // Extend the usual +/- window so the displayed year always has a
+    // matching <option>, even if the exam's date falls outside it.
+    const startYear = Math.min(currentYear - 1, viewYear)
+    const endYear = Math.max(currentYear + 5, viewYear)
     const years = []
-    for (let year = currentYear - 1; year <= currentYear + 5; year += 1) years.push(year)
+    for (let year = startYear; year <= endYear; year += 1) years.push(year)
     return years
-  }, [])
+  }, [viewDate])
 
   function isDisabled (date) {
     if (!minDate) return false

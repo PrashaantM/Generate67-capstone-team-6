@@ -80,6 +80,27 @@ export default function ExamParametersPanel({ examId, examStatus }) {
 
   useEffect(() => { load() }, [examId])
 
+  // Lightweight refreshes for after an action that only changed one slice of
+  // server state — avoids re-fetching (and re-blanking the panel behind a
+  // "Loading..." state via `busy`) everything `load()` pulls.
+  async function loadHistory() {
+    try {
+      const historyResponse = await fetchExamParameterHistory(examId)
+      setHistory(historyResponse.data || [])
+    } catch {
+      // Non-critical: the action that triggered this already succeeded.
+    }
+  }
+
+  async function loadPresets() {
+    try {
+      const presetsResponse = await fetchExamPresets()
+      setPresets(presetsResponse.data || [])
+    } catch {
+      // Non-critical: the action that triggered this already succeeded.
+    }
+  }
+
   useEffect(() => {
     if (!message) return undefined
     const timer = window.setTimeout(() => setMessage(''), 4000)
@@ -118,7 +139,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       setDraft(response.data)
       setEditing(false)
       setMessage('Parameters saved and audit history updated.')
-      await load()
+      await loadHistory()
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to save exam parameters.'))
     } finally {
@@ -133,7 +154,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       setConfig((current) => ({ ...current, randomization_seed: response.data.randomization_seed }))
       setDraft((current) => ({ ...current, randomization_seed: response.data.randomization_seed }))
       setMessage('New reproducible seed generated.')
-      await load()
+      await loadHistory()
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to generate a randomization seed.'))
     }
@@ -184,7 +205,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       const response = await applyExamPreset(examId, presetId)
       setConfig(response.data)
       setDraft(response.data)
-      await load()
+      await loadHistory()
       setMessage('Preset applied.')
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to apply preset.'))

@@ -60,6 +60,12 @@ function sortByQuestionNumber (questions) {
   )
 }
 
+const LOCKED_STATUS_LABELS = {
+  archived: ' archived',
+  finalized: ' finalized',
+  results_uploaded: ' finalized, and results have been uploaded for it,',
+}
+
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   order: 44,
   question: 320,
@@ -369,7 +375,8 @@ export default function ExamDetailPage () {
 
   async function handleRemoveQuestion (examQuestionId) {
     if (saving) return
-    const confirmMessage = draftDirty
+    const hadUnsavedChanges = draftDirty
+    const confirmMessage = hadUnsavedChanges
       ? 'Remove this question? This will discard unsaved order and marks changes.'
       : 'Remove this question from the exam?'
     if (!window.confirm(confirmMessage)) return
@@ -380,7 +387,20 @@ export default function ExamDetailPage () {
 
     try {
       await deleteExamQuestion(examId, examQuestionId)
-      await loadQuestionData()
+      if (hadUnsavedChanges) {
+        // Other rows may have unsaved marks/order edits the user just
+        // agreed to discard — refetch to get back to server truth.
+        await loadQuestionData()
+      } else {
+        const removedQuestion = attachedQuestions.find(question => question.exam_question_id === examQuestionId)
+        setAttachedQuestions(current => current.filter(question => question.exam_question_id !== examQuestionId))
+        if (removedQuestion) {
+          setAvailableQuestions(current => [
+            ...current,
+            { ...removedQuestion, option_count: removedQuestion.answer_options?.length ?? 0 },
+          ])
+        }
+      }
       setSuccess('Question removed.')
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to remove this question.'))
@@ -828,6 +848,24 @@ export default function ExamDetailPage () {
                     </table>
                   </div>
               )}
+
+              <div className={styles.finalizationRequirements} aria-labelledby="finalization-requirements-heading">
+                <div className={styles.requirementsHeader}>
+                  <h3 id="finalization-requirements-heading">Finalization requirements</h3>
+                </div>
+                <ul>
+                  {finalizationRequirements.map(requirement => (
+                    <li
+                      key={requirement.key}
+                      className={requirement.met ? styles.requirementMet : styles.requirementMissing}
+                    >
+                      <span aria-hidden="true">{requirement.met ? '✓' : '!'}</span>
+                      {requirement.label}
+                    </li>
+                  ))}
+                </ul>
+                {!canFinalize && <p>Complete requirements before finalizing.</p>}
+              </div>
             </>
           ) : (
             <ExamAutoGenerationPanel
@@ -848,7 +886,7 @@ export default function ExamDetailPage () {
           <h2 className={styles.selectHeading}>Questions</h2>
           <p className={styles.muted}>
             {attachedQuestions.length} questions · {totalMarks} / {targetTotalMarks} marks. This exam is
-            {exam.status === 'archived' ? ' archived' : ' finalized'} and its questions, order, and marks are locked.
+            {LOCKED_STATUS_LABELS[exam.status] || ' finalized'} and its questions, order, and marks are locked.
           </p>
         </section>
       )}
@@ -883,6 +921,31 @@ export default function ExamDetailPage () {
           <p>
             <strong>{attachedQuestions.length}</strong> questions, <strong>{totalMarks}</strong> / {targetTotalMarks} marks.
           </p>
+
+          <ol className={styles.previewQuestionList}>
+            {attachedQuestions.map(question => (
+              <li key={question.exam_question_id}>
+                <div className={styles.previewQuestionHeading}>
+                  <strong>{question.question_number}. {question.question_text}</strong>
+                  <span>{Number(question.marks)} marks</span>
+                </div>
+                <p>
+                  {[question.difficulty, question.topic].filter(Boolean).join(' · ') || 'No question metadata'}
+                  {question.is_mandatory ? ' · Mandatory' : ''}
+                </p>
+                {question.answer_options?.length > 0 && (
+                  <ol className={styles.previewOptions}>
+                    {question.answer_options.map((option, index) => (
+                      <li key={`${question.exam_question_id}-${index}`}>
+                        <span>{String.fromCharCode(65 + index)}.</span> {option}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            ))}
+          </ol>
+
           <p>Finalizing is permanent: questions, order, and marks will be locked.</p>
           <label className={styles.acknowledgement}>
             <input

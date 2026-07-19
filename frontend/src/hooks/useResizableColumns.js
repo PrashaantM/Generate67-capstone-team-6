@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const MIN_COLUMN_WIDTH = 60
 
@@ -34,6 +34,10 @@ export default function useResizableColumns (defaultWidths = {}) {
     document.addEventListener('mousemove', handleMouseMove)
     document.addEventListener('mouseup', stopResizing)
   }, [handleMouseMove, stopResizing])
+
+  useEffect(() => {
+    return () => stopResizing()
+  }, [stopResizing])
 
   function resizeHandleProps (columnKey, currentWidth) {
     return {
