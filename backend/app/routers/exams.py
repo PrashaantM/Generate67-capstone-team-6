@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal, Optional
@@ -6,7 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
-from app.schemas.exams import ExamCreate, ExamDetailResponse, ExamResponse, ExamUpdate
+from app.schemas.exams import (
+    ExamCreate,
+    ExamDetailResponse,
+    ExamListItemResponse,
+    ExamResponse,
+    ExamUpdate,
+)
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
@@ -260,7 +267,7 @@ def _validate_exam_update_lifecycle(
             detail="Archived exams cannot be modified",
         )
 
-    if current_status == "finalized":
+    if current_status in ("finalized", "results_uploaded"):
         if fields_set == {"status"} and exam_update.status == "archived":
             return
 
@@ -277,6 +284,12 @@ def _validate_exam_update_lifecycle(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Exam status cannot be reverted to draft",
+        )
+
+    if "status" in fields_set and exam_update.status == "results_uploaded":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Exam status moves to results_uploaded automatically after a results upload",
         )
 
 
@@ -332,9 +345,9 @@ async def _validate_exam_ready_for_finalization(
         )
 
 
-@router.get("", response_model=list[ExamResponse])
+@router.get("", response_model=list[ExamListItemResponse])
 async def list_exams(
-    status: Optional[Literal["draft", "finalized", "archived"]] = None,
+    status: Optional[Literal["draft", "finalized", "archived", "results_uploaded"]] = None,
     course_id: int | None = Query(default=None, ge=1),
     offering_id: int | None = Query(default=None, ge=1),
     limit: int | None = Query(default=None, ge=1, le=200),
@@ -347,7 +360,10 @@ async def list_exams(
 
     Optional course and offering filters support reverse lookup from the
     connected course workflow. Pagination is opt-in so existing callers keep
-    receiving the full array unless they explicitly provide ``limit``.
+    receiving the full array unless they explicitly provide ``limit``. Each
+    row also carries the owning course, a question count, and the distinct
+    question banks used by the exam's attached questions, for the Manage
+    Exams table.
     """
     user_id = int(current_user["sub"])
 
@@ -362,10 +378,33 @@ async def list_exams(
             e.instructions,
             e.total_marks,
             e.status,
-            e.created_at
+            e.created_at,
+            c.course_id,
+            c.course_name,
+            c.course_code,
+            COALESCE(qc.question_count, 0) AS question_count,
+            COALESCE(bl.banks, '[]') AS banks
         FROM exam e
         JOIN course_offering co
           ON co.offering_id = e.offering_id
+        JOIN course c
+          ON c.course_id = co.course_id
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*)::int AS question_count
+            FROM exam_question eq
+            WHERE eq.exam_id = e.exam_id
+        ) qc ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT json_agg(
+                DISTINCT jsonb_build_object('bank_id', qb.bank_id, 'bank_name', qb.bank_name)
+            )::text AS banks
+            FROM exam_question eq
+            JOIN question_bank_question qbq
+              ON qbq.question_id = eq.question_id
+            JOIN question_bank qb
+              ON qb.bank_id = qbq.bank_id
+            WHERE eq.exam_id = e.exam_id
+        ) bl ON TRUE
         WHERE e.created_by_user_id = $1
           AND ($2::text IS NULL OR e.status = $2::text)
           AND ($3::int IS NULL OR co.course_id = $3::int)
@@ -382,7 +421,13 @@ async def list_exams(
         offset,
     )
 
-    return [dict(row) for row in rows]
+    results = []
+    for row in rows:
+        item = dict(row)
+        item["banks"] = json.loads(item["banks"]) if item["banks"] else []
+        results.append(item)
+
+    return results
 
 
 @router.post("", response_model=ExamResponse, status_code=201)
@@ -615,6 +660,128 @@ async def update_exam(
             target_id=row["exam_id"],
             target_label=row["exam_title"],
         )
+
+    return dict(row)
+
+
+async def _generate_duplicate_title(
+    db,
+    offering_id: int,
+    user_id: int,
+    base_title: str,
+) -> str:
+    candidate = f"{base_title} (Copy)"
+    suffix = 2
+    while True:
+        existing = await db.fetchrow(
+            """
+            SELECT exam_id
+            FROM exam
+            WHERE offering_id = $1
+              AND created_by_user_id = $2
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+              AND status != 'archived'
+            """,
+            offering_id,
+            user_id,
+            candidate,
+        )
+        if existing is None:
+            return candidate
+        candidate = f"{base_title} (Copy {suffix})"
+        suffix += 1
+
+
+@router.post("/{exam_id}/duplicate", response_model=ExamResponse, status_code=201)
+async def duplicate_exam(
+    exam_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Duplicate an exam as a new draft.
+
+    Copies attached questions (with their marks, order, and mandatory flag)
+    and the construction config, but not variants or uploaded results. The
+    duplicate always starts as a draft with no exam date, since finalized/
+    results-uploaded source exams likely have a date already in the past.
+    """
+    user_id = int(current_user["sub"])
+    source = await _require_owned_exam(db, exam_id, current_user)
+    _ensure_exam_course_is_active(source)
+
+    new_title = await _generate_duplicate_title(
+        db, source["offering_id"], user_id, source["exam_title"]
+    )
+
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            INSERT INTO exam (
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status
+            )
+            VALUES ($1, $2, $3, NULL, $4, $5, 'draft')
+            RETURNING
+                exam_id,
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status,
+                created_at
+            """,
+            source["offering_id"],
+            user_id,
+            new_title,
+            source["instructions"],
+            source["total_marks"],
+        )
+
+        new_exam_id = row["exam_id"]
+
+        await db.execute(
+            """
+            INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
+            SELECT $1, question_id, question_number, marks, is_mandatory
+            FROM exam_question
+            WHERE exam_id = $2
+            """,
+            new_exam_id,
+            exam_id,
+        )
+
+        await db.execute(
+            """
+            INSERT INTO exam_construction_config (
+                exam_id, number_of_versions, questions_per_exam,
+                shuffle_questions, shuffle_answers, difficulty_distribution
+            )
+            SELECT $1, number_of_versions, questions_per_exam,
+                   shuffle_questions, shuffle_answers, difficulty_distribution
+            FROM exam_construction_config
+            WHERE exam_id = $2
+            """,
+            new_exam_id,
+            exam_id,
+        )
+
+    await write_audit_log(
+        db,
+        action="exam.duplicate",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=row["exam_id"],
+        target_label=row["exam_title"],
+    )
 
     return dict(row)
 

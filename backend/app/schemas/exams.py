@@ -34,7 +34,7 @@ class ExamResponse(BaseModel):
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float
-    status: Literal["draft", "finalized", "archived"]
+    status: Literal["draft", "finalized", "archived", "results_uploaded"]
     created_at: datetime
 
 
@@ -44,6 +44,19 @@ class ExamDetailResponse(ExamResponse):
     offering_section: str
     offering_term: str
     offering_year: int
+
+
+class ExamBankSummary(BaseModel):
+    bank_id: int
+    bank_name: str
+
+
+class ExamListItemResponse(ExamResponse):
+    course_id: int
+    course_name: str
+    course_code: str
+    question_count: int
+    banks: list[ExamBankSummary] = Field(default_factory=list)
 
 
 class UpcomingExamItem(BaseModel):
@@ -67,7 +80,7 @@ class ExamUpdate(BaseModel):
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
-    status: Optional[Literal["draft", "finalized", "archived"]] = None
+    status: Optional[Literal["draft", "finalized", "archived", "results_uploaded"]] = None
 
     @model_validator(mode="before")
     @classmethod

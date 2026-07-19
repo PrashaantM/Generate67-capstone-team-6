@@ -22,7 +22,7 @@ class ExamSummary(BaseModel):
     exam_id: int
     exam_title: str
     exam_date: Optional[date]
-    status: Literal["draft", "finalized", "archived"]
+    status: Literal["draft", "finalized", "archived", "results_uploaded"]
 
 
 class InstructorDashboardResponse(BaseModel):

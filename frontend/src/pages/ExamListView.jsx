@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   duplicateExam,
@@ -8,6 +8,7 @@ import {
 } from '../api/client'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
+import IconButton from '../components/common/IconButton'
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -23,6 +24,20 @@ function formatMarks (value) {
   return value
 }
 
+const COLUMNS = [
+  { key: 'serial', label: '#' },
+  { key: 'exam', label: 'Exam' },
+  { key: 'date', label: 'Date' },
+  { key: 'marks', label: 'Total Marks' },
+  { key: 'questions', label: 'Number of Questions' },
+  { key: 'course', label: 'Courses & Q-Banks' },
+  { key: 'status', label: 'Status' },
+  { key: 'actions', label: 'Actions' },
+]
+
+// Only columns with meaningfully variable content are resizable; the rest
+// stay as thin/fixed as their content allows.
+const RESIZABLE_COLUMNS = new Set(['exam', 'course'])
 
 export default function ExamListView () {
   const navigate = useNavigate()
@@ -35,16 +50,20 @@ export default function ExamListView () {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [statusFilter, setStatusFilter] = useState(statusParam || 'all')
+  const [courseFilter, setCourseFilter] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [openMenu, setOpenMenu] = useState(null)
-  const [menuPosition, setMenuPosition] = useState(null)
-  const tableRef = useRef(null)
+  const [examsOpen, setExamsOpen] = useState(true)
 
-  const offeringIds = useMemo(() => {
-    const ids = [...new Set(exams.map(exam => exam.offering_id).filter(Boolean))]
-    return ids.sort((left, right) => Number(right) - Number(left))
+  const courseOptions = useMemo(() => {
+    const byCourse = new Map()
+    exams.forEach(exam => {
+      if (exam.course_id != null && !byCourse.has(exam.course_id)) {
+        byCourse.set(exam.course_id, exam.course_name)
+      }
+    })
+    return [...byCourse.entries()].sort((left, right) => left[1].localeCompare(right[1]))
   }, [exams])
 
   const filteredExams = useMemo(() => {
@@ -52,19 +71,24 @@ export default function ExamListView () {
       const matchesStatus =
         statusFilter === 'all' || exam.status === statusFilter
 
+      const matchesCourse =
+        courseFilter === 'all' || String(exam.course_id) === courseFilter
+
       const haystack = [
         exam.exam_title,
         exam.status,
         exam.exam_date,
         exam.offering_id,
         exam.exam_id,
+        exam.course_name,
+        exam.course_code,
       ]
         .join(' ')
         .toLowerCase()
 
-      return matchesStatus && haystack.includes(searchTerm.toLowerCase())
+      return matchesStatus && matchesCourse && haystack.includes(searchTerm.toLowerCase())
     })
-  }, [exams, searchTerm, statusFilter])
+  }, [exams, searchTerm, statusFilter, courseFilter])
 
   const counts = useMemo(() => {
     return exams.reduce(
@@ -73,7 +97,7 @@ export default function ExamListView () {
         acc[exam.status] = (acc[exam.status] || 0) + 1
         return acc
       },
-      { total: 0, draft: 0, finalized: 0, published: 0, archived: 0 }
+      { total: 0, draft: 0, finalized: 0, published: 0, archived: 0, results_uploaded: 0 }
     )
   }, [exams])
 
@@ -97,58 +121,10 @@ export default function ExamListView () {
   }, [])
 
   useEffect(() => {
-    if (!openMenu) return
-    function handlePointerDown (event) {
-      const wrapper = event.target.closest('[data-exam-menu]')
-      if (!wrapper || wrapper.dataset.examMenu !== String(openMenu)) {
-        setOpenMenu(null)
-      }
-    }
-    function closeMenu () {
-      setOpenMenu(null)
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    tableRef.current?.closest(`.${styles.tableWrap}`)?.addEventListener('scroll', closeMenu)
-    window.addEventListener('resize', closeMenu)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      tableRef.current?.closest(`.${styles.tableWrap}`)?.removeEventListener('scroll', closeMenu)
-      window.removeEventListener('resize', closeMenu)
-    }
-  }, [openMenu])
-
-  const MENU_HEIGHT_ESTIMATE = 240
-
-  function toggleMenu (event, examId) {
-    if (openMenu === examId) {
-      setOpenMenu(null)
-      return
-    }
-
-    const rect = event.currentTarget.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - rect.bottom
-    const openUpward = spaceBelow < MENU_HEIGHT_ESTIMATE && rect.top > MENU_HEIGHT_ESTIMATE
-
-    setMenuPosition({
-      openUpward,
-      top: openUpward ? undefined : rect.bottom + 4,
-      bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
-      right: window.innerWidth - rect.right,
-    })
-    setOpenMenu(examId)
-  }
-
-  function handleEdit (examId) {
-    navigate(`/exams/${examId}/edit`)
-  }
-
-  function handleBuild (examId) {
-    navigate(`/exams/${examId}/build`)
-  }
-
-  function handleOpenExamDetails (examId) {
-    navigate(`/exams/${examId}`)
-  }
+    if (!success) return undefined
+    const timer = window.setTimeout(() => setSuccess(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [success])
 
   function handleUploadResults (exam) {
     navigate(`/exams/${exam.exam_id}/results/upload`, {
@@ -168,12 +144,36 @@ export default function ExamListView () {
 
     try {
       const response = await duplicateExam(examId)
-      navigate(`/exams/${response.data.exam_id}/edit`)
+      navigate(`/exams/${response.data.exam_id}`)
     } catch (requestError) {
       setError(
         getErrorMessage(
           requestError,
           'Unable to duplicate this exam. It may have been deleted or you may no longer have access.'
+        )
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleFinalize (examId) {
+    if (saving) return
+    if (!window.confirm('Finalize this exam? Its questions, order, and marks will be locked.')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'finalized' })
+      setSuccess('Exam finalized.')
+      await loadExams()
+    } catch (requestError) {
+      setError(
+        getErrorMessage(
+          requestError,
+          'Unable to finalize this exam. Open Exam Details to check its questions, marks, and order first.'
         )
       )
     } finally {
@@ -192,9 +192,6 @@ export default function ExamListView () {
     try {
       await updateExam(examId, { status: 'archived' })
       setSuccess('Exam archived successfully.')
-      if (typeof window.alert === 'function') {
-        window.alert('Exam archived successfully.')
-      }
       await loadExams()
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Unable to archive this exam. Please try again.'))
@@ -219,7 +216,7 @@ export default function ExamListView () {
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>Manage Exams</h1>
           <p className={styles.description}>
-            Open the builder for draft exams and manage existing exams.
+            Open Exam Details for draft exams and manage existing exams.
           </p>
         </div>
 
@@ -247,206 +244,179 @@ export default function ExamListView () {
         </p>
       )}
 
-      <section className={styles.panel} aria-labelledby="exam-list-heading">
-        <div className={styles.toolbar}>
-          <div>
-            <h2 id="exam-list-heading">Exams</h2>
-            <div className={styles.stats}>
-              <span className={styles.stat}>{counts.total} total</span>
-              <span className={styles.stat}>{counts.draft} draft</span>
-              <span className={styles.stat}>{counts.finalized || 0} finalized</span>
-              <span className={styles.stat}>{counts.published || 0} exported</span>
-              <span className={styles.stat}>{counts.archived} archived</span>
+      <section className={styles.panel}>
+        <button
+          type="button"
+          className={styles.sectionToggle}
+          onClick={() => setExamsOpen(current => !current)}
+          aria-expanded={examsOpen}
+        >
+          <span className={styles.chevron} aria-hidden="true">{examsOpen ? '▾' : '▸'}</span>
+          Exams ({counts.total})
+        </button>
+
+        {examsOpen && (
+          <>
+            <div className={styles.toolbar}>
+              <div className={styles.stats}>
+                <span className={styles.stat}>{counts.total} total</span>
+                <span className={styles.stat}>{counts.draft} draft</span>
+                <span className={styles.stat}>{counts.finalized || 0} finalized</span>
+                <span className={styles.stat}>{counts.results_uploaded || 0} analytics available</span>
+                <span className={styles.stat}>{counts.archived} archived</span>
+              </div>
+
+              <div className={styles.headerActions}>
+                <input
+                  className={styles.search}
+                  placeholder="Search exams..."
+                  value={searchTerm}
+                  onChange={event => setSearchTerm(event.target.value)}
+                />
+
+                <select
+                  className={styles.filter}
+                  value={statusFilter}
+                  onChange={event => setStatusFilter(event.target.value)}
+                  aria-label="Filter by status"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="draft">Draft</option>
+                  <option value="finalized">Finalized</option>
+                  <option value="results_uploaded">Analytics Available</option>
+                  <option value="archived">Archived</option>
+                </select>
+
+                <select
+                  className={styles.filter}
+                  value={courseFilter}
+                  onChange={event => setCourseFilter(event.target.value)}
+                  aria-label="Filter by course"
+                >
+                  <option value="all">All courses</option>
+                  {courseOptions.map(([id, name]) => (
+                    <option key={id} value={String(id)}>{name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
 
-          <div className={styles.headerActions}>
-            <input
-              className={styles.search}
-              placeholder="Search exams..."
-              value={searchTerm}
-              onChange={event => setSearchTerm(event.target.value)}
-            />
-
-            <select
-              className={styles.filter}
-              value={statusFilter}
-              onChange={event => setStatusFilter(event.target.value)}
-              aria-label="Filter by status"
-            >
-              <option value="all">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="finalized">Finalized</option>
-              <option value="published">Exported</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
-        </div>
-
-        {loading ? (
-          <p className={styles.muted}>Loading exams...</p>
-        ) : filteredExams.length === 0 ? (
-          <div className={styles.empty}>
-            <h3>No exams found</h3>
-            <p>Create a draft exam or adjust your filters.</p>
-          </div>
-        ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table} data-testid="exam-table" ref={tableRef}>
-              <thead>
-                <tr>
-                  <th scope="col" className={styles.serialCell}>#</th>
-                  <th>Exam</th>
-                  <th>Date</th>
-                  <th>Total Marks</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredExams.map((exam, index) => (
-                  <tr key={exam.exam_id}>
-                    <td className={styles.serialCell}>{index + 1}</td>
-                    <td>{exam.exam_title}</td>
-                    <td>{formatDate(exam.exam_date)}</td>
-                    <td>{formatMarks(exam.total_marks)}</td>
-                    <td>
-                      <StatusBadge status={exam.status} />
-                    </td>
-                    <td className={styles.actionsCell}>
-                      <div
-                        className={styles.menuWrapper}
-                        data-exam-menu={exam.exam_id}
-                      >
-                        <button
-                          type="button"
-                          className={styles.menuTrigger}
-                          aria-label={`Actions for ${exam.exam_title}`}
-                          aria-haspopup="menu"
-                          aria-expanded={openMenu === exam.exam_id}
-                          disabled={saving}
-                          onClick={(event) => toggleMenu(event, exam.exam_id)}
+            {loading ? (
+              <p className={styles.muted}>Loading exams...</p>
+            ) : filteredExams.length === 0 ? (
+              <div className={styles.empty}>
+                <h3>No exams found</h3>
+                <p>Create a draft exam or adjust your filters.</p>
+              </div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table} data-testid="exam-table">
+                  <thead>
+                    <tr>
+                      {COLUMNS.map(column => (
+                        <th
+                          key={column.key}
+                          scope="col"
+                          className={
+                            column.key === 'serial'
+                              ? styles.serialCell
+                              : RESIZABLE_COLUMNS.has(column.key)
+                                ? styles.resizableHeader
+                                : styles.fixedHeader
+                          }
                         >
-                          ⋮
-                        </button>
+                          {column.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
 
-                        {openMenu === exam.exam_id && menuPosition && (
-                          <div
-                            className={styles.menu}
-                            role="menu"
-                            style={{
-                              top: menuPosition.top,
-                              bottom: menuPosition.bottom,
-                              right: menuPosition.right,
-                            }}
+                  <tbody>
+                    {filteredExams.map((exam, index) => (
+                      <tr key={exam.exam_id}>
+                        <td className={styles.serialCell}>{index + 1}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className={styles.examRowButton}
+                            onClick={() => navigate(`/exams/${exam.exam_id}`)}
                           >
+                            {exam.exam_title}
+                          </button>
+                        </td>
+                        <td className={styles.fixedCell}>{formatDate(exam.exam_date)}</td>
+                        <td className={styles.fixedCell}>{formatMarks(exam.total_marks)}</td>
+                        <td className={styles.fixedCell}>{exam.question_count ?? 0}</td>
+                        <td>
+                          <div className={styles.courseCell}>
+                            <div className={styles.courseName}>
+                              {exam.course_name}
+                              {exam.course_code ? <span className={styles.courseCode}> ({exam.course_code})</span> : null}
+                            </div>
+                            <div className={styles.bankChips}>
+                              {(exam.banks || []).length === 0 ? (
+                                <span className={styles.muted}>No banks</span>
+                              ) : (
+                                exam.banks.map(bank => (
+                                  <span key={bank.bank_id} className={styles.bankChip}>{bank.bank_name}</span>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={styles.fixedCell}>
+                          <StatusBadge status={exam.status} />
+                        </td>
+                        <td className={`${styles.actionsCell} ${styles.fixedCell}`}>
+                          <div className={styles.actionsRow}>
+                            <IconButton
+                              icon="duplicate"
+                              label="Duplicate"
+                              disabled={saving}
+                              onClick={() => handleDuplicate(exam.exam_id)}
+                            />
                             {exam.status === 'draft' && (
-                              <>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={styles.menuItem}
-                                  onClick={() => {
-                                    setOpenMenu(null)
-                                    handleBuild(exam.exam_id)
-                                  }}
-                                >
-                                  Edit Exam
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={styles.menuItem}
-                                  aria-label={`Edit Metadata ${exam.exam_title}`}
-                                  onClick={() => {
-                                    setOpenMenu(null)
-                                    handleEdit(exam.exam_id)
-                                  }}
-                                >
-                                  Edit Metadata
-                                </button>
-                              </>
-                            )}
-                            {(exam.status === 'draft'
-                              || exam.status === 'finalized'
-                              || exam.status === 'published') && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={styles.menuItem}
-                                aria-label={`View exam details for ${exam.exam_title}`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleOpenExamDetails(exam.exam_id)
-                                }}
-                              >
-                                View Exam Details
-                              </button>
+                              <IconButton
+                                icon="finalize"
+                                label="Finalize"
+                                disabled={saving}
+                                onClick={() => handleFinalize(exam.exam_id)}
+                              />
                             )}
                             {exam.status === 'finalized' && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={styles.menuItem}
-                                aria-label={`Upload Results for ${exam.exam_title}`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleUploadResults(exam)
-                                }}
-                              >
-                                Upload Results
-                              </button>
+                              <IconButton
+                                icon="upload"
+                                label="Upload Results"
+                                disabled={saving}
+                                onClick={() => handleUploadResults(exam)}
+                              />
                             )}
-                            {exam.status === 'draft' && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={styles.menuItem}
-                                aria-label={`Finalize ${exam.exam_title} before uploading results`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleOpenExamDetails(exam.exam_id)
-                                }}
-                              >
-                                Upload Results — Finalize exam first
-                              </button>
+                            {exam.status === 'results_uploaded' && (
+                              <IconButton
+                                icon="analytics"
+                                label="View Analytics"
+                                disabled={saving}
+                                onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                              />
                             )}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className={styles.menuItem}
-                              aria-label={`Duplicate ${exam.exam_title}`}
-                              onClick={() => {
-                                setOpenMenu(null)
-                                handleDuplicate(exam.exam_id)
-                              }}
-                            >
-                              Duplicate
-                            </button>
                             {exam.status !== 'archived' && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={`${styles.menuItem} ${styles.menuItemDanger}`}
-                                aria-label={`Archive ${exam.exam_title}`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleArchive(exam.exam_id)
-                                }}
-                              >
-                                Archive
-                              </button>
+                              <IconButton
+                                icon="archive"
+                                label="Archive"
+                                danger
+                                disabled={saving}
+                                onClick={() => handleArchive(exam.exam_id)}
+                              />
                             )}
                           </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

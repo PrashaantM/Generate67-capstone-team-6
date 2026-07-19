@@ -11,7 +11,7 @@ describe('StatusBadge', () => {
     ['draft', 'Draft', styles.draft],
     ['finalized', 'Finalized', styles.finalized],
     ['published', 'Exported', styles.exported],
-    ['results_uploaded', 'Results Uploaded', styles.results],
+    ['results_uploaded', 'Analytics Available', styles.results],
     ['archived', 'Archived', styles.archived],
     ['active', 'Active', styles.finalized],
     ['success', 'Success', styles.finalized],
