@@ -35,6 +35,49 @@ const STRATEGIES = {
   answers: 'Answers only',
 }
 
+const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
+
+function isBlank (value) {
+  return value === '' || value === null || value === undefined
+}
+
+// When exactly two of the three difficulty fields have a value and the
+// third is blank, the third can be inferred from Questions per exam.
+function computeAutoFill (distribution, questionsPerExam) {
+  const filledLevels = DIFFICULTY_LEVELS.filter((level) => !isBlank(distribution[level]))
+  const blankLevels = DIFFICULTY_LEVELS.filter((level) => isBlank(distribution[level]))
+  if (filledLevels.length !== 2 || blankLevels.length !== 1) return null
+  const target = blankLevels[0]
+  const sumFilled = filledLevels.reduce((sum, level) => sum + Number(distribution[level] || 0), 0)
+  return { level: target, value: Math.max(0, Number(questionsPerExam || 0) - sumFilled) }
+}
+
+// A field left blank (rather than auto-filled or explicitly set) must not
+// be sent to the backend, saved into a preset, or exported as ''.
+function sanitizeDistribution (distribution) {
+  const result = {}
+  DIFFICULTY_LEVELS.forEach((level) => {
+    result[level] = isBlank(distribution[level]) ? 0 : Number(distribution[level])
+  })
+  return result
+}
+
+function computePercentageText (distribution, questionsPerExam) {
+  const total = Number(questionsPerExam) || 0
+  const next = {}
+  DIFFICULTY_LEVELS.forEach((level) => {
+    const count = distribution[level]
+    if (isBlank(count)) {
+      next[level] = ''
+    } else if (total <= 0) {
+      next[level] = '0'
+    } else {
+      next[level] = String(Math.round((Number(count) / total) * 100))
+    }
+  })
+  return next
+}
+
 const BUILT_IN_PRESETS = [
   { preset_id: 'builtin-quiz', name: 'Quiz - 10 Questions', configuration: { ...DEFAULTS, questions_per_exam: 10, difficulty_distribution: { easy: 3, medium: 5, hard: 2 }, number_of_versions: 2 } },
   { preset_id: 'builtin-midterm', name: 'Midterm - 50 Questions', configuration: { ...DEFAULTS, questions_per_exam: 50, difficulty_distribution: { easy: 13, medium: 25, hard: 12 }, number_of_versions: 3 } },
@@ -52,11 +95,15 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [autoFilledLevel, setAutoFilledLevel] = useState(null)
+  const [percentageMode, setPercentageMode] = useState(false)
+  const [percentageText, setPercentageText] = useState({ easy: '', medium: '', hard: '' })
   const fileRef = useRef(null)
 
   async function load() {
     setBusy(true)
-    setError('')
+    setLoadError('')
     try {
       const [configResponse, historyResponse, presetsResponse] = await Promise.all([
         fetchExamConstructionConfig(examId),
@@ -72,7 +119,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       setHistory(historyResponse.data || [])
       setPresets(presetsResponse.data || [])
     } catch (err) {
-      setError(getBackendErrorMessage(err, 'Unable to load exam parameters.'))
+      setLoadError(getBackendErrorMessage(err, 'Unable to load exam parameters.'))
     } finally {
       setBusy(false)
     }
@@ -107,6 +154,17 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     return () => window.clearTimeout(timer)
   }, [message])
 
+  // Action-triggered error feedback (e.g. a failed Save/Generate Seed click)
+  // is transient — it clears on its own after a second. Field-level feedback
+  // (validationError below, and the load failure banner) is not touched by
+  // this timer and instead persists until the user changes the field or the
+  // page reloads.
+  useEffect(() => {
+    if (!error) return undefined
+    const timer = window.setTimeout(() => setError(''), 1000)
+    return () => window.clearTimeout(timer)
+  }, [error])
+
   const distributionTotal = useMemo(
     () => Object.values(draft.difficulty_distribution || {}).reduce((sum, value) => sum + Number(value || 0), 0),
     [draft.difficulty_distribution]
@@ -119,13 +177,81 @@ export default function ExamParametersPanel({ examId, examStatus }) {
 
   function update(field, value) {
     setDraft((current) => ({ ...current, [field]: value }))
+    if (field === 'questions_per_exam') setAutoFilledLevel(null)
+  }
+
+  function applyDraft(nextDraft) {
+    setDraft(nextDraft)
+    setAutoFilledLevel(null)
+    if (percentageMode) {
+      setPercentageText(computePercentageText(nextDraft.difficulty_distribution, nextDraft.questions_per_exam))
+    }
+  }
+
+  function setDifficultyValue(level, rawValue) {
+    setDraft((current) => ({
+      ...current,
+      difficulty_distribution: { ...current.difficulty_distribution, [level]: rawValue },
+    }))
+    setAutoFilledLevel((current) => (current === level ? null : current))
   }
 
   function updateDifficulty(level, value) {
+    setDifficultyValue(level, value === '' ? '' : Math.max(0, Number(value) || 0))
+  }
+
+  // Confirmation for auto-fill is "focus leaves the difficulty fields" —
+  // clicking into the third (blank) field or clicking anywhere else both
+  // blur whichever field was just edited, so a single blur handler on the
+  // fieldset covers both cases.
+  function handleDifficultyBlur() {
+    const autoFill = computeAutoFill(draft.difficulty_distribution, draft.questions_per_exam)
+    if (!autoFill) return
     setDraft((current) => ({
       ...current,
-      difficulty_distribution: { ...current.difficulty_distribution, [level]: Math.max(0, Number(value) || 0) },
+      difficulty_distribution: { ...current.difficulty_distribution, [autoFill.level]: autoFill.value },
     }))
+    setAutoFilledLevel(autoFill.level)
+    if (percentageMode) {
+      setPercentageText(computePercentageText(
+        { ...draft.difficulty_distribution, [autoFill.level]: autoFill.value },
+        draft.questions_per_exam
+      ))
+    }
+  }
+
+  function togglePercentageMode() {
+    if (!percentageMode) {
+      setPercentageText(computePercentageText(draft.difficulty_distribution, draft.questions_per_exam))
+    }
+    setPercentageMode((current) => !current)
+  }
+
+  function updateDifficultyPercentageText(level, value) {
+    setPercentageText((current) => ({ ...current, [level]: value }))
+    setAutoFilledLevel((current) => (current === level ? null : current))
+  }
+
+  function commitDifficultyPercentage(level) {
+    const rawText = percentageText[level]
+    const total = Number(draft.questions_per_exam) || 0
+    let nextCount
+    if (rawText === '') {
+      nextCount = ''
+    } else {
+      const percent = Math.max(0, Math.min(100, Number(rawText) || 0))
+      nextCount = total > 0 ? Math.round((percent / 100) * total) : 0
+    }
+
+    let nextDistribution = { ...draft.difficulty_distribution, [level]: nextCount }
+    const autoFill = computeAutoFill(nextDistribution, draft.questions_per_exam)
+    if (autoFill) {
+      nextDistribution = { ...nextDistribution, [autoFill.level]: autoFill.value }
+    }
+
+    setDraft((current) => ({ ...current, difficulty_distribution: nextDistribution }))
+    setAutoFilledLevel(autoFill ? autoFill.level : null)
+    setPercentageText(computePercentageText(nextDistribution, draft.questions_per_exam))
   }
 
   async function save() {
@@ -134,9 +260,10 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     setSaving(true)
     setError('')
     try {
-      const response = await patchExamConstructionConfig(examId, draft)
+      const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+      const response = await patchExamConstructionConfig(examId, payload)
       setConfig(response.data)
-      setDraft(response.data)
+      applyDraft(response.data)
       setEditing(false)
       setMessage('Parameters saved and audit history updated.')
       await loadHistory()
@@ -164,8 +291,13 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     const name = window.prompt('Preset name')
     if (!name?.trim()) return
     try {
-      await createExamPreset({ name: name.trim(), configuration: draft })
-      await load()
+      await createExamPreset({
+        name: name.trim(),
+        configuration: { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) },
+      })
+      // Refresh only the preset list — createExamPreset already succeeded,
+      // so a hiccup in this follow-up fetch must not blame the save itself.
+      await loadPresets()
       setMessage('Preset saved.')
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to save preset.'))
@@ -175,13 +307,13 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   async function loadPreset(event) {
     const preset = allPresets.find((item) => String(item.preset_id) === event.target.value)
     if (!preset) return
-    setDraft({ ...DEFAULTS, ...preset.configuration })
+    applyDraft({ ...DEFAULTS, ...preset.configuration })
     setEditing(true)
   }
 
   function resetDefaults() {
     if (window.confirm('Reset the draft configuration to defaults?')) {
-      setDraft({ ...DEFAULTS, difficulty_distribution: { ...DEFAULTS.difficulty_distribution } })
+      applyDraft({ ...DEFAULTS, difficulty_distribution: { ...DEFAULTS.difficulty_distribution } })
       setEditing(true)
     }
   }
@@ -204,7 +336,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     try {
       const response = await applyExamPreset(examId, presetId)
       setConfig(response.data)
-      setDraft(response.data)
+      applyDraft(response.data)
       await loadHistory()
       setMessage('Preset applied.')
     } catch (err) {
@@ -214,12 +346,18 @@ export default function ExamParametersPanel({ examId, examStatus }) {
 
   async function removePreset(presetId) {
     if (!window.confirm('Delete this preset?')) return
-    await deleteExamPreset(presetId)
-    await load()
+    try {
+      await deleteExamPreset(presetId)
+      await loadPresets()
+      setMessage('Preset deleted.')
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to delete preset.'))
+    }
   }
 
   function exportConfig() {
-    const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' })
+    const exportable = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+    const blob = new Blob([JSON.stringify(exportable, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -234,7 +372,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     const reader = new FileReader()
     reader.onload = () => {
       try {
-        setDraft({ ...DEFAULTS, ...JSON.parse(reader.result) })
+        applyDraft({ ...DEFAULTS, ...JSON.parse(reader.result) })
         setEditing(true)
         setMessage('Configuration imported; review and save it.')
       } catch { setError('Configuration file is not valid JSON.') }
@@ -267,6 +405,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           </button>
         </div>
       </div>
+      {loadError && <p className={styles.error} role="alert">{loadError}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
       {finalized && <p className={styles.warning}>Finalized exams cannot edit parameters or generate seeds.</p>}
@@ -306,9 +445,36 @@ export default function ExamParametersPanel({ examId, examStatus }) {
             Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} />
             <input type="number" min="1" value={draft.questions_per_exam} onChange={(e) => update('questions_per_exam', Number(e.target.value))} />
           </label>
-          <fieldset>
-            <legend>Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} /></legend>
-            {['easy', 'medium', 'hard'].map((level) => <label key={level}>{level}<input type="number" min="0" value={draft.difficulty_distribution[level] || 0} onChange={(e) => updateDifficulty(level, e.target.value)} /></label>)}
+          <fieldset onBlur={percentageMode ? undefined : handleDifficultyBlur}>
+            <legend>
+              Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
+              <button type="button" className={styles.percentageToggle} onClick={togglePercentageMode}>
+                {percentageMode ? 'Enter Count' : 'Enter Percentage'}
+              </button>
+            </legend>
+            {DIFFICULTY_LEVELS.map((level) => (
+              <label key={level} className={styles.difficultyField}>
+                <span>{level}</span>
+                {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
+                {percentageMode ? (
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={percentageText[level]}
+                    onChange={(e) => updateDifficultyPercentageText(level, e.target.value)}
+                    onBlur={() => commitDifficultyPercentage(level)}
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    min="0"
+                    value={draft.difficulty_distribution[level] ?? ''}
+                    onChange={(e) => updateDifficulty(level, e.target.value)}
+                  />
+                )}
+              </label>
+            ))}
           </fieldset>
           <label>
             Shuffle strategy<InfoTooltip text={PARAM_EXPLANATIONS.shuffle} />

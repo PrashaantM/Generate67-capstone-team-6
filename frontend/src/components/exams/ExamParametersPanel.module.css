@@ -42,6 +42,29 @@
 .form input[type='number'], .form input:not([type]) { max-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .form fieldset { flex-wrap: wrap; border: 1px solid var(--border); padding: 10px; }
 .form fieldset label { min-width: 130px; }
+.form fieldset legend { gap: 8px; }
+
+.percentageToggle {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.form fieldset .difficultyField {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.autoFilledNote {
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+}
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions button, .actions select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 .actionWithInfo { display: inline-flex; align-items: center; gap: 2px; }
