@@ -29,6 +29,17 @@ const DEFAULTS = {
   difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
 }
 
+// Used for "Clear All" and the built-in preset starting points — every
+// field starts blank so the instructor fills in their own numbers, rather
+// than silently inheriting values they didn't choose.
+const BLANK_DRAFT = {
+  number_of_versions: '',
+  questions_per_exam: '',
+  shuffle_strategy: 'both',
+  randomization_seed: null,
+  difficulty_distribution: { easy: '', medium: '', hard: '' },
+}
+
 const STRATEGIES = {
   both: 'Questions and answers',
   questions: 'Questions only',
@@ -79,9 +90,9 @@ function computePercentageText (distribution, questionsPerExam) {
 }
 
 const BUILT_IN_PRESETS = [
-  { preset_id: 'builtin-quiz', name: 'Quiz - 10 Questions', configuration: { ...DEFAULTS, questions_per_exam: 10, difficulty_distribution: { easy: 3, medium: 5, hard: 2 }, number_of_versions: 2 } },
-  { preset_id: 'builtin-midterm', name: 'Midterm - 50 Questions', configuration: { ...DEFAULTS, questions_per_exam: 50, difficulty_distribution: { easy: 13, medium: 25, hard: 12 }, number_of_versions: 3 } },
-  { preset_id: 'builtin-final', name: 'Final - 100 Questions', configuration: { ...DEFAULTS, questions_per_exam: 100, difficulty_distribution: { easy: 20, medium: 50, hard: 30 }, number_of_versions: 5 } },
+  { preset_id: 'builtin-quiz', name: 'Quiz', configuration: { ...BLANK_DRAFT } },
+  { preset_id: 'builtin-midterm', name: 'Midterm', configuration: { ...BLANK_DRAFT } },
+  { preset_id: 'builtin-final', name: 'Final', configuration: { ...BLANK_DRAFT } },
 ]
 
 export default function ExamParametersPanel({ examId, examStatus }) {
@@ -311,9 +322,9 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     setEditing(true)
   }
 
-  function resetDefaults() {
-    if (window.confirm('Reset the draft configuration to defaults?')) {
-      applyDraft({ ...DEFAULTS, difficulty_distribution: { ...DEFAULTS.difficulty_distribution } })
+  function clearAll() {
+    if (window.confirm('Reset the draft configuration to blank?')) {
+      applyDraft({ ...BLANK_DRAFT, difficulty_distribution: { ...BLANK_DRAFT.difficulty_distribution } })
       setEditing(true)
     }
   }
@@ -515,8 +526,8 @@ export default function ExamParametersPanel({ examId, examStatus }) {
               <InfoTooltip text="Save the current parameter values as a reusable template." />
             </span>
             <span className={styles.actionWithInfo}>
-              <button type="button" onClick={resetDefaults}>Reset Defaults</button>
-              <InfoTooltip text="Reset the fields above to the platform's default values." />
+              <button type="button" onClick={clearAll}>Clear All</button>
+              <InfoTooltip text="Clear the fields above back to blank." />
             </span>
             <span className={styles.actionWithInfo}>
               <button type="button" onClick={() => fileRef.current?.click()}>Import Config</button>

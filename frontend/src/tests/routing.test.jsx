@@ -204,14 +204,6 @@ it('the old exam builder route redirects to Exam Details', async () => {
   expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
 })
 
-it('create exam route renders for authenticated instructors', async () => {
-  renderAt('/exams/new', {
-    token: makeJwt({ sub: '1' }),
-    role: 'instructor',
-  })
-  expect(await screen.findByRole('heading', { name: 'Create New Exam' })).toBeInTheDocument()
-})
-
 it('unauthenticated access to exam builder redirects to login', () => {
   renderAt('/exams/5/build')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()

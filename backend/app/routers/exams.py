@@ -257,6 +257,18 @@ def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
         )
 
 
+#: Once an exam leaves "draft", it's locked to status-only updates. Each key
+#: lists the statuses it may move to via a plain `{"status": ...}` PATCH;
+#: anything else for that status (structural edits, or a disallowed status)
+#: is rejected. "ongoing" is intentionally its own branch below, since it
+#: allows exactly one transition and nothing else — not even archiving.
+_ALLOWED_STATUS_ONLY_TRANSITIONS = {
+    "finalized": {"ongoing", "archived"},
+    "completed": {"archived"},
+    "analytics_available": {"archived"},
+}
+
+
 def _validate_exam_update_lifecycle(
     existing_exam: dict,
     exam_update: ExamUpdate,
@@ -270,8 +282,17 @@ def _validate_exam_update_lifecycle(
             detail="Archived exams cannot be modified",
         )
 
-    if current_status in ("finalized", "results_uploaded"):
-        if fields_set == {"status"} and exam_update.status == "archived":
+    if current_status == "ongoing":
+        if fields_set == {"status"} and exam_update.status == "completed":
+            return
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ongoing exams can only be marked complete",
+        )
+
+    if current_status in _ALLOWED_STATUS_ONLY_TRANSITIONS:
+        allowed_next_statuses = _ALLOWED_STATUS_ONLY_TRANSITIONS[current_status]
+        if fields_set == {"status"} and exam_update.status in allowed_next_statuses:
             return
 
         raise HTTPException(
@@ -289,10 +310,10 @@ def _validate_exam_update_lifecycle(
             detail="Exam status cannot be reverted to draft",
         )
 
-    if "status" in fields_set and exam_update.status == "results_uploaded":
+    if "status" in fields_set and exam_update.status == "analytics_available":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Exam status moves to results_uploaded automatically after a results upload",
+            detail="Exam status moves to analytics_available automatically after a results upload",
         )
 
 
@@ -350,7 +371,7 @@ async def _validate_exam_ready_for_finalization(
 
 @router.get("", response_model=list[ExamListItemResponse])
 async def list_exams(
-    status: Optional[Literal["draft", "finalized", "archived", "results_uploaded"]] = None,
+    status: Optional[Literal["draft", "finalized", "ongoing", "completed", "analytics_available", "archived"]] = None,
     course_id: int | None = Query(default=None, ge=1),
     offering_id: int | None = Query(default=None, ge=1),
     limit: int | None = Query(default=None, ge=1, le=200),
@@ -736,6 +757,47 @@ async def update_exam(
         )
 
     return dict(row)
+
+
+@router.delete("/{exam_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_exam(
+    exam_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Permanently delete a draft exam.
+
+    Only drafts can be deleted — once an exam is finalized it's part of the
+    exam's real lifecycle and should be archived instead. This exists so a
+    blank draft created by mistake (e.g. via "Create a New Exam") isn't
+    stuck cluttering the list forever, since exams have no other way to be
+    removed.
+    """
+    user_id = int(current_user["sub"])
+    existing_exam = await _require_owned_exam(db, exam_id, current_user)
+
+    if existing_exam["status"] != "draft":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only draft exams can be deleted",
+        )
+
+    await db.execute(
+        "DELETE FROM exam WHERE exam_id = $1 AND created_by_user_id = $2",
+        exam_id,
+        user_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="exam.delete",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=exam_id,
+        target_label=existing_exam["exam_title"],
+    )
 
 
 @router.post("/{exam_id}/unarchive", response_model=ExamResponse)

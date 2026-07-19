@@ -784,8 +784,8 @@ async def upload_exam_results(
             await db.fetchrow(
                 """
                 UPDATE exam
-                SET status = 'results_uploaded'
-                WHERE exam_id = $1 AND status = 'finalized'
+                SET status = 'analytics_available'
+                WHERE exam_id = $1 AND status = 'completed'
                 RETURNING exam_id
                 """,
                 exam_id,

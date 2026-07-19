@@ -374,6 +374,30 @@ class TestResultUpload:
         )
         assert lock_index < upload_insert_index < result_insert_index
 
+    def test_upload_results_moves_a_completed_exam_to_analytics_available(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+        status_update = next(
+            (query, args)
+            for query, args in self.pool.calls
+            if "UPDATE exam" in query
+        )
+        query, args = status_update
+        assert "SET status = 'analytics_available'" in query
+        assert "status = 'completed'" in query
+        assert args == (1,)
+
     def test_upload_results_accepts_variant_id_column(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,variant_id,q1,q2\n"

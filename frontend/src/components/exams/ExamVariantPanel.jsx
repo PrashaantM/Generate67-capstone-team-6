@@ -39,7 +39,10 @@ function mergeUniqueVariants(...variantGroups) {
 
 export default function ExamVariantPanel({ examId, examStatus }) {
   const isFinalized = examStatus === 'finalized'
-  const canViewVariants = examStatus === 'finalized' || examStatus === 'results_uploaded'
+  // Variants generated at finalize time stay viewable through the rest of
+  // the lifecycle (ongoing, completed, analytics available, archived) —
+  // only a still-editable draft has none to show yet.
+  const canViewVariants = examStatus !== 'draft'
   const [variants, setVariants] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -243,7 +246,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
 
       {!isFinalized && (
         <p className={styles.hint}>
-          Results have been uploaded for this exam, so new variants can no longer be generated.
+          This exam has moved past Finalized, so new variants can no longer be generated.
         </p>
       )}
 

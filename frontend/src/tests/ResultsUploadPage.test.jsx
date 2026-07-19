@@ -17,7 +17,7 @@ vi.mock("../components/Layout", () => ({ useSetPageMeta: vi.fn() }))
 const EXAM = {
   exam_id: 1,
   exam_title: "Midterm",
-  status: "finalized",
+  status: "completed",
   course_name: "Capstone Software Engineering",
   course_code: "COSC 499",
   offering_section: "001",
@@ -108,7 +108,7 @@ describe("ResultsUploadPage selected exam context", () => {
   })
   it("loads upload history for the selected exam", async () => { getResultUploadHistory.mockResolvedValueOnce([{ upload_id: 2, file_name: "results_b.csv", status: "failed", upload_date: "2026-01-02T10:00:00Z" }]); renderPage(); await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledWith(1)); expect(await screen.findByText("results_b.csv")).toBeInTheDocument() })
   it("shows a clear recovery action when context is missing", async () => { renderPage("/results/upload"); expect(await screen.findByRole("alert")).toHaveTextContent("Choose an exam before opening results upload."); fireEvent.click(screen.getByRole("button", { name: "Choose an Exam" })); expect(await screen.findByRole("heading", { name: "Exam Selection" })).toBeInTheDocument(); expect(fetchExam).not.toHaveBeenCalled() })
-  it("rejects a non-finalized selected exam", async () => { fetchExam.mockResolvedValueOnce({ ...EXAM, status: "draft" }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Results can only be uploaded for a finalized exam.") })
+  it("rejects a non-completed selected exam", async () => { fetchExam.mockResolvedValueOnce({ ...EXAM, status: "draft" }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Results can only be uploaded for a completed exam.") })
   it("shows a clear load error", async () => { fetchExam.mockRejectedValueOnce({ response: { data: { detail: "Exam not found" } } }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Exam not found") })
   it("requires only a CSV file", async () => { const user=userEvent.setup(); renderPage(); await screen.findByText("Midterm"); await user.click(screen.getByRole("button", { name: /upload and process/i })); expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV file for the selected exam.") })
   it("uploads against the selected exam", async () => { const user=userEvent.setup(); uploadExamResults.mockResolvedValueOnce({ file_name:"results.csv", status:"imported", students_imported:2, responses_imported:4, analyze_url:"/exams/1/analysis" }); renderPage(); await screen.findByText("Midterm"); const file=new File(["student_number,first_name"],"results.csv",{type:"text/csv"}); await user.upload(screen.getByLabelText(/drop csv file/i),file); await user.click(screen.getByRole("button",{name:/upload and process/i})); await waitFor(()=>expect(uploadExamResults).toHaveBeenCalledWith(1,file)); const section=screen.getByRole("heading",{name:/results processed successfully/i}).closest("section"); expect(within(section).getByText("results.csv")).toBeInTheDocument() })

@@ -1,9 +1,10 @@
 import React from 'react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import ExamListView from '../pages/ExamListView'
 import * as api from '../api/client'
+import * as coursesApi from '../api/courses'
 
 const mockNavigate = vi.fn()
 
@@ -25,6 +26,12 @@ vi.mock('../api/client', () => ({
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),
   unarchiveExam: vi.fn(),
+  createBlankExam: vi.fn(),
+}))
+
+vi.mock('../api/courses', () => ({
+  fetchCourses: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
 }))
 
 const EXAM = {
@@ -69,6 +76,13 @@ describe('ExamListView Component', () => {
       data: { ...EXAM, exam_id: 202, exam_title: 'Math Final (Copy)' },
     })
     api.unarchiveExam.mockResolvedValue({ data: { ...ARCHIVED_EXAM, status: 'draft' } })
+    api.createBlankExam.mockResolvedValue({ data: { exam_id: 909 } })
+    coursesApi.fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'MATH 101', course_name: 'Calculus' }],
+    })
+    coursesApi.fetchCourseOfferings.mockResolvedValue({
+      data: [{ offering_id: 32, term: 'Winter Term 1', year: 2026, section: '001' }],
+    })
     vi.stubGlobal('confirm', vi.fn(() => true))
   })
 
@@ -154,13 +168,31 @@ describe('ExamListView Component', () => {
     expect(screen.queryByTestId('exam-table')).not.toBeInTheDocument()
   })
 
-  it('opens the create exam flow', async () => {
+  it('creates a blank draft exam for the chosen offering and navigates to it', async () => {
     renderWithRouter(<ExamListView />)
 
     await screen.findByText('Math Final')
     fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
 
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/new')
+    const offeringSelect = await screen.findByRole('combobox', { name: 'Course offering' })
+    expect(within(offeringSelect).getByText(/MATH 101/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }))
+
+    await waitFor(() => {
+      expect(api.createBlankExam).toHaveBeenCalledWith(32)
+    })
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/909', { state: { freshlyCreated: true } })
+  })
+
+  it('does not offer a question count on the Create New Exam popup', async () => {
+    renderWithRouter(<ExamListView />)
+
+    await screen.findByText('Math Final')
+    fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
+
+    expect(await screen.findByText('Create a New Exam')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/exam title/i)).not.toBeInTheDocument()
   })
 
   it('clicking anywhere on the row (not actions or status) navigates to Exam Details', async () => {
@@ -201,24 +233,82 @@ describe('ExamListView Component', () => {
     expect(screen.queryByRole('button', { name: 'View Analytics' })).not.toBeInTheDocument()
   })
 
-  it('shows Duplicate, Upload Results, and Archive actions for a finalized exam', async () => {
+  it('shows Export Exam, Set Ongoing, Duplicate, and Archive actions for a finalized exam', async () => {
     api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set Ongoing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Finalize' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload Results' })).not.toBeInTheDocument()
+  })
+
+  it('shows only the Exam Complete action for an ongoing exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'ongoing' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    expect(screen.getByRole('button', { name: 'Exam Complete' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Export Exam' })).not.toBeInTheDocument()
+  })
+
+  it('marks an ongoing exam complete', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'ongoing' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exam Complete' }))
+
+    await waitFor(() => {
+      expect(api.updateExam).toHaveBeenCalledWith(101, { status: 'completed' })
+    })
+  })
+
+  it('opens Exam Details when Export Exam is clicked on a finalized exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
+
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
+  })
+
+  it('sets a finalized exam to ongoing', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized' }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set Ongoing' }))
+
+    await waitFor(() => {
+      expect(api.updateExam).toHaveBeenCalledWith(101, { status: 'ongoing' })
+    })
+  })
+
+  it('shows Duplicate, Upload Results, and Archive actions for a completed exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'completed' }] })
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upload Results' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Finalize' })).not.toBeInTheDocument()
   })
 
-  it('shows Duplicate and View Analytics actions once analytics are available', async () => {
-    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'results_uploaded' }] })
+  it('shows Duplicate and Export Analytics actions once analytics are available', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'analytics_available' }] })
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'View Analytics' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export Analytics' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
     expect(screen.getAllByText('Analytics Available').length).toBeGreaterThan(0)
   })
 
@@ -331,8 +421,8 @@ describe('ExamListView Component', () => {
     expect(api.fetchExams).toHaveBeenCalledTimes(1)
   })
 
-  it('opens results upload from a finalized exam', async () => {
-    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized' }] })
+  it('opens results upload from a completed exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'completed' }] })
 
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
@@ -346,12 +436,12 @@ describe('ExamListView Component', () => {
   })
 
   it('navigates to analytics once results are available', async () => {
-    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'results_uploaded' }] })
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'analytics_available' }] })
 
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'View Analytics' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export Analytics' }))
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/analysis')
   })

@@ -1,15 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  createBlankExam,
   duplicateExam,
   fetchExams,
   getBackendErrorMessage,
   unarchiveExam,
   updateExam,
 } from '../api/client'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
+import PopoverCard from '../components/common/PopoverCard'
+
+function formatOfferingLabel (offering) {
+  const courseLabel = offering.course_code || offering.course_name || `Course #${offering.course_id}`
+  const parts = [
+    courseLabel,
+    offering.term,
+    offering.year,
+    offering.section ? `Section ${offering.section}` : null,
+  ].filter(Boolean)
+
+  return parts.join(' · ')
+}
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -57,6 +72,14 @@ export default function ExamListView () {
   const [success, setSuccess] = useState('')
   const [examsOpen, setExamsOpen] = useState(true)
 
+  const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const [offeringOptions, setOfferingOptions] = useState([])
+  const [offeringsLoading, setOfferingsLoading] = useState(false)
+  const [offeringsError, setOfferingsError] = useState('')
+  const [selectedOfferingId, setSelectedOfferingId] = useState('')
+  const [creatingExam, setCreatingExam] = useState(false)
+  const createButtonRef = useRef(null)
+
   const courseOptions = useMemo(() => {
     const byCourse = new Map()
     exams.forEach(exam => {
@@ -100,7 +123,15 @@ export default function ExamListView () {
         acc[exam.status] = (acc[exam.status] || 0) + 1
         return acc
       },
-      { total: 0, draft: 0, finalized: 0, published: 0, archived: 0, results_uploaded: 0 }
+      {
+        total: 0,
+        draft: 0,
+        finalized: 0,
+        ongoing: 0,
+        completed: 0,
+        analytics_available: 0,
+        archived: 0,
+      }
     )
   }, [exams])
 
@@ -136,6 +167,53 @@ export default function ExamListView () {
         uploadOrigin: 'exam-list',
       },
     })
+  }
+
+  async function openCreateMenu () {
+    setCreateMenuOpen(true)
+    if (offeringOptions.length > 0 || offeringsLoading) return
+
+    setOfferingsLoading(true)
+    setOfferingsError('')
+
+    try {
+      const coursesResponse = await fetchCourses()
+      const courses = coursesResponse.data || []
+      const offeringResponses = await Promise.all(
+        courses.map(course => fetchCourseOfferings(course.course_id))
+      )
+      const ownedOfferings = offeringResponses.flatMap((response, index) => {
+        const course = courses[index]
+        return (response.data || []).map(offering => ({
+          ...offering,
+          course_code: course.course_code,
+          course_name: course.course_name,
+        }))
+      })
+      setOfferingOptions(ownedOfferings)
+      if (ownedOfferings[0]) setSelectedOfferingId(String(ownedOfferings[0].offering_id))
+    } catch (requestError) {
+      setOfferingsError(getErrorMessage(requestError, 'Unable to load course offerings.'))
+    } finally {
+      setOfferingsLoading(false)
+    }
+  }
+
+  async function handleCreateBlankExam () {
+    if (creatingExam || !selectedOfferingId) return
+
+    setCreatingExam(true)
+    setOfferingsError('')
+
+    try {
+      const response = await createBlankExam(Number(selectedOfferingId))
+      setCreateMenuOpen(false)
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+    } catch (requestError) {
+      setOfferingsError(getErrorMessage(requestError, 'Unable to create a new exam. Please try again.'))
+    } finally {
+      setCreatingExam(false)
+    }
   }
 
   async function handleDuplicate (examId) {
@@ -179,6 +257,44 @@ export default function ExamListView () {
           'Unable to finalize this exam. Open Exam Details to check its questions, marks, and order first.'
         )
       )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSetOngoing (examId) {
+    if (saving) return
+    if (!window.confirm('Set this exam to Ongoing?')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'ongoing' })
+      setSuccess('Exam set to Ongoing.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to set this exam to Ongoing. Please try again.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleExamComplete (examId) {
+    if (saving) return
+    if (!window.confirm('Mark this exam as complete?')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'completed' })
+      setSuccess('Exam marked complete.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to mark this exam complete. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -243,13 +359,60 @@ export default function ExamListView () {
 
         <div className={styles.headerActions}>
           <button
+            ref={createButtonRef}
             type="button"
             className={styles.primary}
-            onClick={() => navigate('/exams/new')}
+            onClick={openCreateMenu}
             disabled={saving}
           >
             + Create New Exam
           </button>
+          <PopoverCard
+            open={createMenuOpen}
+            onClose={() => setCreateMenuOpen(false)}
+            anchorEl={createButtonRef.current}
+          >
+            <div className={styles.createExamPopover}>
+              <h3>Create a New Exam</h3>
+              <p className={styles.muted}>
+                Choose a course offering — the exam is created as a blank draft you can fill in on the Exam Details page.
+              </p>
+              {offeringsError && (
+                <p className={styles.error} role="alert">{offeringsError}</p>
+              )}
+              {offeringsLoading ? (
+                <p className={styles.muted}>Loading course offerings...</p>
+              ) : offeringOptions.length === 0 ? (
+                <p className={styles.muted}>No course offerings found. Create a course first.</p>
+              ) : (
+                <select
+                  className={styles.filter}
+                  aria-label="Course offering"
+                  value={selectedOfferingId}
+                  onChange={event => setSelectedOfferingId(event.target.value)}
+                >
+                  {offeringOptions.map(offering => (
+                    <option key={offering.offering_id} value={String(offering.offering_id)}>
+                      {formatOfferingLabel(offering)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className={styles.formActions}>
+                <button type="button" className={styles.secondary} onClick={() => setCreateMenuOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={creatingExam || !selectedOfferingId}
+                  onClick={handleCreateBlankExam}
+                >
+                  {creatingExam ? 'Creating...' : 'Create Draft'}
+                </button>
+              </div>
+            </div>
+          </PopoverCard>
         </div>
       </div>
 
@@ -283,7 +446,9 @@ export default function ExamListView () {
                 <span className={styles.stat}>{counts.total} total</span>
                 <span className={styles.stat}>{counts.draft} draft</span>
                 <span className={styles.stat}>{counts.finalized || 0} finalized</span>
-                <span className={styles.stat}>{counts.results_uploaded || 0} analytics available</span>
+                <span className={styles.stat}>{counts.ongoing || 0} ongoing</span>
+                <span className={styles.stat}>{counts.completed || 0} completed</span>
+                <span className={styles.stat}>{counts.analytics_available || 0} analytics available</span>
                 <span className={styles.stat}>{counts.archived} archived</span>
               </div>
 
@@ -304,7 +469,9 @@ export default function ExamListView () {
                   <option value="all">All statuses</option>
                   <option value="draft">Draft</option>
                   <option value="finalized">Finalized</option>
-                  <option value="results_uploaded">Analytics Available</option>
+                  <option value="ongoing">Ongoing</option>
+                  <option value="completed">Completed</option>
+                  <option value="analytics_available">Analytics Available</option>
                   <option value="archived">Archived</option>
                 </select>
 
@@ -395,14 +562,75 @@ export default function ExamListView () {
                           onClick={(event) => event.stopPropagation()}
                         >
                           <div className={styles.actionsRow}>
-                            {exam.status === 'archived' ? (
+                            {exam.status === 'archived' && (
                               <IconButton
                                 icon="unarchive"
                                 label="Unarchive"
                                 disabled={saving}
                                 onClick={() => handleUnarchive(exam.exam_id)}
                               />
-                            ) : (
+                            )}
+                            {exam.status === 'ongoing' && (
+                              <IconButton
+                                icon="finalize"
+                                label="Exam Complete"
+                                disabled={saving}
+                                onClick={() => handleExamComplete(exam.exam_id)}
+                              />
+                            )}
+                            {exam.status === 'draft' && (
+                              <>
+                                <IconButton
+                                  icon="finalize"
+                                  label="Finalize"
+                                  disabled={saving}
+                                  onClick={() => handleFinalize(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
+                            )}
+                            {exam.status === 'finalized' && (
+                              <>
+                                <IconButton
+                                  icon="export"
+                                  label="Export Exam"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exams/${exam.exam_id}`)}
+                                />
+                                <IconButton
+                                  icon="ongoing"
+                                  label="Set Ongoing"
+                                  disabled={saving}
+                                  onClick={() => handleSetOngoing(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
+                            )}
+                            {exam.status === 'completed' && (
                               <>
                                 <IconButton
                                   icon="duplicate"
@@ -410,30 +638,35 @@ export default function ExamListView () {
                                   disabled={saving}
                                   onClick={() => handleDuplicate(exam.exam_id)}
                                 />
-                                {exam.status === 'draft' && (
-                                  <IconButton
-                                    icon="finalize"
-                                    label="Finalize"
-                                    disabled={saving}
-                                    onClick={() => handleFinalize(exam.exam_id)}
-                                  />
-                                )}
-                                {exam.status === 'finalized' && (
-                                  <IconButton
-                                    icon="upload"
-                                    label="Upload Results"
-                                    disabled={saving}
-                                    onClick={() => handleUploadResults(exam)}
-                                  />
-                                )}
-                                {exam.status === 'results_uploaded' && (
-                                  <IconButton
-                                    icon="analytics"
-                                    label="View Analytics"
-                                    disabled={saving}
-                                    onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
-                                  />
-                                )}
+                                <IconButton
+                                  icon="upload"
+                                  label="Upload Results"
+                                  disabled={saving}
+                                  onClick={() => handleUploadResults(exam)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
+                            )}
+                            {exam.status === 'analytics_available' && (
+                              <>
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="analytics"
+                                  label="Export Analytics"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                                />
                                 <IconButton
                                   icon="archive"
                                   label="Archive"

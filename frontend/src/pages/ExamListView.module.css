@@ -466,6 +466,25 @@
   padding-top: 0.5rem;
 }
 
+.createExamPopover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.createExamPopover h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.createExamPopover select {
+  width: 100%;
+}
+
+.createExamPopover .formActions {
+  padding-top: 0;
+}
+
 .backLink {
   width: fit-content;
   border: none;

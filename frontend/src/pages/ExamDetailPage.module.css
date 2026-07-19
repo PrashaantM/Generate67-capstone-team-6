@@ -12,6 +12,12 @@
   flex-wrap: wrap;
 }
 
+.freshDraftActions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .title {
   font-size: 22px;
   font-weight: 800;

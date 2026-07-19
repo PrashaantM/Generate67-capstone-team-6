@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
+  deleteExam: vi.fn(),
   deleteExamQuestion: vi.fn(),
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamById: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock('../api/variants', () => ({
 
 import {
   bulkAttachExamQuestions,
+  deleteExam,
   deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamById,
@@ -105,9 +107,9 @@ const AVAILABLE_QUESTION = {
   usage_count: 0,
 }
 
-function renderPage (initialPath = '/exams/5') {
+function renderPage (initialPath = '/exams/5', locationState) {
   return render(
-    <MemoryRouter initialEntries={[initialPath]}>
+    <MemoryRouter initialEntries={[{ pathname: initialPath, state: locationState }]}>
       <Routes>
         <Route path="/exams" element={<p>Exam management opened</p>} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
@@ -129,6 +131,7 @@ beforeEach(() => {
     data: [{ ...AVAILABLE_QUESTION, exam_question_id: 901, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] }],
   })
   deleteExamQuestion.mockResolvedValue({})
+  deleteExam.mockResolvedValue({})
 })
 
 describe('ExamDetailPage', () => {
@@ -183,6 +186,70 @@ describe('ExamDetailPage', () => {
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('does not show Cancel/Save & Continue Later for an ordinary draft visit', async () => {
+    renderPage('/exams/5')
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Save & Continue Later/ })).not.toBeInTheDocument()
+  })
+
+  it('shows Cancel and Save & Continue Later for a freshly created draft', async () => {
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Save & Continue Later/ })).toBeInTheDocument()
+  })
+
+  it('deletes the exam and returns to Manage Exams when Cancel is clicked', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(deleteExam).toHaveBeenCalledWith('5'))
+    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+  })
+
+  it('does not delete the exam when Cancel is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(deleteExam).not.toHaveBeenCalled()
+  })
+
+  it('saves dirty metadata then returns to Manage Exams on Save & Continue Later', async () => {
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Untitled Exam Renamed' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Save & Continue Later/ }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
+        exam_title: 'Untitled Exam Renamed',
+      }))
+    })
+    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+  })
+
+  it('returns to Manage Exams without saving when nothing changed', async () => {
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.click(screen.getByRole('button', { name: /Save & Continue Later/ }))
+
+    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
   })
 
   it('shows the question bank picker and lists its attached and available questions', async () => {

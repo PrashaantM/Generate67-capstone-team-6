@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
+  deleteExam,
   deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamById,
@@ -63,7 +64,9 @@ function sortByQuestionNumber (questions) {
 const LOCKED_STATUS_LABELS = {
   archived: ' archived',
   finalized: ' finalized',
-  results_uploaded: ' finalized, and results have been uploaded for it,',
+  ongoing: ' finalized and ongoing',
+  completed: ' finalized and marked complete',
+  analytics_available: ' finalized, and results have been uploaded for it,',
 }
 
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
@@ -80,6 +83,8 @@ const DEFAULT_QUESTION_COLUMN_WIDTHS = {
 export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const isFreshlyCreatedDraft = Boolean(location.state?.freshlyCreated)
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -92,6 +97,7 @@ export default function ExamDetailPage () {
   const [form, setForm] = useState({ exam_title: '', exam_date: '', total_marks: '0' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
+  const [deletingDraft, setDeletingDraft] = useState(false)
 
   // question selection
   const [selectionMode, setSelectionMode] = useState('manual')
@@ -274,22 +280,22 @@ export default function ExamDetailPage () {
   }
 
   async function handleSaveMetadata () {
-    if (savingMetadata) return
+    if (savingMetadata) return false
 
     const title = form.exam_title.trim()
     const totalMarksValue = Number(form.total_marks || 0)
 
     if (!title) {
       setError('Exam title is required.')
-      return
+      return false
     }
     if (Number.isNaN(totalMarksValue) || totalMarksValue < 0) {
       setError('Total marks cannot be negative.')
-      return
+      return false
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {
       setError('Exam date must be tomorrow or later.')
-      return
+      return false
     }
 
     setSavingMetadata(true)
@@ -305,8 +311,10 @@ export default function ExamDetailPage () {
       setExam(response.data)
       setMetadataDirty(false)
       setSuccess('Exam details saved.')
+      return true
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to save exam details.'))
+      return false
     } finally {
       setSavingMetadata(false)
     }
@@ -321,6 +329,30 @@ export default function ExamDetailPage () {
     })
     setMetadataDirty(false)
     setError('')
+  }
+
+  async function handleSaveAndContinueLater () {
+    if (metadataDirty) {
+      const saved = await handleSaveMetadata()
+      if (!saved) return
+    }
+    navigate('/exams')
+  }
+
+  async function handleCancelDraft () {
+    if (deletingDraft) return
+    if (!window.confirm('Discard this draft exam? It will be permanently deleted.')) return
+
+    setDeletingDraft(true)
+    setError('')
+
+    try {
+      await deleteExam(examId)
+      navigate('/exams')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to discard this draft.'))
+      setDeletingDraft(false)
+    }
   }
 
   /* --------------------------- bank preview -------------------------- */
@@ -561,6 +593,26 @@ export default function ExamDetailPage () {
       <div className={styles.titleRow}>
         <h1 className={styles.title}>{exam.exam_title} Details</h1>
         <StatusBadge status={exam.status} />
+        {isFreshlyCreatedDraft && isDraft && (
+          <div className={styles.freshDraftActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={handleCancelDraft}
+              disabled={deletingDraft}
+            >
+              {deletingDraft ? 'Discarding...' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={handleSaveAndContinueLater}
+              disabled={deletingDraft || savingMetadata}
+            >
+              Save &amp; Continue Later
+            </button>
+          </div>
+        )}
       </div>
 
       {success && <p className={styles.success} role="status">{success}</p>}
@@ -613,7 +665,7 @@ export default function ExamDetailPage () {
               onClick={handleCancelMetadata}
               disabled={!isDraft || savingMetadata || !metadataDirty}
             >
-              Cancel
+              Discard Changes
             </button>
             <button
               type="button"

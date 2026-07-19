@@ -27,12 +27,14 @@
   --red-h:        #971a14;
   --red-light:    #fce8e6;
 
-  /* Status tags — five distinct, WCAG AA hues (see StatusBadge) */
+  /* Status tags — distinct, WCAG AA hues (see StatusBadge) */
   --status-draft-bg:      #e5ebfa; --status-draft-text:      #3e5590;
   --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
   --status-archived-bg:   #eaeaec; --status-archived-text:   #55585f;
   --status-results-bg:    #dff3f3; --status-results-text:    #0e6e71;
+  --status-ongoing-bg:    var(--amber-light); --status-ongoing-text: var(--amber);
+  --status-completed-bg:  #efe6fb; --status-completed-text:  #5b3a94;
 
   /* Interaction feedback — hover is neutral grey, selection is the one blue fill */
   --surface-hover:          #f2f3f5;

@@ -178,6 +178,10 @@ export function updateExam (examId, payload) {
   return client.patch(`/exams/${examId}`, payload)
 }
 
+export function deleteExam (examId) {
+  return client.delete(`/exams/${examId}`)
+}
+
 export function duplicateExam (examId, options = {}) {
   return client.post(`/exams/${examId}/duplicate`, options)
 }

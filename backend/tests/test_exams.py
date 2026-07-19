@@ -612,6 +612,31 @@ def test_unarchive_restores_previous_status(client):
     assert response.json()["status"] == "finalized"
 
 
+def test_delete_draft_exam_succeeds(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 204
+    delete_query = mock_db.execute.await_args_list[0].args[0]
+    assert "DELETE FROM exam" in delete_query
+
+
+def test_delete_rejects_non_draft_exam(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+    mock_db.fetchrow.return_value = finalized
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only draft exams can be deleted"
+
+
 def test_unarchive_rejects_non_archived_exam(client):
     mock_db = _make_mock_db()
     mock_db.fetchrow.return_value = _sample_exam_row(1)
@@ -778,6 +803,75 @@ def test_duplicating_a_duplicate_does_not_chain_copy_suffixes(client):
 
     assert response.status_code == 201
     assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
+
+
+class _BlankExamFakeDb:
+    """Same query-content dispatch as `_DuplicateFakeDb`, but for the
+    offering-ownership lookup + blank-title loop used by `POST /exams/blank`."""
+
+    def __init__(self, offering_row, taken_titles=()):
+        self.offering_row = offering_row
+        self.taken_titles = {t.lower() for t in taken_titles}
+
+    async def execute(self, query, *args):
+        return None
+
+    async def fetchrow(self, query, *args):
+        if "FROM course_offering co" in query:
+            return self.offering_row
+        if "LOWER(TRIM(exam_title))" in query:
+            candidate = args[2]
+            return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
+        if "INSERT INTO exam (" in query:
+            offering_id, user_id, exam_title = args
+            return {
+                "exam_id": 7,
+                "offering_id": offering_id,
+                "created_by_user_id": user_id,
+                "exam_title": exam_title,
+                "exam_date": None,
+                "instructions": None,
+                "total_marks": 0,
+                "status": "draft",
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+            }
+        raise AssertionError(f"Unexpected fetchrow query: {query}")
+
+
+def test_create_blank_exam_defaults_to_untitled(client):
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["exam_title"] == "Untitled Exam"
+    assert body["status"] == "draft"
+    assert body["exam_date"] is None
+    assert body["total_marks"] == 0
+
+
+def test_create_blank_exam_numbers_further_untitled_drafts(client):
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+        taken_titles=["Untitled Exam"],
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.json()["exam_title"] == "Untitled Exam (2)"
 
 
 def test_duplicating_a_numbered_duplicate_bases_off_the_root_title(client):
