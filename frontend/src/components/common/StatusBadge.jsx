@@ -5,7 +5,7 @@ const STATUS_META = {
   draft: { label: 'Draft', className: styles.draft },
   finalized: { label: 'Finalized', className: styles.finalized },
   published: { label: 'Exported', className: styles.exported },
-  results_uploaded: { label: 'Analytics Available', className: styles.results },
+  results_uploaded: { label: 'Results Uploaded', className: styles.results },
   archived: { label: 'Archived', className: styles.archived },
   active: { label: 'Active', className: styles.finalized },
   success: { label: 'Success', className: styles.finalized },

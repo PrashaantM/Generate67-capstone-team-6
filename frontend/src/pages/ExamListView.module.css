@@ -299,133 +299,72 @@
 }
 
 
-/* ---- per-row actions ---- */
+/* ---- per-row actions dropdown ---- */
 
 .actionsCell {
   white-space: nowrap;
 }
 
-.actionsRow {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
+.menuWrapper {
+  position: relative;
+  display: inline-block;
 }
 
-/* ---- resizable columns (native CSS resize, matches OfferingRoster) ----
-   Only the header cell carries the resize handle — never the body cells —
-   and only horizontally, so row hover isn't broken by mismatched cell
-   heights. */
-
-.resizableHeader {
-  resize: horizontal;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 96px;
-  max-width: 480px;
-}
-
-/* ---- fixed, non-adjustable columns: as thin as their content allows ---- */
-
-.fixedHeader {
-  width: 1%;
-  padding: 0.55rem 0.6rem;
-  white-space: nowrap;
-}
-
-.fixedCell {
-  width: 1%;
-  padding: 0.55rem 0.6rem;
-  white-space: nowrap;
-}
-
-/* ---- collapsible section header (matches OfferingRoster's roster panel) ---- */
-
-.sectionToggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  margin-bottom: 1rem;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text);
-  cursor: pointer;
-  text-align: left;
-}
-
-.chevron {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 15px;
-  line-height: 1;
-}
-
-/* ---- exam row click target (matches CourseDetail's rosterInfoButton) ---- */
-
-.examRowButton {
-  display: block;
-  width: 100%;
-  border: none;
+.menuTrigger {
   background: none;
-  text-align: left;
-  padding: 0.4rem;
-  margin: -0.4rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  padding: 0.3rem 0.6rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--text-2);
   cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  color: var(--text);
   transition: background-color 140ms ease;
 }
 
-.examRowButton:hover {
+.menuTrigger:hover {
   background: var(--surface-hover);
-  color: var(--primary-h);
 }
 
-/* ---- course & question bank cell ---- */
-
-.courseCell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
+.menuTrigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
-.courseName {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.courseCode {
-  color: var(--text-3);
-  font-weight: 500;
-}
-
-.bankChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.bankChip {
+.menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 11rem;
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.15rem 0.55rem;
-  white-space: nowrap;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg, var(--shadow));
+  padding: 0.3rem 0;
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.menuItem:hover {
+  background: var(--surface-hover);
+}
+
+.menuItemDanger {
+  color: var(--red);
+}
+
+.menuItemDanger:hover {
+  background: var(--red-light);
 }
 
 .form {

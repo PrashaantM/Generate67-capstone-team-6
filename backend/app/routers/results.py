@@ -781,16 +781,6 @@ async def upload_exam_results(
                 upload["upload_id"],
             )
 
-            await db.fetchrow(
-                """
-                UPDATE exam
-                SET status = 'results_uploaded'
-                WHERE exam_id = $1 AND status = 'finalized'
-                RETURNING exam_id
-                """,
-                exam_id,
-            )
-
     if processing_error is not None:
         raise processing_error
 

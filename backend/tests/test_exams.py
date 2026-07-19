@@ -50,25 +50,6 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
     }
 
 
-def _sample_exam_list_row(user_id: int, offering_id: int = 2, exam_title: str = "Midterm 1"):
-    return {
-        "exam_id": 1,
-        "offering_id": offering_id,
-        "created_by_user_id": user_id,
-        "exam_title": exam_title,
-        "exam_date": date(2026, 10, 15),
-        "instructions": "Answer all questions.",
-        "total_marks": 100.0,
-        "status": "draft",
-        "created_at": datetime(2026, 6, 8, 12, 0, 0),
-        "course_id": 10,
-        "course_name": "Intro to CS",
-        "course_code": "COSC 101",
-        "question_count": 3,
-        "banks": '[{"bank_id": 4, "bank_name": "Midterm Bank"}]',
-    }
-
-
 def _sample_offering_row(user_id: int = 1, offering_id: int = 2):
     return {
         "offering_id": offering_id,
@@ -116,7 +97,7 @@ def _default_db():
 
 
 def test_list_exams_returns_exam_list(client):
-    with db_override(_make_mock_db(fetch_return=[_sample_exam_list_row(1)])):
+    with db_override(_make_mock_db(fetch_return=[_sample_exam_row(1)])):
         response = client.get("/api/v1/exams", headers=auth_headers())
 
     assert response.status_code == 200
@@ -133,11 +114,6 @@ def test_list_exams_returns_exam_list(client):
     assert data[0]["total_marks"] == 100.0
     assert data[0]["status"] == "draft"
     assert "created_at" in data[0]
-    assert data[0]["course_id"] == 10
-    assert data[0]["course_name"] == "Intro to CS"
-    assert data[0]["course_code"] == "COSC 101"
-    assert data[0]["question_count"] == 3
-    assert data[0]["banks"] == [{"bank_id": 4, "bank_name": "Midterm Bank"}]
 
 
 def test_create_exam_returns_draft_exam(client):
@@ -593,7 +569,7 @@ def test_archived_exam_cannot_be_updated(client):
     assert response.json()["detail"] == "Archived exams cannot be modified"
 
 def test_list_exams_supports_course_reverse_lookup(client):
-    mock_db = _make_mock_db(fetch_return=[_sample_exam_list_row(1)])
+    mock_db = _make_mock_db(fetch_return=[_sample_exam_row(1)])
 
     with db_override(mock_db):
         response = client.get(
@@ -610,7 +586,7 @@ def test_list_exams_supports_course_reverse_lookup(client):
 
 
 def test_list_exams_supports_offering_reverse_lookup(client):
-    mock_db = _make_mock_db(fetch_return=[_sample_exam_list_row(1)])
+    mock_db = _make_mock_db(fetch_return=[_sample_exam_row(1)])
 
     with db_override(mock_db):
         response = client.get(
