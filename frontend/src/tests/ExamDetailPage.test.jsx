@@ -1,13 +1,41 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchExam } from '../api/exams'
-import ExamDetailPage from '../pages/ExamDetailPage'
+vi.mock('../api/client', () => ({
+  bulkAttachExamQuestions: vi.fn(),
+  deleteExamQuestion: vi.fn(),
+  fetchAvailableExamQuestions: vi.fn(),
+  fetchExamById: vi.fn(),
+  fetchExamQuestions: vi.fn(),
+  fetchQuestions: vi.fn(() => Promise.resolve({ data: [] })),
+  getBackendErrorMessage: vi.fn((error, fallback) => {
+    const detail = error?.response?.data?.detail
+    if (typeof detail === 'string') return detail
+    return fallback
+  }),
+  reorderExamQuestions: vi.fn(),
+  updateExam: vi.fn(),
+  updateExamQuestion: vi.fn(),
+  fetchExamConstructionConfig: vi.fn(() => Promise.resolve({
+    data: {
+      number_of_versions: 1,
+      questions_per_exam: 0,
+      shuffle_strategy: 'both',
+      randomization_seed: null,
+      difficulty_distribution: {},
+    },
+  })),
+  fetchExamParameterHistory: vi.fn(() => Promise.resolve({ data: [] })),
+  fetchExamPresets: vi.fn(() => Promise.resolve({ data: [] })),
+  patchExamConstructionConfig: vi.fn(),
+  generateExamRandomizationSeed: vi.fn(),
+}))
 
-vi.mock('../api/exams', () => ({
-  fetchExam: vi.fn(),
+vi.mock('../api/question_bank', () => ({
+  fetchOfferingBanks: vi.fn(() => Promise.resolve([])),
+  fetchQuestionBank: vi.fn(),
 }))
 
 vi.mock('../api/variants', () => ({
@@ -15,25 +43,28 @@ vi.mock('../api/variants', () => ({
   generateVariants: vi.fn(),
 }))
 
-vi.mock('../api/roster', () => ({
-  fetchRoster: vi.fn(() => Promise.resolve([])),
-}))
+import {
+  bulkAttachExamQuestions,
+  deleteExamQuestion,
+  fetchAvailableExamQuestions,
+  fetchExamById,
+  fetchExamQuestions,
+  reorderExamQuestions,
+  updateExam,
+  updateExamQuestion,
+} from '../api/client'
+import { fetchOfferingBanks, fetchQuestionBank } from '../api/question_bank'
+import ExamDetailPage from '../pages/ExamDetailPage'
 
-vi.mock('../api/variantAssignments', () => ({
-  fetchVariantAssignments: vi.fn(() => Promise.resolve([])),
-  upsertVariantAssignment: vi.fn(),
-  deleteVariantAssignment: vi.fn(),
-}))
-
-const FINALIZED_EXAM = {
+const DRAFT_EXAM = {
   exam_id: 5,
   offering_id: 1,
   created_by_user_id: 2,
   exam_title: 'Midterm A',
-  exam_date: '2026-07-10',
+  exam_date: '2030-01-15',
   instructions: null,
-  total_marks: 100,
-  status: 'finalized',
+  total_marks: 1,
+  status: 'draft',
   created_at: '2026-06-01T00:00:00Z',
   course_id: 3,
   course_name: 'Intro to CS',
@@ -42,30 +73,44 @@ const FINALIZED_EXAM = {
   offering_year: 2026,
 }
 
-function SelectedResultsUpload() {
-  const location = useLocation()
+const FINALIZED_EXAM = { ...DRAFT_EXAM, status: 'finalized' }
 
-  return (
-    <div>
-      <p>Selected exam results upload</p>
-      <p data-testid="selected-exam-title">{location.state?.examTitle}</p>
-      <p data-testid="selected-offering">{location.state?.offering}</p>
-      <p data-testid="upload-origin">{location.state?.uploadOrigin}</p>
-    </div>
-  )
+const BANK = { bank_id: 1, bank_name: 'Question1' }
+
+const ATTACHED_QUESTION = {
+  exam_question_id: 900,
+  exam_id: 5,
+  question_id: 10,
+  question_number: 1,
+  marks: 1,
+  is_mandatory: false,
+  question_text: 'Attached question',
+  difficulty: 'easy',
+  topic: 'loops',
+  bank_id: 1,
+  bank_name: 'Question1',
+  status: 'active',
+  answer_options: ['A', 'B'],
 }
 
-function renderPage() {
+const AVAILABLE_QUESTION = {
+  question_id: 11,
+  bank_id: 1,
+  bank_name: 'Question1',
+  question_text: 'Available question',
+  difficulty: 'medium',
+  topic: 'arrays',
+  status: 'active',
+  option_count: 4,
+  usage_count: 0,
+}
+
+function renderPage (initialPath = '/exams/5') {
   return render(
-    <MemoryRouter initialEntries={['/exams/5']}>
+    <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route path="/exams" element={<p>Exam management opened</p>} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
-        <Route path="/exams/:examId/build" element={<p>Exam builder finalization</p>} />
-        <Route
-          path="/exams/:examId/results/upload"
-          element={<SelectedResultsUpload />}
-        />
       </Routes>
     </MemoryRouter>
   )
@@ -73,101 +118,178 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  fetchExam.mockResolvedValue(FINALIZED_EXAM)
+  fetchExamById.mockResolvedValue({ data: DRAFT_EXAM })
+  fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION] })
+  fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION] })
+  fetchOfferingBanks.mockResolvedValue([BANK])
+  updateExam.mockResolvedValue({ data: DRAFT_EXAM })
+  updateExamQuestion.mockResolvedValue({ data: ATTACHED_QUESTION })
+  reorderExamQuestions.mockResolvedValue({ data: [] })
+  bulkAttachExamQuestions.mockResolvedValue({
+    data: [{ ...AVAILABLE_QUESTION, exam_question_id: 901, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] }],
+  })
+  deleteExamQuestion.mockResolvedValue({})
 })
 
 describe('ExamDetailPage', () => {
-  it('renders exam detail header and variant panel', async () => {
-    renderPage()
-    expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
-    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
-      'href',
-      '/courses/3?offering=1'
-    )
-    expect(screen.getByText('Exam #5')).toBeInTheDocument()
-    expect(screen.getByText(/^Finalized$/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
-  })
-
-  it('returns directly to Exam Management', async () => {
+  it('renders the exam title, breadcrumb, and status', async () => {
     renderPage()
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Back to Exams' })
-    )
-
-    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
+    expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
   })
 
-  it('shows load error when exam fetch fails', async () => {
-    fetchExam.mockRejectedValueOnce({
+  it('shows a load error when the exam fetch fails', async () => {
+    fetchExamById.mockRejectedValueOnce({
       response: { data: { detail: 'Exam not found' } },
     })
     renderPage()
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
   })
 
-  it('opens results upload from a primary button with production offering context', async () => {
+  it('prefills the metadata fields from the loaded exam', async () => {
     renderPage()
 
-    expect(
-      screen.queryByRole('button', { name: 'Upload Results' })
-    ).not.toBeInTheDocument()
-
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Upload Results' })
-    )
-
-    expect(await screen.findByText('Selected exam results upload')).toBeInTheDocument()
-    expect(screen.getByTestId('selected-exam-title')).toHaveTextContent('Midterm A')
-    expect(screen.getByTestId('selected-offering')).toHaveTextContent(
-      'Intro to CS · Section A · Fall 2026'
-    )
-    expect(screen.getByTestId('upload-origin')).toHaveTextContent(
-      'exam-detail'
-    )
+    expect(await screen.findByDisplayValue('Midterm A')).toBeInTheDocument()
+    expect(screen.getByLabelText('Total Marks')).toHaveValue(1)
+    expect(screen.getByDisplayValue('Intro to CS · Section A · Fall 2026')).toBeInTheDocument()
   })
 
-  it('explains that a draft exam must be finalized before results upload', async () => {
-    fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
-
+  it('saves edited metadata for a draft exam', async () => {
     renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    expect(
-      await screen.findByText(/Finalize this exam before uploading results/i)
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Upload Results' })
-    ).not.toBeInTheDocument()
-  })
-
-  it('does not expose results upload when exam access is unauthorized', async () => {
-    fetchExam.mockRejectedValueOnce({
-      response: {
-        status: 403,
-        data: { detail: 'You do not have access to this exam.' },
-      },
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Midterm A Updated' },
     })
 
-    renderPage()
+    const saveButton = screen.getByRole('button', { name: 'Save' })
+    expect(saveButton).toBeEnabled()
+    fireEvent.click(saveButton)
 
-    expect(await screen.findByText('You do not have access to this exam.')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Upload Results' })
-    ).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
+        exam_title: 'Midterm A Updated',
+      }))
+    })
+    expect(await screen.findByText('Exam details saved.')).toBeInTheDocument()
   })
 
-  it('sends draft exams to the canonical builder finalization flow', async () => {
-    fetchExam.mockResolvedValueOnce({ ...FINALIZED_EXAM, status: 'draft' })
-
+  it('disables metadata editing once the exam is finalized', async () => {
+    fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
     renderPage()
 
-    const finalizeButton = await screen.findByRole('button', {
-      name: 'Review & Finalize in Builder',
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    expect(screen.getByLabelText('Exam Title')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('shows the question bank picker and lists its attached and available questions', async () => {
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    expect(await screen.findByText('Attached question')).toBeInTheDocument()
+    expect(screen.getByText('Available question')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Select Your Questions/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('lets the user unselect the question bank without it being auto-reselected', async () => {
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+
+    expect(await screen.findByText('Choose a question bank above to see its questions.')).toBeInTheDocument()
+    expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
+  })
+
+  it('previews a question bank in a popover without blocking the rest of the page', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 1, bank_name: 'Question1', description: 'A bank', question_count: 2 },
     })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Question1' }))
+
+    expect(await screen.findByText('A bank')).toBeInTheDocument()
+    // The rest of the page (e.g. the metadata form) must stay interactive —
+    // no full-page blocking backdrop like the old Modal-based preview had.
+    expect(screen.getByLabelText('Exam Title')).toBeEnabled()
+    expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
+  })
+
+  it('adds an available question to the exam', async () => {
+    renderPage()
+
+    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
+    fireEvent.click(addButton)
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [{ question_id: 11, question_number: 2, marks: 1, is_mandatory: false }],
+      })
+    })
+  })
+
+  it('removes an attached question after confirmation', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => {
+      expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
+    })
+  })
+
+  it('switches to Generate Variants mode', async () => {
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+
+    expect(screen.getByRole('tab', { name: 'Generate Variants' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
+  })
+
+  it('requires acknowledgement before finalizing from the preview modal', async () => {
+    updateExam.mockResolvedValue({ data: FINALIZED_EXAM })
+    renderPage()
+
+    await screen.findByText('Attached question')
+
+    const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
+    expect(finalizeButton).toBeEnabled()
     fireEvent.click(finalizeButton)
 
-    expect(await screen.findByText('Exam builder finalization')).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    const confirmButton = within(dialog).getByRole('button', { name: 'Finalize Exam' })
+    expect(confirmButton).toBeDisabled()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', {
+      name: /reviewed this exam and understand/i,
+    }))
+    expect(confirmButton).toBeEnabled()
+
+    fireEvent.click(confirmButton)
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', { status: 'finalized' })
+    })
+  })
+
+  it('locks question editing and shows the variant panel once finalized', async () => {
+    fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
+    renderPage()
+
+    expect(await screen.findByText(/questions, order, and marks are locked/i)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Select Your Questions' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
   })
 })

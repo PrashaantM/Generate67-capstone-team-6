@@ -10,7 +10,16 @@ import {
   getBackendErrorMessage,
   patchExamConstructionConfig,
 } from '../../api/client'
+import InfoTooltip from '../common/InfoTooltip'
 import styles from './ExamParametersPanel.module.css'
+
+const PARAM_EXPLANATIONS = {
+  versions: 'How many distinct shuffled versions of this exam (Version A, B, C…) will be generated to reduce copying between students.',
+  questions: 'The total number of questions each generated version will contain.',
+  difficulty: 'How many questions of each difficulty level are pulled into every version. The easy + medium + hard counts must add up to Questions per exam.',
+  shuffle: 'Whether question order, answer order, or both are randomized independently for each generated version.',
+  seed: 'A fixed value that makes the shuffle reproducible — generating with the same seed again produces identical versions. Leave unset for a fresh random shuffle.',
+}
 
 const DEFAULTS = {
   number_of_versions: 1,
@@ -70,6 +79,12 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   useEffect(() => { load() }, [examId])
+
+  useEffect(() => {
+    if (!message) return undefined
+    const timer = window.setTimeout(() => setMessage(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [message])
 
   const distributionTotal = useMemo(
     () => Object.values(draft.difficulty_distribution || {}).reduce((sum, value) => sum + Number(value || 0), 0),
@@ -213,34 +228,147 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       <div className={styles.header}>
         <div><h2 id="parameter-controls-heading">Exam Parameters</h2></div>
         <div className={styles.actions}>
-          {!finalized && <button type="button" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit Parameters'}</button>}
-          <button type="button" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide History' : 'View History'}</button>
+          {!finalized && (
+            <button
+              type="button"
+              onClick={() => setEditing(!editing)}
+              title={editing ? 'Discard changes and go back to the saved values.' : 'Switch to editable fields for these parameters.'}
+            >
+              {editing ? 'Cancel' : 'Edit Parameters'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowHistory(!showHistory)}
+            title="Show a log of who changed each parameter and when."
+          >
+            {showHistory ? 'Hide History' : 'View History'}
+          </button>
         </div>
       </div>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
       {finalized && <p className={styles.warning}>Finalized exams cannot edit parameters or generate seeds.</p>}
-      {!editing ? <div className={styles.summary}>
-        <span><strong>{config.number_of_versions}</strong> versions</span>
-        <span><strong>{config.questions_per_exam}</strong> questions</span>
-        <span>Shuffle: <strong>{STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}</strong></span>
-        <span>Difficulty: {Object.entries(config.difficulty_distribution || {}).map(([key, value]) => `${key} ${value}`).join(' · ')}</span>
-        <span>Seed: <code>{config.randomization_seed || 'Not set'}</code></span>
-      </div> : <div className={styles.form}>
-        <label>Versions<input type="number" min="1" max="100" value={draft.number_of_versions} onChange={(e) => update('number_of_versions', Number(e.target.value))} /></label>
-        <label>Questions per exam<input type="number" min="1" value={draft.questions_per_exam} onChange={(e) => update('questions_per_exam', Number(e.target.value))} /></label>
-        <fieldset><legend>Difficulty distribution</legend>{['easy', 'medium', 'hard'].map((level) => <label key={level}>{level}<input type="number" min="0" value={draft.difficulty_distribution[level] || 0} onChange={(e) => updateDifficulty(level, e.target.value)} /></label>)}</fieldset>
-        <fieldset><legend>Shuffle strategy</legend>{Object.entries(STRATEGIES).map(([value, label]) => <label key={value}><input type="radio" name="shuffle-strategy" checked={draft.shuffle_strategy === value} onChange={() => update('shuffle_strategy', value)} />{label}</label>)}</fieldset>
-        <label>Randomization seed<input value={draft.randomization_seed || ''} placeholder="Generate a seed or enter hex" onChange={(e) => update('randomization_seed', e.target.value || null)} /></label>
-        {validationError && <p className={styles.error}>{validationError}</p>}
-        <div className={styles.actions}><button type="button" onClick={generateSeed}>Generate Random Seed</button><button type="button" onClick={save} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Confirm and Save'}</button></div>
-      </div>}
+
+      {!editing ? (
+        <div className={styles.statGrid}>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>Versions<InfoTooltip text={PARAM_EXPLANATIONS.versions} /></span>
+            <strong className={styles.statValue}>{config.number_of_versions}</strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} /></span>
+            <strong className={styles.statValue}>{config.questions_per_exam}</strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>Shuffle strategy<InfoTooltip text={PARAM_EXPLANATIONS.shuffle} /></span>
+            <strong className={styles.statValue}>{STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}</strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} /></span>
+            <strong className={styles.statValue}>
+              {Object.entries(config.difficulty_distribution || {}).map(([key, value]) => `${key} ${value}`).join(' · ')}
+            </strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>Randomization seed<InfoTooltip text={PARAM_EXPLANATIONS.seed} /></span>
+            <strong className={styles.statValue}><code>{config.randomization_seed || 'Not set'}</code></strong>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.form}>
+          <label>
+            Versions<InfoTooltip text={PARAM_EXPLANATIONS.versions} />
+            <input type="number" min="1" max="100" value={draft.number_of_versions} onChange={(e) => update('number_of_versions', Number(e.target.value))} />
+          </label>
+          <label>
+            Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} />
+            <input type="number" min="1" value={draft.questions_per_exam} onChange={(e) => update('questions_per_exam', Number(e.target.value))} />
+          </label>
+          <fieldset>
+            <legend>Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} /></legend>
+            {['easy', 'medium', 'hard'].map((level) => <label key={level}>{level}<input type="number" min="0" value={draft.difficulty_distribution[level] || 0} onChange={(e) => updateDifficulty(level, e.target.value)} /></label>)}
+          </fieldset>
+          <label>
+            Shuffle strategy<InfoTooltip text={PARAM_EXPLANATIONS.shuffle} />
+            <select value={draft.shuffle_strategy} onChange={(e) => update('shuffle_strategy', e.target.value)}>
+              {Object.entries(STRATEGIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label>
+            Randomization seed<InfoTooltip text={PARAM_EXPLANATIONS.seed} />
+            <input value={draft.randomization_seed || ''} placeholder="Generate a seed or enter hex" onChange={(e) => update('randomization_seed', e.target.value || null)} />
+          </label>
+          {validationError && <p className={styles.error}>{validationError}</p>}
+          <div className={styles.actions}>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={generateSeed}>Generate Random Seed</button>
+              <InfoTooltip text="Generate a new random seed used to reproduce this exact shuffle again later." />
+            </span>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={save} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Confirm and Save'}</button>
+              <InfoTooltip text="Save these parameter changes to the exam." />
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className={styles.actions}>
-        {!finalized && <><select aria-label="Load preset" defaultValue="" onChange={loadPreset}><option value="">Load preset...</option>{allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}</select><button type="button" onClick={savePreset}>Save as Preset</button><button type="button" onClick={resetDefaults}>Reset Defaults</button><button type="button" onClick={() => fileRef.current?.click()}>Import Config</button><input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} /></>}
-        <button type="button" onClick={exportConfig}>Export Config</button>
+        {!finalized && (
+          <>
+            <span className={styles.actionWithInfo}>
+              <select aria-label="Load preset" defaultValue="" onChange={loadPreset}>
+                <option value="">Load preset...</option>
+                {allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}
+              </select>
+              <InfoTooltip text="Fill the fields above with a saved parameter template." />
+            </span>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={savePreset}>Save as Preset</button>
+              <InfoTooltip text="Save the current parameter values as a reusable template." />
+            </span>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={resetDefaults}>Reset Defaults</button>
+              <InfoTooltip text="Reset the fields above to the platform's default values." />
+            </span>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={() => fileRef.current?.click()}>Import Config</button>
+              <InfoTooltip text="Load parameter values from a previously exported JSON file." />
+            </span>
+            <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
+          </>
+        )}
+        <span className={styles.actionWithInfo}>
+          <button type="button" onClick={exportConfig}>Export Config</button>
+          <InfoTooltip text="Download the current parameter values as a JSON file." />
+        </span>
       </div>
-      {!finalized && presets.length > 0 && <div className={styles.presetList}>{presets.map((preset) => <div key={preset.preset_id}><span>{preset.name}</span><button type="button" onClick={() => applyPreset(preset.preset_id)}>Apply</button><button type="button" onClick={() => removePreset(preset.preset_id)}>Delete</button></div>)}</div>}
-      {showHistory && <><div className={styles.actions}><button type="button" onClick={exportHistory} disabled={!history.length}>Export History CSV</button></div><ol className={styles.history}>{history.map((entry) => <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>)}</ol></>}
+      {!finalized && presets.length > 0 && (
+        <div className={styles.presetList}>
+          {presets.map((preset) => (
+            <div key={preset.preset_id}>
+              <span>{preset.name}</span>
+              <button type="button" onClick={() => applyPreset(preset.preset_id)} title="Apply this preset's values to the draft exam.">Apply</button>
+              <button type="button" onClick={() => removePreset(preset.preset_id)} title="Delete this saved preset.">Delete</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {showHistory && (
+        <>
+          <div className={styles.actions}>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={exportHistory} disabled={!history.length}>Export History CSV</button>
+              <InfoTooltip text="Download the parameter change history as a CSV file." />
+            </span>
+          </div>
+          <ol className={styles.history}>
+            {history.map((entry) => (
+              <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>
+            ))}
+          </ol>
+        </>
+      )}
     </section>
   )
 }

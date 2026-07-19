@@ -16,7 +16,6 @@ import { fetchOfferingBanks } from '../../api/question_bank'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
 import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
-import QuestionPoolSelector from './QuestionPoolSelector'
 import {
   DEFAULT_MARKS_BY_DIFFICULTY,
   distributionTotal,
@@ -79,8 +78,8 @@ function getNoSpareQuestionWarning(warnings = []) {
 
 export default function ExamAutoGenerationPanel({
   examId,
-  courseId,
   offeringId,
+  selectedBankId,
   availableQuestions,
   attachedQuestions,
   onGenerated,
@@ -92,7 +91,6 @@ export default function ExamAutoGenerationPanel({
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
-  const [selectedBankId, setSelectedBankId] = useState('')
   const [availability, setAvailability] = useState(null)
   const [mandatoryQuestionIds, setMandatoryQuestionIds] = useState([])
   const [preview, setPreview] = useState(null)
@@ -102,6 +100,7 @@ export default function ExamAutoGenerationPanel({
   const [checkingAvailability, setCheckingAvailability] = useState(false)
   const [configNeedsSaving, setConfigNeedsSaving] = useState(true)
   const availabilityUpdateQueue = useRef(Promise.resolve())
+  const hasUserEditedConfigRef = useRef(false)
 
   const linkedBankIds = useMemo(
     () => new Set(linkedPools.map((pool) => pool.bank_id)),
@@ -118,25 +117,6 @@ export default function ExamAutoGenerationPanel({
     () => new Map(availableBanks.map((bank) => [bank.bank_id, bank])),
     [availableBanks]
   )
-
-  const unlinkedBanks = useMemo(
-    () => availableBanks.filter((bank) => !linkedBankIds.has(bank.bank_id)),
-    [availableBanks, linkedBankIds]
-  )
-
-  const questionCountsByBank = useMemo(() => {
-    const countsByBank = new Map()
-
-    availableQuestions.forEach((question) => {
-      if (!DIFFICULTY_LEVELS.includes(question.difficulty)) return
-      const bankId = Number(question.bank_id)
-      const counts = countsByBank.get(bankId) || { easy: 0, medium: 0, hard: 0 }
-      counts[question.difficulty] += 1
-      countsByBank.set(bankId, counts)
-    })
-
-    return countsByBank
-  }, [availableQuestions])
 
   const noSpareQuestionWarning = useMemo(
     () => getNoSpareQuestionWarning(availability?.warnings),
@@ -225,12 +205,7 @@ export default function ExamAutoGenerationPanel({
 
     try {
       const [configResponse, poolsResponse, banks] = await Promise.all([
-        fetchExamConstructionConfig(examId).catch(error => {
-          if (isMissingConstructionConfigError(error)) {
-            return { data: null }
-          }
-          throw error
-        }),
+        fetchExamConstructionConfig(examId),
         fetchExamQuestionPools(examId),
         offeringId ? fetchOfferingBanks(offeringId, { status: 'active' }) : Promise.resolve([]),
       ])
@@ -279,6 +254,43 @@ export default function ExamAutoGenerationPanel({
     loadPanelData()
   }, [loadPanelData])
 
+  // Keep the linked question pool in sync with the "Choose your Question
+  // Bank" dropdown shared with Manual Selection: exactly one bank stays
+  // linked at a time, matching whichever bank the parent has selected.
+  useEffect(() => {
+    if (loading || !selectedBankId) return undefined
+
+    const numericBankId = Number(selectedBankId)
+    const alreadyLinked = linkedPools.some((pool) => pool.bank_id === numericBankId)
+    const staleLinks = linkedPools.filter((pool) => pool.bank_id !== numericBankId)
+
+    if (alreadyLinked && staleLinks.length === 0) return undefined
+
+    let cancelled = false
+
+    async function syncPool() {
+      setBusy(true)
+      onError('')
+      try {
+        for (const pool of staleLinks) {
+          await unlinkExamQuestionPool(examId, pool.pool_id)
+        }
+        if (!alreadyLinked) {
+          await linkExamQuestionPool(examId, { bank_id: numericBankId })
+        }
+        if (!cancelled) await refreshPoolsAfterChange()
+      } catch (error) {
+        if (!cancelled) onError(getBackendErrorMessage(error, 'Unable to link the selected question bank.'))
+      } finally {
+        if (!cancelled) setBusy(false)
+      }
+    }
+
+    syncPool()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBankId, loading])
+
   useEffect(() => {
     if (
       loading ||
@@ -307,7 +319,11 @@ export default function ExamAutoGenerationPanel({
 
           setAvailability(response.data)
           setConfigNeedsSaving(false)
-          if (!response.data.is_valid) {
+          // Only surface a blocking error banner once the user has actually
+          // touched the configuration — the very first automatic check (run
+          // against untouched defaults right after a bank links) shouldn't
+          // greet the user with an error before they've done anything.
+          if (!response.data.is_valid && hasUserEditedConfigRef.current) {
             onError('Fix the shortage shown in Question Availability before continuing.')
           }
         } catch (error) {
@@ -340,6 +356,7 @@ export default function ExamAutoGenerationPanel({
   ])
 
   function updateDistribution(level, value) {
+    hasUserEditedConfigRef.current = true
     setConfigNeedsSaving(true)
     setAvailability(null)
     setConfig((current) => ({
@@ -352,6 +369,7 @@ export default function ExamAutoGenerationPanel({
   }
 
   function updateQuestionsPerExam(value) {
+    hasUserEditedConfigRef.current = true
     const nextCount = Math.max(1, Number(value) || 1)
     setConfigNeedsSaving(true)
     setAvailability(null)
@@ -429,37 +447,6 @@ export default function ExamAutoGenerationPanel({
         medium: Number(marksByDifficulty.medium),
         hard: Number(marksByDifficulty.hard),
       },
-    }
-  }
-
-  async function handleLinkPool() {
-    if (!selectedBankId) return
-
-    setBusy(true)
-    onError('')
-
-    try {
-      await linkExamQuestionPool(examId, { bank_id: Number(selectedBankId) })
-      setSelectedBankId('')
-      await refreshPoolsAfterChange()
-    } catch (error) {
-      onError(getBackendErrorMessage(error, 'Unable to link question bank.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleUnlinkPool(poolId) {
-    setBusy(true)
-    onError('')
-
-    try {
-      await unlinkExamQuestionPool(examId, poolId)
-      await refreshPoolsAfterChange()
-    } catch (error) {
-      onError(getBackendErrorMessage(error, 'Unable to remove question bank.'))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -561,6 +548,14 @@ export default function ExamAutoGenerationPanel({
     return <p className={styles.meta}>Loading auto-generation settings...</p>
   }
 
+  if (!selectedBankId) {
+    return (
+      <p className={styles.meta}>
+        Choose your Question Bank on the right to configure variant generation.
+      </p>
+    )
+  }
+
   return (
     <div className={styles.page}>
       <section className={`${styles.section} ${styles.configurationSection}`} aria-labelledby="generation-config-heading">
@@ -587,23 +582,10 @@ export default function ExamAutoGenerationPanel({
         </div>
       </section>
 
-      <QuestionPoolSelector
-        linkedPools={linkedPools.map((pool) => ({
-          ...pool,
-          difficulty: banksById.get(pool.bank_id)?.difficulty ?? null,
-        }))}
-        availableBanks={unlinkedBanks.map((bank) => ({
-          ...bank,
-          questionCounts: questionCountsByBank.get(Number(bank.bank_id)),
-        }))}
-        selectedBankId={selectedBankId}
-        onSelectedBankChange={setSelectedBankId}
-        onLinkPool={handleLinkPool}
-        onUnlinkPool={handleUnlinkPool}
-        linking={busy || checkingAvailability || disabled}
-        courseId={courseId}
-        offeringId={offeringId}
-      />
+      <p className={styles.meta}>
+        Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
+        {(busy || checkingAvailability) ? ' — syncing…' : ''}
+      </p>
 
       {(availability || configErrors.length > 0) && (
         <section className={styles.section} aria-labelledby="availability-heading">

@@ -15,7 +15,24 @@ vi.mock('../api/client', () => ({
   updateExamQuestion: vi.fn(),
   reorderExamQuestions: vi.fn(),
   fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
-  fetchExamById: vi.fn(),
+  fetchExamById: vi.fn(() => Promise.resolve({
+    data: {
+      exam_id: 5,
+      exam_title: 'Midterm A',
+      status: 'finalized',
+      exam_date: '2026-07-10',
+      total_marks: 50,
+      offering_id: 1,
+      course_id: 1,
+      course_name: 'Intro to CS',
+      offering_section: '001',
+      offering_term: 'Fall',
+      offering_year: 2026,
+      instructions: null,
+      created_by_user_id: 1,
+      created_at: '2026-01-01T00:00:00Z',
+    },
+  })),
   fetchExamConstructionConfig: vi.fn(() => Promise.resolve({
     data: {
       number_of_versions: 1,
@@ -179,12 +196,12 @@ it('unauthenticated access to offering roster redirects to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('exam builder route renders for authenticated instructors', () => {
+it('the old exam builder route redirects to Exam Details', async () => {
   renderAt('/exams/5/build', {
     token: makeJwt({ sub: '1' }),
     role: 'instructor',
   })
-  expect(screen.getByRole('heading', { name: 'Build Exam 5' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
 })
 
 it('create exam route renders for authenticated instructors', async () => {
@@ -202,7 +219,7 @@ it('unauthenticated access to exam builder redirects to login', () => {
 
 it('authenticated instructors can access exam detail route', async () => {
   renderAt('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(await screen.findByRole('heading', { name: 'Midterm A' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 

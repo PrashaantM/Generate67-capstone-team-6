@@ -1,25 +1,17 @@
 import React, { useEffect, useState } from 'react'
-import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   createExam,
-  fetchExamById,
   fetchExams,
   getBackendErrorMessage,
-  updateExam,
 } from '../api/client'
 import {
   fetchCourseOfferings,
   fetchCourses,
 } from '../api/courses'
-import ExamWizardSteps from '../components/exams/ExamWizardSteps'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamListView.module.css'
-
-const WIZARD_STEPS = [
-  { key: 'details', label: 'Exam Details' },
-  { key: 'select', label: 'Select Questions' },
-  { key: 'review', label: 'Order and Finalize' },
-]
 
 function getErrorMessage (error) {
   return getBackendErrorMessage(error, error.message || 'Unable to complete the request. Please try again.')
@@ -48,13 +40,10 @@ function normalizeExamDateValue (dateValue, tomorrowDate) {
   return isBeforeTomorrow(dateValue, tomorrowDate) ? tomorrowDate : dateValue
 }
 
-export default function ExamCreatePage ({ mode = 'create' }) {
+export default function ExamCreatePage () {
   const navigate = useNavigate()
-  const { examId } = useParams()
   const [searchParams] = useSearchParams()
   const originOfferingId = searchParams.get('offering')
-  const isEditMode = mode === 'edit'
-  const metadataExamId = isEditMode ? examId : null
   const tomorrowDate = getTomorrowDateString()
 
   useSetPageMeta({ hideSidebar: true })
@@ -63,9 +52,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [existingExams, setExistingExams] = useState([])
-  const [examMeta, setExamMeta] = useState(null)
 
   const [form, setForm] = useState({
     offering_id: '',
@@ -87,7 +74,6 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     return `${parts.join(' · ')} — Offering #${offering.offering_id}`
   }
 
-
   useEffect(() => {
     let active = true
 
@@ -96,9 +82,8 @@ export default function ExamCreatePage ({ mode = 'create' }) {
       setError('')
 
       try {
-        const [coursesResponse, examResponse, examsResponse] = await Promise.all([
+        const [coursesResponse, examsResponse] = await Promise.all([
           fetchCourses(),
-          isEditMode ? fetchExamById(metadataExamId) : Promise.resolve(null),
           fetchExams(),
         ])
 
@@ -119,46 +104,15 @@ export default function ExamCreatePage ({ mode = 'create' }) {
           }))
         })
 
-        let nextOfferingOptions = ownedOfferings
-
-        if (isEditMode && examResponse?.data) {
-          const exam = examResponse.data
-          const currentOfferingId = Number(exam.offering_id)
-
-          if (
-            currentOfferingId &&
-            !nextOfferingOptions.some(offering => Number(offering.offering_id) === currentOfferingId)
-          ) {
-            nextOfferingOptions = [
-              ...nextOfferingOptions,
-              {
-                offering_id: currentOfferingId,
-                course_id: exam.course_id,
-              },
-            ]
-          }
-
-          setOfferingOptions(nextOfferingOptions)
-          setExamMeta(exam)
-          setForm({
-            offering_id: String(exam.offering_id || ''),
-            exam_title: exam.exam_title || '',
-            exam_date: normalizeExamDateValue(exam.exam_date || '', tomorrowDate),
-            instructions: exam.instructions || '',
-            total_marks: String(exam.total_marks ?? 0),
-          })
-          return
-        }
-
-        setOfferingOptions(nextOfferingOptions)
+        setOfferingOptions(ownedOfferings)
 
         const matchingOriginOffering = originOfferingId
-          ? nextOfferingOptions.find(
+          ? ownedOfferings.find(
               offering => String(offering.offering_id) === String(originOfferingId)
             )
           : null
 
-        const defaultOffering = matchingOriginOffering ?? nextOfferingOptions[0]
+        const defaultOffering = matchingOriginOffering ?? ownedOfferings[0]
 
         if (defaultOffering) {
           setForm(current => ({
@@ -178,7 +132,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     return () => {
       active = false
     }
-  }, [metadataExamId, isEditMode, tomorrowDate, originOfferingId])
+  }, [tomorrowDate, originOfferingId])
 
   const originOffering = originOfferingId
     ? offeringOptions.find(
@@ -213,7 +167,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     const totalMarks = Number(form.total_marks || 0)
     const title = form.exam_title.trim()
 
-    if (!isEditMode && (!offeringId || Number.isNaN(offeringId))) {
+    if (!offeringId || Number.isNaN(offeringId)) {
       setError('Course offering is required.')
       return
     }
@@ -227,8 +181,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
       (exam) =>
         Number(exam.offering_id) === offeringId &&
         String(exam.exam_title || '').trim().toLocaleLowerCase() ===
-          title.toLocaleLowerCase() &&
-        String(exam.exam_id) !== String(metadataExamId)
+          title.toLocaleLowerCase()
     )
 
     if (duplicateTitle) {
@@ -250,28 +203,18 @@ export default function ExamCreatePage ({ mode = 'create' }) {
 
     setSaving(true)
     setError('')
-    setSuccess('')
 
     const payload = {
+      offering_id: offeringId,
       exam_title: title,
       exam_date: form.exam_date || null,
       instructions: form.instructions.trim() || null,
       total_marks: totalMarks,
     }
 
-    if (!isEditMode) {
-      payload.offering_id = offeringId
-    }
-
     try {
-      if (isEditMode) {
-        await updateExam(metadataExamId, payload)
-        setSuccess('Exam metadata saved.')
-        return
-      }
-
       const response = await createExam(payload)
-      navigate(`/exams/${response.data.exam_id}/build`)
+      navigate(`/exams/${response.data.exam_id}`)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -283,80 +226,23 @@ export default function ExamCreatePage ({ mode = 'create' }) {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
-          {isEditMode ? (
-            examMeta && (
-              <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-                <NavLink to="/courses" className={styles.breadcrumbLink}>
-                  Courses
-                </NavLink>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${examMeta.course_id}?offering=${examMeta.offering_id}`}
-                  className={styles.breadcrumbLink}
-                >
-                  {examMeta.offering_term} {examMeta.offering_year} · Section {examMeta.offering_section}
-                </NavLink>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink to={`/exams/${examId}`} className={styles.breadcrumbLink}>
-                  {examMeta.exam_title}
-                </NavLink>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <span className={styles.breadcrumbCurrent}>Edit</span>
-              </nav>
-            )
-          ) : (
-            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-              {originOfferingId ? (
-                originOffering && (
-                  <>
-                    <NavLink to="/courses" className={styles.breadcrumbLink}>
-                      Courses
-                    </NavLink>
-                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                    <NavLink
-                      to={`/courses/${originOffering.course_id}?offering=${originOffering.offering_id}`}
-                      className={styles.breadcrumbLink}
-                    >
-                      {originOffering.term} {originOffering.year} · Section {originOffering.section}
-                    </NavLink>
-                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                  </>
-                )
-              ) : (
-                <>
-                  <NavLink to="/exams" className={styles.breadcrumbLink}>
-                    Exams
-                  </NavLink>
-                  <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                </>
-              )}
-              <span className={styles.breadcrumbCurrent}>New Exam</span>
-            </nav>
-          )}
+          <Breadcrumbs
+            items={originOfferingId && originOffering
+              ? [
+                  { label: 'Courses', to: '/courses' },
+                  { label: `${originOffering.term} ${originOffering.year} · Section ${originOffering.section}`, to: `/courses/${originOffering.course_id}?offering=${originOffering.offering_id}` },
+                  { label: 'New Exam' },
+                ]
+              : [
+                  { label: 'Exams', to: '/exams' },
+                  { label: 'New Exam' },
+                ]}
+          />
           <p className={styles.eyebrow}>Exam Management</p>
-          <h1>{isEditMode ? 'Edit Exam Metadata' : 'Create New Exam'}</h1>
-          <p className={styles.description}>Set core exam details.</p>
+          <h1>Create New Exam</h1>
+          <p className={styles.description}>Set the core exam details to get started.</p>
         </div>
       </div>
-
-      <ExamWizardSteps
-        activeStep="details"
-        steps={isEditMode
-          ? [
-              { key: 'details', label: 'Exam Details' },
-              {
-                key: 'select',
-                label: 'Select Questions',
-                onClick: () => navigate(`/exams/${metadataExamId}/build?step=select`),
-              },
-              {
-                key: 'review',
-                label: 'Order and Finalize',
-                onClick: () => navigate(`/exams/${metadataExamId}/build?step=review`),
-              },
-            ]
-          : WIZARD_STEPS}
-      />
 
       {error && (
         <p className={styles.error} role="alert">
@@ -364,17 +250,11 @@ export default function ExamCreatePage ({ mode = 'create' }) {
         </p>
       )}
 
-      {success && (
-        <p className={styles.success} role="status">
-          {success}
-        </p>
-      )}
-
       <section className={styles.panel} aria-labelledby="create-exam-heading">
         <div className={styles.toolbar}>
           <div>
             <h2 id="create-exam-heading">Exam Details</h2>
-            <p className={styles.muted}>Update core exam details.</p>
+            <p className={styles.muted}>Add the exam's core details.</p>
           </div>
         </div>
 
@@ -400,7 +280,6 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 className={styles.input}
                 value={form.offering_id}
                 onChange={event => updateField('offering_id', event.target.value)}
-                disabled={isEditMode}
               >
                 <option value="">Select an offering</option>
                 {offeringOptions.map(offering => (
@@ -412,11 +291,6 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                   </option>
                 ))}
               </select>
-              {isEditMode && (
-                <span className={styles.muted}>
-                  Offering locked after creation.
-                </span>
-              )}
             </label>
 
             <label className={styles.field} htmlFor="exam-date">
@@ -444,7 +318,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 onChange={event => updateField('total_marks', event.target.value)}
               />
               <span className={styles.muted}>
-                Assigned question marks are calculated in the builder against this target.
+                Assigned question marks are calculated on the Exam Details page against this target.
               </span>
             </label>
 
@@ -474,11 +348,7 @@ export default function ExamCreatePage ({ mode = 'create' }) {
                 className={styles.primary}
                 disabled={saving}
               >
-                {saving
-                  ? 'Saving...'
-                  : isEditMode
-                    ? 'Save Metadata'
-                    : 'Create Draft and Build'}
+                {saving ? 'Saving...' : 'Create Exam'}
               </button>
             </div>
           </form>
