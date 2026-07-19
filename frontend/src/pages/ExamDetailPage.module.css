@@ -214,11 +214,15 @@
   display: flex;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+}
+
+.modeToggle > button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 
 .modeButton,
-.modeActive {
+.modeActive,
+.modeLocked {
   border: none;
   padding: 0.5rem 0.9rem;
   font: inherit;
@@ -239,6 +243,64 @@
 .modeActive {
   background: var(--primary);
   color: #fff;
+}
+
+.lockedTabWrap {
+  position: relative;
+  display: flex;
+}
+
+.modeLocked {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--surface-2);
+  color: var(--text-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  cursor: not-allowed;
+}
+
+.lockedIcon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.lockedHint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 220px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease, transform 120ms ease;
+  transform: translateY(2px);
+  z-index: 30;
+}
+
+.lockedHint::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 14px;
+  border: 5px solid transparent;
+  border-top-color: var(--text);
+}
+
+.lockedHintVisible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .bankPicker {

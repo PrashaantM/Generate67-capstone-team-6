@@ -657,7 +657,9 @@ async def update_exam(
         )
 
     existing_exam = await _require_owned_exam(db, exam_id, current_user)
-    _ensure_exam_course_is_active(existing_exam)
+    archiving = "status" in fields_set and exam_update.status == "archived"
+    if not archiving:
+        _ensure_exam_course_is_active(existing_exam)
     _validate_exam_update_lifecycle(existing_exam, exam_update)
 
     if (
@@ -684,8 +686,6 @@ async def update_exam(
             exam_update.exam_title,
             exam_id,
         )
-
-    archiving = "status" in fields_set and exam_update.status == "archived"
 
     row = await db.fetchrow(
         """
@@ -767,21 +767,21 @@ async def delete_exam(
     db=Depends(get_db),
 ):
     """
-    Permanently delete a draft exam.
+    Permanently delete a draft or archived exam.
 
-    Only drafts can be deleted — once an exam is finalized it's part of the
-    exam's real lifecycle and should be archived instead. This exists so a
-    blank draft created by mistake (e.g. via "Create a New Exam") isn't
-    stuck cluttering the list forever, since exams have no other way to be
-    removed.
+    Only drafts and archived exams can be deleted — anything still active in
+    the exam's lifecycle (finalized, ongoing, completed, analytics_available)
+    should be archived instead. This exists so a blank draft created by
+    mistake (e.g. via "Create a New Exam") or an archived exam nobody needs
+    anymore isn't stuck cluttering the list forever.
     """
     user_id = int(current_user["sub"])
     existing_exam = await _require_owned_exam(db, exam_id, current_user)
 
-    if existing_exam["status"] != "draft":
+    if existing_exam["status"] not in ("draft", "archived"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only draft exams can be deleted",
+            detail="Only draft or archived exams can be deleted",
         )
 
     await db.execute(

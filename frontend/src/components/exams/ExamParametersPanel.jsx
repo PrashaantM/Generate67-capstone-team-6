@@ -344,7 +344,12 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   async function loadPreset(event) {
-    const preset = allPresets.find((item) => String(item.preset_id) === event.target.value)
+    const value = event.target.value
+    if (value === '') {
+      setEditing(true)
+      return
+    }
+    const preset = allPresets.find((item) => String(item.preset_id) === value)
     if (!preset) return
     applyDraft({ ...DEFAULTS, ...preset.configuration })
     setEditing(true)
@@ -427,14 +432,33 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         <div><h2 id="parameter-controls-heading">Exam Parameters</h2></div>
         <div className={styles.actions}>
           {!finalized && (
-            <button
-              type="button"
-              onClick={() => setEditing(!editing)}
-              title={editing ? 'Discard changes and go back to the saved values.' : 'Switch to editable fields for these parameters.'}
-            >
-              {editing ? 'Cancel' : 'Edit Parameters'}
-            </button>
+            <div className={styles.presetToolbar}>
+              <span className={styles.actionWithInfo}>
+                <select aria-label="Edit Parameters" className={styles.presetSelect} defaultValue="" onChange={loadPreset}>
+                  <option value="">Edit Parameters</option>
+                  {allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}
+                </select>
+                <InfoTooltip text="Open the editable fields, optionally starting from a saved parameter template." />
+              </span>
+              <span className={styles.actionWithInfo}>
+                <button type="button" className={styles.presetBtnPrimary} onClick={savePreset}>Save as Preset</button>
+                <InfoTooltip text="Save the current parameter values as a reusable template." />
+              </span>
+              <span className={styles.actionWithInfo}>
+                <button type="button" className={styles.presetBtnWarning} onClick={clearAll}>Clear All</button>
+                <InfoTooltip text="Clear the fields above back to blank." />
+              </span>
+              <span className={styles.actionWithInfo}>
+                <button type="button" className={styles.presetBtnNeutral} onClick={() => fileRef.current?.click()}>Import Config</button>
+                <InfoTooltip text="Load parameter values from a previously exported JSON file." />
+              </span>
+              <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
+            </div>
           )}
+          <span className={styles.actionWithInfo}>
+            <button type="button" className={styles.presetBtnNeutral} onClick={exportConfig}>Export Config</button>
+            <InfoTooltip text="Download the current parameter values as a JSON file." />
+          </span>
           <button
             type="button"
             onClick={() => setShowHistory(!showHistory)}
@@ -535,40 +559,14 @@ export default function ExamParametersPanel({ examId, examStatus }) {
               <button type="button" onClick={save} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Confirm and Save'}</button>
               <InfoTooltip text="Save these parameter changes to the exam." />
             </span>
+            <span className={styles.actionWithInfo}>
+              <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
+              <InfoTooltip text="Discard changes and go back to the saved values." />
+            </span>
           </div>
         </div>
       )}
 
-      <div className={`${styles.actions} ${styles.presetToolbar}`}>
-        {!finalized && (
-          <>
-            <span className={styles.actionWithInfo}>
-              <select aria-label="Load preset" className={styles.presetSelect} defaultValue="" onChange={loadPreset}>
-                <option value="">Load preset...</option>
-                {allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}
-              </select>
-              <InfoTooltip text="Fill the fields above with a saved parameter template." />
-            </span>
-            <span className={styles.actionWithInfo}>
-              <button type="button" className={styles.presetBtnPrimary} onClick={savePreset}>Save as Preset</button>
-              <InfoTooltip text="Save the current parameter values as a reusable template." />
-            </span>
-            <span className={styles.actionWithInfo}>
-              <button type="button" className={styles.presetBtnWarning} onClick={clearAll}>Clear All</button>
-              <InfoTooltip text="Clear the fields above back to blank." />
-            </span>
-            <span className={styles.actionWithInfo}>
-              <button type="button" className={styles.presetBtnNeutral} onClick={() => fileRef.current?.click()}>Import Config</button>
-              <InfoTooltip text="Load parameter values from a previously exported JSON file." />
-            </span>
-            <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
-          </>
-        )}
-        <span className={styles.actionWithInfo}>
-          <button type="button" className={styles.presetBtnNeutral} onClick={exportConfig}>Export Config</button>
-          <InfoTooltip text="Download the current parameter values as a JSON file." />
-        </span>
-      </div>
       {!finalized && presets.length > 0 && (
         <div className={styles.presetList}>
           {presets.map((preset) => (

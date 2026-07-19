@@ -17,6 +17,15 @@ router = APIRouter(prefix="/exam-presets", tags=["exam-presets"])
 exam_router = APIRouter(prefix="/exams", tags=["exam-presets"])
 
 
+def _preset_row_to_dict(row) -> dict:
+    # asyncpg returns jsonb columns as JSON-encoded strings, not dicts —
+    # decode before handing off to the dict-typed response schema.
+    data = dict(row)
+    if isinstance(data.get("configuration"), str):
+        data["configuration"] = json.loads(data["configuration"])
+    return data
+
+
 @router.post("", response_model=ExamPresetResponse, status_code=status.HTTP_201_CREATED)
 async def create_exam_preset(
     payload: ExamPresetCreate,
@@ -38,7 +47,7 @@ async def create_exam_preset(
             status_code=status.HTTP_409_CONFLICT,
             detail="A preset with this name already exists",
         )
-    return dict(row)
+    return _preset_row_to_dict(row)
 
 
 @router.get("", response_model=list[ExamPresetResponse])
@@ -55,7 +64,7 @@ async def list_exam_presets(
         """,
         int(current_user["sub"]),
     )
-    return [dict(row) for row in rows]
+    return [_preset_row_to_dict(row) for row in rows]
 
 
 @router.delete("/{preset_id}", status_code=status.HTTP_204_NO_CONTENT)

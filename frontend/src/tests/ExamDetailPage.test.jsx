@@ -315,14 +315,18 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('switches to Generate Variants mode', async () => {
+  it('keeps the Generate Variants tab locked while the exam is a draft', async () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    const generateTab = screen.getByRole('tab', { name: /Generate Variants/ })
+    expect(generateTab).toHaveAttribute('aria-disabled', 'true')
 
-    expect(screen.getByRole('tab', { name: 'Generate Variants' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
+    fireEvent.click(generateTab)
+
+    expect(generateTab).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByText('Finalize the exam to generate variants.')).toBeInTheDocument()
+    expect(screen.getByText('Attached question')).toBeInTheDocument()
   })
 
   it('requires acknowledgement before finalizing from the preview modal', async () => {

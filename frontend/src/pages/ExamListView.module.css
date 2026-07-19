@@ -221,6 +221,23 @@
   color: var(--text-2);
   font-size: 0.9rem;
   font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.stat:hover {
+  background: var(--surface-hover);
+}
+
+.statActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.statActive:hover {
+  background: var(--primary);
 }
 
 .tableWrap {

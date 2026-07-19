@@ -47,7 +47,7 @@ beforeEach(() => {
 
 async function openEditing () {
   renderPanel()
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+  fireEvent.change(await screen.findByLabelText('Edit Parameters'), { target: { value: '' } })
 }
 
 describe('ExamParametersPanel difficulty distribution', () => {
@@ -142,7 +142,7 @@ describe('ExamParametersPanel presets', () => {
   it('lists built-in presets by plain name with no question count', async () => {
     await openEditing()
 
-    const options = screen.getByLabelText('Load preset').querySelectorAll('option')
+    const options = screen.getByLabelText('Edit Parameters').querySelectorAll('option')
     const labels = Array.from(options).map((option) => option.textContent)
 
     expect(labels).toContain('Quiz')
@@ -154,7 +154,7 @@ describe('ExamParametersPanel presets', () => {
   it('loads a built-in preset with every field blank', async () => {
     await openEditing()
 
-    fireEvent.change(screen.getByLabelText('Load preset'), { target: { value: 'builtin-quiz' } })
+    fireEvent.change(screen.getByLabelText('Edit Parameters'), { target: { value: 'builtin-quiz' } })
 
     expect(screen.getByLabelText('Versions')).toHaveValue(null)
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)

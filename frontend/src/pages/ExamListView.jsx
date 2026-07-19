@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   createBlankExam,
+  deleteExam,
   duplicateExam,
   fetchExams,
   getBackendErrorMessage,
@@ -67,6 +68,7 @@ export default function ExamListView () {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [statusFilter, setStatusFilter] = useState(statusParam || 'all')
+  const [pinnedStatus, setPinnedStatus] = useState(null)
   const [courseFilter, setCourseFilter] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
@@ -119,10 +121,17 @@ export default function ExamListView () {
     })
   }, [exams, searchTerm, statusFilter, courseFilter])
 
+  const sortedExams = useMemo(() => {
+    if (!pinnedStatus) return filteredExams
+    return [...filteredExams].sort(
+      (left, right) => (right.status === pinnedStatus) - (left.status === pinnedStatus)
+    )
+  }, [filteredExams, pinnedStatus])
+
   const counts = useMemo(() => {
     return exams.reduce(
       (acc, exam) => {
-        acc.total += 1
+        if (exam.status !== 'archived') acc.total += 1
         acc[exam.status] = (acc[exam.status] || 0) + 1
         return acc
       },
@@ -355,6 +364,25 @@ export default function ExamListView () {
     }
   }
 
+  async function handleDeletePermanently (examId) {
+    if (saving) return
+    if (!window.confirm('Permanently delete this exam? This cannot be undone.')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await deleteExam(examId)
+      setSuccess('Exam permanently deleted.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to delete this exam. Please try again.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className={styles.page}>
       {courseId && offeringId && (
@@ -461,13 +489,39 @@ export default function ExamListView () {
           <>
             <div className={styles.toolbar}>
               <div className={styles.stats}>
-                <span className={styles.stat}>{counts.total} total</span>
-                <span className={styles.stat}>{counts.draft} draft</span>
-                <span className={styles.stat}>{counts.finalized || 0} finalized</span>
-                <span className={styles.stat}>{counts.ongoing || 0} ongoing</span>
-                <span className={styles.stat}>{counts.completed || 0} completed</span>
-                <span className={styles.stat}>{counts.analytics_available || 0} analytics available</span>
-                <span className={styles.stat}>{counts.archived} archived</span>
+                <button
+                  type="button"
+                  className={`${styles.stat} ${!pinnedStatus && statusFilter === 'all' ? styles.statActive : ''}`}
+                  onClick={() => { setPinnedStatus(null); setStatusFilter('all') }}
+                >
+                  {counts.total} total
+                </button>
+                {[
+                  ['draft', 'draft'],
+                  ['finalized', 'finalized'],
+                  ['ongoing', 'ongoing'],
+                  ['completed', 'completed'],
+                  ['analytics_available', 'analytics available'],
+                ].map(([statusKey, label]) => (
+                  <button
+                    key={statusKey}
+                    type="button"
+                    className={`${styles.stat} ${pinnedStatus === statusKey ? styles.statActive : ''}`}
+                    onClick={() => {
+                      setStatusFilter('all')
+                      setPinnedStatus(current => (current === statusKey ? null : statusKey))
+                    }}
+                  >
+                    {counts[statusKey] || 0} {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`${styles.stat} ${statusFilter === 'archived' ? styles.statActive : ''}`}
+                  onClick={() => { setStatusFilter('archived'); setPinnedStatus(null) }}
+                >
+                  {counts.archived} archived
+                </button>
               </div>
 
               <div className={styles.headerActions}>
@@ -484,7 +538,7 @@ export default function ExamListView () {
                   onChange={event => setStatusFilter(event.target.value)}
                   aria-label="Filter by status"
                 >
-                  <option value="all">All statuses</option>
+                  <option value="all">All</option>
                   <option value="draft">Draft</option>
                   <option value="finalized">Finalized</option>
                   <option value="ongoing">Ongoing</option>
@@ -538,7 +592,7 @@ export default function ExamListView () {
                   </thead>
 
                   <tbody>
-                    {filteredExams.map((exam, index) => (
+                    {sortedExams.map((exam, index) => (
                       <tr
                         key={exam.exam_id}
                         className={styles.clickableRow}
@@ -581,12 +635,21 @@ export default function ExamListView () {
                         >
                           <div className={styles.actionsRow}>
                             {exam.status === 'archived' && (
-                              <IconButton
-                                icon="unarchive"
-                                label="Unarchive"
-                                disabled={saving}
-                                onClick={() => handleUnarchive(exam.exam_id)}
-                              />
+                              <>
+                                <IconButton
+                                  icon="unarchive"
+                                  label="Unarchive"
+                                  disabled={saving}
+                                  onClick={() => handleUnarchive(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="remove"
+                                  label="Delete Permanently"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleDeletePermanently(exam.exam_id)}
+                                />
+                              </>
                             )}
                             {exam.status === 'ongoing' && (
                               <IconButton

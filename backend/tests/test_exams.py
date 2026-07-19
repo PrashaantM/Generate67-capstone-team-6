@@ -240,6 +240,28 @@ def test_update_exam_rejects_archived_course(client):
     assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
+def test_update_exam_allows_archiving_under_archived_course(client):
+    mock_db = _make_mock_db()
+    draft_under_archived_course = _sample_exam_row(1)
+    draft_under_archived_course["course_status"] = "archived"
+
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["course_status"] = "archived"
+
+    mock_db.fetchrow.side_effect = [draft_under_archived_course, archived]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "archived"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "archived"
+
+
 def test_create_exam_rejects_empty_title(client):
     response = client.post(
         "/api/v1/exams",
@@ -624,7 +646,21 @@ def test_delete_draft_exam_succeeds(client):
     assert "DELETE FROM exam" in delete_query
 
 
-def test_delete_rejects_non_draft_exam(client):
+def test_delete_archived_exam_succeeds(client):
+    mock_db = _make_mock_db()
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    mock_db.fetchrow.return_value = archived
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 204
+    delete_query = mock_db.execute.await_args_list[0].args[0]
+    assert "DELETE FROM exam" in delete_query
+
+
+def test_delete_rejects_non_draft_non_archived_exam(client):
     mock_db = _make_mock_db()
     finalized = _sample_exam_row(1)
     finalized["status"] = "finalized"
@@ -634,7 +670,7 @@ def test_delete_rejects_non_draft_exam(client):
         response = client.delete("/api/v1/exams/1", headers=auth_headers())
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Only draft exams can be deleted"
+    assert response.json()["detail"] == "Only draft or archived exams can be deleted"
 
 
 def test_unarchive_rejects_non_archived_exam(client):
