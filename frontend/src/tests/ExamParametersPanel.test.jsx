@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
@@ -105,6 +105,110 @@ describe('ExamParametersPanel difficulty distribution', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Enter Count' }))
     expect(screen.getByLabelText('easy')).toHaveValue(5)
+  })
+})
+
+describe('ExamParametersPanel Versions / Questions per exam', () => {
+  it('leaves Versions blank instead of showing 0 when cleared', async () => {
+    await openEditing()
+    const versionsInput = screen.getByLabelText('Versions')
+
+    fireEvent.change(versionsInput, { target: { value: '' } })
+
+    expect(versionsInput).toHaveValue(null)
+  })
+
+  it('leaves Questions per exam blank instead of showing 0 when cleared', async () => {
+    await openEditing()
+    const questionsInput = screen.getByLabelText('Questions per exam')
+
+    fireEvent.change(questionsInput, { target: { value: '' } })
+
+    expect(questionsInput).toHaveValue(null)
+  })
+
+  it('disables Confirm and Save while Versions or Questions per exam is blank', async () => {
+    await openEditing()
+    const versionsInput = screen.getByLabelText('Versions')
+
+    fireEvent.change(versionsInput, { target: { value: '' } })
+
+    expect(screen.getByText('Versions and Questions per exam are required.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm and Save' })).toBeDisabled()
+  })
+})
+
+describe('ExamParametersPanel presets', () => {
+  it('lists built-in presets by plain name with no question count', async () => {
+    await openEditing()
+
+    const options = screen.getByLabelText('Load preset').querySelectorAll('option')
+    const labels = Array.from(options).map((option) => option.textContent)
+
+    expect(labels).toContain('Quiz')
+    expect(labels).toContain('Midterm')
+    expect(labels).toContain('Final')
+    expect(labels.some((label) => /\d/.test(label))).toBe(false)
+  })
+
+  it('loads a built-in preset with every field blank', async () => {
+    await openEditing()
+
+    fireEvent.change(screen.getByLabelText('Load preset'), { target: { value: 'builtin-quiz' } })
+
+    expect(screen.getByLabelText('Versions')).toHaveValue(null)
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
+    expect(screen.getByLabelText('easy')).toHaveValue(null)
+    expect(screen.getByLabelText('medium')).toHaveValue(null)
+    expect(screen.getByLabelText('hard')).toHaveValue(null)
+  })
+
+  it('Clear All resets every field to blank', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear All' }))
+
+    expect(screen.getByLabelText('Versions')).toHaveValue(null)
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
+    expect(screen.getByLabelText('easy')).toHaveValue(null)
+  })
+})
+
+describe('ExamParametersPanel View Presets popup', () => {
+  it('shows View Presets next to Export History CSV once history is open', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
+
+    expect(screen.getByRole('button', { name: 'Export History CSV' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View Presets' })).toBeInTheDocument()
+  })
+
+  it('lists every built-in and saved preset with a summary when opened', async () => {
+    fetchExamPresets.mockResolvedValue({
+      data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }],
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View Presets' }))
+
+    await screen.findByRole('heading', { name: 'All Presets' })
+    const popover = within(screen.getByRole('dialog'))
+    expect(popover.getByText('Quiz')).toBeInTheDocument()
+    expect(popover.getByText('Midterm')).toBeInTheDocument()
+    expect(popover.getByText('Final')).toBeInTheDocument()
+    expect(popover.getByText('My Preset')).toBeInTheDocument()
+    expect(popover.getByText('1 version · 10 questions · easy 3 · medium 5 · hard 2')).toBeInTheDocument()
+  })
+
+  it('closes the presets popup', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View Presets' }))
+    await screen.findByRole('heading', { name: 'All Presets' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(screen.queryByRole('heading', { name: 'All Presets' })).not.toBeInTheDocument()
   })
 })
 

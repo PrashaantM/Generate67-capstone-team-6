@@ -11,6 +11,7 @@ import {
   patchExamConstructionConfig,
 } from '../../api/client'
 import InfoTooltip from '../common/InfoTooltip'
+import PopoverCard from '../common/PopoverCard'
 import styles from './ExamParametersPanel.module.css'
 
 const PARAM_EXPLANATIONS = {
@@ -95,6 +96,22 @@ const BUILT_IN_PRESETS = [
   { preset_id: 'builtin-final', name: 'Final', configuration: { ...BLANK_DRAFT } },
 ]
 
+function formatPresetSummary (configuration) {
+  const parts = []
+  if (!isBlank(configuration.number_of_versions)) {
+    parts.push(`${configuration.number_of_versions} version${Number(configuration.number_of_versions) === 1 ? '' : 's'}`)
+  }
+  if (!isBlank(configuration.questions_per_exam)) {
+    parts.push(`${configuration.questions_per_exam} questions`)
+  }
+  const distribution = configuration.difficulty_distribution || {}
+  const difficultyParts = DIFFICULTY_LEVELS
+    .filter((level) => !isBlank(distribution[level]))
+    .map((level) => `${level} ${distribution[level]}`)
+  if (difficultyParts.length) parts.push(difficultyParts.join(' · '))
+  return parts.length ? parts.join(' · ') : 'Blank template'
+}
+
 export default function ExamParametersPanel({ examId, examStatus }) {
   const [config, setConfig] = useState(DEFAULTS)
   const [draft, setDraft] = useState(DEFAULTS)
@@ -110,7 +127,9 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   const [autoFilledLevel, setAutoFilledLevel] = useState(null)
   const [percentageMode, setPercentageMode] = useState(false)
   const [percentageText, setPercentageText] = useState({ easy: '', medium: '', hard: '' })
+  const [presetsPopoverOpen, setPresetsPopoverOpen] = useState(false)
   const fileRef = useRef(null)
+  const viewPresetsButtonRef = useRef(null)
 
   async function load() {
     setBusy(true)
@@ -180,15 +199,24 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     () => Object.values(draft.difficulty_distribution || {}).reduce((sum, value) => sum + Number(value || 0), 0),
     [draft.difficulty_distribution]
   )
-  const validationError = distributionTotal !== Number(draft.questions_per_exam)
-    ? `Difficulty distribution totals ${distributionTotal}; expected ${draft.questions_per_exam}.`
-    : null
+  const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
+  const validationError = requiredFieldsBlank
+    ? 'Versions and Questions per exam are required.'
+    : distributionTotal !== Number(draft.questions_per_exam)
+      ? `Difficulty distribution totals ${distributionTotal}; expected ${draft.questions_per_exam}.`
+      : null
   const finalized = examStatus !== 'draft'
   const allPresets = [...BUILT_IN_PRESETS, ...presets]
 
   function update(field, value) {
     setDraft((current) => ({ ...current, [field]: value }))
     if (field === 'questions_per_exam') setAutoFilledLevel(null)
+  }
+
+  // Matches updateDifficulty's blank-on-delete behavior: clearing the input
+  // stays blank instead of snapping to 0.
+  function updateNumberField (field, value) {
+    update(field, value === '' ? '' : Math.max(0, Number(value) || 0))
   }
 
   function applyDraft(nextDraft) {
@@ -447,14 +475,14 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           </div>
         </div>
       ) : (
-        <div className={styles.form}>
+        <div className={`${styles.form} ${styles.formAccent}`}>
           <label>
             Versions<InfoTooltip text={PARAM_EXPLANATIONS.versions} />
-            <input type="number" min="1" max="100" value={draft.number_of_versions} onChange={(e) => update('number_of_versions', Number(e.target.value))} />
+            <input aria-label="Versions" type="number" min="1" max="100" value={draft.number_of_versions} onChange={(e) => updateNumberField('number_of_versions', e.target.value)} />
           </label>
           <label>
             Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} />
-            <input type="number" min="1" value={draft.questions_per_exam} onChange={(e) => update('questions_per_exam', Number(e.target.value))} />
+            <input aria-label="Questions per exam" type="number" min="1" value={draft.questions_per_exam} onChange={(e) => updateNumberField('questions_per_exam', e.target.value)} />
           </label>
           <fieldset onBlur={percentageMode ? undefined : handleDifficultyBlur}>
             <legend>
@@ -511,33 +539,33 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         </div>
       )}
 
-      <div className={styles.actions}>
+      <div className={`${styles.actions} ${styles.presetToolbar}`}>
         {!finalized && (
           <>
             <span className={styles.actionWithInfo}>
-              <select aria-label="Load preset" defaultValue="" onChange={loadPreset}>
+              <select aria-label="Load preset" className={styles.presetSelect} defaultValue="" onChange={loadPreset}>
                 <option value="">Load preset...</option>
                 {allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}
               </select>
               <InfoTooltip text="Fill the fields above with a saved parameter template." />
             </span>
             <span className={styles.actionWithInfo}>
-              <button type="button" onClick={savePreset}>Save as Preset</button>
+              <button type="button" className={styles.presetBtnPrimary} onClick={savePreset}>Save as Preset</button>
               <InfoTooltip text="Save the current parameter values as a reusable template." />
             </span>
             <span className={styles.actionWithInfo}>
-              <button type="button" onClick={clearAll}>Clear All</button>
+              <button type="button" className={styles.presetBtnWarning} onClick={clearAll}>Clear All</button>
               <InfoTooltip text="Clear the fields above back to blank." />
             </span>
             <span className={styles.actionWithInfo}>
-              <button type="button" onClick={() => fileRef.current?.click()}>Import Config</button>
+              <button type="button" className={styles.presetBtnNeutral} onClick={() => fileRef.current?.click()}>Import Config</button>
               <InfoTooltip text="Load parameter values from a previously exported JSON file." />
             </span>
             <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
           </>
         )}
         <span className={styles.actionWithInfo}>
-          <button type="button" onClick={exportConfig}>Export Config</button>
+          <button type="button" className={styles.presetBtnNeutral} onClick={exportConfig}>Export Config</button>
           <InfoTooltip text="Download the current parameter values as a JSON file." />
         </span>
       </div>
@@ -559,6 +587,16 @@ export default function ExamParametersPanel({ examId, examStatus }) {
               <button type="button" onClick={exportHistory} disabled={!history.length}>Export History CSV</button>
               <InfoTooltip text="Download the parameter change history as a CSV file." />
             </span>
+            <span className={styles.actionWithInfo}>
+              <button
+                ref={viewPresetsButtonRef}
+                type="button"
+                onClick={() => setPresetsPopoverOpen((current) => !current)}
+              >
+                View Presets
+              </button>
+              <InfoTooltip text="See every saved and built-in preset in one list." />
+            </span>
           </div>
           <ol className={styles.history}>
             {history.map((entry) => (
@@ -567,6 +605,38 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           </ol>
         </>
       )}
+
+      <PopoverCard
+        open={presetsPopoverOpen}
+        onClose={() => setPresetsPopoverOpen(false)}
+        anchorEl={viewPresetsButtonRef.current}
+      >
+        <div className={styles.presetsPopover}>
+          <div className={styles.presetsPopoverHeader}>
+            <h3>All Presets</h3>
+            <button
+              type="button"
+              className={styles.presetsPopoverClose}
+              aria-label="Close"
+              onClick={() => setPresetsPopoverOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          {allPresets.length === 0 ? (
+            <p className={styles.muted}>No presets yet.</p>
+          ) : (
+            <ol className={styles.presetsPopoverList}>
+              {allPresets.map((preset) => (
+                <li key={preset.preset_id}>
+                  <span className={styles.presetsPopoverName}>{preset.name}</span>
+                  <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </PopoverCard>
     </section>
   )
 }
