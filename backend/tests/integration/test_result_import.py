@@ -390,7 +390,9 @@ def test_result_import_grades_shuffled_variant_and_persists_blank_answer(
         )
 
         assert duplicate_response.status_code == 409
-        assert duplicate_response.json()["detail"] == (
+        detail = duplicate_response.json()["detail"]
+        detail_text = detail["message"] if isinstance(detail, dict) else detail
+        assert detail_text == (
             f"Row 2: Student "
             f"{students[0]['student_number']} already has "
             "a result for this exam."

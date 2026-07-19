@@ -533,7 +533,13 @@ def test_complete_backend_requirements_workflow(
         )
         invalid_upload = _assert_response(invalid_upload_response, 400)
 
-        assert invalid_upload["detail"] == (
+        invalid_detail = invalid_upload["detail"]
+        invalid_message = (
+            invalid_detail["message"]
+            if isinstance(invalid_detail, dict)
+            else invalid_detail
+        )
+        assert invalid_message == (
             "Row 2: Variant 999 does not exist for this exam."
         )
 
