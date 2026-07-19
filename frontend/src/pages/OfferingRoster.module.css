@@ -33,56 +33,116 @@
   box-shadow: var(--shadow-sm);
 }
 
-.panelTitle {
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
-  margin-bottom: 14px;
+  cursor: pointer;
+  text-align: left;
 }
 
-.formGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  align-items: end;
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1;
 }
 
-.field {
+.addStudentToggle {
+  align-self: flex-start;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--primary);
+  padding: 10px 16px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.addStudentToggle:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.addStudentToggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.addRowWrapper {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--text-3);
+.addRowContent {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
-.input {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+.addRowTableWrapper {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+.addRowInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   font-family: var(--font);
   font-size: 13px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--surface);
   outline: none;
 }
 
-.input:focus {
+.addRowInput:focus {
   border-color: var(--primary);
-  background: var(--surface);
 }
 
-.inputError {
-  border-color: var(--red);
+.addRowInput:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-.fieldError {
-  font-size: 12px;
+.addRowTable {
+  table-layout: fixed;
+  width: auto;
+}
+
+.addRowCol {
+  width: 140px;
+}
+
+.addRowActions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.required {
   color: var(--red);
 }
 
@@ -116,33 +176,17 @@
   background: var(--surface-hover);
 }
 
-.btnDanger {
-  background: var(--red-light);
-  color: var(--red);
-  border: 1px solid var(--red-light);
-  padding: 6px 12px;
-  font-size: 12px;
-}
-
-.btnDanger:hover:not(:disabled) {
-  box-shadow: var(--shadow-sm);
-}
-
 .btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.csvRow {
+.csvPreviewSection {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.fileInput {
-  font-size: 13px;
-  color: var(--text-2);
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hint {
@@ -173,39 +217,100 @@
   margin: 8px 0 0 18px;
 }
 
-.tableWrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+.rosterLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
+.rosterTableWrapper {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.table th {
-  text-align: left;
-  padding: 12px 14px;
-  background: var(--surface-2);
+.rosterTable th,
+.rosterTable td {
+  height: 44px;
+  box-sizing: border-box;
+}
+
+.rosterTable th {
+  resize: horizontal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 64px;
+  max-width: 480px;
+}
+
+.enrolledCell {
   color: var(--text-2);
-  font-size: 11px;
+}
+
+.removeColumn {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.removeColumnHeader {
+  height: 44px;
+}
+
+.removeColumnRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  box-sizing: border-box;
+}
+
+.removeIconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--red-light);
+  border-radius: 50%;
+  background: var(--red-light);
+  color: var(--red);
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--border);
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 60ms ease, color 60ms ease;
 }
 
-.table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
+.removeIconButton:hover {
+  background: var(--red);
+  color: #fff;
 }
 
-.table tr:last-child td {
-  border-bottom: none;
+.removeIconButton[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translate(-50%, -6px);
+  background: var(--text);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease, visibility 0ms linear 100ms;
+  z-index: 20;
+}
+
+.removeIconButton[data-tooltip]:hover::before {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 100ms ease 120ms, visibility 0ms linear 120ms;
 }
 
 .emptyState {

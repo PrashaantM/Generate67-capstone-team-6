@@ -5,6 +5,7 @@ Endpoints under test:
     GET    /api/v1/offerings/{id}/roster
     POST   /api/v1/offerings/{id}/roster
     POST   /api/v1/offerings/{id}/roster/import
+    PATCH  /api/v1/offerings/{id}/roster/{student_id}
     DELETE /api/v1/offerings/{id}/roster/{student_id}
 """
 
@@ -422,6 +423,275 @@ class TestAddRosterEntry:
             )
 
         assert response.status_code == 404
+
+class TestUpdateRosterEntry:
+    def test_update_student_returns_200(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                return None
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            if "student_number, first_name, last_name, email FROM student" in query:
+                return {
+                    "student_number": "12345678",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                    "email": "ada@university.edu",
+                }
+            if "student_number = $1 AND student_id !=" in query:
+                return None
+            if "lower(email) = lower($1) AND student_id !=" in query:
+                return None
+            if "FROM offering_roster r" in query:
+                return {**ROSTER_ROW, "email": "ada.updated@university.edu"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"email": "ada.updated@university.edu"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        assert response.json()["email"] == "ada.updated@university.edu"
+
+    def test_update_rejects_archived_course(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                return {"created_by_user_id": 2, "course_status": "archived"}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"email": "ada.updated@university.edu"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Archived courses cannot be modified"
+
+    def test_update_missing_student_returns_404(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "offering_roster_id FROM offering_roster" in query:
+                return None
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"email": "ada.updated@university.edu"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+    def test_update_rejects_email_used_by_different_student(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                return None
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            if "student_number, first_name, last_name, email FROM student" in query:
+                return {
+                    "student_number": "12345678",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                    "email": "ada@university.edu",
+                }
+            if "lower(email) = lower($1) AND student_id !=" in query:
+                return {"student_id": 99}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"email": "grace@university.edu"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "different student" in response.json()["detail"]
+
+    def test_update_rejects_student_number_used_by_different_student(self, client):
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                return None
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            if "student_number, first_name, last_name, email FROM student" in query:
+                return {
+                    "student_number": "12345678",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                    "email": "ada@university.edu",
+                }
+            if "student_number = $1 AND student_id !=" in query:
+                return {"student_id": 99}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"student_number": "87654321"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "different student" in response.json()["detail"]
+
+    def test_update_rejects_non_8_digit_student_number(self, client):
+        response = client.patch(
+            "/api/v1/offerings/10/roster/5",
+            json={"student_number": "123"},
+            headers=INSTRUCTOR_HEADERS,
+        )
+        assert response.status_code == 422
+
+    def test_update_no_fields_returns_400(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 400
+
+    def test_other_instructor_update_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"first_name": "Grace"},
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+    def test_update_rejects_student_shared_with_other_instructor_offering(self, client):
+        """
+        Ada is enrolled on offering 10 (owned by instructor 2, the caller) and
+        also on offering 20 (owned by instructor 99). Because the `student`
+        row is shared globally, instructor 2 must not be able to edit Ada's
+        identity fields here, since that edit would also change what
+        instructor 99 sees on offering 20's roster.
+        """
+        mock_db = AsyncMock()
+
+        async def fetchrow_side(query, *args):
+            if "c.created_by_user_id != $2" in query:
+                # Ada (student_id=5) is also enrolled on offering 20, owned
+                # by a different instructor (99), so instructor 2 (the
+                # caller) must be blocked from editing her shared fields.
+                return {"?column?": 1}
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+
+                if requested_user_id != 2:
+                    return None
+
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "offering_roster_id FROM offering_roster" in query:
+                return {"offering_roster_id": 1}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/offerings/10/roster/5",
+                json={"first_name": "Grace"},
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert "another" in response.json()["detail"]
+
 
 class TestRemoveRosterEntry:
     def test_remove_student_returns_204(self, client):

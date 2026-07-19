@@ -194,12 +194,31 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.6rem 0.4rem;
+  padding: 0.2rem 0.4rem;
   border-bottom: 1px solid var(--border);
 }
 
 .rosterRow:last-child {
   border-bottom: none;
+}
+
+.rosterInfoButton {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 0.4rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: background-color 140ms ease;
+}
+
+.rosterInfoButton:hover {
+  background: var(--surface-hover);
 }
 
 .rosterName {
@@ -212,6 +231,74 @@
   color: var(--text-3);
   font-size: 0.8rem;
   margin-top: 2px;
+}
+
+/* ── student info popover ── */
+
+.studentPopover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.studentPopoverHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.studentPopoverHeader h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.studentPopoverHeader h3 input {
+  width: auto;
+  min-width: 4rem;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.studentPopoverClose {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+}
+
+.studentPopoverClose:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.studentPopoverList {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.studentPopoverList dt {
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.studentPopoverList dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 /* ── question banks / exams link lists ── */

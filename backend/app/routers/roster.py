@@ -20,16 +20,19 @@ from app.schemas.roster import (
     STUDENT_NUMBER_PATTERN,
     RosterEntryCreate,
     RosterEntryResponse,
+    RosterEntryUpdate,
     RosterImportResponse,
     RosterImportRowError,
 )
 from app.services.roster_enrollment import (
     RosterEnrollmentConflictError,
     StudentEnrollmentInput,
+    StudentUpdateInput,
     enroll_student,
     ensure_student_can_leave_roster,
     enrollment_conflict_http,
     import_enrollment_rows,
+    update_student,
     validate_enrollment_rows,
 )
 
@@ -412,6 +415,63 @@ async def import_roster_csv(
         added = await _import_rows(db, offering_id, rows)
 
     return RosterImportResponse(added=added, errors=[])
+
+
+@router.patch(
+    "/{offering_id}/roster/{student_id}",
+    response_model=RosterEntryResponse,
+)
+async def update_roster_entry(
+    offering_id: int,
+    student_id: int,
+    payload: RosterEntryUpdate,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    await _require_offering_owner(db, offering_id, current_user, require_active=True)
+
+    update_fields = payload.model_dump(exclude_unset=True)
+    if not update_fields:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No fields provided to update",
+        )
+
+    try:
+        await update_student(
+            db,
+            offering_id,
+            student_id,
+            int(current_user["sub"]),
+            StudentUpdateInput(
+                student_number=payload.student_number,
+                first_name=payload.first_name,
+                last_name=payload.last_name,
+                email=str(payload.email) if payload.email is not None else None,
+            ),
+        )
+    except RosterEnrollmentConflictError as exc:
+        raise enrollment_conflict_http(exc) from exc
+
+    row = await db.fetchrow(
+        """
+        SELECT
+            r.offering_roster_id,
+            r.offering_id,
+            s.student_id,
+            s.student_number,
+            s.first_name,
+            s.last_name,
+            s.email,
+            r.enrolled_at
+        FROM offering_roster r
+        JOIN student s ON s.student_id = r.student_id
+        WHERE r.offering_id = $1 AND r.student_id = $2
+        """,
+        offering_id,
+        student_id,
+    )
+    return _row_to_response(row)
 
 
 @router.delete("/{offering_id}/roster/{student_id}", status_code=status.HTTP_204_NO_CONTENT)

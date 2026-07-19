@@ -1,13 +1,13 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
-import { fetchRoster, removeRosterStudent } from '../api/roster'
+import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams } from '../api/client'
 
@@ -24,6 +24,7 @@ vi.mock('../api/roster', () => ({
   fetchRoster: vi.fn(),
   addRosterStudent: vi.fn(),
   removeRosterStudent: vi.fn(),
+  updateRosterStudent: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -352,6 +353,111 @@ describe('CourseDetail roster deletion', () => {
 
     await screen.findByText('Max Oberhellman')
     expect(screen.queryByRole('button', { name: 'Remove Max Oberhellman' })).not.toBeInTheDocument()
+  })
+})
+
+describe('CourseDetail student info popover', () => {
+  const STUDENT = {
+    offering_roster_id: 1,
+    student_id: 55,
+    first_name: 'Max',
+    last_name: 'Oberhellman',
+    student_number: '12345678',
+    email: 'max@example.com',
+    enrolled_at: '2026-01-15T00:00:00Z',
+  }
+
+  it('shows the student\'s info in a popover when their row is clicked', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: /^Max Oberhellman/ }))
+
+    const popover = await screen.findByRole('dialog')
+    expect(within(popover).getByText('12345678')).toBeInTheDocument()
+    expect(within(popover).getByText('max@example.com')).toBeInTheDocument()
+  })
+
+  it('does not render a backdrop, so other page controls stay clickable', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: /^Max Oberhellman/ }))
+    await screen.findByRole('dialog')
+
+    expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove Max Oberhellman' }))
+    await waitFor(() => {
+      expect(removeRosterStudent).toHaveBeenCalledWith(10, 55)
+    })
+  })
+
+  it('closes the popover when its close button is clicked', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: /^Max Oberhellman/ }))
+    await screen.findByRole('dialog')
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the popover when clicking outside of it', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: /^Max Oberhellman/ }))
+    await screen.findByRole('dialog')
+
+    await user.click(document.body)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows a fallback error message through rosterError when an inline field update is rejected', async () => {
+    const user = userEvent.setup()
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchRoster.mockResolvedValue([STUDENT])
+    updateRosterStudent.mockRejectedValue(new Error('network error'))
+
+    renderCourseDetail()
+
+    await screen.findByText('Max Oberhellman')
+    await user.click(screen.getByRole('button', { name: /^Max Oberhellman/ }))
+    const popover = await screen.findByRole('dialog')
+
+    const emailField = within(popover).getByText('max@example.com')
+    await user.dblClick(emailField)
+    const emailInput = within(popover).getByRole('textbox', { name: 'Email' })
+    await user.clear(emailInput)
+    await user.type(emailInput, 'new@example.com')
+    await user.tab()
+
+    expect(await screen.findByText('Failed to update student.')).toBeInTheDocument()
+    expect(updateRosterStudent).toHaveBeenCalledWith(10, 55, { email: 'new@example.com' })
+    // The field stays open for retry since EditableText keeps editing on a rejected save.
+    expect(within(popover).getByRole('textbox', { name: 'Email' })).toBeInTheDocument()
   })
 })
 

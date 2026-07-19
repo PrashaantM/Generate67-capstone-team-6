@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import Papa from 'papaparse'
 import {
   archiveQuestion,
   createQuestion,
@@ -12,6 +13,11 @@ import { fetchCourseOfferings } from '../api/courses'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionTags from '../components/questions/QuestionTags'
 import { useSetPageMeta } from '../components/Layout'
+import CsvImportPanel from '../components/common/CsvImportPanel'
+import CsvPreviewTable from '../components/common/CsvPreviewTable'
+import CsvValidationSummary from '../components/common/CsvValidationSummary'
+import Modal from '../components/common/Modal'
+import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
 function getErrorMessage (error) {
@@ -75,9 +81,11 @@ export default function QuestionBankDetailPage () {
   const [editingQuestion, setEditingQuestion] = useState(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [csvFile, setCsvFile] = useState(null)
+  const [csvPreview, setCsvPreview] = useState(null)
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
-  const fileInputRef = useRef(null)
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
@@ -135,6 +143,7 @@ export default function QuestionBankDetailPage () {
     setError('')
     setSuccess('')
     setImportErrors([])
+    setImportOpen(false)
     setFormOpen(true)
   }
 
@@ -143,6 +152,7 @@ export default function QuestionBankDetailPage () {
     setError('')
     setSuccess('')
     setImportErrors([])
+    setImportOpen(false)
     setFormOpen(true)
   }
 
@@ -205,21 +215,54 @@ export default function QuestionBankDetailPage () {
     }
   }
 
-  function openImportPicker () {
+  function openImportPanel () {
     setImportErrors([])
     setError('')
     setSuccess('')
-    fileInputRef.current?.click()
+    setFormOpen(false)
+    setEditingQuestion(null)
+    setImportOpen(true)
   }
 
-  async function handleFileSelected (event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  function closeImportPanel () {
+    if (importing) return
+    setImportOpen(false)
+    setCsvFile(null)
+    setCsvPreview(null)
+    setImportErrors([])
+  }
 
-    if (!file) {
-      setImportErrors([{ row: 0, message: 'Choose a CSV file first.' }])
-      return
-    }
+  function handleCsvFileSelect (file) {
+    setCsvFile(file)
+    setImportErrors([])
+    setError('')
+    setSuccess('')
+    Papa.parse(file, {
+      header: false,
+      skipEmptyLines: true,
+      complete: (results) => {
+        const [headerRow, ...dataRows] = results.data
+        const headers = headerRow || []
+        const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
+        setCsvPreview({
+          headers,
+          rows,
+          totalRowCount: rows.length,
+        })
+      },
+      error: () => setCsvPreview(null),
+    })
+  }
+
+  function handleCsvRemoveFile () {
+    setCsvFile(null)
+    setCsvPreview(null)
+    setImportErrors([])
+  }
+
+  async function handleImportSubmit (event) {
+    event.preventDefault()
+    if (!csvFile || hasBlockingCsvErrors) return
 
     setImporting(true)
     setImportErrors([])
@@ -227,8 +270,12 @@ export default function QuestionBankDetailPage () {
     setSuccess('')
 
     try {
-      const result = await importQuestionsCsv(bankId, file)
-      setSuccess(`Imported ${result.added} question(s).`)
+      const result = await importQuestionsCsv(bankId, csvFile)
+      const rejected = csvPreview ? csvPreview.totalRowCount - result.added : 0
+      setSuccess(`Imported ${result.added} question(s), ${rejected} rejected.`)
+      setImportOpen(false)
+      setCsvFile(null)
+      setCsvPreview(null)
       await loadQuestions()
     } catch (requestError) {
       const data = requestError.response?.data
@@ -255,6 +302,18 @@ export default function QuestionBankDetailPage () {
       setImporting(false)
     }
   }
+
+  const csvStructuralChecks = useMemo(
+    () => (csvPreview ? buildQuestionStructuralChecks(csvPreview.headers, csvPreview.totalRowCount) : []),
+    [csvPreview]
+  )
+  const csvRowResults = useMemo(
+    () => (csvPreview ? validateQuestionRows(csvPreview.rows, csvPreview.headers) : []),
+    [csvPreview]
+  )
+  const hasBlockingCsvErrors =
+    csvStructuralChecks.some((check) => !check.ok) ||
+    csvRowResults.some((row) => row.errors.length > 0)
 
   return (
     <div className={styles.page}>
@@ -294,22 +353,13 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              aria-label="question import file"
-              className={styles.hiddenFileInput}
-              disabled={!validBankId || importing}
-              onChange={handleFileSelected}
-            />
             <button
               type="button"
               className={styles.secondary}
-              onClick={openImportPicker}
-              disabled={!validBankId || importing || saving}
+              onClick={openImportPanel}
+              disabled={!validBankId || saving}
             >
-              {importing ? 'Importing…' : 'Import Question'}
+              Import CSV File
             </button>
             <span className={styles.importHint}>
               Supports CSV
@@ -318,9 +368,9 @@ export default function QuestionBankDetailPage () {
               type="button"
               className={styles.primary}
               onClick={openCreateForm}
-              disabled={!validBankId || saving || importing}
+              disabled={!validBankId || saving}
             >
-              Create Question
+              New Question
             </button>
           </div>
         )}
@@ -338,19 +388,53 @@ export default function QuestionBankDetailPage () {
         </p>
       )}
 
-      {!formOpen && importErrors.length > 0 && (
-        <div className={styles.importError} role="alert">
-          <strong>Import validation failed:</strong>
-          <ul className={styles.errorList}>
-            {importErrors.map((importError) => (
-              <li key={`${importError.row}-${importError.message}`}>
-                {importError.row > 0 ? `Row ${importError.row}: ` : ''}
-                {importError.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Modal
+        open={importOpen}
+        onClose={closeImportPanel}
+        title="Import Questions CSV File"
+        wide
+      >
+        <p className={styles.importHint}>
+          Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct.
+        </p>
+        <CsvImportPanel
+          fileInputId="question-csv-input"
+          fileInputLabel="Question import CSV file"
+          file={csvFile}
+          onFileSelect={handleCsvFileSelect}
+          onRemoveFile={handleCsvRemoveFile}
+          onSubmit={handleImportSubmit}
+          submitting={importing}
+          submitLabel="Import Questions"
+          canSubmit={!hasBlockingCsvErrors}
+        >
+          {csvPreview && (
+            <div className={styles.csvPreviewSection}>
+              <CsvPreviewTable
+                headers={csvPreview.headers}
+                rows={csvPreview.rows}
+                totalRowCount={csvPreview.totalRowCount}
+                maxRows={csvPreview.rows.length}
+                rowMeta={csvRowResults}
+              />
+              <CsvValidationSummary checks={csvStructuralChecks} />
+            </div>
+          )}
+        </CsvImportPanel>
+        {importErrors.length > 0 && (
+          <div className={styles.importError} role="alert">
+            <strong>Import validation failed:</strong>
+            <ul className={styles.errorList}>
+              {importErrors.map((importError) => (
+                <li key={`${importError.row}-${importError.message}`}>
+                  {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                  {importError.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Modal>
 
       {formOpen && (
         <div className={styles.formSection}>

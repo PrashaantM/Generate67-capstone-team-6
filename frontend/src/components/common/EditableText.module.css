@@ -1,0 +1,74 @@
+.display {
+  cursor: default;
+}
+
+.editable {
+  cursor: text;
+  border-radius: var(--radius-sm);
+  position: relative;
+  transition: background-color 60ms ease;
+}
+
+.editable:hover {
+  background: var(--surface-2);
+}
+
+.editable::after {
+  content: '✎';
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  font-size: 1.25em;
+  line-height: 1;
+  color: var(--text-3);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.editable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.editable[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translate(-50%, -4px);
+  background: var(--text);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease, visibility 0ms linear 100ms;
+  z-index: 20;
+}
+
+.editable[data-tooltip]:hover::before {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 100ms ease 120ms, visibility 0ms linear 120ms;
+}
+
+.editingCell {
+  padding: 0.3rem 0.5rem !important;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: inherit;
+  color: var(--text);
+  background: var(--surface);
+  outline: none;
+}
