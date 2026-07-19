@@ -178,8 +178,16 @@ export function updateExam (examId, payload) {
   return client.patch(`/exams/${examId}`, payload)
 }
 
-export function duplicateExam (examId) {
-  return client.post(`/exams/${examId}/duplicate`)
+export function duplicateExam (examId, options = {}) {
+  return client.post(`/exams/${examId}/duplicate`, options)
+}
+
+export function unarchiveExam (examId) {
+  return client.post(`/exams/${examId}/unarchive`)
+}
+
+export function createBlankExam (offeringId) {
+  return client.post('/exams/blank', { offering_id: offeringId })
 }
 
 export function fetchVariants (examId) {

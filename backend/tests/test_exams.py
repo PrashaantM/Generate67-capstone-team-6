@@ -45,6 +45,7 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
         "instructions": "Answer all questions.",
         "total_marks": 100.0,
         "status": "draft",
+        "previous_status": None,
         "created_at": datetime(2026, 6, 8, 12, 0, 0),
         "course_status": "active",
     }
@@ -591,6 +592,35 @@ def test_archived_exam_cannot_be_updated(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Archived exams cannot be modified"
+
+
+def test_unarchive_restores_previous_status(client):
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "finalized"
+
+    restored = _sample_exam_row(1)
+    restored["status"] = "finalized"
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [archived, restored]
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "finalized"
+
+
+def test_unarchive_rejects_non_archived_exam(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only archived exams can be unarchived"
 
 def test_list_exams_supports_course_reverse_lookup(client):
     mock_db = _make_mock_db(fetch_return=[_sample_exam_list_row(1)])

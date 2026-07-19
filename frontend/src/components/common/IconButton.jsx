@@ -7,6 +7,7 @@ const ICONS = {
   upload: 'M10 13V3m0 0L6 7m4-4l4 4M4 15v1a2 2 0 002 2h8a2 2 0 002-2v-1',
   analytics: 'M4 16V9m4 7V4m4 12v-6m4 6V7',
   archive: 'M3 5h14v3H3V5zm1 3h12v8a1 1 0 01-1 1H5a1 1 0 01-1-1V8zm4 3h4',
+  unarchive: 'M3 5h14v3H3V5zm1 3h12v8a1 1 0 01-1 1H5a1 1 0 01-1-1V8zm3 6l3-3 3 3M10 11v5',
   remove: 'M4 6h12M8 6V4a1 1 0 011-1h2a1 1 0 011 1v2m4 0l-.7 10.1a1 1 0 01-1 .9H6.7a1 1 0 01-1-.9L5 6h10z',
   edit: 'M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z M11.5 5.5l3 3',
 }

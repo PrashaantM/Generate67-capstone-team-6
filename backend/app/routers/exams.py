@@ -42,6 +42,7 @@ _EXAM_OWNER_SELECT = """
         e.instructions,
         e.total_marks,
         e.status,
+        e.previous_status,
         e.created_at,
         c.status AS course_status
     FROM exam e
@@ -597,6 +598,8 @@ async def update_exam(
             exam_id,
         )
 
+    archiving = "status" in fields_set and exam_update.status == "archived"
+
     row = await db.fetchrow(
         """
         UPDATE exam
@@ -620,6 +623,10 @@ async def update_exam(
             status = CASE
                 WHEN $9::boolean THEN $10::text
                 ELSE status
+            END,
+            previous_status = CASE
+                WHEN $13::boolean THEN $14::text
+                ELSE previous_status
             END
         WHERE exam_id = $11 AND created_by_user_id = $12
         RETURNING
@@ -645,6 +652,8 @@ async def update_exam(
         exam_update.status,
         exam_id,
         user_id,
+        archiving,
+        existing_exam["status"],
     )
 
     if not row:
@@ -660,6 +669,63 @@ async def update_exam(
             target_id=row["exam_id"],
             target_label=row["exam_title"],
         )
+
+    return dict(row)
+
+
+@router.post("/{exam_id}/unarchive", response_model=ExamResponse)
+async def unarchive_exam(
+    exam_id: int,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Restore an archived exam to the status it held before archiving.
+    """
+    user_id = int(current_user["sub"])
+    existing_exam = await _require_owned_exam(db, exam_id, current_user)
+
+    if existing_exam["status"] != "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only archived exams can be unarchived",
+        )
+
+    restored_status = existing_exam["previous_status"] or "draft"
+
+    row = await db.fetchrow(
+        """
+        UPDATE exam
+        SET status = $1, previous_status = NULL
+        WHERE exam_id = $2 AND created_by_user_id = $3
+        RETURNING
+            exam_id,
+            offering_id,
+            created_by_user_id,
+            exam_title,
+            exam_date,
+            instructions,
+            total_marks,
+            status,
+            created_at
+        """,
+        restored_status,
+        exam_id,
+        user_id,
+    )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
+
+    await write_audit_log(
+        db,
+        action="exam.unarchive",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=row["exam_id"],
+        target_label=row["exam_title"],
+    )
 
     return dict(row)
 

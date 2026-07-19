@@ -4,6 +4,7 @@ import {
   duplicateExam,
   fetchExams,
   getBackendErrorMessage,
+  unarchiveExam,
   updateExam,
 } from '../api/client'
 import styles from './ExamListView.module.css'
@@ -69,7 +70,9 @@ export default function ExamListView () {
   const filteredExams = useMemo(() => {
     return exams.filter(exam => {
       const matchesStatus =
-        statusFilter === 'all' || exam.status === statusFilter
+        exam.status === 'archived'
+          ? statusFilter === 'archived'
+          : statusFilter === 'all' || exam.status === statusFilter
 
       const matchesCourse =
         courseFilter === 'all' || String(exam.course_id) === courseFilter
@@ -195,6 +198,24 @@ export default function ExamListView () {
       await loadExams()
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Unable to archive this exam. Please try again.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleUnarchive (examId) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await unarchiveExam(examId)
+      setSuccess('Exam unarchived successfully.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to unarchive this exam. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -333,16 +354,18 @@ export default function ExamListView () {
 
                   <tbody>
                     {filteredExams.map((exam, index) => (
-                      <tr key={exam.exam_id}>
+                      <tr
+                        key={exam.exam_id}
+                        className={styles.clickableRow}
+                        tabIndex={0}
+                        onClick={() => navigate(`/exams/${exam.exam_id}`)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') navigate(`/exams/${exam.exam_id}`)
+                        }}
+                      >
                         <td className={styles.serialCell}>{index + 1}</td>
                         <td>
-                          <button
-                            type="button"
-                            className={styles.examRowButton}
-                            onClick={() => navigate(`/exams/${exam.exam_id}`)}
-                          >
-                            {exam.exam_title}
-                          </button>
+                          <span className={styles.examTitle}>{exam.exam_title}</span>
                         </td>
                         <td className={styles.fixedCell}>{formatDate(exam.exam_date)}</td>
                         <td className={styles.fixedCell}>{formatMarks(exam.total_marks)}</td>
@@ -350,8 +373,8 @@ export default function ExamListView () {
                         <td>
                           <div className={styles.courseCell}>
                             <div className={styles.courseName}>
-                              {exam.course_name}
-                              {exam.course_code ? <span className={styles.courseCode}> ({exam.course_code})</span> : null}
+                              {exam.course_code}
+                              {exam.course_name ? <span className={styles.courseCode}> ({exam.course_name})</span> : null}
                             </div>
                             <div className={styles.bankChips}>
                               {(exam.banks || []).length === 0 ? (
@@ -364,49 +387,61 @@ export default function ExamListView () {
                             </div>
                           </div>
                         </td>
-                        <td className={styles.fixedCell}>
+                        <td className={styles.fixedCell} onClick={(event) => event.stopPropagation()}>
                           <StatusBadge status={exam.status} />
                         </td>
-                        <td className={`${styles.actionsCell} ${styles.fixedCell}`}>
+                        <td
+                          className={`${styles.actionsCell} ${styles.fixedCell}`}
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <div className={styles.actionsRow}>
-                            <IconButton
-                              icon="duplicate"
-                              label="Duplicate"
-                              disabled={saving}
-                              onClick={() => handleDuplicate(exam.exam_id)}
-                            />
-                            {exam.status === 'draft' && (
+                            {exam.status === 'archived' ? (
                               <IconButton
-                                icon="finalize"
-                                label="Finalize"
+                                icon="unarchive"
+                                label="Unarchive"
                                 disabled={saving}
-                                onClick={() => handleFinalize(exam.exam_id)}
+                                onClick={() => handleUnarchive(exam.exam_id)}
                               />
-                            )}
-                            {exam.status === 'finalized' && (
-                              <IconButton
-                                icon="upload"
-                                label="Upload Results"
-                                disabled={saving}
-                                onClick={() => handleUploadResults(exam)}
-                              />
-                            )}
-                            {exam.status === 'results_uploaded' && (
-                              <IconButton
-                                icon="analytics"
-                                label="View Analytics"
-                                disabled={saving}
-                                onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
-                              />
-                            )}
-                            {exam.status !== 'archived' && (
-                              <IconButton
-                                icon="archive"
-                                label="Archive"
-                                danger
-                                disabled={saving}
-                                onClick={() => handleArchive(exam.exam_id)}
-                              />
+                            ) : (
+                              <>
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicate(exam.exam_id)}
+                                />
+                                {exam.status === 'draft' && (
+                                  <IconButton
+                                    icon="finalize"
+                                    label="Finalize"
+                                    disabled={saving}
+                                    onClick={() => handleFinalize(exam.exam_id)}
+                                  />
+                                )}
+                                {exam.status === 'finalized' && (
+                                  <IconButton
+                                    icon="upload"
+                                    label="Upload Results"
+                                    disabled={saving}
+                                    onClick={() => handleUploadResults(exam)}
+                                  />
+                                )}
+                                {exam.status === 'results_uploaded' && (
+                                  <IconButton
+                                    icon="analytics"
+                                    label="View Analytics"
+                                    disabled={saving}
+                                    onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                                  />
+                                )}
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
                             )}
                           </div>
                         </td>
