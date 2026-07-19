@@ -442,7 +442,7 @@ describe('ExamAutoGenerationPanel', () => {
       })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Generate exam draft' })
+      await screen.findByRole('button', { name: 'Generate exam draft' })
     ).toBeDisabled()
     expect(onError).toHaveBeenCalledWith('Unable to load auto-generation settings.')
   })
