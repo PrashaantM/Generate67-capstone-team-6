@@ -8,7 +8,13 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.results import ResultImportResponse, ResultUploadHistoryItem
+from app.schemas.results import (
+    ResultImportIssue,
+    ResultImportResponse,
+    ResultUploadHistoryItem,
+    build_validation_summary,
+    validation_failure_detail,
+)
 from app.services.audit_log import write_audit_log
 from app.services.exam_history_lock import lock_exam_history
 
@@ -36,24 +42,41 @@ def _question_number(column_name: str) -> int:
     return int(column_name.lower().replace("q", ""))
 
 
+def _raise_validation_failure(
+    message: str,
+    *,
+    rows_total: int = 0,
+    issues: list[ResultImportIssue] | None = None,
+) -> None:
+    summary = build_validation_summary(
+        rows_total=rows_total,
+        rows_accepted=0,
+        issues=issues or [
+            ResultImportIssue(
+                severity="error",
+                code="validation_failed",
+                message=message,
+            )
+        ],
+    )
+    raise HTTPException(
+        status_code=400,
+        detail=validation_failure_detail(message, summary),
+    )
+
+
 def _read_csv_rows(
     file_contents: bytes,
 ) -> tuple[list[dict[str, str]], list[str]]:
     try:
         decoded = file_contents.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV file is not valid UTF-8.",
-        )
+        _raise_validation_failure("CSV file is not valid UTF-8.")
 
     reader = csv.DictReader(StringIO(decoded))
 
     if not reader.fieldnames:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV is missing headers.",
-        )
+        _raise_validation_failure("CSV is missing headers.")
 
     normalized_headers = [
         (header or "").strip().lower()
@@ -61,10 +84,7 @@ def _read_csv_rows(
     ]
 
     if any(not header for header in normalized_headers):
-        raise HTTPException(
-            status_code=400,
-            detail="CSV contains a blank column header.",
-        )
+        _raise_validation_failure("CSV contains a blank column header.")
 
     duplicate_headers = sorted(
         {
@@ -74,21 +94,17 @@ def _read_csv_rows(
         }
     )
     if duplicate_headers:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "CSV contains duplicate columns: "
-                f"{', '.join(duplicate_headers)}"
-            ),
+        _raise_validation_failure(
+            "CSV contains duplicate columns: "
+            f"{', '.join(duplicate_headers)}"
         )
 
     reader.fieldnames = normalized_headers
 
     missing = REQUIRED_COLUMNS - set(normalized_headers)
     if missing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"CSV missing required columns: {', '.join(sorted(missing))}",
+        _raise_validation_failure(
+            f"CSV missing required columns: {', '.join(sorted(missing))}"
         )
 
     question_columns = [
@@ -98,9 +114,8 @@ def _read_csv_rows(
     ]
 
     if not question_columns:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV must include question columns such as q1, q2, q3.",
+        _raise_validation_failure(
+            "CSV must include question columns such as q1, q2, q3."
         )
 
     unexpected_columns = sorted(
@@ -111,12 +126,9 @@ def _read_csv_rows(
         and column not in question_columns
     )
     if unexpected_columns:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "CSV contains unexpected columns: "
-                f"{', '.join(unexpected_columns)}"
-            ),
+        _raise_validation_failure(
+            "CSV contains unexpected columns: "
+            f"{', '.join(unexpected_columns)}"
         )
 
     question_columns.sort(key=_question_number)
@@ -127,59 +139,85 @@ def _read_csv_rows(
     expected_numbers = list(range(1, max(question_numbers) + 1))
 
     if question_numbers != expected_numbers:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Question columns must be contiguous and start at q1. "
-                f"Received: {', '.join(question_columns)}."
-            ),
+        _raise_validation_failure(
+            "Question columns must be contiguous and start at q1. "
+            f"Received: {', '.join(question_columns)}."
         )
 
     rows = list(reader)
 
     if not rows:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV file has no student rows.",
-        )
+        _raise_validation_failure("CSV file has no student rows.")
 
     seen_student_numbers: set[str] = set()
+    issues: list[ResultImportIssue] = []
 
     for row_number, row in enumerate(rows, start=2):
         if None in row:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Row {row_number}: CSV row contains more values "
-                    "than the header defines."
-                ),
+            issues.append(
+                ResultImportIssue(
+                    row=row_number,
+                    severity="error",
+                    code="malformed_row",
+                    message=(
+                        f"Row {row_number}: CSV row contains more values "
+                        "than the header defines."
+                    ),
+                )
             )
+            continue
 
         for column in REQUIRED_COLUMNS:
             if not (row.get(column) or "").strip():
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Row {row_number}: Missing required field: {column}.",
+                issues.append(
+                    ResultImportIssue(
+                        row=row_number,
+                        severity="error",
+                        code="missing_required_field",
+                        message=(
+                            f"Row {row_number}: Missing required field: "
+                            f"{column}."
+                        ),
+                    )
                 )
 
-        student_number = row["student_number"].strip()
-        if student_number in seen_student_numbers:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Row {row_number}: Duplicate student_number "
-                    f"{student_number} in this upload."
-                ),
-            )
-        seen_student_numbers.add(student_number)
+        student_number = (row.get("student_number") or "").strip()
+        if student_number:
+            if student_number in seen_student_numbers:
+                issues.append(
+                    ResultImportIssue(
+                        row=row_number,
+                        severity="error",
+                        code="duplicate_student_number",
+                        message=(
+                            f"Row {row_number}: Duplicate student_number "
+                            f"{student_number} in this upload."
+                        ),
+                    )
+                )
+            else:
+                seen_student_numbers.add(student_number)
 
-        try:
-            _EMAIL_VALIDATOR.validate_python(row["email"].strip())
-        except ValidationError:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Row {row_number}: Invalid email address.",
-            )
+        email = (row.get("email") or "").strip()
+        if email:
+            try:
+                _EMAIL_VALIDATOR.validate_python(email)
+            except ValidationError:
+                issues.append(
+                    ResultImportIssue(
+                        row=row_number,
+                        severity="error",
+                        code="invalid_email",
+                        message=f"Row {row_number}: Invalid email address.",
+                    )
+                )
+
+    if issues:
+        _raise_validation_failure(
+            "Results CSV validation failed.",
+            rows_total=len(rows),
+            issues=issues,
+        )
 
     return rows, question_columns
 
@@ -550,10 +588,7 @@ async def upload_exam_results(
     db: Any = Depends(get_db),
 ):
     if not file.filename or not file.filename.endswith(".csv"):
-        raise HTTPException(
-            status_code=400,
-            detail="Only CSV files are supported.",
-        )
+        _raise_validation_failure("Only CSV files are supported.")
 
     instructor_id = int(current_user["sub"])
 
@@ -569,6 +604,7 @@ async def upload_exam_results(
 
     students_imported = 0
     responses_imported = 0
+    issues: list[ResultImportIssue] = []
 
     upload = None
     processed_upload = None
@@ -711,6 +747,19 @@ async def upload_exam_results(
                             (row.get(column) or "").strip().upper()
                         )
                         question_number = _question_number(column)
+
+                        if not selected_label:
+                            issues.append(
+                                ResultImportIssue(
+                                    row=row_number,
+                                    severity="warning",
+                                    code="incomplete_scan",
+                                    message=(
+                                        f"Row {row_number}: Incomplete scan — "
+                                        f"{column} has no selected answer."
+                                    ),
+                                )
+                            )
 
                         selected_answer = await _find_selected_answer(
                             db,
@@ -858,6 +907,40 @@ async def upload_exam_results(
                 )
 
     if processing_error is not None:
+        detail = processing_error.detail
+        if isinstance(detail, str):
+            row_match = None
+            if detail.startswith("Row "):
+                try:
+                    row_match = int(detail.split(":", 1)[0].removeprefix("Row ").strip())
+                except ValueError:
+                    row_match = None
+
+            code = "import_error"
+            lowered = detail.lower()
+            if "roster" in lowered or "student" in lowered:
+                code = "unrecognized_student"
+            elif "variant" in lowered or "generation" in lowered:
+                code = "variant_mismatch"
+            elif "already has" in lowered:
+                code = "duplicate_result"
+
+            summary = build_validation_summary(
+                rows_total=len(rows),
+                rows_accepted=0,
+                issues=[
+                    ResultImportIssue(
+                        row=row_match,
+                        severity="error",
+                        code=code,
+                        message=detail,
+                    )
+                ],
+            )
+            raise HTTPException(
+                status_code=processing_error.status_code,
+                detail=validation_failure_detail(detail, summary),
+            )
         raise processing_error
 
     if upload is None or processed_upload is None:
@@ -871,6 +954,11 @@ async def upload_exam_results(
         students_imported=students_imported,
         responses_imported=responses_imported,
         analyze_url=f"/exams/{exam_id}/analysis",
+        validation_summary=build_validation_summary(
+            rows_total=len(rows),
+            rows_accepted=students_imported,
+            issues=issues,
+        ),
     )
 
 
