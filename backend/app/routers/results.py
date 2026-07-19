@@ -213,8 +213,13 @@ def _read_csv_rows(
                 )
 
     if issues:
+        message = (
+            issues[0].message
+            if len(issues) == 1
+            else "Results CSV validation failed."
+        )
         _raise_validation_failure(
-            "Results CSV validation failed.",
+            message,
             rows_total=len(rows),
             issues=issues,
         )
