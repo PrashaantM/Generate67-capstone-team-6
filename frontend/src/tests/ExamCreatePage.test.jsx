@@ -100,6 +100,13 @@ function renderPage (initialPath = '/exams/new') {
   )
 }
 
+function enterMinimumValidExamDate () {
+  const dateInput = screen.getByLabelText(/Exam Date/)
+  const minimumDate = dateInput.getAttribute('min')
+  fireEvent.change(dateInput, { target: { value: minimumDate } })
+  return minimumDate
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   fetchExams.mockResolvedValue({ data: exams })
@@ -158,9 +165,7 @@ it('selects the offering from the query context instead of the default latest of
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'Context Exam' },
   })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-20' },
-  })
+  enterMinimumValidExamDate()
 
   fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
 
@@ -191,9 +196,7 @@ it('creates first exam when instructor has no existing exams', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'First Exam' },
   })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-20' },
-  })
+  enterMinimumValidExamDate()
 
   fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
 
@@ -213,9 +216,7 @@ it('creates draft exam from metadata and navigates to builder', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'COSC 499 Final Draft' },
   })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-20' },
-  })
+  const examDate = enterMinimumValidExamDate()
   fireEvent.change(screen.getByLabelText(/Target Total Marks/), {
     target: { value: '10' },
   })
@@ -229,7 +230,7 @@ it('creates draft exam from metadata and navigates to builder', async () => {
     expect(createExam).toHaveBeenCalledWith({
       offering_id: 33,
       exam_title: 'COSC 499 Final Draft',
-      exam_date: '2026-07-20',
+      exam_date: examDate,
       instructions: 'Answer all questions.',
       total_marks: 10,
     })
@@ -254,9 +255,7 @@ it('shows backend validation message when exam creation fails', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'Feature 11 Demo Exam' },
   })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-20' },
-  })
+  enterMinimumValidExamDate()
 
   fireEvent.click(screen.getByRole('button', { name: 'Create Draft and Build' }))
 
@@ -337,16 +336,14 @@ it('edits existing exam metadata and stays in the edit workflow', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'Updated Metadata Exam' },
   })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-20' },
-  })
+  const examDate = enterMinimumValidExamDate()
 
   fireEvent.click(screen.getByRole('button', { name: 'Save Metadata' }))
 
   await waitFor(() => {
     expect(updateExam).toHaveBeenCalledWith('36', expect.objectContaining({
       exam_title: 'Updated Metadata Exam',
-      exam_date: '2026-07-20',
+      exam_date: examDate,
     }))
     expect(updateExam.mock.calls[0][1]).not.toHaveProperty('offering_id')
   })
@@ -384,9 +381,7 @@ it('shows backend validation message when exam update fails', async () => {
   fireEvent.change(screen.getByLabelText(/Exam Title/), {
     target: { value: 'Archived Exam' },
   })
-  fireEvent.change(screen.getByLabelText(/Exam Date/), {
-    target: { value: '2026-07-20' },
-  })
+  enterMinimumValidExamDate()
 
   fireEvent.click(screen.getByRole('button', { name: 'Save Metadata' }))
 
