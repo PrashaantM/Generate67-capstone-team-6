@@ -361,7 +361,7 @@ async def _find_variant(
     if variant_id is not None:
         variant = await db.fetchrow(
             """
-            SELECT variant_id
+            SELECT variant_id, variant_label, generation_id
             FROM exam_variant
             WHERE variant_id = $1
               AND exam_id = $2
@@ -377,6 +377,30 @@ async def _find_variant(
                     f"Variant id {variant_id} does not exist for this exam."
                 ),
             )
+
+        if variant["variant_label"] != variant_label:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Row {row_number}: Variant id {variant_id} belongs to "
+                    f"variant label {variant['variant_label']}, not "
+                    f"{variant_label}."
+                ),
+            )
+
+        if (
+            generation_id is not None
+            and variant["generation_id"] != generation_id
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Row {row_number}: Variant id {variant_id} belongs to "
+                    f"generation {variant['generation_id']}, not "
+                    f"{generation_id}."
+                ),
+            )
+
         return variant
 
     if generation_id is not None:

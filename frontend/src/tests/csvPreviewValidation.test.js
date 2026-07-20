@@ -31,4 +31,23 @@ describe('validateCsvPreview', () => {
     const questionCheck = checks.find(check => check.message.includes('question column'))
     expect(questionCheck.ok).toBe(false)
   })
+
+  it('explains when a label-only import is supported', () => {
+    const checks = validateCsvPreview(VALID_HEADERS, 2)
+    expect(checks.at(-1).message).toMatch(/unique across generations/)
+  })
+
+  it('explains generation and unique variant identifiers', () => {
+    const generationChecks = validateCsvPreview(
+      [...VALID_HEADERS, 'generation_id'],
+      2
+    )
+    const variantChecks = validateCsvPreview(
+      [...VALID_HEADERS, 'variant_id'],
+      2
+    )
+
+    expect(generationChecks.at(-1).message).toMatch(/generation_id and variant_label/)
+    expect(variantChecks.at(-1).message).toMatch(/variant_id uniquely identifies/)
+  })
 })
