@@ -1,6 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
@@ -157,6 +157,19 @@ beforeEach(() => {
   deleteExamQuestion.mockResolvedValue({})
   deleteExam.mockResolvedValue({})
 })
+
+function renderWithExamSwitcher () {
+  return render(
+    <MemoryRouter initialEntries={['/exams/5']}>
+      <Link to="/exams/6">Go to exam 6</Link>
+      <Routes>
+        <Route path="/exams" element={<p>Exam management opened</p>} />
+        <Route path="/exams/:examId" element={<ExamDetailPage />} />
+        <Route path="/banks/:bankId" element={<p>Question bank opened</p>} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
 
 describe('ExamDetailPage', () => {
   it('renders the exam title, breadcrumb, and status', async () => {
@@ -403,6 +416,23 @@ describe('ExamDetailPage', () => {
       expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 2 })
     })
     expect(await screen.findByText('Auto-saved')).toBeInTheDocument()
+  })
+
+  it('resets transient UI state (success banner) when navigating to a different exam', async () => {
+    fetchExamById.mockImplementation(examId => Promise.resolve({
+      data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam' } : DRAFT_EXAM,
+    }))
+
+    renderWithExamSwitcher()
+
+    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
+    fireEvent.click(addButton)
+    expect(await screen.findByText('Question added to the exam.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Go to exam 6' }))
+
+    expect(await screen.findByRole('heading', { name: 'Second Exam Details' })).toBeInTheDocument()
+    expect(screen.queryByText('Question added to the exam.')).not.toBeInTheDocument()
   })
 
   it('navigates to the specific question in its bank when "View in question bank" is clicked', async () => {

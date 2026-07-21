@@ -173,6 +173,28 @@ export default function ExamDetailPage () {
   useEffect(() => { loadExam() }, [loadExam])
   useEffect(() => { loadQuestionData() }, [loadQuestionData])
 
+  // ExamDetailPage stays mounted across /exams/:examId navigations (no route
+  // remount), so any UI-only state that isn't already re-derived by the two
+  // loaders above must be explicitly reset here or it leaks from one exam's
+  // session into the next (stale banners, a modal left open, etc).
+  useEffect(() => {
+    setSuccess('')
+    setError('')
+    setShowFinalizePreview(false)
+    setFinalizeAcknowledged(false)
+    setFinalizing(false)
+    setOptionsPopover({ question: null, anchor: null })
+    setPreviewBankId(null)
+    setPreviewBank(null)
+    setPreviewAnchor(null)
+    setSelectionMode('manual')
+    setPanelCollapsed(false)
+    setSelectedAvailableIds(new Set())
+    lastClickedAvailableIndexRef.current = null
+    bankSelectionTouchedRef.current = false
+    setSelectedBankId('')
+  }, [examId])
+
   useEffect(() => {
     if (!success) return undefined
     const timer = window.setTimeout(() => setSuccess(''), 4000)
