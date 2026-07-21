@@ -18,6 +18,7 @@ export default function useResizableColumns (defaultWidths = {}) {
     dragState.current = null
     document.removeEventListener('mousemove', handleMouseMove)
     document.removeEventListener('mouseup', stopResizing)
+    window.removeEventListener('blur', stopResizing)
     document.body.style.cursor = ''
     document.body.style.userSelect = ''
   }, [handleMouseMove])
@@ -33,6 +34,9 @@ export default function useResizableColumns (defaultWidths = {}) {
     document.body.style.userSelect = 'none'
     document.addEventListener('mousemove', handleMouseMove)
     document.addEventListener('mouseup', stopResizing)
+    // A mouseup outside the browser window (e.g. over the OS taskbar) never
+    // reaches document, so the drag would otherwise stay stuck active.
+    window.addEventListener('blur', stopResizing)
   }, [handleMouseMove, stopResizing])
 
   useEffect(() => {

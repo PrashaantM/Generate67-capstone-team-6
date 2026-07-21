@@ -689,13 +689,30 @@ def test_unarchive_restores_previous_status(client):
     restored["status"] = "finalized"
 
     mock_db = _make_mock_db()
-    mock_db.fetchrow.side_effect = [archived, restored]
+    mock_db.fetchrow.side_effect = [archived, None, restored]
 
     with db_override(mock_db):
         response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
 
     assert response.status_code == 200
     assert response.json()["status"] == "finalized"
+
+
+def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "finalized"
+
+    title_conflict = {"exam_id": 2}
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [archived, title_conflict]
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert "already exists" in response.json()["detail"]
 
 
 def test_delete_draft_exam_succeeds(client):

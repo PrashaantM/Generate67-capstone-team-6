@@ -53,6 +53,38 @@ function isBlank (value) {
   return value === '' || value === null || value === undefined
 }
 
+// Unsaved parameter edits are kept here so they survive navigating away to
+// edit a question bank and back (which remounts this panel) instead of
+// silently disappearing.
+function draftStorageKey (examId) {
+  return `exam-params-draft-${examId}`
+}
+
+function readStoredDraft (examId) {
+  try {
+    const raw = window.sessionStorage.getItem(draftStorageKey(examId))
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredDraft (examId, draft) {
+  try {
+    window.sessionStorage.setItem(draftStorageKey(examId), JSON.stringify(draft))
+  } catch {
+    // Non-critical: worst case the draft doesn't survive navigation.
+  }
+}
+
+function clearStoredDraft (examId) {
+  try {
+    window.sessionStorage.removeItem(draftStorageKey(examId))
+  } catch {
+    // Non-critical.
+  }
+}
+
 // When exactly two of the three difficulty fields have a value and the
 // third is blank, the third can be inferred from Questions per exam.
 function computeAutoFill (distribution, questionsPerExam) {
@@ -128,6 +160,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   const [percentageMode, setPercentageMode] = useState(false)
   const [percentageText, setPercentageText] = useState({ easy: '', medium: '', hard: '' })
   const [presetsPopoverOpen, setPresetsPopoverOpen] = useState(false)
+  const [selectedPresetId, setSelectedPresetId] = useState('')
   const fileRef = useRef(null)
   const viewPresetsButtonRef = useRef(null)
 
@@ -145,7 +178,15 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         ...(configResponse.data.difficulty_distribution || {}),
       } }
       setConfig(next)
-      setDraft(next)
+
+      const storedDraft = readStoredDraft(examId)
+      if (storedDraft) {
+        setDraft(storedDraft)
+        setEditing(true)
+      } else {
+        setDraft(next)
+      }
+
       setHistory(historyResponse.data || [])
       setPresets(presetsResponse.data || [])
     } catch (err) {
@@ -156,6 +197,17 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   useEffect(() => { load() }, [examId])
+
+  // Keeps unsaved parameter edits around in sessionStorage so they survive
+  // navigating away (e.g. to edit a question bank) and back.
+  useEffect(() => {
+    if (busy) return
+    if (editing) {
+      writeStoredDraft(examId, draft)
+    } else {
+      clearStoredDraft(examId)
+    }
+  }, [examId, editing, draft, busy])
 
   // Lightweight refreshes for after an action that only changed one slice of
   // server state — avoids re-fetching (and re-blanking the panel behind a
@@ -309,6 +361,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       setConfig(response.data)
       applyDraft(response.data)
       setEditing(false)
+      setSelectedPresetId('')
       setMessage('Parameters saved and audit history updated.')
       await loadHistory()
     } catch (err) {
@@ -350,6 +403,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
 
   async function loadPreset(event) {
     const value = event.target.value
+    setSelectedPresetId(value)
     if (value === '') {
       setEditing(true)
       return
@@ -363,6 +417,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   function clearAll() {
     if (window.confirm('Reset the draft configuration to blank?')) {
       applyDraft({ ...BLANK_DRAFT, difficulty_distribution: { ...BLANK_DRAFT.difficulty_distribution } })
+      setSelectedPresetId('')
       setEditing(true)
     }
   }
@@ -439,7 +494,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           {!finalized && (
             <div className={styles.presetToolbar}>
               <span className={styles.actionWithInfo}>
-                <select aria-label="Edit Parameters" className={styles.presetSelect} defaultValue="" onChange={loadPreset}>
+                <select aria-label="Edit Parameters" className={styles.presetSelect} value={selectedPresetId} onChange={loadPreset}>
                   <option value="">Edit Parameters</option>
                   {allPresets.map((preset) => <option key={preset.preset_id} value={preset.preset_id}>{preset.name}</option>)}
                 </select>
@@ -500,7 +555,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           </div>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Randomization seed<InfoTooltip text={PARAM_EXPLANATIONS.seed} /></span>
-            <strong className={styles.statValue}><code>{config.randomization_seed || 'Not set'}</code></strong>
+            <strong className={styles.statValue}>{config.randomization_seed || 'Not set'}</strong>
           </div>
         </div>
       ) : (
@@ -565,7 +620,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
               <InfoTooltip text="Save these parameter changes to the exam." />
             </span>
             <span className={styles.actionWithInfo}>
-              <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
+              <button type="button" onClick={() => { applyDraft(config); setEditing(false); setSelectedPresetId('') }}>Cancel</button>
               <InfoTooltip text="Discard changes and go back to the saved values." />
             </span>
           </div>

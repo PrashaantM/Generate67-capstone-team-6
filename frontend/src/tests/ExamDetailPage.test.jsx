@@ -259,6 +259,26 @@ describe('ExamDetailPage', () => {
     expect(updateExam).not.toHaveBeenCalled()
   })
 
+  it('persists unsaved question mark edits before returning to Manage Exams on Save & Continue Later', async () => {
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    await screen.findByText('Attached question')
+
+    const row = screen.getByText('Attached question').closest('tr')
+    const marksInput = within(row).getByDisplayValue('1')
+    fireEvent.change(marksInput, { target: { value: '5' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /Save & Continue Later/ }))
+
+    await waitFor(() => {
+      expect(updateExamQuestion).toHaveBeenCalledWith('5', 900, {
+        marks: 5,
+        is_mandatory: false,
+      })
+    })
+    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+  })
+
   it('shows the question bank picker and lists its attached and available questions', async () => {
     renderPage()
 
@@ -310,8 +330,23 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('removes an attached question after confirmation', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
+  it('auto-syncs total marks to the exam when a question is added', async () => {
+    renderPage()
+
+    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
+    fireEvent.click(addButton)
+
+    // DRAFT_EXAM.total_marks is 1; adding the second question (also 1 mark)
+    // brings the attached sum to 2, so total_marks should sync without the
+    // user having to open the metadata form and save it manually.
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 2 })
+    })
+  })
+
+  it('removes an attached question immediately, without a confirmation prompt', async () => {
+    const confirmSpy = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirmSpy)
     renderPage()
 
     await screen.findByText('Attached question')
@@ -320,6 +355,7 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
     })
+    expect(confirmSpy).not.toHaveBeenCalled()
   })
 
   it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {

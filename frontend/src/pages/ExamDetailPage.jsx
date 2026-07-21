@@ -162,10 +162,13 @@ export default function ExamDetailPage () {
       setAvailableQuestions(
         availableResponse.data.filter(question => !attachedIds.has(question.question_id))
       )
-      setAttachedQuestions(sortByQuestionNumber(attachedResponse.data))
+      const sortedAttached = sortByQuestionNumber(attachedResponse.data)
+      setAttachedQuestions(sortedAttached)
       setDraftDirty(false)
+      return sortedAttached
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to load exam questions.'))
+      return []
     } finally {
       setQuestionsLoading(false)
     }
@@ -336,6 +339,10 @@ export default function ExamDetailPage () {
       const saved = await handleSaveMetadata()
       if (!saved) return
     }
+    if (draftDirty) {
+      const saved = await handleSaveDraft()
+      if (!saved) return
+    }
     navigate('/exams')
   }
 
@@ -380,6 +387,27 @@ export default function ExamDetailPage () {
 
   /* ------------------------- question selection ----------------------- */
 
+  // Keeps the exam's total marks matching the sum of attached question
+  // marks automatically, so the instructor doesn't have to manually
+  // re-enter and save it every time a question is added, removed, or
+  // re-marked. The field stays editable — a later manual edit simply
+  // overrides this until the next question change re-syncs it.
+  async function syncTotalMarksToQuestions (nextQuestions) {
+    if (!isDraft) return
+    const nextTotal = nextQuestions.reduce((total, question) => total + Number(question.marks || 0), 0)
+    if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) return
+
+    try {
+      const response = await updateExam(examId, { total_marks: nextTotal })
+      setExam(response.data)
+      setForm(current => ({ ...current, total_marks: String(response.data.total_marks) }))
+    } catch {
+      // Non-critical: the question change itself already succeeded, and
+      // the finalization requirements will simply keep flagging the
+      // mismatch until the next successful sync or a manual save.
+    }
+  }
+
   async function handleAddQuestion (question) {
     if (saving) return
     setSaving(true)
@@ -395,9 +423,11 @@ export default function ExamDetailPage () {
       const response = await bulkAttachExamQuestions(examId, {
         questions: [{ question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }],
       })
-      setAttachedQuestions(current => sortByQuestionNumber([...current, ...response.data]))
+      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      setAttachedQuestions(nextAttached)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
+      await syncTotalMarksToQuestions(nextAttached)
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to add this question.'))
     } finally {
@@ -407,11 +437,6 @@ export default function ExamDetailPage () {
 
   async function handleRemoveQuestion (examQuestionId) {
     if (saving) return
-    const hadUnsavedChanges = draftDirty
-    const confirmMessage = hadUnsavedChanges
-      ? 'Remove this question? This will discard unsaved order and marks changes.'
-      : 'Remove this question from the exam?'
-    if (!window.confirm(confirmMessage)) return
 
     setSaving(true)
     setError('')
@@ -419,13 +444,16 @@ export default function ExamDetailPage () {
 
     try {
       await deleteExamQuestion(examId, examQuestionId)
-      if (hadUnsavedChanges) {
-        // Other rows may have unsaved marks/order edits the user just
-        // agreed to discard — refetch to get back to server truth.
-        await loadQuestionData()
+      let nextAttached
+      if (draftDirty) {
+        // Other rows may have unsaved marks/order edits — refetch to get
+        // back to server truth before renumbering around the removed row.
+        nextAttached = renumberQuestions(await loadQuestionData())
       } else {
         const removedQuestion = attachedQuestions.find(question => question.exam_question_id === examQuestionId)
-        setAttachedQuestions(current => current.filter(question => question.exam_question_id !== examQuestionId))
+        nextAttached = renumberQuestions(
+          attachedQuestions.filter(question => question.exam_question_id !== examQuestionId)
+        )
         if (removedQuestion) {
           setAvailableQuestions(current => [
             ...current,
@@ -433,7 +461,10 @@ export default function ExamDetailPage () {
           ])
         }
       }
+      setAttachedQuestions(nextAttached)
+      setDraftDirty(true)
       setSuccess('Question removed.')
+      await syncTotalMarksToQuestions(nextAttached)
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to remove this question.'))
     } finally {
@@ -513,9 +544,11 @@ export default function ExamDetailPage () {
         )
       )
 
-      setAttachedQuestions(sortByQuestionNumber(updatedRows.map(response => response.data)))
+      const nextAttached = sortByQuestionNumber(updatedRows.map(response => response.data))
+      setAttachedQuestions(nextAttached)
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
+      await syncTotalMarksToQuestions(nextAttached)
       return true
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to save exam draft.'))
@@ -526,8 +559,9 @@ export default function ExamDetailPage () {
   }
 
   async function handleAutoGenerated () {
-    await loadQuestionData()
+    const nextAttached = await loadQuestionData()
     setSuccess('Exam draft generated from the selected question bank.')
+    await syncTotalMarksToQuestions(nextAttached)
   }
 
   async function handleOpenFinalizePreview () {
@@ -745,11 +779,14 @@ export default function ExamDetailPage () {
                     {selectedBank ? selectedBank.bank_name : 'Available Questions'}
                   </h3>
                   {selectedBank && (
-                    <IconButton
-                      icon="edit"
-                      label="Edit this question bank"
-                      onClick={() => navigate(`/banks/${selectedBank.bank_id}`)}
-                    />
+                    <>
+                      <IconButton
+                        icon="edit"
+                        label="Edit this question bank"
+                        onClick={() => navigate(`/banks/${selectedBank.bank_id}`)}
+                      />
+                      <span className={styles.muted}>Click to edit this bank</span>
+                    </>
                   )}
                 </div>
                 <div className={styles.tableToolbarActions}>

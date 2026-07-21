@@ -183,6 +183,17 @@ describe('ExamParametersPanel presets', () => {
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
     expect(screen.getByLabelText('easy')).toHaveValue(null)
   })
+
+  it('resets the preset dropdown back to "Edit Parameters" when Cancel is clicked', async () => {
+    await openEditing()
+
+    fireEvent.change(screen.getByLabelText('Edit Parameters'), { target: { value: 'builtin-quiz' } })
+    expect(screen.getByLabelText('Edit Parameters')).toHaveValue('builtin-quiz')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByLabelText('Edit Parameters')).toHaveValue('')
+  })
 })
 
 describe('ExamParametersPanel View Presets popup', () => {

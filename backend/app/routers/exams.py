@@ -862,6 +862,14 @@ async def unarchive_exam(
 
     restored_status = existing_exam["previous_status"] or "draft"
 
+    await _ensure_exam_title_is_unique(
+        db,
+        existing_exam["offering_id"],
+        user_id,
+        existing_exam["exam_title"],
+        exam_id,
+    )
+
     row = await db.fetchrow(
         """
         UPDATE exam
