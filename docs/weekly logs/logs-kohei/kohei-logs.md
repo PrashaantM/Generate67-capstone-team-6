@@ -1,3 +1,94 @@
+## 7/17 - 7/20
+
+### Timesheet
+Clockify report
+![alt text](kohei-14-clockify.png)
+- Total hours this cycle: 8:03:56
+
+### Current Tasks (Provide sufficient detail)
+
+  * #464 Make Shared Question Banks Read-Only (PR#474, Issue#464)
+      * Implemented shared question bank viewing: instructors can view (not edit) other instructors' banks, including archived ones, for reuse across offerings. Added a "Shared Banks" section, made bank detail and question lists viewable by any instructor, and hid edit/delete/import controls for non-owners behind a read-only banner. On review, found the current question bank design too weak to extend cleanly, so closed the PR to redesign the QB structure before resuming. Will reopen after redesign.
+
+  * #473 Shared QB as duplicatable and editable (PR#475, Issue#473)
+      * Implemented bank duplication: instructors can duplicate any accessible bank (own or another instructor's, including archived) into one of their own courses, creating a fully independent editable copy with all questions reset to active. Built on the #464 commits. Closed alongside #474 for the same QB redesign; will reopen after redesign.
+
+  * #469 Fix/Add Correct-Answer Labels to Question Forms (PR#469, Issue#468)
+      * Took over Thanmay's correct-answer label PR after it stalled with no response. Reviewed the changes, found the UI feedback had been implemented incorrectly, fixed it to match the intended behavior (added the checkbox label, corrected the feedback handling), and merged into dev after re-approval.
+
+  * Review: #449 Improve exam finalization and pool feedback (PR#449, Issue#448)
+      * Reviewed natsofek's finalization/pool-feedback PR across multiple rounds. Flagged that "Generate exam draft" stayed clickable while Pool Availability was invalid and failed silently, that a hardcoded default distribution was auto-saved before the instructor configured anything, and that Generation Configuration was too dense. In later rounds, caught three further bugs: auto-generation no longer synced exam.total_marks (making finalization fail with a 409), regeneration produced non-contiguous question numbers, and the Question Availability section disappeared on invalid count edits. After all were addressed, approved and merged into dev.
+
+  * Review: #479 Redesign Exam Details: unify metadata + question builder into one page (PR#479, Issue#481)
+      * Reviewed PrashaantM's large Exam Details redesign PR and requested changes. Identified an exam status lifecycle bypass (a draft can PATCH straight to ongoing/completed via a raw API call, skipping the finalization checks and landing the exam in an unrecoverable state that permanently blocks variant generation), flagged three oversized components (ExamDetailPage 1106, ExamListView 799, ExamParametersPanel 640 lines) as a maintainability risk, noted a useResizableColumns edge case where releasing the mouse outside the window leaves the drag listeners attached, and gave detailed UI feedback. PR still open with conflicts; requested changes pending.
+
+  * Team meeting: List remaining unimplemented feature
+      * Decided to freeze the current backlog of in-progress features until the redesign lands and the system is more stable. Tested the system to find bugs and gaps, compared it against the official requirements, and created issues for the requirements not yet implemented. The gap between the system and the official requirements was divided into seven major issues across the team.
+
+
+### Progress Update (since [前回日付])
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#464 Make Shared Question Banks Read-Only</td>
+        <td>In progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>#473 Shared QB as duplicatable and editable</td>
+        <td>In progress</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>#469 Fix/Add Correct-Answer Labels to Question Forms</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Review: #449 Improve exam finalization and pool feedback</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review: #479 Redesign Exam Details</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Team meeting: List remaining unimplemented feature</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+After peer testing and the following bug fixes, we reviewed the official required features and found many of them still incomplete. The team decided that stacking new features on the current codebase was the wrong move: the existing design was too weak to extend cleanly, so we chose to fix bugs and redesign first, then implement the rest on a more stable base. We froze the in-progress backlog, compared the system against the official requirements, and split the gap into seven major issues across the team.
+
+My own work followed the same reasoning. I implemented shared question bank viewing (#464) and duplication (#473), but found the current QB design too weak to extend, so I closed both PRs to redesign first rather than merge something I would have to unwind later. Most of my remaining effort went into reviews (#449, #479), where I caught several real bugs before they reached dev, and taking over a stalled correct-answer label PR (#469) to fix and merge it.
+
+What did not go well is that my two shared QB features did not reach dev this cycle. Closing them was the right call, but the feature work carries over and the redesign it depends on has not started yet.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+The team goal for next cycle is to complete the redesign and work through the remaining bug fixes. My area is the Student Roster, plus remaining bug fixes.
+
+Student Roster:
+
+  1. Attach every user feedback error to its specific component. All errors are currently displayed at the top instead of next to the field or control they relate to.
+  2. Button error feedback should stay on screen for one second only.
+  3. Input field feedback should stay until the user makes any change to that field.
+  4. Add a select button above the trash option on the student roster so multiple students can be selected and deleted at once, with a hover definition.
+
+---
+
 ## 7/14 - 7/16
 
 ### Timesheet
