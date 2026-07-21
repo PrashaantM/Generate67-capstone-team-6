@@ -3,6 +3,48 @@
 <br><br>
 # Cycle Date Range: July 17, 2026 - July 23, 2026
 
+## July 20, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 04:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Generate Variants page improvements, preview editing, answer-key consistency, and frontend validation.
+* **Associated Issues and Pull Requests:** [Issue #6 / Generate Variants workflow]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Issue/Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented Generate Variants page workflow improvements | [Issue #6] | 03:15:00 | Completed locally | L | Clarified why finalized exams lock parameters and seeds, made previews fit the viewport with internal scrolling, and added editable exam metadata, question text, and answers with shared in-session updates. |
+| Added undo-edit controls and reviewed UI feedback | [Issue #6] | 00:45:00 | Completed locally | M | Added top and bottom **Undo edit** controls, disabled and visibly greyed them out until an edit exists, and kept Close controls available at the top of the preview and answer-key dialogs. |
+| Local verification and commit preparation | [N/A - local work] | 00:30:00 | Completed locally | S | Ran whitespace validation and committed the work locally on `fix/generate-variants-page`; the branch remains unpushed while teammate work is finishing. |
+
+---
+
+## July 19, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 05:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Variant-label import integration, teammate branch reviews, rebasing, and release coordination.
+* **Associated Issues and Pull Requests:** [Issue #12, PRs #469 and #470]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Issue/Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Rebased and revalidated variant-label import work | [Issue #12] | 01:30:00 | Completed | M | Pulled the current `dev`, rebased `feature/handle-variant-label`, and rechecked the ambiguous-label, generation, and unique-variant-id paths after integration changes. |
+| Reviewed teammate CSV-import and answer-label branches | [PRs #469 and #470] | 02:15:00 | Completed | L | Re-reviewed follow-up commits, checked the requested fixes against tests and current `dev`, and kept the feedback limited to actionable integration and regression concerns. |
+| Preserved unfinished local workflow changes | [N/A - local work] | 01:15:00 | Stashed / pending | M | Left additional Generate Variants page edits stashed/uncommitted while coordinating with teammates, so their changes can be integrated without overwriting or prematurely publishing work. |
+
+---
+
 ## July 18, 2026 daily log
 
 ### Time Reporting
