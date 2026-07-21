@@ -1,3 +1,92 @@
+## Date Range (7/17 - 7/20)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July17-July20).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Course Offering Question Banks Integration (PR#460)
+    * Connected question banks and exams to course offerings, closing out the offering-navigation work carried over as in-progress from the prior cycle.
+
+  * Course Offering Filters and Roster Cleanup (PR#466)
+    * Simplified the student roster header actions on the Course Details page and moved the import-student button onto the same row as add-student for a more consistent toolbar. Excluded archived question banks from eligibility checks, fixed the preview-path and auto-generation-path eligibility logic, and added integration/regression test coverage for bank assign, unassign, and archive flows.
+    * Fixed the Docker setup guide and init-script apply command to use real database credentials instead of placeholder values.
+
+  * CSV Import for Questions and Students (PR#470)
+    * Added CSV import preview for both question banks and student rosters, then standardized the CSV import controls (shared parsing, validation, and preview UI) across both flows with shared test coverage.
+    * Redesigned the Student Roster page layout and widened the results-CSV upload panel to reduce side-scrolling.
+
+  * Exam Details and Manage Exams Redesign (in progress)
+    * Unified exam metadata and the question builder into a single Exam Details page, and reworked the exam parameters UI with clickable exam-count displays and improved difficulty-distribution editing.
+    * Iterated on a richer Manage Exams table with icon actions and a results_uploaded status column; reverted it after review to keep the page consistent with the rest of the redesign, then re-applied the underlying fixes on top.
+    * Reworked archived-exam visibility (hidden until the "Archived" filter is explicitly selected) and archived actions (unarchive-only, no duplicate), adding a previous_status column and a working POST /exams/{id}/unarchive endpoint. Fixed the create-exam and duplicate-exam workflows, exam status workflow across frontend/backend/database, calendar display, and duplicate numbering.
+    * Manually tested user and functional requirements against the redesign, fixing correctness bugs and regressions found in review; all 774 backend and 662 frontend tests were passing as of the 19th.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed and merged the variant-generation-metadata fix (PR#459) and the manual-exam-ID results-upload removal (PR#465) after approval, and merged Gabriel's weekly log update (PR#463).
+    * Continued collaborating with Kohei on review feedback for the exam workflow and CSV import work.
+
+### Progress Update (since 7/17/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Course offering question banks integration (PR#460)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Course offering filters, roster cleanup, Docker doc fixes (PR#466)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Revisit FR's and UR's and manually test the full workflow highlighting completion, incomplete requirements, and errors </td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>CSV import preview and shared import controls (PR#470)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam Details and Manage Exams redesign</td>
+        <td>In progress</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Merged approved teammate PRs (#459, #465, #463)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle closed out the course-offering work carried over from the prior cycle: question banks and exams are now connected to course offerings (PR#460), and the filters/roster cleanup pass (PR#466) shipped alongside a Docker setup guide fix. CSV import preview for both question banks and student rosters was added and unified behind shared import controls (PR#470), along with a Student Roster page redesign.
+
+The bulk of the cycle went into the Exam Details and Manage Exams redesign: unifying exam metadata and the question builder into one page, reworking exam parameters and archived-exam handling, and fixing the create/duplicate exam workflows end to end across frontend, backend, and database. A richer Manage Exams table was tried, reverted after review, and rebuilt with the underlying fixes retained. Manual testing against the user and functional requirements surfaced and resolved a number of correctness bugs and regressions, with the full backend and frontend test suites passing by the end of the cycle.
+
+Time was also spent reviewing and merging approved teammate PRs and continuing to work with Kohei on review feedback.
+
+### Next Cycle Goals
+
+  * Finish and merge the Exam Details and Manage Exams redesign. This PR in particular will be an exception requiring multiple reviewers and testing, as it is a very large PR. However, it was agreed during team meetings this cycle that it will be okay to push a large PR reworking the exams features in one large PR due to the lack of time.
+  * Continue working through the shared bug fix backlog based on priority.
+  * Continue code reviews and support teammates finishing their in-flight work.
+  * Re-review all UR's and FR's after recent findings have been addressed by the end of the week.
+  * Setting the goal for the final feature list to be implemented before the next testing happens.
+
+
+
+  <br><br>
+
 ## Date Range (7/14 - 7/16)
 
 ### Timesheet
