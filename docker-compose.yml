@@ -44,8 +44,10 @@ services:
   # ─── Backend ─────────────────────────────────────────────────────────────────
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      # Root context (not ./backend) so the image can also COPY
+      # infrastructure/database/migrations — see backend/Dockerfile.
+      context: .
+      dockerfile: backend/Dockerfile
       # "development" stage enables hot-reload via uvicorn --reload
       target: development
     container_name: mcq_backend

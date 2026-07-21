@@ -9,9 +9,11 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 from app.database import DATABASE_URL
+from app.routers.exams import unarchive_exam, update_exam
 from app.routers.question_banks import delete_question_bank
 from app.routers.results import upload_exam_results
 from app.routers.variant_assignments import upsert_variant_assignment
+from app.schemas.exams import ExamUpdate
 from app.schemas.variant_assignments import VariantAssignmentUpsert
 from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_generation import (
@@ -211,18 +213,41 @@ async def test_regeneration_and_assignment_upsert_are_serialized(
 
 
 @pytest.mark.asyncio
-async def test_regeneration_and_result_import_are_serialized(
+async def test_concurrent_result_uploads_are_serialized(
     api_client,
     db_connection,
     instructor_user,
     offering_id,
 ):
-    exam_id, old_variant_id = _seed_exam_variant(
+    # Variant regeneration only accepts a "finalized" exam and results
+    # upload only accepts a "completed"/"analytics_available" one (see
+    # results.py's _verify_exam_owner status gate), so an exam can no
+    # longer legitimately be in a state where both a regeneration and a
+    # results import could race each other — regeneration always closes
+    # off before upload opens up. The still-real race this lock protects
+    # is two results uploads landing for the same exam at once (e.g. two
+    # instructors, or a doubled-up client retry), so that's what this test
+    # exercises instead of the old regeneration-vs-import pairing.
+    exam_id, variant_id = _seed_exam_variant(
         api_client,
         db_connection,
         instructor_user,
         offering_id,
     )
+    headers = auth_headers(instructor_user)
+    ongoing_response = api_client.patch(
+        f"/api/v1/exams/{exam_id}",
+        headers=headers,
+        json={"status": "ongoing"},
+    )
+    assert ongoing_response.status_code == 200, ongoing_response.text
+    completed_response = api_client.patch(
+        f"/api/v1/exams/{exam_id}",
+        headers=headers,
+        json={"status": "completed"},
+    )
+    assert completed_response.status_code == 200, completed_response.text
+
     _upsert_and_enroll_student(
         db_connection,
         offering_id,
@@ -231,18 +256,35 @@ async def test_regeneration_and_result_import_are_serialized(
         "Hopper",
         "grace-lock@example.com",
     )
-    correct_label = _correct_option_label(db_connection, old_variant_id)
-    csv_data = (
+    _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "lock-result-100002",
+        "Ada",
+        "Lovelace",
+        "ada-lock@example.com",
+    )
+    correct_label = _correct_option_label(db_connection, variant_id)
+    csv_a = (
         "student_number,first_name,last_name,email,variant_label,variant_id,q1\n"
         f"lock-result-100001,Grace,Hopper,grace-lock@example.com,1,"
-        f"{old_variant_id},{correct_label}\n"
+        f"{variant_id},{correct_label}\n"
     )
-    upload = UploadFile(
-        file=BytesIO(csv_data.encode("utf-8")),
-        filename="concurrent-results.csv",
+    csv_b = (
+        "student_number,first_name,last_name,email,variant_label,variant_id,q1\n"
+        f"lock-result-100002,Ada,Lovelace,ada-lock@example.com,1,"
+        f"{variant_id},{correct_label}\n"
+    )
+    upload_a = UploadFile(
+        file=BytesIO(csv_a.encode("utf-8")),
+        filename="concurrent-results-a.csv",
+    )
+    upload_b = UploadFile(
+        file=BytesIO(csv_b.encode("utf-8")),
+        filename="concurrent-results-b.csv",
     )
 
-    blocker, regeneration_db, results_db, observer = await _connect_many(4)
+    blocker, upload_a_db, upload_b_db, observer = await _connect_many(4)
     blocker_transaction = blocker.transaction()
     tasks = []
     released = False
@@ -251,45 +293,41 @@ async def test_regeneration_and_result_import_are_serialized(
         await blocker_transaction.start()
         await lock_exam_history(blocker, exam_id)
 
-        regeneration_task = asyncio.create_task(
-            generate_variants_for_exam(
-                regeneration_db,
-                exam_id,
-                1,
-                "answers",
-                replace_existing=True,
-                rng=random.Random(11),
-                user_id=instructor_user,
-            )
-        )
-        tasks.append(regeneration_task)
-        await _wait_until_lock_wait(observer, regeneration_db.get_server_pid())
-
-        results_task = asyncio.create_task(
+        task_a = asyncio.create_task(
             upload_exam_results(
                 exam_id=exam_id,
-                file=upload,
+                file=upload_a,
                 current_user={"sub": str(instructor_user), "role": "instructor"},
-                db=results_db,
+                db=upload_a_db,
             )
         )
-        tasks.append(results_task)
-        await _wait_until_lock_wait(observer, results_db.get_server_pid())
+        tasks.append(task_a)
+        await _wait_until_lock_wait(observer, upload_a_db.get_server_pid())
 
-        assert not regeneration_task.done()
-        assert not results_task.done()
+        task_b = asyncio.create_task(
+            upload_exam_results(
+                exam_id=exam_id,
+                file=upload_b,
+                current_user={"sub": str(instructor_user), "role": "instructor"},
+                db=upload_b_db,
+            )
+        )
+        tasks.append(task_b)
+        await _wait_until_lock_wait(observer, upload_b_db.get_server_pid())
+
+        assert not task_a.done()
+        assert not task_b.done()
 
         await blocker_transaction.commit()
         released = True
 
-        regeneration_result, results_result = await asyncio.wait_for(
-            asyncio.gather(
-                regeneration_task,
-                results_task,
-                return_exceptions=True,
-            ),
+        result_a, result_b = await asyncio.wait_for(
+            asyncio.gather(task_a, task_b, return_exceptions=True),
             timeout=5.0,
         )
+
+        assert not isinstance(result_a, BaseException), result_a
+        assert not isinstance(result_b, BaseException), result_b
 
         result_count = await observer.fetchval(
             """
@@ -300,37 +338,7 @@ async def test_regeneration_and_result_import_are_serialized(
             """,
             exam_id,
         )
-        upload_status = await observer.fetchval(
-            """
-            SELECT status
-            FROM result_upload
-            WHERE exam_id = $1
-              AND file_name = 'concurrent-results.csv'
-            ORDER BY upload_id DESC
-            LIMIT 1
-            """,
-            exam_id,
-        )
-        old_variant_exists = await observer.fetchval(
-            "SELECT EXISTS(SELECT 1 FROM exam_variant WHERE variant_id = $1)",
-            old_variant_id,
-        )
-
-        if isinstance(results_result, BaseException):
-            assert isinstance(results_result, HTTPException)
-            assert results_result.status_code == 400
-            assert not isinstance(regeneration_result, BaseException)
-            assert result_count == 0
-            assert upload_status == "failed"
-            assert old_variant_exists is False
-        else:
-            assert isinstance(
-                regeneration_result,
-                VariantRegenerationBlockedError,
-            )
-            assert result_count == 1
-            assert upload_status == "processed"
-            assert old_variant_exists is True
+        assert result_count == 2
     finally:
         if not released:
             await blocker_transaction.rollback()
@@ -339,8 +347,9 @@ async def test_regeneration_and_result_import_are_serialized(
                 task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
-        await upload.close()
-        await _close_many((blocker, regeneration_db, results_db, observer))
+        await upload_a.close()
+        await upload_b.close()
+        await _close_many((blocker, upload_a_db, upload_b_db, observer))
 
 
 @pytest.mark.asyncio
@@ -463,4 +472,207 @@ async def test_concurrent_question_bank_archive_writes_one_audit_record(
                 """,
                 bank_id,
             )
+        await _close_many((blocker, first_db, second_db, observer))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_archive_and_status_update_are_serialized(
+    api_client,
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    """Regression for the update_exam race (finding: `update_exam` and
+    `unarchive_exam` read-then-write without a lock).
+
+    Both PATCHes below read the same "finalized" snapshot and validate
+    against it: one archiving, one moving to "ongoing" — both individually
+    legal from "finalized". Without a row lock, whichever write lands last
+    would silently overwrite the other's committed status instead of
+    re-validating against it, e.g. an archived exam getting quietly flipped
+    back to "ongoing".
+    """
+    _, exam_id = _seed_finalized_exam_with_questions(
+        api_client,
+        db_connection,
+        instructor_user,
+        offering_id,
+        question_count=1,
+    )
+
+    blocker, archive_db, ongoing_db, observer = await _connect_many(4)
+    blocker_transaction = blocker.transaction()
+    tasks = []
+    released = False
+    current_user = {"sub": str(instructor_user), "role": "instructor"}
+
+    try:
+        await blocker_transaction.start()
+        await lock_exam_history(blocker, exam_id)
+
+        archive_task = asyncio.create_task(
+            update_exam(
+                exam_id=exam_id,
+                exam_update=ExamUpdate(status="archived"),
+                current_user=current_user,
+                db=archive_db,
+            )
+        )
+        tasks.append(archive_task)
+        await _wait_until_lock_wait(observer, archive_db.get_server_pid())
+
+        ongoing_task = asyncio.create_task(
+            update_exam(
+                exam_id=exam_id,
+                exam_update=ExamUpdate(status="ongoing"),
+                current_user=current_user,
+                db=ongoing_db,
+            )
+        )
+        tasks.append(ongoing_task)
+        await _wait_until_lock_wait(observer, ongoing_db.get_server_pid())
+
+        assert not archive_task.done()
+        assert not ongoing_task.done()
+
+        await blocker_transaction.commit()
+        released = True
+
+        archive_result, ongoing_result = await asyncio.wait_for(
+            asyncio.gather(archive_task, ongoing_task, return_exceptions=True),
+            timeout=5.0,
+        )
+
+        final_status = await observer.fetchval(
+            "SELECT status FROM exam WHERE exam_id = $1",
+            exam_id,
+        )
+
+        archive_failed = isinstance(archive_result, BaseException)
+        ongoing_failed = isinstance(ongoing_result, BaseException)
+
+        # Exactly one racer wins; the other must be rejected against the
+        # winner's committed state rather than silently overwriting it.
+        assert archive_failed != ongoing_failed
+
+        if archive_failed:
+            assert isinstance(archive_result, HTTPException)
+            assert archive_result.status_code == 409
+            assert final_status == "ongoing"
+        else:
+            assert isinstance(ongoing_result, HTTPException)
+            assert ongoing_result.status_code == 409
+            assert final_status == "archived"
+    finally:
+        if not released:
+            await blocker_transaction.rollback()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await _close_many((blocker, archive_db, ongoing_db, observer))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_unarchive_requests_are_serialized(
+    api_client,
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    """Regression for the unarchive_exam race: the final UPDATE only filters
+    on exam_id/created_by_user_id (no status condition), so two concurrent
+    unarchive calls both pass the earlier "is it archived?" check read from
+    the same stale snapshot. Without a row lock, both would succeed and both
+    write an audit record instead of the second being rejected."""
+    headers, exam_id = _seed_finalized_exam_with_questions(
+        api_client,
+        db_connection,
+        instructor_user,
+        offering_id,
+        question_count=1,
+    )
+    archive_response = api_client.patch(
+        f"/api/v1/exams/{exam_id}",
+        headers=headers,
+        json={"status": "archived"},
+    )
+    assert archive_response.status_code == 200, archive_response.text
+
+    blocker, first_db, second_db, observer = await _connect_many(4)
+    blocker_transaction = blocker.transaction()
+    tasks = []
+    released = False
+    current_user = {"sub": str(instructor_user), "role": "instructor"}
+
+    try:
+        await blocker_transaction.start()
+        await lock_exam_history(blocker, exam_id)
+
+        first_task = asyncio.create_task(
+            unarchive_exam(
+                exam_id=exam_id,
+                current_user=current_user,
+                db=first_db,
+            )
+        )
+        tasks.append(first_task)
+        await _wait_until_lock_wait(observer, first_db.get_server_pid())
+
+        second_task = asyncio.create_task(
+            unarchive_exam(
+                exam_id=exam_id,
+                current_user=current_user,
+                db=second_db,
+            )
+        )
+        tasks.append(second_task)
+        await _wait_until_lock_wait(observer, second_db.get_server_pid())
+
+        assert not first_task.done()
+        assert not second_task.done()
+
+        await blocker_transaction.commit()
+        released = True
+
+        results = await asyncio.wait_for(
+            asyncio.gather(first_task, second_task, return_exceptions=True),
+            timeout=5.0,
+        )
+
+        successes = [result for result in results if not isinstance(result, BaseException)]
+        failures = [result for result in results if isinstance(result, BaseException)]
+
+        assert len(successes) == 1
+        assert len(failures) == 1
+        assert isinstance(failures[0], HTTPException)
+        assert failures[0].status_code == 409
+        assert failures[0].detail == "Only archived exams can be unarchived"
+
+        final_status = await observer.fetchval(
+            "SELECT status FROM exam WHERE exam_id = $1",
+            exam_id,
+        )
+        audit_count = await observer.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM audit_log
+            WHERE action = 'exam.unarchive'
+              AND target_type = 'exam'
+              AND target_id = $1
+            """,
+            exam_id,
+        )
+
+        assert final_status == "finalized"
+        assert audit_count == 1
+    finally:
+        if not released:
+            await blocker_transaction.rollback()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         await _close_many((blocker, first_db, second_db, observer))

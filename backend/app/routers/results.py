@@ -9,6 +9,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.results import ResultImportResponse, ResultUploadHistoryItem
+from app.services.audit_log import write_audit_log
 from app.services.exam_history_lock import lock_exam_history
 
 
@@ -188,11 +189,19 @@ async def _verify_exam_owner(
     exam_id: int,
     instructor_id: int,
 ) -> dict:
+    """Confirms the exam exists and belongs to this instructor.
+
+    This is a pure ownership check with no opinion on the exam's lifecycle
+    status — it backs both the results-upload endpoint (which layers
+    _enforce_uploadable_exam_status on top) and the read-only upload-history
+    endpoint, which must stay reachable for archived exams too.
+    """
     exam = await db.fetchrow(
         """
         SELECT
             e.exam_id,
             e.offering_id,
+            e.exam_title,
             e.status AS exam_status,
             co.status AS offering_status,
             c.status AS course_status
@@ -214,27 +223,37 @@ async def _verify_exam_owner(
             detail="Exam not found.",
         )
 
-    result = dict(exam)
+    return dict(exam)
 
-    if result["course_status"] == "archived":
+
+def _enforce_uploadable_exam_status(exam: dict) -> None:
+    """Raises 409 unless this exam is currently eligible for a new results
+    upload. Only the upload endpoint should call this — history/read access
+    must remain available regardless of the exam's current lifecycle status.
+    """
+    if exam["course_status"] == "archived":
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded under an archived course.",
         )
 
-    if result["offering_status"] == "archived":
+    if exam["offering_status"] == "archived":
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded under an archived course offering.",
         )
 
-    if result["exam_status"] == "archived":
+    if exam["exam_status"] == "archived":
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded for an archived exam.",
         )
 
-    return result
+    if exam["exam_status"] not in ("completed", "analytics_available"):
+        raise HTTPException(
+            status_code=409,
+            detail="Results can only be uploaded for a completed exam.",
+        )
 
 
 async def _find_roster_student(
@@ -543,6 +562,7 @@ async def upload_exam_results(
         exam_id,
         instructor_id,
     )
+    _enforce_uploadable_exam_status(exam)
 
     file_contents = await file.read()
     rows, question_columns = _read_csv_rows(file_contents)
@@ -804,6 +824,38 @@ async def upload_exam_results(
                 """,
                 upload["upload_id"],
             )
+
+            analytics_row = await db.fetchrow(
+                """
+                UPDATE exam
+                SET status = 'analytics_available'
+                WHERE exam_id = $1 AND status = 'completed'
+                RETURNING exam_id
+                """,
+                exam_id,
+            )
+
+            await write_audit_log(
+                db,
+                action="results.upload",
+                success=True,
+                actor_user_id=instructor_id,
+                target_type="exam",
+                target_id=exam_id,
+                target_label=exam["exam_title"],
+                details=f"upload_id={upload['upload_id']}",
+            )
+
+            if analytics_row is not None:
+                await write_audit_log(
+                    db,
+                    action="exam.analytics_available",
+                    success=True,
+                    actor_user_id=instructor_id,
+                    target_type="exam",
+                    target_id=exam_id,
+                    target_label=exam["exam_title"],
+                )
 
     if processing_error is not None:
         raise processing_error

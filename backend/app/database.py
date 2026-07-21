@@ -32,6 +32,10 @@ async def create_db_pool() -> None:
         max_size=10,
     )
 
+    from app.migrations import run_pending_migrations
+
+    await run_pending_migrations(_pool)
+
 
 async def close_db_pool() -> None:
     """

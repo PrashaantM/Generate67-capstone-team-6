@@ -43,6 +43,16 @@
   color: var(--status-results-text);
 }
 
+.ongoing {
+  background: var(--status-ongoing-bg);
+  color: var(--status-ongoing-text);
+}
+
+.completed {
+  background: var(--status-completed-bg);
+  color: var(--status-completed-text);
+}
+
 .failed {
   background: var(--red-light);
   color: var(--red);

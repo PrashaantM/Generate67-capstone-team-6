@@ -10,11 +10,11 @@ describe('StatusBadge', () => {
   it.each([
     ['draft', 'Draft', styles.draft],
     ['finalized', 'Finalized', styles.finalized],
-    ['published', 'Exported', styles.exported],
-    ['results_uploaded', 'Results Uploaded', styles.results],
+    ['ongoing', 'Ongoing', styles.ongoing],
+    ['completed', 'Completed', styles.completed],
+    ['analytics_available', 'Analytics Available', styles.results],
     ['archived', 'Archived', styles.archived],
     ['active', 'Active', styles.finalized],
-    ['success', 'Success', styles.finalized],
     ['failed', 'Failed', styles.failed],
   ])('renders the %s status with its own label and color', (status, label, className) => {
     render(<StatusBadge status={status} />)

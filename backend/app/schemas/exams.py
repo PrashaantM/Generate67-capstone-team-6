@@ -26,6 +26,17 @@ class ExamCreate(BaseModel):
         return value.strip() if value is not None else value
 
 
+class ExamBlankCreate(BaseModel):
+    offering_id: int = Field(..., gt=0)
+
+
+class ExamDuplicateRequest(BaseModel):
+    #: Only honored when the source exam is "completed" or
+    #: "analytics_available" — every other source status either predates
+    #: variant generation or wouldn't have variants worth keeping.
+    keep_variants: bool = False
+
+
 class ExamResponse(BaseModel):
     exam_id: int
     offering_id: int
@@ -34,7 +45,7 @@ class ExamResponse(BaseModel):
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float
-    status: Literal["draft", "finalized", "archived"]
+    status: Literal["draft", "finalized", "ongoing", "completed", "analytics_available", "archived"]
     created_at: datetime
 
 
@@ -46,11 +57,24 @@ class ExamDetailResponse(ExamResponse):
     offering_year: int
 
 
+class ExamBankSummary(BaseModel):
+    bank_id: int
+    bank_name: str
+
+
+class ExamListItemResponse(ExamResponse):
+    course_id: int
+    course_name: str
+    course_code: str
+    question_count: int
+    banks: list[ExamBankSummary] = Field(default_factory=list)
+
+
 class UpcomingExamItem(BaseModel):
     exam_id: int
     exam_title: str
     exam_date: Optional[date] = None
-    db_status: Literal["draft", "finalized", "archived"]
+    db_status: Literal["draft", "finalized", "ongoing", "completed", "analytics_available"]
     display_status: Literal["scheduled", "in-progress", "completed"]
     offering_id: int
     created_at: datetime
@@ -67,7 +91,7 @@ class ExamUpdate(BaseModel):
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
-    status: Optional[Literal["draft", "finalized", "archived"]] = None
+    status: Optional[Literal["draft", "finalized", "ongoing", "completed", "analytics_available", "archived"]] = None
 
     @model_validator(mode="before")
     @classmethod

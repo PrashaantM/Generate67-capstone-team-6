@@ -15,6 +15,7 @@ from __future__ import annotations
 import uuid
 
 from tests.integration.conftest import auth_headers
+from tests.integration.test_variant_generation import _advance_exam_to_completed
 
 
 def _assert_response(response, expected_status: int):
@@ -502,6 +503,8 @@ def test_complete_backend_requirements_workflow(
         )
 
         assert set(correct_labels) == {"1", "2"}
+
+        _advance_exam_to_completed(api_client, owner_headers, exam_id)
 
         # ------------------------------------------------------------------
         # A failed upload preserves one failed history row while rolling back

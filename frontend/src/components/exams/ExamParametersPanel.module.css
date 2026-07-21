@@ -4,13 +4,133 @@
 .muted { color: var(--text-2); font-size: 13px; }
 .summary { display: flex; flex-wrap: wrap; gap: 12px; color: var(--text-2); font-size: 13px; }
 .summary span { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+.statCard {
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.statLabel {
+  display: flex;
+  align-items: center;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.statValue {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .form { display: grid; gap: 12px; }
 .form label, .form fieldset { display: flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 13px; }
+.form legend { display: flex; align-items: center; }
 .form input[type='number'], .form input:not([type]) { max-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .form fieldset { flex-wrap: wrap; border: 1px solid var(--border); padding: 10px; }
 .form fieldset label { min-width: 130px; }
+.form fieldset legend { gap: 8px; }
+
+.percentageToggle {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.form fieldset .difficultyField {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.percentageInputRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.percentagePreview {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.autoFilledNote {
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+}
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions button, .actions select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.actionWithInfo { display: inline-flex; align-items: center; gap: 2px; }
+
+/* Preset toolbar — a distinct tinted strip so it reads as a separate
+   control group from the parameter form/stat grid above it, with each
+   button colored by what it does. */
+.presetToolbar {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.presetToolbar .presetSelect {
+  border: 1px solid var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-weight: 700;
+}
+
+.presetToolbar .presetBtnPrimary {
+  border: 1px solid var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-weight: 700;
+}
+
+.presetToolbar .presetBtnWarning {
+  border: 1px solid var(--amber);
+  background: var(--amber-light);
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.presetToolbar .presetBtnNeutral {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+/* Editable parameter form — a soft accent so it's visually distinct from
+   the read-only stat cards and from the preset toolbar below it. */
+.formAccent {
+  border-left: 3px solid var(--primary);
+  background: var(--primary-light);
+  border-radius: var(--radius-sm);
+  padding: 14px 14px 14px 12px;
+}
+
+.formAccent input,
+.formAccent select {
+  background: var(--surface);
+}
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
 .warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
@@ -18,3 +138,71 @@
 .presetList > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 8px; }
 .history { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .history time { margin-right: 6px; }
+
+/* "View Presets" popup — mirrors ExamDetailPage's options popover pattern. */
+.presetsPopover {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 220px;
+}
+
+.presetsPopoverHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.presetsPopoverHeader h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.presetsPopoverClose {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.presetsPopoverClose:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.presetsPopoverList {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.presetsPopoverList li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.presetsPopoverName {
+  font-weight: 700;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.presetsPopoverSummary {
+  color: var(--text-2);
+  font-size: 12px;
+}

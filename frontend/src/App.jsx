@@ -1,6 +1,6 @@
 import React from "react"
 import { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { setUnauthorizedHandler } from './api/client'
 import { decodeJwtPayload } from './utils/jwt'
@@ -17,8 +17,6 @@ import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
 import OfferingRoster from './pages/OfferingRoster'
-import ExamBuilderPage from './pages/ExamBuilderPage'
-import ExamCreatePage from './pages/ExamCreatePage'
 import ExamListView from './pages/ExamListView'
 import ExamDetailPage from './pages/ExamDetailPage'
 import ExportsPage from './pages/ExportsPage'
@@ -47,6 +45,14 @@ function AuthSetup() {
 export function ProtectedRoute() {
   const { token } = useAuth()
   return token ? <Outlet /> : <Navigate to="/login" replace />
+}
+
+// The metadata + question-building wizard was consolidated into a single
+// Exam Details page. These routes exist only so old links/bookmarks to the
+// former /edit and /build steps still land somewhere useful.
+function RedirectToExamDetails() {
+  const { examId } = useParams()
+  return <Navigate to={`/exams/${examId}`} replace />
 }
 
 export function AdminRoute() {
@@ -96,11 +102,10 @@ export function AppRoutes() {
 
           {/* NEW EXAM MANAGEMENT ROUTES */}
           <Route path="/exams" element={<ExamListView />} />
-          <Route path="/exams/new" element={<ExamCreatePage mode="create" />} />
-          <Route path="/exams/:examId/edit" element={<ExamCreatePage mode="edit" />} />
+          <Route path="/exams/:examId/edit" element={<RedirectToExamDetails />} />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
-          <Route path="/exams/:examId/build" element={<ExamBuilderPage />} />
+          <Route path="/exams/:examId/build" element={<RedirectToExamDetails />} />
           <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />
           <Route path="/exams/:examId/results/upload" element={<ResultsUploadPage />} />
           <Route path="/results/upload" element={<Navigate to="/exams" replace />} />

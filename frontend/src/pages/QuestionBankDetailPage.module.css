@@ -192,6 +192,17 @@
   transform: translateY(-1px);
 }
 
+.questionHighlighted {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  animation: questionHighlightFade 2.5s ease-out 1;
+}
+
+@keyframes questionHighlightFade {
+  0% { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  100% { background: var(--surface); }
+}
+
 .status,
 .metadata {
   display: inline-block;

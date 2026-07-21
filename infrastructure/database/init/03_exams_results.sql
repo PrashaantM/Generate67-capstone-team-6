@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS exam (
     instructions TEXT,
     total_marks NUMERIC(6,2) NOT NULL DEFAULT 0,
     status VARCHAR(20) NOT NULL DEFAULT 'draft'
-        CHECK (status IN ('draft', 'finalized', 'archived')),
+        CHECK (status IN ('draft', 'finalized', 'archived', 'results_uploaded')),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

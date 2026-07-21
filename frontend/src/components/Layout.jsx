@@ -53,10 +53,6 @@ function getDefaultTitle(pathname) {
     return 'Student Roster'
   }
 
-  if (pathname.startsWith('/exams/') && pathname.endsWith('/build')) {
-    return 'Exam Builder'
-  }
-
   if (pathname.startsWith('/exams/')) {
     return 'Exam Details'
   }
@@ -103,12 +99,6 @@ function getDefaultBreadcrumb(pathname) {
     const crumbs = [{ label: 'Exams', to: '/exams' }]
     if (segments[1] === 'new') {
       crumbs.push({ label: 'New Exam' })
-    } else if (segments[2] === 'edit') {
-      crumbs.push({ label: 'Exam Details', to: `/exams/${examId}` })
-      crumbs.push({ label: 'Edit Exam' })
-    } else if (segments[2] === 'build') {
-      crumbs.push({ label: 'Exam Details', to: `/exams/${examId}` })
-      crumbs.push({ label: 'Exam Builder' })
     } else if (segments[2] === 'analysis') {
       crumbs.push({ label: 'Exam Details', to: `/exams/${examId}` })
       crumbs.push({ label: 'Exam Analysis' })

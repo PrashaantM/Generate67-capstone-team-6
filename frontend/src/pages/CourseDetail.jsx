@@ -10,7 +10,7 @@ import {
 } from '../api/courses'
 import { addRosterStudent, fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
-import { fetchExams, getBackendErrorMessage } from '../api/client'
+import { createBlankExam, fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
@@ -158,6 +158,7 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+  const [creatingExam, setCreatingExam] = useState(false)
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -348,6 +349,20 @@ export default function CourseDetail() {
       setBanksError(getBackendErrorMessage(err, 'Failed to archive question bank.'))
     } finally {
       setArchivingBankId(null)
+    }
+  }
+
+  async function handleCreateExam() {
+    if (creatingExam || !selectedOfferingId) return
+    setCreatingExam(true)
+    setError('')
+    try {
+      const response = await createBlankExam(Number(selectedOfferingId))
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to create a new exam. Please try again.'))
+    } finally {
+      setCreatingExam(false)
     }
   }
 
@@ -725,7 +740,8 @@ export default function CourseDetail() {
                 {canMutateOffering && (
                   <PlusIconButton
                     label="Add Exam"
-                    onClick={() => navigate(`/exams/new?offering=${selectedOfferingId}`)}
+                    onClick={handleCreateExam}
+                    disabled={creatingExam}
                   />
                 )}
               </div>

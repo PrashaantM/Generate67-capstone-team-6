@@ -9,7 +9,7 @@ import CourseDetail from '../pages/CourseDetail'
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
-import { fetchExams } from '../api/client'
+import { createBlankExam, fetchExams } from '../api/client'
 
 vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
@@ -34,6 +34,7 @@ vi.mock('../api/question_bank', () => ({
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
+  createBlankExam: vi.fn(),
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
 }))
 
@@ -69,7 +70,12 @@ const ARCHIVED_OFFERING = {
 
 function LocationProbe() {
   const location = useLocation()
-  return <div data-testid="location-probe">{location.pathname}{location.search}</div>
+  return (
+    <div data-testid="location-probe">
+      {location.pathname}{location.search}
+      <span data-testid="location-state">{JSON.stringify(location.state)}</span>
+    </div>
+  )
 }
 
 function renderCourseDetail(initialPath = '/courses/1') {
@@ -79,6 +85,7 @@ function renderCourseDetail(initialPath = '/courses/1') {
         <Route path="/courses/:courseId" element={<CourseDetail />} />
         <Route path="/courses/:courseId/banks" element={<LocationProbe />} />
         <Route path="/offerings/:offeringId/roster" element={<LocationProbe />} />
+        <Route path="/exams/:examId" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>
   )
@@ -154,6 +161,23 @@ describe('CourseDetail roster mutation guards', () => {
     expect(await screen.findAllByRole('button', { name: 'Add Question Bank' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add Exam' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add/import students' })).toHaveLength(1)
+  })
+
+  it('creates a blank draft exam for the selected offering and navigates to it', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    createBlankExam.mockResolvedValue({ data: { exam_id: 555 } })
+
+    renderCourseDetail()
+
+    const addExamButton = await screen.findByRole('button', { name: 'Add Exam' })
+    await userEvent.click(addExamButton)
+
+    await waitFor(() => {
+      expect(createBlankExam).toHaveBeenCalledWith(ACTIVE_OFFERING.offering_id)
+    })
+    expect(await screen.findByTestId('location-probe')).toHaveTextContent('/exams/555')
+    expect(screen.getByTestId('location-state')).toHaveTextContent('{"freshlyCreated":true}')
   })
 
   it('hides the empty-state Add Student action when the offering is archived', async () => {

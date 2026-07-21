@@ -54,8 +54,17 @@ RUN apt-get update \
 #   --no-cache-dir tells pip not to store a local download cache inside the image,
 #   which would just waste space since the image is immutable.
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+
+
+# Bake the forward-only SQL migrations into the image at the same path
+# app/migrations.py looks for first. The production image has no bind mount,
+# so unlike local dev (where ./infrastructure is mounted read-only by
+# docker-compose), this COPY is the only way those files reach the container
+# — without it, run_pending_migrations() silently warns and skips on startup.
+COPY infrastructure/database/migrations /infrastructure/database/migrations
 
 
 
@@ -126,12 +135,12 @@ FROM base AS production
 
 # Copy the application source code into the production image.
 
-#   The dot copies everything not excluded by .dockerignore.
+#   Everything not excluded by .dockerignore is copied.
 #   Ensure .dockerignore excludes items such as .git, .env,
 #   virtual environments, and __pycache__ directories to avoid
 #   unnecessary image bloat.
 
-COPY . .
+COPY backend/ .
 
 
 

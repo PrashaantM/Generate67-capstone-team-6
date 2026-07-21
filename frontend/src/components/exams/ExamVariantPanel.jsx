@@ -39,6 +39,10 @@ function mergeUniqueVariants(...variantGroups) {
 
 export default function ExamVariantPanel({ examId, examStatus }) {
   const isFinalized = examStatus === 'finalized'
+  // Variants generated at finalize time stay viewable through the rest of
+  // the lifecycle (ongoing, completed, analytics available, archived) —
+  // only a still-editable draft has none to show yet.
+  const canViewVariants = examStatus !== 'draft'
   const [variants, setVariants] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -91,13 +95,13 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }, [examId])
 
   useEffect(() => {
-    if (isFinalized) {
+    if (canViewVariants) {
       loadVariants()
     } else {
       setLoading(false)
       setVariants([])
     }
-  }, [isFinalized, loadVariants])
+  }, [canViewVariants, loadVariants])
 
   function openGenerateModal() {
     setCountError(null)
@@ -205,7 +209,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
 
-  if (!isFinalized) {
+  if (!canViewVariants) {
     return (
       <section className={styles.panel}>
         <h2 className={styles.panelTitle}>Exam Variants</h2>
@@ -226,17 +230,25 @@ export default function ExamVariantPanel({ examId, examStatus }) {
           </p>
         </div>
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnPrimary}`}
-            onClick={openGenerateModal}
-            disabled={submitting}
-            title="Generate new exam variants"
-          >
-            Generate Variants
-          </button>
+          {isFinalized && (
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnPrimary}`}
+              onClick={openGenerateModal}
+              disabled={submitting}
+              title="Generate new exam variants"
+            >
+              Generate Variants
+            </button>
+          )}
         </div>
       </div>
+
+      {!isFinalized && (
+        <p className={styles.hint}>
+          This exam has moved past Finalized, so new variants can no longer be generated.
+        </p>
+      )}
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
       {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}

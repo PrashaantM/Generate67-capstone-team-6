@@ -1,13 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  createBlankExam,
+  deleteExam,
   duplicateExam,
   fetchExams,
   getBackendErrorMessage,
+  unarchiveExam,
   updateExam,
 } from '../api/client'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
+import IconButton from '../components/common/IconButton'
+import Modal from '../components/common/Modal'
+import PopoverCard from '../components/common/PopoverCard'
+
+function formatOfferingLabel (offering) {
+  const courseLabel = offering.course_code || offering.course_name || `Course #${offering.course_id}`
+  const parts = [
+    courseLabel,
+    offering.term,
+    offering.year,
+    offering.section ? `Section ${offering.section}` : null,
+  ].filter(Boolean)
+
+  return parts.join(' · ')
+}
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -23,6 +42,20 @@ function formatMarks (value) {
   return value
 }
 
+const COLUMNS = [
+  { key: 'serial', label: '#' },
+  { key: 'exam', label: 'Exam' },
+  { key: 'date', label: 'Date' },
+  { key: 'marks', label: 'Total Marks' },
+  { key: 'questions', label: 'Number of Questions' },
+  { key: 'course', label: 'Courses & Q-Banks' },
+  { key: 'status', label: 'Status' },
+  { key: 'actions', label: 'Actions' },
+]
+
+// Only columns with meaningfully variable content are resizable; the rest
+// stay as thin/fixed as their content allows.
+const RESIZABLE_COLUMNS = new Set(['exam', 'course'])
 
 export default function ExamListView () {
   const navigate = useNavigate()
@@ -35,22 +68,42 @@ export default function ExamListView () {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [statusFilter, setStatusFilter] = useState(statusParam || 'all')
+  const [pinnedStatus, setPinnedStatus] = useState(null)
+  const [courseFilter, setCourseFilter] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [openMenu, setOpenMenu] = useState(null)
-  const [menuPosition, setMenuPosition] = useState(null)
-  const tableRef = useRef(null)
+  const [examsOpen, setExamsOpen] = useState(true)
 
-  const offeringIds = useMemo(() => {
-    const ids = [...new Set(exams.map(exam => exam.offering_id).filter(Boolean))]
-    return ids.sort((left, right) => Number(right) - Number(left))
+  const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const [offeringOptions, setOfferingOptions] = useState([])
+  const [offeringsLoading, setOfferingsLoading] = useState(false)
+  const [offeringsError, setOfferingsError] = useState('')
+  const [selectedOfferingId, setSelectedOfferingId] = useState('')
+  const [creatingExam, setCreatingExam] = useState(false)
+  const createButtonRef = useRef(null)
+
+  const [duplicateDialogExam, setDuplicateDialogExam] = useState(null)
+
+  const courseOptions = useMemo(() => {
+    const byCourse = new Map()
+    exams.forEach(exam => {
+      if (exam.course_id != null && !byCourse.has(exam.course_id)) {
+        byCourse.set(exam.course_id, exam.course_name)
+      }
+    })
+    return [...byCourse.entries()].sort((left, right) => left[1].localeCompare(right[1]))
   }, [exams])
 
   const filteredExams = useMemo(() => {
     return exams.filter(exam => {
       const matchesStatus =
-        statusFilter === 'all' || exam.status === statusFilter
+        exam.status === 'archived'
+          ? statusFilter === 'archived'
+          : statusFilter === 'all' || exam.status === statusFilter
+
+      const matchesCourse =
+        courseFilter === 'all' || String(exam.course_id) === courseFilter
 
       const haystack = [
         exam.exam_title,
@@ -58,22 +111,39 @@ export default function ExamListView () {
         exam.exam_date,
         exam.offering_id,
         exam.exam_id,
+        exam.course_name,
+        exam.course_code,
       ]
         .join(' ')
         .toLowerCase()
 
-      return matchesStatus && haystack.includes(searchTerm.toLowerCase())
+      return matchesStatus && matchesCourse && haystack.includes(searchTerm.toLowerCase())
     })
-  }, [exams, searchTerm, statusFilter])
+  }, [exams, searchTerm, statusFilter, courseFilter])
+
+  const sortedExams = useMemo(() => {
+    if (!pinnedStatus) return filteredExams
+    return [...filteredExams].sort(
+      (left, right) => (right.status === pinnedStatus) - (left.status === pinnedStatus)
+    )
+  }, [filteredExams, pinnedStatus])
 
   const counts = useMemo(() => {
     return exams.reduce(
       (acc, exam) => {
-        acc.total += 1
+        if (exam.status !== 'archived') acc.total += 1
         acc[exam.status] = (acc[exam.status] || 0) + 1
         return acc
       },
-      { total: 0, draft: 0, finalized: 0, published: 0, archived: 0 }
+      {
+        total: 0,
+        draft: 0,
+        finalized: 0,
+        ongoing: 0,
+        completed: 0,
+        analytics_available: 0,
+        archived: 0,
+      }
     )
   }, [exams])
 
@@ -97,58 +167,10 @@ export default function ExamListView () {
   }, [])
 
   useEffect(() => {
-    if (!openMenu) return
-    function handlePointerDown (event) {
-      const wrapper = event.target.closest('[data-exam-menu]')
-      if (!wrapper || wrapper.dataset.examMenu !== String(openMenu)) {
-        setOpenMenu(null)
-      }
-    }
-    function closeMenu () {
-      setOpenMenu(null)
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    tableRef.current?.closest(`.${styles.tableWrap}`)?.addEventListener('scroll', closeMenu)
-    window.addEventListener('resize', closeMenu)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      tableRef.current?.closest(`.${styles.tableWrap}`)?.removeEventListener('scroll', closeMenu)
-      window.removeEventListener('resize', closeMenu)
-    }
-  }, [openMenu])
-
-  const MENU_HEIGHT_ESTIMATE = 240
-
-  function toggleMenu (event, examId) {
-    if (openMenu === examId) {
-      setOpenMenu(null)
-      return
-    }
-
-    const rect = event.currentTarget.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - rect.bottom
-    const openUpward = spaceBelow < MENU_HEIGHT_ESTIMATE && rect.top > MENU_HEIGHT_ESTIMATE
-
-    setMenuPosition({
-      openUpward,
-      top: openUpward ? undefined : rect.bottom + 4,
-      bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
-      right: window.innerWidth - rect.right,
-    })
-    setOpenMenu(examId)
-  }
-
-  function handleEdit (examId) {
-    navigate(`/exams/${examId}/edit`)
-  }
-
-  function handleBuild (examId) {
-    navigate(`/exams/${examId}/build`)
-  }
-
-  function handleOpenExamDetails (examId) {
-    navigate(`/exams/${examId}`)
-  }
+    if (!success) return undefined
+    const timer = window.setTimeout(() => setSuccess(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [success])
 
   function handleUploadResults (exam) {
     navigate(`/exams/${exam.exam_id}/results/upload`, {
@@ -159,7 +181,54 @@ export default function ExamListView () {
     })
   }
 
-  async function handleDuplicate (examId) {
+  async function openCreateMenu () {
+    setCreateMenuOpen(true)
+    if (offeringOptions.length > 0 || offeringsLoading) return
+
+    setOfferingsLoading(true)
+    setOfferingsError('')
+
+    try {
+      const coursesResponse = await fetchCourses()
+      const courses = coursesResponse.data || []
+      const offeringResponses = await Promise.all(
+        courses.map(course => fetchCourseOfferings(course.course_id))
+      )
+      const ownedOfferings = offeringResponses.flatMap((response, index) => {
+        const course = courses[index]
+        return (response.data || []).map(offering => ({
+          ...offering,
+          course_code: course.course_code,
+          course_name: course.course_name,
+        }))
+      })
+      setOfferingOptions(ownedOfferings)
+      if (ownedOfferings[0]) setSelectedOfferingId(String(ownedOfferings[0].offering_id))
+    } catch (requestError) {
+      setOfferingsError(getErrorMessage(requestError, 'Unable to load course offerings.'))
+    } finally {
+      setOfferingsLoading(false)
+    }
+  }
+
+  async function handleCreateBlankExam () {
+    if (creatingExam || !selectedOfferingId) return
+
+    setCreatingExam(true)
+    setOfferingsError('')
+
+    try {
+      const response = await createBlankExam(Number(selectedOfferingId))
+      setCreateMenuOpen(false)
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+    } catch (requestError) {
+      setOfferingsError(getErrorMessage(requestError, 'Unable to create a new exam. Please try again.'))
+    } finally {
+      setCreatingExam(false)
+    }
+  }
+
+  async function handleDuplicate (examId, keepVariants = false) {
     if (saving) return
 
     setSaving(true)
@@ -167,8 +236,8 @@ export default function ExamListView () {
     setSuccess('')
 
     try {
-      const response = await duplicateExam(examId)
-      navigate(`/exams/${response.data.exam_id}/edit`)
+      const response = await duplicateExam(examId, { keep_variants: keepVariants })
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
     } catch (requestError) {
       setError(
         getErrorMessage(
@@ -176,6 +245,83 @@ export default function ExamListView () {
           'Unable to duplicate this exam. It may have been deleted or you may no longer have access.'
         )
       )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function handleDuplicateClick (exam) {
+    if (exam.status === 'completed' || exam.status === 'analytics_available') {
+      setDuplicateDialogExam(exam)
+      return
+    }
+    handleDuplicate(exam.exam_id)
+  }
+
+  function confirmDuplicateWithVariants (keepVariants) {
+    const exam = duplicateDialogExam
+    setDuplicateDialogExam(null)
+    if (!exam) return
+    handleDuplicate(exam.exam_id, keepVariants)
+  }
+
+  async function handleFinalize (examId) {
+    if (saving) return
+    if (!window.confirm('Finalize this exam? Its questions, order, and marks will be locked.')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'finalized' })
+      setSuccess('Exam finalized.')
+      await loadExams()
+    } catch (requestError) {
+      setError(
+        getErrorMessage(
+          requestError,
+          'Unable to finalize this exam. Open Exam Details to check its questions, marks, and order first.'
+        )
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSetOngoing (examId) {
+    if (saving) return
+    if (!window.confirm('Set this exam to Ongoing?')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'ongoing' })
+      setSuccess('Exam set to Ongoing.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to set this exam to Ongoing. Please try again.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleExamComplete (examId) {
+    if (saving) return
+    if (!window.confirm('Mark this exam as complete?')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await updateExam(examId, { status: 'completed' })
+      setSuccess('Exam marked complete.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to mark this exam complete. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -192,12 +338,46 @@ export default function ExamListView () {
     try {
       await updateExam(examId, { status: 'archived' })
       setSuccess('Exam archived successfully.')
-      if (typeof window.alert === 'function') {
-        window.alert('Exam archived successfully.')
-      }
       await loadExams()
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Unable to archive this exam. Please try again.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleUnarchive (examId) {
+    if (saving) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await unarchiveExam(examId)
+      setSuccess('Exam unarchived successfully.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to unarchive this exam. Please try again.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDeletePermanently (examId) {
+    if (saving) return
+    if (!window.confirm('Permanently delete this exam? This cannot be undone.')) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await deleteExam(examId)
+      setSuccess('Exam permanently deleted.')
+      await loadExams()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Unable to delete this exam. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -219,19 +399,66 @@ export default function ExamListView () {
           <p className={styles.eyebrow}>Exam Management</p>
           <h1>Manage Exams</h1>
           <p className={styles.description}>
-            Open the builder for draft exams and manage existing exams.
+            Open Exam Details for draft exams and manage existing exams.
           </p>
         </div>
 
         <div className={styles.headerActions}>
           <button
+            ref={createButtonRef}
             type="button"
             className={styles.primary}
-            onClick={() => navigate('/exams/new')}
+            onClick={openCreateMenu}
             disabled={saving}
           >
             + Create New Exam
           </button>
+          <PopoverCard
+            open={createMenuOpen}
+            onClose={() => setCreateMenuOpen(false)}
+            anchorEl={createButtonRef.current}
+          >
+            <div className={styles.createExamPopover}>
+              <h3>Create a New Exam</h3>
+              <p className={styles.muted}>
+                Choose a course offering — the exam is created as a blank draft you can fill in on the Exam Details page.
+              </p>
+              {offeringsError && (
+                <p className={styles.error} role="alert">{offeringsError}</p>
+              )}
+              {offeringsLoading ? (
+                <p className={styles.muted}>Loading course offerings...</p>
+              ) : offeringOptions.length === 0 ? (
+                <p className={styles.muted}>No course offerings found. Create a course first.</p>
+              ) : (
+                <select
+                  className={styles.filter}
+                  aria-label="Course offering"
+                  value={selectedOfferingId}
+                  onChange={event => setSelectedOfferingId(event.target.value)}
+                >
+                  {offeringOptions.map(offering => (
+                    <option key={offering.offering_id} value={String(offering.offering_id)}>
+                      {formatOfferingLabel(offering)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className={styles.formActions}>
+                <button type="button" className={styles.secondary} onClick={() => setCreateMenuOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={creatingExam || !selectedOfferingId}
+                  onClick={handleCreateBlankExam}
+                >
+                  {creatingExam ? 'Creating...' : 'Create Draft'}
+                </button>
+              </div>
+            </div>
+          </PopoverCard>
         </div>
       </div>
 
@@ -247,208 +474,338 @@ export default function ExamListView () {
         </p>
       )}
 
-      <section className={styles.panel} aria-labelledby="exam-list-heading">
-        <div className={styles.toolbar}>
-          <div>
-            <h2 id="exam-list-heading">Exams</h2>
-            <div className={styles.stats}>
-              <span className={styles.stat}>{counts.total} total</span>
-              <span className={styles.stat}>{counts.draft} draft</span>
-              <span className={styles.stat}>{counts.finalized || 0} finalized</span>
-              <span className={styles.stat}>{counts.published || 0} exported</span>
-              <span className={styles.stat}>{counts.archived} archived</span>
+      <section className={styles.panel}>
+        <button
+          type="button"
+          className={styles.sectionToggle}
+          onClick={() => setExamsOpen(current => !current)}
+          aria-expanded={examsOpen}
+        >
+          <span className={styles.chevron} aria-hidden="true">{examsOpen ? '▾' : '▸'}</span>
+          Exams ({counts.total})
+        </button>
+
+        {examsOpen && (
+          <>
+            <div className={styles.toolbar}>
+              <div className={styles.stats}>
+                <button
+                  type="button"
+                  className={`${styles.stat} ${!pinnedStatus && statusFilter === 'all' ? styles.statActive : ''}`}
+                  onClick={() => { setPinnedStatus(null); setStatusFilter('all') }}
+                >
+                  {counts.total} total
+                </button>
+                {[
+                  ['draft', 'draft'],
+                  ['finalized', 'finalized'],
+                  ['ongoing', 'ongoing'],
+                  ['completed', 'completed'],
+                  ['analytics_available', 'analytics available'],
+                ].map(([statusKey, label]) => (
+                  <button
+                    key={statusKey}
+                    type="button"
+                    className={`${styles.stat} ${pinnedStatus === statusKey ? styles.statActive : ''}`}
+                    onClick={() => {
+                      setStatusFilter('all')
+                      setPinnedStatus(current => (current === statusKey ? null : statusKey))
+                    }}
+                  >
+                    {counts[statusKey] || 0} {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`${styles.stat} ${statusFilter === 'archived' ? styles.statActive : ''}`}
+                  onClick={() => { setStatusFilter('archived'); setPinnedStatus(null) }}
+                >
+                  {counts.archived} archived
+                </button>
+              </div>
+
+              <div className={styles.headerActions}>
+                <input
+                  className={styles.search}
+                  placeholder="Search exams..."
+                  value={searchTerm}
+                  onChange={event => setSearchTerm(event.target.value)}
+                />
+
+                <select
+                  className={styles.filter}
+                  value={statusFilter}
+                  onChange={event => setStatusFilter(event.target.value)}
+                  aria-label="Filter by status"
+                >
+                  <option value="all">All</option>
+                  <option value="draft">Draft</option>
+                  <option value="finalized">Finalized</option>
+                  <option value="ongoing">Ongoing</option>
+                  <option value="completed">Completed</option>
+                  <option value="analytics_available">Analytics Available</option>
+                  <option value="archived">Archived</option>
+                </select>
+
+                <select
+                  className={styles.filter}
+                  value={courseFilter}
+                  onChange={event => setCourseFilter(event.target.value)}
+                  aria-label="Filter by course"
+                >
+                  <option value="all">All courses</option>
+                  {courseOptions.map(([id, name]) => (
+                    <option key={id} value={String(id)}>{name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
 
-          <div className={styles.headerActions}>
-            <input
-              className={styles.search}
-              placeholder="Search exams..."
-              value={searchTerm}
-              onChange={event => setSearchTerm(event.target.value)}
-            />
-
-            <select
-              className={styles.filter}
-              value={statusFilter}
-              onChange={event => setStatusFilter(event.target.value)}
-              aria-label="Filter by status"
-            >
-              <option value="all">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="finalized">Finalized</option>
-              <option value="published">Exported</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
-        </div>
-
-        {loading ? (
-          <p className={styles.muted}>Loading exams...</p>
-        ) : filteredExams.length === 0 ? (
-          <div className={styles.empty}>
-            <h3>No exams found</h3>
-            <p>Create a draft exam or adjust your filters.</p>
-          </div>
-        ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table} data-testid="exam-table" ref={tableRef}>
-              <thead>
-                <tr>
-                  <th scope="col" className={styles.serialCell}>#</th>
-                  <th>Exam</th>
-                  <th>Date</th>
-                  <th>Total Marks</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredExams.map((exam, index) => (
-                  <tr key={exam.exam_id}>
-                    <td className={styles.serialCell}>{index + 1}</td>
-                    <td>{exam.exam_title}</td>
-                    <td>{formatDate(exam.exam_date)}</td>
-                    <td>{formatMarks(exam.total_marks)}</td>
-                    <td>
-                      <StatusBadge status={exam.status} />
-                    </td>
-                    <td className={styles.actionsCell}>
-                      <div
-                        className={styles.menuWrapper}
-                        data-exam-menu={exam.exam_id}
-                      >
-                        <button
-                          type="button"
-                          className={styles.menuTrigger}
-                          aria-label={`Actions for ${exam.exam_title}`}
-                          aria-haspopup="menu"
-                          aria-expanded={openMenu === exam.exam_id}
-                          disabled={saving}
-                          onClick={(event) => toggleMenu(event, exam.exam_id)}
+            {loading ? (
+              <p className={styles.muted}>Loading exams...</p>
+            ) : filteredExams.length === 0 ? (
+              <div className={styles.empty}>
+                <h3>No exams found</h3>
+                <p>Create a draft exam or adjust your filters.</p>
+              </div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table} data-testid="exam-table">
+                  <thead>
+                    <tr>
+                      {COLUMNS.map(column => (
+                        <th
+                          key={column.key}
+                          scope="col"
+                          className={
+                            column.key === 'serial'
+                              ? styles.serialCell
+                              : RESIZABLE_COLUMNS.has(column.key)
+                                ? styles.resizableHeader
+                                : styles.fixedHeader
+                          }
                         >
-                          ⋮
-                        </button>
+                          {column.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
 
-                        {openMenu === exam.exam_id && menuPosition && (
-                          <div
-                            className={styles.menu}
-                            role="menu"
-                            style={{
-                              top: menuPosition.top,
-                              bottom: menuPosition.bottom,
-                              right: menuPosition.right,
-                            }}
-                          >
-                            {exam.status === 'draft' && (
+                  <tbody>
+                    {sortedExams.map((exam, index) => (
+                      <tr
+                        key={exam.exam_id}
+                        className={styles.clickableRow}
+                        tabIndex={0}
+                        onClick={() => navigate(`/exams/${exam.exam_id}`)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') navigate(`/exams/${exam.exam_id}`)
+                        }}
+                      >
+                        <td className={styles.serialCell}>{index + 1}</td>
+                        <td>
+                          <span className={styles.examTitle} title={exam.exam_title}>{exam.exam_title}</span>
+                        </td>
+                        <td className={styles.fixedCell}>{formatDate(exam.exam_date)}</td>
+                        <td className={styles.fixedCell}>{formatMarks(exam.total_marks)}</td>
+                        <td className={styles.fixedCell}>{exam.question_count ?? 0}</td>
+                        <td>
+                          <div className={styles.courseCell}>
+                            <div className={styles.courseName}>
+                              {exam.course_code}
+                              {exam.course_name ? <span className={styles.courseCode}> ({exam.course_name})</span> : null}
+                            </div>
+                            <div className={styles.bankChips}>
+                              {(exam.banks || []).length === 0 ? (
+                                <span className={styles.muted}>No banks</span>
+                              ) : (
+                                exam.banks.map(bank => (
+                                  <span key={bank.bank_id} className={styles.bankChip}>{bank.bank_name}</span>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={styles.fixedCell} onClick={(event) => event.stopPropagation()}>
+                          <StatusBadge status={exam.status} />
+                        </td>
+                        <td
+                          className={`${styles.actionsCell} ${styles.fixedCell}`}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className={styles.actionsRow}>
+                            {exam.status === 'archived' && (
                               <>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={styles.menuItem}
-                                  onClick={() => {
-                                    setOpenMenu(null)
-                                    handleBuild(exam.exam_id)
-                                  }}
-                                >
-                                  Edit Exam
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={styles.menuItem}
-                                  aria-label={`Edit Metadata ${exam.exam_title}`}
-                                  onClick={() => {
-                                    setOpenMenu(null)
-                                    handleEdit(exam.exam_id)
-                                  }}
-                                >
-                                  Edit Metadata
-                                </button>
+                                <IconButton
+                                  icon="unarchive"
+                                  label="Unarchive"
+                                  disabled={saving}
+                                  onClick={() => handleUnarchive(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="remove"
+                                  label="Delete Permanently"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleDeletePermanently(exam.exam_id)}
+                                />
                               </>
                             )}
-                            {(exam.status === 'draft'
-                              || exam.status === 'finalized'
-                              || exam.status === 'published') && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={styles.menuItem}
-                                aria-label={`View exam details for ${exam.exam_title}`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleOpenExamDetails(exam.exam_id)
-                                }}
-                              >
-                                View Exam Details
-                              </button>
-                            )}
-                            {exam.status === 'finalized' && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={styles.menuItem}
-                                aria-label={`Upload Results for ${exam.exam_title}`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleUploadResults(exam)
-                                }}
-                              >
-                                Upload Results
-                              </button>
+                            {exam.status === 'ongoing' && (
+                              <IconButton
+                                icon="finalize"
+                                label="Exam Complete"
+                                disabled={saving}
+                                onClick={() => handleExamComplete(exam.exam_id)}
+                              />
                             )}
                             {exam.status === 'draft' && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={styles.menuItem}
-                                aria-label={`Finalize ${exam.exam_title} before uploading results`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleOpenExamDetails(exam.exam_id)
-                                }}
-                              >
-                                Upload Results — Finalize exam first
-                              </button>
+                              <>
+                                <IconButton
+                                  icon="finalize"
+                                  label="Finalize"
+                                  disabled={saving}
+                                  onClick={() => handleFinalize(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicateClick(exam)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
                             )}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className={styles.menuItem}
-                              aria-label={`Duplicate ${exam.exam_title}`}
-                              onClick={() => {
-                                setOpenMenu(null)
-                                handleDuplicate(exam.exam_id)
-                              }}
-                            >
-                              Duplicate
-                            </button>
-                            {exam.status !== 'archived' && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className={`${styles.menuItem} ${styles.menuItemDanger}`}
-                                aria-label={`Archive ${exam.exam_title}`}
-                                onClick={() => {
-                                  setOpenMenu(null)
-                                  handleArchive(exam.exam_id)
-                                }}
-                              >
-                                Archive
-                              </button>
+                            {exam.status === 'finalized' && (
+                              <>
+                                <IconButton
+                                  icon="export"
+                                  label="Export Exam"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                />
+                                <IconButton
+                                  icon="ongoing"
+                                  label="Set Ongoing"
+                                  disabled={saving}
+                                  onClick={() => handleSetOngoing(exam.exam_id)}
+                                />
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicateClick(exam)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
+                            )}
+                            {exam.status === 'completed' && (
+                              <>
+                                <IconButton
+                                  icon="export"
+                                  label="Export Exam"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                />
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicateClick(exam)}
+                                />
+                                <IconButton
+                                  icon="upload"
+                                  label="Upload Results"
+                                  disabled={saving}
+                                  onClick={() => handleUploadResults(exam)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
+                            )}
+                            {exam.status === 'analytics_available' && (
+                              <>
+                                <IconButton
+                                  icon="export"
+                                  label="Export Exam"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                />
+                                <IconButton
+                                  icon="duplicate"
+                                  label="Duplicate"
+                                  disabled={saving}
+                                  onClick={() => handleDuplicateClick(exam)}
+                                />
+                                <IconButton
+                                  icon="analytics"
+                                  label="Export Analytics"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                                />
+                                <IconButton
+                                  icon="archive"
+                                  label="Archive"
+                                  danger
+                                  disabled={saving}
+                                  onClick={() => handleArchive(exam.exam_id)}
+                                />
+                              </>
                             )}
                           </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </section>
+
+      <Modal
+        open={Boolean(duplicateDialogExam)}
+        onClose={() => setDuplicateDialogExam(null)}
+        title="Duplicate Exam"
+        footer={
+          <>
+            <button type="button" className={styles.secondary} onClick={() => setDuplicateDialogExam(null)}>
+              Cancel
+            </button>
+            <button type="button" className={styles.secondary} onClick={() => confirmDuplicateWithVariants(false)}>
+              Discard Variants
+            </button>
+            <button type="button" className={styles.primary} onClick={() => confirmDuplicateWithVariants(true)}>
+              Keep Variants
+            </button>
+          </>
+        }
+      >
+        <p>The duplicate is created as a new draft. Choose whether to carry over its generated exam variants.</p>
+        {duplicateDialogExam?.status === 'analytics_available' && (
+          <p className={styles.warning}>
+            Analytics and imported results will not carry over to the duplicate.
+          </p>
+        )}
+      </Modal>
     </div>
   )
 }

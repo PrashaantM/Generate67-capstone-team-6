@@ -1,8 +1,9 @@
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
 import os
 from unittest.mock import AsyncMock
 
+import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -45,8 +46,28 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
         "instructions": "Answer all questions.",
         "total_marks": 100.0,
         "status": "draft",
+        "previous_status": None,
         "created_at": datetime(2026, 6, 8, 12, 0, 0),
         "course_status": "active",
+    }
+
+
+def _sample_exam_list_row(user_id: int, offering_id: int = 2, exam_title: str = "Midterm 1"):
+    return {
+        "exam_id": 1,
+        "offering_id": offering_id,
+        "created_by_user_id": user_id,
+        "exam_title": exam_title,
+        "exam_date": date(2026, 10, 15),
+        "instructions": "Answer all questions.",
+        "total_marks": 100.0,
+        "status": "draft",
+        "created_at": datetime(2026, 6, 8, 12, 0, 0),
+        "course_id": 10,
+        "course_name": "Intro to CS",
+        "course_code": "COSC 101",
+        "question_count": 3,
+        "banks": '[{"bank_id": 4, "bank_name": "Midterm Bank"}]',
     }
 
 
@@ -65,8 +86,17 @@ def _sample_offering_row(user_id: int = 1, offering_id: int = 2):
     }
 
 
+@asynccontextmanager
+async def _fake_transaction():
+    yield
+
+
 def _make_mock_db(fetch_return=None, fetchrow_return=None):
     db = AsyncMock()
+    # `db.transaction()` is a plain (non-async) call that returns an async
+    # context manager, not a coroutine — AsyncMock's auto-speccing would
+    # otherwise make it awaitable instead, so it must be replaced explicitly.
+    db.transaction = lambda: _fake_transaction()
     if fetch_return is not None:
         db.fetch.return_value = fetch_return
     if fetchrow_return is not None:
@@ -97,7 +127,7 @@ def _default_db():
 
 
 def test_list_exams_returns_exam_list(client):
-    with db_override(_make_mock_db(fetch_return=[_sample_exam_row(1)])):
+    with db_override(_make_mock_db(fetch_return=[_sample_exam_list_row(1)])):
         response = client.get("/api/v1/exams", headers=auth_headers())
 
     assert response.status_code == 200
@@ -114,6 +144,11 @@ def test_list_exams_returns_exam_list(client):
     assert data[0]["total_marks"] == 100.0
     assert data[0]["status"] == "draft"
     assert "created_at" in data[0]
+    assert data[0]["course_id"] == 10
+    assert data[0]["course_name"] == "Intro to CS"
+    assert data[0]["course_code"] == "COSC 101"
+    assert data[0]["question_count"] == 3
+    assert data[0]["banks"] == [{"bank_id": 4, "bank_name": "Midterm Bank"}]
 
 
 def test_create_exam_returns_draft_exam(client):
@@ -213,6 +248,92 @@ def test_update_exam_rejects_archived_course(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_update_exam_allows_archiving_under_archived_course(client):
+    mock_db = _make_mock_db()
+    draft_under_archived_course = _sample_exam_row(1)
+    draft_under_archived_course["course_status"] = "archived"
+
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["course_status"] = "archived"
+
+    mock_db.fetchrow.side_effect = [draft_under_archived_course, archived]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "archived"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "archived"
+
+
+def test_update_exam_rejects_bundled_edits_smuggled_in_with_archiving(client):
+    mock_db = _make_mock_db()
+    draft_under_archived_course = _sample_exam_row(1)
+    draft_under_archived_course["course_status"] = "archived"
+    mock_db.fetchrow.return_value = draft_under_archived_course
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"exam_title": "Retitled", "total_marks": 999, "status": "archived"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_draft_exam_cannot_skip_to_ongoing(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "ongoing"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Draft exams can only move to finalized or archived"
+
+
+def test_draft_exam_cannot_skip_to_completed(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "completed"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Draft exams can only move to finalized or archived"
+
+
+def test_draft_exam_cannot_skip_to_analytics_available(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "analytics_available"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Exam status moves to analytics_available automatically after a results upload"
+    )
 
 
 def test_create_exam_rejects_empty_title(client):
@@ -319,6 +440,61 @@ def test_update_exam_rejects_duplicate_title(client):
     mock_db.fetchrow.side_effect = [
         _sample_exam_row(1),
         {"exam_id": 99},
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={
+                "exam_title": "Midterm 1",
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+
+
+def _title_unique_violation():
+    exc = asyncpg.UniqueViolationError("duplicate key value violates unique constraint")
+    exc.constraint_name = "exam_title_unique_per_offering_owner"
+    return exc
+
+
+def test_create_exam_rejects_title_conflict_from_a_concurrent_insert(client):
+    """The pre-check SELECT finds nothing (no visible conflict yet), but the
+    INSERT itself hits the DB-level unique index because another request
+    inserted the same title in the race window between the two."""
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_offering_row(user_id=1, offering_id=2),
+        None,
+        _title_unique_violation(),
+    ]
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/exams",
+            headers=auth_headers(),
+            json={
+                "offering_id": 2,
+                "exam_title": "Midterm 1",
+                "exam_date": "2026-10-15",
+                "instructions": "Answer all questions.",
+                "total_marks": 100,
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+
+
+def test_update_exam_rejects_title_conflict_from_a_concurrent_insert(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        None,
+        _title_unique_violation(),
     ]
 
     with db_override(mock_db):
@@ -568,8 +744,110 @@ def test_archived_exam_cannot_be_updated(client):
     assert response.status_code == 409
     assert response.json()["detail"] == "Archived exams cannot be modified"
 
+
+def test_unarchive_restores_previous_status(client):
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "finalized"
+
+    restored = _sample_exam_row(1)
+    restored["status"] = "finalized"
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [archived, None, restored]
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "finalized"
+
+
+def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "finalized"
+
+    title_conflict = {"exam_id": 2}
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [archived, title_conflict]
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert "already exists" in response.json()["detail"]
+
+
+def test_delete_draft_exam_succeeds(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+    mock_db.fetchval.return_value = 0
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 204
+    delete_query = mock_db.execute.await_args_list[0].args[0]
+    assert "DELETE FROM exam" in delete_query
+
+
+def test_delete_archived_exam_succeeds(client):
+    mock_db = _make_mock_db()
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    mock_db.fetchrow.return_value = archived
+    mock_db.fetchval.return_value = 0
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 204
+    delete_query = mock_db.execute.await_args_list[0].args[0]
+    assert "DELETE FROM exam" in delete_query
+
+
+def test_delete_archived_exam_with_student_assignments_is_rejected(client):
+    mock_db = _make_mock_db()
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    mock_db.fetchrow.return_value = archived
+    mock_db.fetchval.return_value = 3
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert "student variant assignments" in response.json()["detail"]
+    mock_db.execute.assert_not_awaited()
+
+
+def test_delete_rejects_non_draft_non_archived_exam(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+    mock_db.fetchrow.return_value = finalized
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only draft or archived exams can be deleted"
+
+
+def test_unarchive_rejects_non_archived_exam(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only archived exams can be unarchived"
+
 def test_list_exams_supports_course_reverse_lookup(client):
-    mock_db = _make_mock_db(fetch_return=[_sample_exam_row(1)])
+    mock_db = _make_mock_db(fetch_return=[_sample_exam_list_row(1)])
 
     with db_override(mock_db):
         response = client.get(
@@ -586,7 +864,7 @@ def test_list_exams_supports_course_reverse_lookup(client):
 
 
 def test_list_exams_supports_offering_reverse_lookup(client):
-    mock_db = _make_mock_db(fetch_return=[_sample_exam_row(1)])
+    mock_db = _make_mock_db(fetch_return=[_sample_exam_list_row(1)])
 
     with db_override(mock_db):
         response = client.get(
@@ -635,3 +913,463 @@ def test_list_exams_rejects_negative_offset(client):
     )
 
     assert response.status_code == 422
+
+
+class _DuplicateFakeDb:
+    """Dispatches on query content so the collision-check loop inside
+    `_generate_duplicate_title`/`_generate_blank_exam_title` (variable
+    number of `fetchrow` calls) can be exercised without hardcoding a
+    call count via `side_effect`."""
+
+    def __init__(self, source_row=None, taken_titles=()):
+        self.source_row = source_row
+        self.taken_titles = {t.lower() for t in taken_titles}
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def fetchrow(self, query, *args):
+        if "course_status" in query and "FROM exam e" in query:
+            return self.source_row
+        if "LOWER(TRIM(exam_title))" in query:
+            candidate = args[2]
+            return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
+        if "INSERT INTO exam (" in query:
+            offering_id, user_id, exam_title, *_rest = args
+            return {
+                "exam_id": 42,
+                "offering_id": offering_id,
+                "created_by_user_id": user_id,
+                "exam_title": exam_title,
+                "exam_date": None,
+                "instructions": None,
+                "total_marks": 0,
+                "status": "draft",
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+            }
+        raise AssertionError(f"Unexpected fetchrow query: {query}")
+
+    async def execute(self, query, *args):
+        return None
+
+
+def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):
+    fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title="Midterm 1"))
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy)"
+
+
+def test_duplicate_numbers_copies_starting_at_one(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1"),
+        taken_titles=["Midterm 1 (Copy)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
+
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1"),
+        taken_titles=["Midterm 1 (Copy)", "Midterm 1 (Copy 1)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 2)"
+
+
+def test_duplicating_a_duplicate_does_not_chain_copy_suffixes(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1 (Copy)"),
+        taken_titles=["Midterm 1 (Copy)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
+
+
+def test_duplicate_truncates_title_near_255_char_limit(client):
+    long_title = "A" * 250
+    fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title=long_title))
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    new_title = response.json()["exam_title"]
+    assert len(new_title) <= 255
+    assert new_title == "A" * 248 + " (Copy)"
+
+
+def test_duplicate_truncates_title_when_numbered_copy_needed(client):
+    long_title = "A" * 250
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title=long_title),
+        taken_titles=["A" * 248 + " (Copy)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    new_title = response.json()["exam_title"]
+    assert len(new_title) <= 255
+    assert new_title == "A" * 246 + " (Copy 1)"
+
+
+class _BlankExamFakeDb:
+    """Same query-content dispatch as `_DuplicateFakeDb`, but for the
+    offering-ownership lookup + blank-title loop used by `POST /exams/blank`."""
+
+    def __init__(self, offering_row, taken_titles=(), insert_conflicts=0):
+        self.offering_row = offering_row
+        self.taken_titles = {t.lower() for t in taken_titles}
+        self.insert_conflicts = insert_conflicts
+
+    async def execute(self, query, *args):
+        return None
+
+    async def fetchrow(self, query, *args):
+        if "FROM course_offering co" in query:
+            return self.offering_row
+        if "LOWER(TRIM(exam_title))" in query:
+            candidate = args[2]
+            return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
+        if "INSERT INTO exam (" in query:
+            if self.insert_conflicts > 0:
+                self.insert_conflicts -= 1
+                raise _title_unique_violation()
+            offering_id, user_id, exam_title = args
+            return {
+                "exam_id": 7,
+                "offering_id": offering_id,
+                "created_by_user_id": user_id,
+                "exam_title": exam_title,
+                "exam_date": None,
+                "instructions": None,
+                "total_marks": 0,
+                "status": "draft",
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+            }
+        raise AssertionError(f"Unexpected fetchrow query: {query}")
+
+
+def test_create_blank_exam_defaults_to_untitled(client):
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["exam_title"] == "Untitled Exam"
+    assert body["status"] == "draft"
+    assert body["exam_date"] is None
+    assert body["total_marks"] == 0
+
+
+def test_create_blank_exam_numbers_further_untitled_drafts(client):
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+        taken_titles=["Untitled Exam"],
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.json()["exam_title"] == "Untitled Exam (2)"
+
+
+def test_create_blank_exam_retries_after_a_concurrent_title_conflict(client):
+    """Simulates another request grabbing the auto-generated title in the
+    race window between the pre-check and the INSERT: the first INSERT
+    attempt hits the DB-level unique index, and the endpoint should retry
+    instead of surfacing a 409 to the user for a title they never typed."""
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+        insert_conflicts=1,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Untitled Exam"
+
+
+def test_create_blank_exam_gives_up_after_repeated_title_conflicts(client):
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+        insert_conflicts=5,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.status_code >= 500
+
+
+class _VariantCopyFakeDb:
+    """Simulates the exam/exam_question/exam_variant/variant_question/
+    variant_answer_option tables well enough to verify `_copy_exam_variants`
+    actually remaps ids correctly, rather than just counting query calls.
+
+    `_copy_exam_variants` now issues set-based INSERT ... SELECT statements
+    (bridging old->new rows via variant_label / question_number) instead of
+    per-row round trips, so this fake replicates those joins in Python."""
+
+    def __init__(self, source_status="completed"):
+        self.source_status = source_status
+        self.next_exam_question_id = 100
+        self.next_variant_id = 200
+        self.next_variant_question_id = 300
+        self.exam_questions = {1: [{"exam_question_id": 1, "question_number": 1}]}
+        self.variants = {1: [{"variant_id": 10, "variant_label": "V2", "status": "generated"}]}
+        self.variant_questions = {10: [{"variant_question_id": 20, "exam_question_id": 1, "question_number": 1}]}
+        self.variant_answer_options = {
+            20: [
+                {"variant_question_id": 20, "answer_option_id": 500, "option_label": "A"},
+                {"variant_question_id": 20, "answer_option_id": 501, "option_label": "B"},
+            ],
+        }
+        self.inserted_variants = []
+        self.inserted_variant_questions = []
+        self.inserted_variant_answer_options = []
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def fetchrow(self, query, *args):
+        if "course_status" in query and "FROM exam e" in query:
+            return {
+                "exam_id": 1,
+                "offering_id": 2,
+                "created_by_user_id": 1,
+                "exam_title": "Final Exam",
+                "exam_date": None,
+                "instructions": None,
+                "total_marks": 10,
+                "status": self.source_status,
+                "previous_status": None,
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+                "course_status": "active",
+            }
+        if "LOWER(TRIM(exam_title))" in query:
+            return None
+        if "INSERT INTO exam (" in query:
+            offering_id, user_id, exam_title, instructions, total_marks = args
+            return {
+                "exam_id": 999,
+                "offering_id": offering_id,
+                "created_by_user_id": user_id,
+                "exam_title": exam_title,
+                "exam_date": None,
+                "instructions": instructions,
+                "total_marks": total_marks,
+                "status": "draft",
+                "created_at": datetime(2026, 6, 8, 12, 0, 0),
+            }
+        raise AssertionError(f"Unexpected fetchrow query: {query}")
+
+    async def fetch(self, query, *args):
+        if "FROM exam_question" in query:
+            return self.exam_questions.get(args[0], [])
+        if "FROM exam_variant" in query and "WHERE exam_id" in query:
+            return self.variants.get(args[0], [])
+        if "FROM variant_question" in query and "WHERE variant_id" in query:
+            return self.variant_questions.get(args[0], [])
+        if "FROM variant_answer_option" in query:
+            results = []
+            for vq_id in args[0]:
+                results.extend(self.variant_answer_options.get(vq_id, []))
+            return results
+        raise AssertionError(f"Unexpected fetch query: {query}")
+
+    async def execute(self, query, *args):
+        if "INSERT INTO exam_question" in query:
+            new_exam_id, source_exam_id = args
+            copied = []
+            for source_question in self.exam_questions.get(source_exam_id, []):
+                new_id = self.next_exam_question_id
+                self.next_exam_question_id += 1
+                copied.append({"exam_question_id": new_id, "question_number": source_question["question_number"]})
+            self.exam_questions[new_exam_id] = copied
+            return None
+
+        if "INSERT INTO exam_variant" in query:
+            new_exam_id, source_exam_id = args
+            copied = []
+            for source_variant in self.variants.get(source_exam_id, []):
+                new_id = self.next_variant_id
+                self.next_variant_id += 1
+                copied_variant = {
+                    "variant_id": new_id,
+                    "variant_label": source_variant["variant_label"],
+                    "status": source_variant["status"],
+                }
+                copied.append(copied_variant)
+                self.inserted_variants.append(dict(copied_variant))
+            self.variants[new_exam_id] = copied
+            return None
+
+        if "INSERT INTO variant_question" in query:
+            new_exam_id, source_exam_id = args
+            new_variant_id_by_label = {
+                variant["variant_label"]: variant["variant_id"]
+                for variant in self.variants.get(new_exam_id, [])
+            }
+            new_exam_question_id_by_number = {
+                question["question_number"]: question["exam_question_id"]
+                for question in self.exam_questions.get(new_exam_id, [])
+            }
+            old_question_number_by_id = {
+                question["exam_question_id"]: question["question_number"]
+                for question in self.exam_questions.get(source_exam_id, [])
+            }
+
+            for old_variant in self.variants.get(source_exam_id, []):
+                new_variant_id = new_variant_id_by_label.get(old_variant["variant_label"])
+                if new_variant_id is None:
+                    continue
+                for vq in self.variant_questions.get(old_variant["variant_id"], []):
+                    question_number = old_question_number_by_id.get(vq["exam_question_id"])
+                    new_exam_question_id = new_exam_question_id_by_number.get(question_number)
+                    if new_exam_question_id is None:
+                        continue
+                    new_vq_id = self.next_variant_question_id
+                    self.next_variant_question_id += 1
+                    new_vq = {
+                        "variant_id": new_variant_id,
+                        "exam_question_id": new_exam_question_id,
+                        "question_number": vq["question_number"],
+                        "variant_question_id": new_vq_id,
+                    }
+                    self.variant_questions.setdefault(new_variant_id, []).append(new_vq)
+                    self.inserted_variant_questions.append(new_vq)
+            return None
+
+        if "INSERT INTO variant_answer_option" in query:
+            new_exam_id, source_exam_id = args
+            new_variant_id_by_label = {
+                variant["variant_label"]: variant["variant_id"]
+                for variant in self.variants.get(new_exam_id, [])
+            }
+
+            for old_variant in self.variants.get(source_exam_id, []):
+                new_variant_id = new_variant_id_by_label.get(old_variant["variant_label"])
+                if new_variant_id is None:
+                    continue
+                new_vq_id_by_number = {
+                    vq["question_number"]: vq["variant_question_id"]
+                    for vq in self.variant_questions.get(new_variant_id, [])
+                }
+                for old_vq in self.variant_questions.get(old_variant["variant_id"], []):
+                    new_vq_id = new_vq_id_by_number.get(old_vq["question_number"])
+                    if new_vq_id is None:
+                        continue
+                    for option in self.variant_answer_options.get(old_vq["variant_question_id"], []):
+                        self.inserted_variant_answer_options.append(
+                            {
+                                "variant_question_id": new_vq_id,
+                                "answer_option_id": option["answer_option_id"],
+                                "option_label": option["option_label"],
+                            }
+                        )
+            return None
+
+        return None
+
+
+def test_duplicate_copies_variants_with_remapped_ids_when_keep_variants_and_completed(client):
+    fake_db = _VariantCopyFakeDb(source_status="completed")
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"keep_variants": True},
+        )
+
+    assert response.status_code == 201
+    assert len(fake_db.inserted_variants) == 1
+    assert fake_db.inserted_variants[0]["variant_label"] == "V2"
+
+    assert len(fake_db.inserted_variant_questions) == 1
+    new_variant_question = fake_db.inserted_variant_questions[0]
+    # The copied variant_question must point at the *new* exam_question row
+    # (id >= 100), not the source's original exam_question_id (1).
+    assert new_variant_question["exam_question_id"] >= 100
+    assert new_variant_question["question_number"] == 1
+
+    assert len(fake_db.inserted_variant_answer_options) == 2
+    copied_labels = sorted(option["option_label"] for option in fake_db.inserted_variant_answer_options)
+    assert copied_labels == ["A", "B"]
+    for option in fake_db.inserted_variant_answer_options:
+        assert option["variant_question_id"] == new_variant_question["variant_question_id"]
+
+
+def test_duplicate_skips_variants_when_keep_variants_true_but_source_not_completed(client):
+    fake_db = _VariantCopyFakeDb(source_status="finalized")
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"keep_variants": True},
+        )
+
+    assert response.status_code == 201
+    assert fake_db.inserted_variants == []
+    assert fake_db.inserted_variant_questions == []
+
+
+def test_duplicate_skips_variants_by_default(client):
+    fake_db = _VariantCopyFakeDb(source_status="completed")
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert fake_db.inserted_variants == []
+
+
+def test_duplicating_a_numbered_duplicate_bases_off_the_root_title(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1 (Copy 3)"),
+        taken_titles=["Midterm 1 (Copy)", "Midterm 1 (Copy 1)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 2)"

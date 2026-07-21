@@ -159,7 +159,7 @@ export default function InstructorDashboard () {
               </div>
             </button>
             <div className={styles.gsDivider} />
-            <button type="button" className={styles.gsStep} onClick={() => navigate('/exams/new')}>
+            <button type="button" className={styles.gsStep} onClick={() => navigate('/exams')}>
               <div className={styles.gsStepNum}>3</div>
               <div>
                 <div className={styles.gsStepTitle}>Schedule an Exam</div>

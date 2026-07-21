@@ -112,6 +112,18 @@ describe('ExamVariantPanel', () => {
     expect(fetchVariants).not.toHaveBeenCalled()
   })
 
+  it.each(['ongoing', 'completed', 'analytics_available', 'archived'])(
+    'still shows existing variants once %s, but hides the generate button',
+    async (examStatus) => {
+      fetchVariants.mockResolvedValueOnce([VARIANT_A])
+      render(<ExamVariantPanel examId="5" examStatus={examStatus} />)
+
+      expect(await screen.findByText('V2')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+      expect(screen.getByText(/new variants can no longer be generated/i)).toBeInTheDocument()
+    }
+  )
+
   it('shows generate button and V1 original row when no variants exist', async () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()

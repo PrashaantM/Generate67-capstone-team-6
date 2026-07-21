@@ -28,10 +28,16 @@ class FakePool:
         question_count=2,
         question_marks=2,
         answer_mappings=None,
+        exam_status="completed",
+        offering_status="active",
+        course_status="active",
     ):
         self.total_marks = total_marks
         self.question_count = question_count
         self.question_marks = question_marks
+        self.exam_status = exam_status
+        self.offering_status = offering_status
+        self.course_status = course_status
         self.label_match_count = 1
         self.resolved_variant_id = 1
         self.explicit_variant_id = None
@@ -113,6 +119,10 @@ class FakePool:
     def transaction(self):
         return fake_transaction()
 
+    async def execute(self, query, *args):
+        self.calls.append((query, args))
+        return "INSERT 0 1"
+
     async def fetchval(self, query, *args):
         self.calls.append((query, args))
 
@@ -176,9 +186,10 @@ class FakePool:
             return {
                 "exam_id": args[0],
                 "offering_id": 10,
-                "exam_status": "finalized",
-                "offering_status": "active",
-                "course_status": "active",
+                "exam_title": "Midterm 1",
+                "exam_status": self.exam_status,
+                "offering_status": self.offering_status,
+                "course_status": self.course_status,
             }
 
         if (
@@ -377,6 +388,109 @@ class TestResultUpload:
             if "INSERT INTO student_exam_result" in query
         )
         assert lock_index < upload_insert_index < result_insert_index
+
+    def test_upload_results_moves_a_completed_exam_to_analytics_available(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+        status_update = next(
+            (query, args)
+            for query, args in self.pool.calls
+            if "UPDATE exam" in query
+        )
+        query, args = status_update
+        assert "SET status = 'analytics_available'" in query
+        assert "status = 'completed'" in query
+        assert args == (1,)
+
+    def test_upload_results_accepts_upload_for_analytics_available_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="analytics_available")))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+    def test_upload_results_rejects_draft_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="draft")))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
+
+    def test_upload_results_rejects_finalized_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="finalized")))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
+
+    def test_upload_results_rejects_archived_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="archived")))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Results cannot be uploaded for an archived exam."
+
+    def test_upload_results_rejects_ongoing_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="ongoing")))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
 
     def test_upload_results_accepts_variant_id_column(self):
         csv_data = (
@@ -1136,3 +1250,17 @@ class TestResultUploadHistory:
         )
 
         assert response.status_code == 403
+
+    def test_list_result_uploads_returns_history_for_archived_exam(self):
+        # Ownership + read access must not depend on upload eligibility:
+        # an archived exam can no longer accept new uploads, but its past
+        # upload history must still be viewable.
+        client = TestClient(get_test_app(FakePool(exam_status="archived")))
+
+        response = client.get(
+            "/api/v1/results/exams/1/uploads",
+            headers=auth_headers(),
+        )
+
+        assert response.status_code == 200
+        assert [item["upload_id"] for item in response.json()] == [3, 2, 1]
