@@ -11,27 +11,29 @@ July 17th, 2026 - July 20th, 2026
 
 ## Features in the Project Plan Cycle
 
-With the major peer-testing usability issues assigned and Feature Set 2 underway, this cycle focused on completing the remaining instructor workflows, improving variant generation and export functionality, strengthening results-import reliability, refining exam-management workflows, and maintaining project quality through extensive pull-request reviews, requirements verification, and implementation planning.
+Following the completion of the initial peer-testing fixes, this cycle focused on completing the remaining Feature Set 2 workflows, improving instructor usability, strengthening results-import and export functionality, refining question-bank workflows, and verifying that implemented features satisfied the official project requirements before final stabilization.
 
 | Team Work Area | Main Contributor / Owner | Focus During This Cycle |
 |---|---|---|
-| Variant Export Workflow | Khushi Lakshmi Kishan | Complete variant export controls, multiple export formats, export workflow usability, frontend testing, and workflow refinement |
-| Variant Generation & Preview Workflow | Gabriel Sofekun | Generate Variants page improvements, editable previews, answer-key consistency, frontend validation, and results-import variant handling |
-| Exam Workflow & Results Reliability | Thanmay Gopal | Exam finalization, variant metadata, results-import validation, question-bank integration, workflow reviews, and Feature 13 improvements |
-| Requirements Verification & Integration | Ishaan Singh Yadav | Requirements traceability, workflow review, backend/frontend integration verification, project planning, and extensive PR reviews |
+| Variant Export Workflow | Khushi Lakshmi Kishan | Complete variant export controls, export workflow usability, multiple export formats, frontend testing, and workflow refinement |
+| Generate Variants & Results Import | Gabriel Sofekun | Generate Variants page improvements, editable previews, answer-key consistency, variant-label handling, and frontend validation |
+| Question Bank Workflow & Feature Verification | Kohei Sawabe | Shared question bank redesign planning, workflow reviews, remaining requirement identification, and project stabilization |
+| Exam Workflow & Results Reliability | Thanmay Gopal | Exam finalization, variant metadata, results-import validation, question-bank integration, and Feature 13 improvements |
+| Requirements Verification & Workflow Integration | Ishaan Singh Yadav | Requirements traceability, workflow verification, backend/frontend integration review, planning, and pull-request reviews |
 
 ---
 
 ## Remaining Work / Next Steps
 
-As the project moves closer to Feature Set 2 completion, the remaining work centers on finishing the remaining instructor workflows, resolving review feedback, integrating remaining usability improvements, and preparing for final stabilization.
+As the project approaches its final development stage, the remaining work focuses on completing the redesigned instructor workflows, resolving review feedback, integrating remaining Feature Set 2 functionality, and stabilizing the application before release.
 
 | Area | Remaining Work | Assigned To |
 |---|---|---|
-| Variant export | Complete Issue #488, address review feedback, merge frontend tests, and finalize export workflow | Khushi Lakshmi Kishan |
-| Generate Variants workflow | Finish Generate Variants page improvements, integrate pending local changes, and complete frontend validation | Gabriel Sofekun |
-| Results import | Merge validation-summary improvements and continue question-bank sharing and interoperability work | Thanmay Gopal |
-| Requirements verification | Continue project-wide requirements audit and verify remaining workflows before release | Ishaan Singh Yadav |
+| Variant export | Complete Issue #488, frontend tests, and merge remaining export workflow improvements | Khushi Lakshmi Kishan |
+| Generate Variants workflow | Finish preview editing improvements, validation updates, and pending local integration | Gabriel Sofekun |
+| Question bank redesign | Redesign shared question-bank architecture before resuming read-only and duplication functionality | Kohei Sawabe |
+| Results import | Merge validation-summary improvements and continue question-bank sharing/interoperability work | Thanmay Gopal |
+| Requirements verification | Continue validating remaining requirements, exam export functionality, and release readiness | Ishaan Singh Yadav |
 | PR review & integration | Continue reviewing teammate pull requests, regression testing, and merge verification | All members |
 
 ---
@@ -42,6 +44,7 @@ As the project moves closer to Feature Set 2 completion, the remaining work cent
 |---|---:|
 | Gabriel Sofekun | 14:45:00 |
 | Ishaan Singh Yadav | 10:25:00 |
+| Kohei Sawabe | 08:03:56 |
 | Khushi Lakshmi Kishan | 05:52:07 |
 | Thanmay Gopal | See Individual Clockify Report |
 
@@ -51,19 +54,25 @@ As the project moves closer to Feature Set 2 completion, the remaining work cent
 
 | Task / PR | Description | Completed By |
 |---|---|---|
-| Issue #488 (in progress) | Began implementing the complete Variant Export Controls workflow, including individual exports, Download All Variants, multiple export formats, improved export actions, loading states, descriptive filenames, and frontend test coverage | Khushi Lakshmi Kishan |
+| Issue #488 (in progress) | Began implementing the complete Variant Export Controls workflow, including individual exports, Download All Variants, multiple export formats, improved export actions, loading states, descriptive filenames, and frontend regression tests | Khushi Lakshmi Kishan |
 | PR reviews | Reviewed teammate pull requests, verified CI status, implementation correctness, and requirement coverage | Khushi Lakshmi Kishan |
 | Generate Variants workflow | Improved Generate Variants page with editable preview content, viewport-friendly previews, parameter explanations, undo controls, and shared edit state | Gabriel Sofekun |
-| Issue #12 | Implemented ambiguous variant-label handling for results imports with generation-aware validation, updated CSV guidance, and expanded backend tests | Gabriel Sofekun |
-| PR #469 / PR #470 reviews | Performed repeated review cycles, verified requested changes, CI, merge compatibility, and frontend/backend consistency | Gabriel Sofekun |
+| Issue #12 | Implemented ambiguous variant-label handling for results imports with generation-aware validation, updated CSV guidance, and expanded automated tests | Gabriel Sofekun |
+| PR #469 / PR #470 reviews | Performed repeated review cycles, verified requested changes, CI status, merge compatibility, and frontend/backend consistency | Gabriel Sofekun |
+| Issue #464 | Implemented shared question-bank viewing with read-only instructor access and ownership-aware UI before closing the PR pending a larger question-bank redesign | Kohei Sawabe |
+| Issue #473 | Implemented question-bank duplication workflow allowing instructors to duplicate accessible banks into their own courses before pausing implementation for the redesign | Kohei Sawabe |
+| PR #469 | Took over the stalled correct-answer label implementation, corrected the UI behaviour, completed review feedback, and merged the feature into `dev` | Kohei Sawabe |
+| PR #449 review | Performed multiple review rounds on exam finalization and pool feedback, identifying workflow, lifecycle, validation, and UI issues before approving the implementation | Kohei Sawabe |
+| PR #479 review | Reviewed the redesigned Exam Details workflow, identified lifecycle bypasses, maintainability concerns, UI issues, and implementation risks, and requested changes | Kohei Sawabe |
+| Requirements review | Led team discussions comparing the application against the official requirements, identified remaining missing functionality, and helped divide the remaining work into seven major implementation areas | Kohei Sawabe |
 | Issue #399 | Completed exam finalization workflow on the exam detail page, allowing instructors to finalize exams directly through the UI | Thanmay Gopal |
 | Issue #458 / PR #459 | Added Variant Generation Metadata showing generation information, strategy, and batch size in the variant panel | Thanmay Gopal |
 | Issue #468 / PR #469 | Added live correct-answer summaries, consistent answer labels, preview improvements, and frontend workflow enhancements | Thanmay Gopal |
 | Issue #482 / PR #483 | Implemented structured Results Import Validation Summary with accepted/rejected counts, warnings, and frontend/backend validation support (awaiting review) | Thanmay Gopal |
-| PR Reviews | Reviewed and approved multiple workflow, navigation, results-upload, breadcrumbs, and variant-management pull requests while identifying workflow blockers where necessary | Thanmay Gopal |
+| PR reviews | Reviewed and approved multiple workflow, navigation, results-upload, breadcrumbs, and variant-management pull requests while identifying workflow blockers where necessary | Thanmay Gopal |
 | Requirements audit | Performed project-wide requirements traceability review to identify implemented, partial, and remaining functionality | Ishaan Singh Yadav |
-| Workflow review | Reviewed redesigned exam workflows, verified mergeability, backend/frontend tests, branch state, and implementation readiness | Ishaan Singh Yadav |
-| PR reviews | Continued reviewing teammate pull requests using CI verification, branch validation, and manual workflow verification | Ishaan Singh Yadav |
+| Workflow verification | Reviewed redesigned exam workflows, verified branch state, mergeability, backend/frontend tests, CI status, and implementation readiness | Ishaan Singh Yadav |
+| PR reviews | Continued reviewing teammate pull requests using branch verification, CI validation, and manual workflow verification | Ishaan Singh Yadav |
 
 ---
 
@@ -73,39 +82,42 @@ As the project moves closer to Feature Set 2 completion, the remaining work cent
 |---|---|---|
 | Variant Export Controls | Complete export workflow implementation, frontend tests, and merge review feedback | Khushi Lakshmi Kishan |
 | Generate Variants improvements | Finish pending local workflow enhancements and integrate with teammate changes | Gabriel Sofekun |
+| Shared Question Banks | Resume read-only sharing and duplication features after the question-bank redesign | Kohei Sawabe |
 | Results Import Validation | Land PR #483 following review and continue question-bank sharing work | Thanmay Gopal |
 | Requirements verification | Continue validating remaining requirements and exam export functionality | Ishaan Singh Yadav |
-| Feature Set 2 stabilization | Continue regression testing, PR review, and workflow verification | All members |
+| Feature Set 2 stabilization | Continue regression testing, PR review, workflow verification, and remaining bug fixes | All members |
 
 ---
 
 ## Test Report / Testing Status
 
-This cycle emphasized integration quality, workflow validation, regression prevention, and ensuring remaining Feature Set 2 functionality behaves consistently before final release.
+This cycle emphasized workflow verification, requirements validation, integration quality, regression prevention, and ensuring that Feature Set 2 functionality behaves consistently before final release.
 
 | Area | Evidence |
 |---|---|
-| Frontend workflow testing | Added and expanded tests covering variant generation, editable previews, export workflows, correct-answer summaries, and results-upload validation |
-| Backend validation | Added validation for ambiguous variant labels, generation-aware imports, structured validation summaries, export handling, and workflow consistency |
-| PR verification | All reviewed pull requests included CI verification, branch validation, mergeability checks, and focused regression testing |
-| Manual workflow verification | Variant generation, export workflows, results import, exam finalization, navigation, and instructor workflows manually verified |
-| Requirements verification | Project-wide audit performed to identify completed, partial, and remaining requirements before final release |
+| Frontend workflow testing | Added and expanded tests covering variant generation, export workflows, editable previews, correct-answer summaries, and results-upload validation |
+| Backend validation | Added validation for ambiguous variant labels, generation-aware imports, structured validation summaries, and export behaviour |
+| Requirements verification | Compared the implemented application against the official project requirements, identified remaining functionality gaps, and reorganized the remaining work into seven major implementation areas |
+| Pull-request verification | All reviewed pull requests included branch validation, CI verification, mergeability checks, regression testing, and manual workflow review |
+| Manual workflow verification | Variant generation, export, results import, question-bank workflows, exam finalization, navigation, and instructor workflows were manually reviewed and validated |
 
 ---
 
 ## Overview
 
-This cycle marked the team's transition from addressing peer-testing usability issues toward completing the remaining Feature Set 2 functionality and preparing the project for final stabilization. Rather than introducing major new capabilities, the team focused on refining instructor workflows, strengthening export and variant-management functionality, improving results-import reliability, and ensuring that completed features satisfy both project requirements and usability expectations.
+This cycle represented the team's shift from implementing individual peer-testing fixes toward completing the remaining Feature Set 2 functionality while preparing the project for final stabilization. Rather than introducing entirely new capabilities, the focus was on strengthening instructor workflows, improving export and results-import reliability, refining question-bank functionality, verifying project requirements, and maintaining integration quality through extensive pull-request review.
 
-Khushi concentrated on implementing the complete Variant Export Controls workflow by integrating export functionality directly into the generated variants interface. Her work included support for exporting individual variants, downloading complete variant sets, offering multiple export formats, improving loading and error feedback, generating meaningful filenames, and adding frontend regression tests. Alongside implementation work, she continued reviewing teammate pull requests, verifying CI status, and participating in planning meetings to coordinate the remaining Feature Set 2 implementation and reduce duplicate development effort.
+Khushi focused on implementing the Variant Export Controls workflow by integrating export functionality directly into generated variant management. Her work added support for exporting individual variants, downloading complete variant sets, providing multiple export formats, improving loading and error feedback, generating meaningful filenames, and expanding frontend regression coverage. She also continued reviewing teammate pull requests and participated in planning sessions that coordinated the remaining Feature Set 2 work.
 
-Gabriel focused on improving the Generate Variants workflow by refining preview usability, allowing instructors to edit exam metadata and question content directly within preview dialogs, adding undo-edit controls, and clarifying finalized-exam behaviour. He also completed ambiguous variant-label handling for results imports by supporting generation-aware validation, improving CSV guidance, expanding automated tests, and repeatedly reviewing teammate pull requests to ensure integration safety throughout multiple rounds of requested changes.
+Gabriel concentrated on improving the Generate Variants workflow by refining preview usability, allowing instructors to edit preview content, adding undo functionality, clarifying finalized-exam behaviour, and improving answer-key consistency. He also completed generation-aware variant-label handling for results imports, expanded automated testing, and repeatedly reviewed teammate pull requests to ensure smooth integration as multiple workflows evolved simultaneously.
 
-Thanmay concentrated on strengthening the exam workflow by completing the exam finalization action, exposing variant-generation metadata, improving correct-answer labelling throughout question creation and preview workflows, and implementing a structured results-import validation summary that provides detailed warnings and validation feedback. In addition to implementation work, he reviewed numerous teammate pull requests covering navigation, workflow redesign, results upload, breadcrumbs, and exam construction while coordinating merge order and planning the remaining Feature Set 2 work.
+Kohei focused on evaluating the long-term maintainability of the question-bank workflow. After implementing shared question-bank viewing and duplication functionality, he determined that the existing architecture was not suitable for extension and intentionally paused both implementations pending a broader redesign. Alongside implementation work, he performed detailed reviews of major workflow pull requests, identified several lifecycle and usability issues before they reached the development branch, and helped lead a project-wide review comparing the implemented application against the official requirements. This process resulted in the remaining missing functionality being reorganized into seven major implementation areas for the team.
 
-Ishaan primarily focused on project-wide requirements verification, backend/frontend workflow review, and integration stability. He performed a comprehensive audit of implemented and remaining requirements, reviewed large workflow redesigns, verified branch state, CI status, mergeability, backend/frontend tests, and continued providing detailed pull-request reviews to ensure completed features satisfy project requirements before release.
+Thanmay continued strengthening the exam workflow by completing exam finalization, exposing variant-generation metadata, improving correct-answer labelling, and implementing a structured results-import validation summary providing detailed warnings and validation feedback. He also reviewed numerous workflow redesigns, navigation improvements, results-upload features, and variant-management pull requests while coordinating merge order for remaining Feature Set 2 work.
 
-Throughout the cycle, the team continued relying on extensive peer review, regression testing, and implementation planning to maintain development stability while multiple Feature Set 2 improvements progressed simultaneously. Particular emphasis was placed on coordinating implementation ownership, avoiding overlapping work, and ensuring remaining instructor workflows integrate cleanly before final project stabilization.
+Ishaan primarily focused on project-wide requirements verification, backend/frontend workflow integration, and release readiness. He audited completed and remaining requirements, reviewed redesigned workflows, verified branch state, CI status, mergeability, backend/frontend tests, and continued providing detailed pull-request reviews to ensure implemented functionality aligned with project requirements.
+
+Throughout the cycle, the team emphasized communication, review quality, and workflow verification over feature volume. Regular planning meetings, extensive pull-request reviews, and project-wide requirements audits helped identify architectural weaknesses early, reduce integration risks, and establish a clearer roadmap for completing the remaining Feature Set 2 work before the project's final stabilization.
 
 ---
 
