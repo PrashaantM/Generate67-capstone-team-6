@@ -344,6 +344,7 @@ export default function OfferingRoster() {
             >
               <span className={styles.chevron} aria-hidden="true">{csvPanelOpen ? '▾' : '▸'}</span>
               Import students CSV File
+              {csvPreview && <span className={styles.previewTitle}> [ PREVIEW ]</span>}
             </button>
           }
           collapsed={!csvPanelOpen}
@@ -353,10 +354,14 @@ export default function OfferingRoster() {
           onCancel={csvFile ? handleCsvCancel : undefined}
           onSubmit={handleImportCsv}
           submitting={importing}
-          submitLabel="Import Students"
+          submitLabel={
+            csvPreview
+              ? `Import ${csvPreview.totalRowCount} Student${csvPreview.totalRowCount === 1 ? '' : 's'}`
+              : 'Import Students'
+          }
           canSubmit={!hasBlockingCsvErrors}
           disabled={isArchived}
-          chooseFileLabel="Import CSV File"
+          chooseFileLabel="Choose CSV File"
         >
           <p className={styles.hint}>
             Required columns: student_number, first_name, last_name, email

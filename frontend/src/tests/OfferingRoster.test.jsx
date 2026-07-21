@@ -421,7 +421,7 @@ describe('csv import preview', () => {
 
     expect(await screen.findByText('Grace')).toBeInTheDocument()
     expect(screen.getByText(/1 row.* detected/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Students' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' })).not.toBeDisabled()
   })
 
   it('marks invalid rows with a row number and explanation, and blocks submission', async () => {
@@ -432,7 +432,7 @@ describe('csv import preview', () => {
 
     expect(await screen.findByText(/student_number must be an 8-digit number/)).toBeInTheDocument()
     expect(screen.getByText(/Invalid email address/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
     expect(importRosterCsv).not.toHaveBeenCalled()
   })
 
@@ -443,7 +443,7 @@ describe('csv import preview', () => {
     selectRosterFile('student_number,first_name,last_name,email,email\n12345678,Grace,Hopper,grace@example.com,ignored@example.com')
 
     expect(await screen.findByText(/Duplicate column header\(s\): email/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
     expect(importRosterCsv).not.toHaveBeenCalled()
   })
 
@@ -485,7 +485,7 @@ describe('csv import preview', () => {
     )
     await screen.findByText('Grace')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import Students' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Students' }))
 
     await waitFor(() => {
       expect(importRosterCsv).toHaveBeenCalledWith('5', file)
@@ -512,7 +512,7 @@ describe('csv import preview', () => {
 
     selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Students' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Student' }))
 
     expect(await screen.findByText(/Row 3: Student is already enrolled elsewhere/)).toBeInTheDocument()
   })
@@ -537,7 +537,7 @@ describe('csv import preview', () => {
 
     selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Students' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Student' }))
 
     expect(await screen.findAllByText(/Student is already enrolled elsewhere/)).toHaveLength(2)
   })
