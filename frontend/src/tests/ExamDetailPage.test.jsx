@@ -407,8 +407,8 @@ describe('ExamDetailPage', () => {
     fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
     renderPage()
 
-    expect(await screen.findByText(/questions, order, and marks are locked/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Select Your Questions' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeEnabled()
   })
 })

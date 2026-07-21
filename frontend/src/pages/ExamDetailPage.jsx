@@ -61,14 +61,6 @@ function sortByQuestionNumber (questions) {
   )
 }
 
-const LOCKED_STATUS_LABELS = {
-  archived: ' archived',
-  finalized: ' finalized',
-  ongoing: ' finalized and ongoing',
-  completed: ' finalized and marked complete',
-  analytics_available: ' finalized, and results have been uploaded for it,',
-}
-
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   order: 44,
   question: 320,
@@ -970,20 +962,7 @@ export default function ExamDetailPage () {
             />
           ))}
         </section>
-      ) : (
-        <section className={styles.panel}>
-          <div className={styles.selectHeaderRow}>
-            <h2 className={styles.selectHeading}>Questions</h2>
-            <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
-              <span className={styles.modeActive} role="tab" aria-selected="true">Generate Variants</span>
-            </div>
-          </div>
-          <p className={styles.muted}>
-            {attachedQuestions.length} questions · {totalMarks} / {targetTotalMarks} marks. This exam is
-            {LOCKED_STATUS_LABELS[exam.status] || ' finalized'} and its questions, order, and marks are locked.
-          </p>
-        </section>
-      )}
+      ) : null}
 
       {!isDraft && (
         <section className={styles.panel}>

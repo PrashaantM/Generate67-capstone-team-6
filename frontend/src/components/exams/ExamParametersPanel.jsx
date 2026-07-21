@@ -96,6 +96,42 @@ function computeAutoFill (distribution, questionsPerExam) {
   return { level: target, value: Math.max(0, Number(questionsPerExam || 0) - sumFilled) }
 }
 
+// Percentage-mode equivalent of computeAutoFill: when exactly two of the
+// three percentage fields have a value, the third can be inferred so the
+// three add up to 100%.
+function computePercentageAutoFill (percentages) {
+  const filledLevels = DIFFICULTY_LEVELS.filter((level) => !isBlank(percentages[level]))
+  const blankLevels = DIFFICULTY_LEVELS.filter((level) => isBlank(percentages[level]))
+  if (filledLevels.length !== 2 || blankLevels.length !== 1) return null
+  const target = blankLevels[0]
+  const sumFilled = filledLevels.reduce((sum, level) => sum + Number(percentages[level] || 0), 0)
+  return { level: target, value: Math.max(0, 100 - sumFilled) }
+}
+
+// Converts a set of per-level percentages of `total` into integer counts.
+// Rounding each level independently can undershoot `total` even when the
+// percentages add up to exactly 100% (e.g. 33/33/34% of 10 -> 3/3/3 = 9, not
+// 10). The largest-remainder method fixes that by handing the leftover
+// unit(s) to whichever level(s) were rounded down the most.
+function computeCountsFromPercentages (percentages, total) {
+  const exact = DIFFICULTY_LEVELS.map((level) => {
+    const percent = Math.max(0, Math.min(100, Number(percentages[level]) || 0))
+    const raw = (percent / 100) * total
+    return { level, floor: Math.floor(raw), remainder: raw - Math.floor(raw) }
+  })
+  const targetSum = Math.round(exact.reduce((sum, item) => sum + item.floor + item.remainder, 0))
+  let extra = targetSum - exact.reduce((sum, item) => sum + item.floor, 0)
+
+  const counts = {}
+  exact.forEach((item) => { counts[item.level] = item.floor })
+  for (const item of [...exact].sort((a, b) => b.remainder - a.remainder)) {
+    if (extra <= 0) break
+    counts[item.level] += 1
+    extra -= 1
+  }
+  return counts
+}
+
 // A field left blank (rather than auto-filled or explicitly set) must not
 // be sent to the backend, saved into a preset, or exported as ''.
 function sanitizeDistribution (distribution) {
@@ -328,26 +364,61 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     setAutoFilledLevel((current) => (current === level ? null : current))
   }
 
+  // The percentage boxes are left showing exactly what was typed (not
+  // re-derived from the rounded counts) so committing one field doesn't
+  // overwrite what's still typed into another before the user has tabbed
+  // through all three.
   function commitDifficultyPercentage(level) {
-    const rawText = percentageText[level]
     const total = Number(draft.questions_per_exam) || 0
-    let nextCount
-    if (rawText === '') {
-      nextCount = ''
-    } else {
-      const percent = Math.max(0, Math.min(100, Number(rawText) || 0))
-      nextCount = total > 0 ? Math.round((percent / 100) * total) : 0
+    const rawText = percentageText[level]
+
+    if (rawText === '' || total <= 0) {
+      setDraft((current) => ({
+        ...current,
+        difficulty_distribution: { ...current.difficulty_distribution, [level]: rawText === '' ? '' : 0 },
+      }))
+      setAutoFilledLevel(null)
+      return
     }
 
-    let nextDistribution = { ...draft.difficulty_distribution, [level]: nextCount }
-    const autoFill = computeAutoFill(nextDistribution, draft.questions_per_exam)
-    if (autoFill) {
-      nextDistribution = { ...nextDistribution, [autoFill.level]: autoFill.value }
-    }
+    const counts = computeCountsFromPercentages(percentageText, total)
+    setDraft((current) => ({
+      ...current,
+      difficulty_distribution: { ...current.difficulty_distribution, ...counts },
+    }))
+    setAutoFilledLevel(null)
+  }
 
-    setDraft((current) => ({ ...current, difficulty_distribution: nextDistribution }))
-    setAutoFilledLevel(autoFill ? autoFill.level : null)
-    setPercentageText(computePercentageText(nextDistribution, draft.questions_per_exam))
+  // Mirrors handleDifficultyBlur (count mode): once two of the three
+  // percentage fields are filled and focus leaves the group, the third is
+  // inferred so the split adds up to 100%.
+  function handleDifficultyPercentageBlur() {
+    const autoFill = computePercentageAutoFill(percentageText)
+    if (!autoFill) return
+    const nextPercentageText = { ...percentageText, [autoFill.level]: String(autoFill.value) }
+    setPercentageText(nextPercentageText)
+    setAutoFilledLevel(autoFill.level)
+
+    const total = Number(draft.questions_per_exam) || 0
+    if (total > 0) {
+      const counts = computeCountsFromPercentages(nextPercentageText, total)
+      setDraft((current) => ({
+        ...current,
+        difficulty_distribution: { ...current.difficulty_distribution, ...counts },
+      }))
+    }
+  }
+
+  // Live "(N questions)" preview shown next to a percentage field as the
+  // user types, independent of the largest-remainder split applied on
+  // commit — a straightforward per-field rounding is clearer as an
+  // in-progress hint than the redistributed final count would be.
+  function percentagePreviewCount(level) {
+    const total = Number(draft.questions_per_exam) || 0
+    const rawText = percentageText[level]
+    if (isBlank(rawText) || total <= 0) return null
+    const percent = Math.max(0, Math.min(100, Number(rawText) || 0))
+    return Math.round((percent / 100) * total)
   }
 
   async function save() {
@@ -568,36 +639,47 @@ export default function ExamParametersPanel({ examId, examStatus }) {
             Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} />
             <input aria-label="Questions per exam" type="number" min="1" value={draft.questions_per_exam} onChange={(e) => updateNumberField('questions_per_exam', e.target.value)} />
           </label>
-          <fieldset onBlur={percentageMode ? undefined : handleDifficultyBlur}>
+          <fieldset onBlur={percentageMode ? handleDifficultyPercentageBlur : handleDifficultyBlur}>
             <legend>
               Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
               <button type="button" className={styles.percentageToggle} onClick={togglePercentageMode}>
                 {percentageMode ? 'Enter Count' : 'Enter Percentage'}
               </button>
             </legend>
-            {DIFFICULTY_LEVELS.map((level) => (
-              <label key={level} className={styles.difficultyField}>
-                <span>{level}</span>
-                {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
-                {percentageMode ? (
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={percentageText[level]}
-                    onChange={(e) => updateDifficultyPercentageText(level, e.target.value)}
-                    onBlur={() => commitDifficultyPercentage(level)}
-                  />
-                ) : (
-                  <input
-                    type="number"
-                    min="0"
-                    value={draft.difficulty_distribution[level] ?? ''}
-                    onChange={(e) => updateDifficulty(level, e.target.value)}
-                  />
-                )}
-              </label>
-            ))}
+            {DIFFICULTY_LEVELS.map((level) => {
+              const previewCount = percentageMode ? percentagePreviewCount(level) : null
+              return (
+                <label key={level} className={styles.difficultyField}>
+                  <span>{level}</span>
+                  {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
+                  {percentageMode ? (
+                    <span className={styles.percentageInputRow}>
+                      <input
+                        aria-label={level}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={percentageText[level]}
+                        onChange={(e) => updateDifficultyPercentageText(level, e.target.value.replace(/[^0-9]/g, ''))}
+                        onBlur={() => commitDifficultyPercentage(level)}
+                      />
+                      {previewCount !== null && (
+                        <span className={styles.percentagePreview} aria-hidden="true">
+                          ({previewCount} question{previewCount === 1 ? '' : 's'})
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <input
+                      type="number"
+                      min="0"
+                      value={draft.difficulty_distribution[level] ?? ''}
+                      onChange={(e) => updateDifficulty(level, e.target.value)}
+                    />
+                  )}
+                </label>
+              )
+            })}
           </fieldset>
           <label>
             Shuffle strategy<InfoTooltip text={PARAM_EXPLANATIONS.shuffle} />

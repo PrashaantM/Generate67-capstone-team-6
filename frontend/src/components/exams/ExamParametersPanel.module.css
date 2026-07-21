@@ -60,6 +60,18 @@
   gap: 2px;
 }
 
+.percentageInputRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.percentagePreview {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .autoFilledNote {
   color: var(--primary);
   font-size: 11px;

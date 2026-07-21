@@ -98,7 +98,7 @@ describe('ExamParametersPanel difficulty distribution', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
 
     const easyPercent = screen.getByLabelText('easy')
-    expect(easyPercent).toHaveValue(30)
+    expect(easyPercent).toHaveValue('30')
 
     fireEvent.change(easyPercent, { target: { value: '50' } })
     fireEvent.blur(easyPercent)
@@ -111,11 +111,73 @@ describe('ExamParametersPanel difficulty distribution', () => {
     await openEditing()
 
     fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
-    expect(screen.getByLabelText('easy')).toHaveValue(30)
+    expect(screen.getByLabelText('easy')).toHaveValue('30')
 
     fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '20' } })
 
-    expect(screen.getByLabelText('easy')).toHaveValue(15)
+    expect(screen.getByLabelText('easy')).toHaveValue('15')
+  })
+
+  it('converts percentages that sum to exactly 100% into counts that sum to the full total, despite independent rounding', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
+
+    // 33/33/34% of 10 rounds per-field to 3/3/3 = 9, which would previously
+    // leave the distribution permanently 1 short of Questions per exam.
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '33' } })
+    fireEvent.blur(screen.getByLabelText('easy'))
+    fireEvent.change(screen.getByLabelText('medium'), { target: { value: '33' } })
+    fireEvent.blur(screen.getByLabelText('medium'))
+    fireEvent.change(screen.getByLabelText('hard'), { target: { value: '34' } })
+    fireEvent.blur(screen.getByLabelText('hard'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Count' }))
+    const easy = Number(screen.getByLabelText('easy').value)
+    const medium = Number(screen.getByLabelText('medium').value)
+    const hard = Number(screen.getByLabelText('hard').value)
+    expect(easy + medium + hard).toBe(10)
+    expect(screen.queryByText(/Difficulty distribution totals/)).not.toBeInTheDocument()
+  })
+
+  it('renders percentage inputs as plain text fields without numeric spinners', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
+
+    expect(screen.getByLabelText('easy')).toHaveAttribute('type', 'text')
+  })
+
+  it('auto-fills the third percentage field to 100% once two are entered and focus leaves the group', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
+    fireEvent.change(screen.getByLabelText('hard'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('medium'), { target: { value: '50' } })
+    fireEvent.blur(screen.getByLabelText('medium'))
+
+    await waitFor(() => expect(screen.getByLabelText('hard')).toHaveValue('30'))
+    expect(screen.getByText('Auto-filled')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Count' }))
+    expect(screen.getByLabelText('easy')).toHaveValue(2)
+    expect(screen.getByLabelText('medium')).toHaveValue(5)
+    // "hard" still carries the "Auto-filled" note, which is nested inside the
+    // same implicit <label>, so getByLabelText('hard') would also match that
+    // note's text — scope the lookup to the "hard" field's own label instead.
+    const hardLabel = screen.getByText('hard').closest('label')
+    expect(within(hardLabel).getByRole('spinbutton')).toHaveValue(3)
+  })
+
+  it('shows a live question-count preview next to each percentage field', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
+    expect(screen.getByText('(3 questions)')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '40' } })
+    expect(screen.getByText('(4 questions)')).toBeInTheDocument()
   })
 })
 
