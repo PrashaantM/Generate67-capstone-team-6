@@ -67,12 +67,20 @@ export default function OfferingRoster() {
   const [addingStudent, setAddingStudent] = useState(false)
   const [addServerFieldErrors, setAddServerFieldErrors] = useState({})
 
+  const [selectedStudentIds, setSelectedStudentIds] = useState(() => new Set())
+  const [bulkRemoving, setBulkRemoving] = useState(false)
+
   const loadRoster = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
     try {
       const data = await fetchRoster(offeringId)
       setStudents(data)
+      const stillPresent = new Set(data.map((student) => student.student_id))
+      setSelectedStudentIds((prev) => {
+        const next = new Set([...prev].filter((id) => stillPresent.has(id)))
+        return next.size === prev.size ? prev : next
+      })
 
       if (courseId) {
         const [courseResponse, offeringsResponse] = await Promise.all([
@@ -205,6 +213,61 @@ export default function OfferingRoster() {
       await loadRoster()
     } catch (err) {
       setActionError(getBackendErrorMessage(err, 'Failed to remove student.'))
+    }
+  }
+
+  function toggleSelectStudent(studentId) {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(studentId)) {
+        next.delete(studentId)
+      } else {
+        next.add(studentId)
+      }
+      return next
+    })
+  }
+
+  function toggleSelectAllStudents() {
+    setSelectedStudentIds((prev) =>
+      prev.size === students.length ? new Set() : new Set(students.map((student) => student.student_id))
+    )
+  }
+
+  function clearSelection() {
+    setSelectedStudentIds(new Set())
+  }
+
+  async function handleBulkRemove() {
+    const selectedStudents = students.filter((student) => selectedStudentIds.has(student.student_id))
+    if (selectedStudents.length === 0) return
+
+    const confirmed = window.confirm(
+      selectedStudents.length === 1
+        ? `Are you sure you want to remove ${selectedStudents[0].first_name} ${selectedStudents[0].last_name} from the roster?`
+        : `Are you sure you want to remove ${selectedStudents.length} students from the roster? This action cannot be undone.`
+    )
+    if (!confirmed) return
+
+    setBulkRemoving(true)
+    setActionError(null)
+    setSuccessMessage(null)
+    const results = await Promise.allSettled(
+      selectedStudents.map((student) => removeRosterStudent(offeringId, student.student_id))
+    )
+    const failedCount = results.filter((result) => result.status === 'rejected').length
+    const removedCount = results.length - failedCount
+
+    setSelectedStudentIds(new Set())
+    await loadRoster()
+    setBulkRemoving(false)
+
+    if (failedCount === 0) {
+      setSuccessMessage(`${removedCount} student${removedCount === 1 ? '' : 's'} removed from roster.`)
+    } else {
+      setActionError(
+        `Removed ${removedCount} student(s). ${failedCount} could not be removed.`
+      )
     }
   }
 
@@ -525,12 +588,56 @@ export default function OfferingRoster() {
               </div>
             ) : null}
             {!loading && students.length > 0 && (
+              <div className={styles.actionBarSlot}>
+                {selectedStudentIds.size > 0 && (
+                  <div className={styles.actionBar}>
+                    <span className={styles.actionBarCount}>
+                      {selectedStudentIds.size} selected
+                    </span>
+                    <div className={styles.actionBarButtons}>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnSecondary}`}
+                        onClick={clearSelection}
+                        disabled={bulkRemoving}
+                      >
+                        Clear selection
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnDanger}`}
+                        onClick={handleBulkRemove}
+                        disabled={bulkRemoving || isArchived}
+                      >
+                        {bulkRemoving ? 'Removing…' : 'Remove selected'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            {!loading && students.length > 0 && (
               <div className={styles.rosterLayout}>
                 <div className={`${previewTableStyles.wrapper} ${styles.rosterTableWrapper}`}>
                   <div className={previewTableStyles.tableScroll}>
                     <table className={`${previewTableStyles.table} ${styles.rosterTable}`}>
                       <thead>
                         <tr>
+                          <th className={styles.checkboxCell}>
+                            <input
+                              type="checkbox"
+                              aria-label="Select all students"
+                              checked={students.length > 0 && selectedStudentIds.size === students.length}
+                              ref={(el) => {
+                                if (el) {
+                                  el.indeterminate =
+                                    selectedStudentIds.size > 0 && selectedStudentIds.size < students.length
+                                }
+                              }}
+                              onChange={toggleSelectAllStudents}
+                              disabled={bulkRemoving}
+                            />
+                          </th>
                           <th>Student #</th>
                           <th>First Name</th>
                           <th>Last Name</th>
@@ -541,6 +648,15 @@ export default function OfferingRoster() {
                       <tbody>
                         {students.map((student) => (
                           <tr key={student.offering_roster_id}>
+                            <td className={styles.checkboxCell}>
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${student.first_name} ${student.last_name}`}
+                                checked={selectedStudentIds.has(student.student_id)}
+                                onChange={() => toggleSelectStudent(student.student_id)}
+                                disabled={bulkRemoving}
+                              />
+                            </td>
                             <EditableText
                               as="td"
                               value={student.student_number}

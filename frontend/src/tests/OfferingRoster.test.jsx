@@ -396,6 +396,93 @@ describe('remove student', () => {
   })
 })
 
+describe('bulk select and remove', () => {
+  const SECOND_ROW = {
+    offering_roster_id: 2,
+    offering_id: 5,
+    student_id: 43,
+    student_number: '87654321',
+    first_name: 'Grace',
+    last_name: 'Hopper',
+    email: 'grace@example.com',
+    enrolled_at: '2026-06-02T00:00:00Z',
+  }
+
+  it('shows no action bar until a row is selected', async () => {
+    fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
+    renderPage()
+    await screen.findByText('Ada')
+
+    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('Select Ada Lovelace'))
+
+    expect(await screen.findByText('1 selected')).toBeInTheDocument()
+  })
+
+  it('selects and deselects all students via the header checkbox', async () => {
+    fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByLabelText('Select all students'))
+    expect(await screen.findByText('2 selected')).toBeInTheDocument()
+    expect(screen.getByLabelText('Select Ada Lovelace')).toBeChecked()
+    expect(screen.getByLabelText('Select Grace Hopper')).toBeChecked()
+
+    fireEvent.click(screen.getByLabelText('Select all students'))
+    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument()
+  })
+
+  it('uses singular confirmation text for one selected student', async () => {
+    fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByLabelText('Select Ada Lovelace'))
+    await screen.findByText('1 selected')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }))
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Are you sure you want to remove Ada Lovelace from the roster?'
+    )
+    await waitFor(() => expect(removeRosterStudent).toHaveBeenCalledWith('5', 42))
+  })
+
+  it('uses plural confirmation text and removes every selected student', async () => {
+    fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByLabelText('Select all students'))
+    await screen.findByText('2 selected')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }))
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Are you sure you want to remove 2 students from the roster? This action cannot be undone.'
+    )
+    await waitFor(() => {
+      expect(removeRosterStudent).toHaveBeenCalledWith('5', 42)
+      expect(removeRosterStudent).toHaveBeenCalledWith('5', 43)
+    })
+    expect(await screen.findByText('2 students removed from roster.')).toBeInTheDocument()
+    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument()
+  })
+
+  it('clears the selection without removing anyone', async () => {
+    fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByLabelText('Select all students'))
+    await screen.findByText('2 selected')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+
+    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument()
+    expect(removeRosterStudent).not.toHaveBeenCalled()
+  })
+})
+
 describe('csv import preview', () => {
   function selectRosterFile(content, filename = 'roster.csv') {
     const file = new File([content], filename, { type: 'text/csv' })

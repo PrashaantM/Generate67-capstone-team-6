@@ -193,6 +193,15 @@
   cursor: not-allowed;
 }
 
+.btnDanger {
+  background: var(--red);
+  color: #fff;
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: var(--red-h);
+}
+
 .previewTitle {
   font-size: 12px;
   font-weight: 700;
@@ -242,6 +251,55 @@
 
 .errorList {
   margin: 8px 0 0 18px;
+}
+
+.actionBarSlot {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin-bottom: 10px;
+}
+
+.actionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  animation: actionBarIn 160ms ease-out;
+  overflow: hidden;
+}
+
+@keyframes actionBarIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.actionBarCount {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.actionBarButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.checkboxCell {
+  width: 36px;
+  text-align: center;
 }
 
 .rosterLayout {
