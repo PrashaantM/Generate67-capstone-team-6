@@ -7,7 +7,7 @@
 
 ### Time Reporting
 
-* **Total Hours:** 04:30:00
+* **Total Hours:** 02:30:00
 
 ### Tasks & Features Overview
 
@@ -28,7 +28,7 @@
 
 ### Time Reporting
 
-* **Total Hours:** 05:00:00
+* **Total Hours:** 04:30:00
 
 ### Tasks & Features Overview
 
@@ -40,7 +40,7 @@
 | Task Description | Associated Issue/Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Rebased and revalidated variant-label import work | [Issue #12] | 01:30:00 | Completed | M | Pulled the current `dev`, rebased `feature/handle-variant-label`, and rechecked the ambiguous-label, generation, and unique-variant-id paths after integration changes. |
-| Reviewed teammate CSV-import and answer-label branches | [PRs #469 and #470] | 02:15:00 | Completed | L | Re-reviewed follow-up commits, checked the requested fixes against tests and current `dev`, and kept the feedback limited to actionable integration and regression concerns. |
+| Reviewed teammate CSV-import and answer-label branches | [PRs #469 and #470] | 01:45:00 | Completed | L | Re-reviewed follow-up commits, checked the requested fixes against tests and current `dev`, and kept the feedback limited to actionable integration and regression concerns. |
 | Preserved unfinished local workflow changes | [N/A - local work] | 01:15:00 | Stashed / pending | M | Left additional Generate Variants page edits stashed/uncommitted while coordinating with teammates, so their changes can be integrated without overwriting or prematurely publishing work. |
 
 ---
