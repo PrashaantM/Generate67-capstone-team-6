@@ -119,3 +119,59 @@ export function validateRosterRows (rows, headers) {
     return { rowNumber, data: row, errors }
   })
 }
+
+// Same field-format rules as validateRosterRows, keyed by field name instead
+// of a flat list, so the manual "Add a Student" form can show each message
+// under its own input instead of one joined banner. Cross-row duplicate
+// checks are intentionally omitted since a single manual entry has no other
+// rows to collide with.
+export function getRosterFieldErrors (row) {
+  const errors = {}
+
+  const studentNumber = String(row.student_number ?? '').trim()
+  if (!studentNumber) {
+    errors.student_number = 'Missing required field: student number'
+  } else if (!STUDENT_NUMBER_PATTERN.test(studentNumber)) {
+    errors.student_number = 'student number must be an 8-digit number'
+  }
+
+  const firstName = String(row.first_name ?? '').trim()
+  if (!firstName) {
+    errors.first_name = 'Missing required field: first name'
+  }
+
+  const lastName = String(row.last_name ?? '').trim()
+  if (!lastName) {
+    errors.last_name = 'Missing required field: last name'
+  }
+
+  const email = String(row.email ?? '').trim()
+  if (!email) {
+    errors.email = 'Missing required field: email'
+  } else if (!EMAIL_PATTERN.test(email)) {
+    errors.email = 'Invalid email address'
+  }
+
+  return errors
+}
+
+// Maps a FastAPI/Pydantic 422 response (detail: [{loc: [...], msg}]) to the
+// same field-keyed shape as getRosterFieldErrors, so a validation error that
+// somehow reaches the backend despite passing client-side checks still
+// renders under the right input instead of falling back to a generic banner.
+const ROSTER_FIELDS = ['student_number', 'first_name', 'last_name', 'email']
+
+export function mapRosterFieldErrorsFromResponse (err) {
+  const detail = err?.response?.data?.detail
+  if (!Array.isArray(detail)) return null
+
+  const fieldErrors = {}
+  for (const item of detail) {
+    const field = item?.loc?.[item.loc.length - 1]
+    if (ROSTER_FIELDS.includes(field) && typeof item.msg === 'string') {
+      fieldErrors[field] = item.msg
+    }
+  }
+
+  return Object.keys(fieldErrors).length ? fieldErrors : null
+}

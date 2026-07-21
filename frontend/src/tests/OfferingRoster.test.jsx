@@ -194,7 +194,7 @@ describe('add a student row', () => {
     expect(screen.queryByText('Issues')).not.toBeInTheDocument()
   })
 
-  it('surfaces validation issues in the error banner and blocks adding', async () => {
+  it('surfaces validation issues under each field and blocks adding', async () => {
     renderPage()
     await screen.findByText('Ada')
     fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
@@ -203,9 +203,56 @@ describe('add a student row', () => {
     fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'not-an-email' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
-    expect(await screen.findByText(/student_number must be an 8-digit number/)).toBeInTheDocument()
-    expect(screen.getByText(/Invalid email address/)).toBeInTheDocument()
+    const numberError = await screen.findByText('student number must be an 8-digit number')
+    const emailError = screen.getByText('Invalid email address')
+    const firstNameError = screen.getByText('Missing required field: first name')
+
+    // Each message renders next to its own input, not in a shared banner.
+    expect(numberError.previousElementSibling).toBe(screen.getByLabelText('New student number'))
+    expect(emailError.previousElementSibling).toBe(screen.getByLabelText('New student email'))
+    expect(firstNameError.previousElementSibling).toBe(screen.getByLabelText('New student first name'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(addRosterStudent).not.toHaveBeenCalled()
+  })
+
+  it('clears a field error as soon as that field is corrected', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '999' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
+    await screen.findByText('student number must be an 8-digit number')
+
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
+
+    expect(screen.queryByText('student number must be an 8-digit number')).not.toBeInTheDocument()
+  })
+
+  it('maps a field-level 422 response from the backend under the matching input', async () => {
+    addRosterStudent.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: {
+          detail: [
+            { loc: ['body', 'student_number'], msg: 'student_number must be an 8-digit number' },
+          ],
+        },
+      },
+    })
+    renderPage()
+    await screen.findByText('Ada')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+
+    fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
+    fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
+    fireEvent.change(screen.getByLabelText('New student last name'), { target: { value: 'Hopper' } })
+    fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'grace@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
+
+    const serverError = await screen.findByText('student_number must be an 8-digit number')
+    expect(serverError.previousElementSibling).toBe(screen.getByLabelText('New student number'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('adds a student and reloads roster, then collapses the row', async () => {

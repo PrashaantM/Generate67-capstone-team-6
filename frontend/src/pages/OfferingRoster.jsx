@@ -15,7 +15,13 @@ import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import EditableText from '../components/common/EditableText'
-import { buildCsvRowFromValues, buildRosterStructuralChecks, validateRosterRows } from '../utils/csvRosterValidation'
+import {
+  buildCsvRowFromValues,
+  buildRosterStructuralChecks,
+  getRosterFieldErrors,
+  mapRosterFieldErrorsFromResponse,
+  validateRosterRows,
+} from '../utils/csvRosterValidation'
 import previewTableStyles from '../components/common/CsvPreviewTable.module.css'
 import styles from './OfferingRoster.module.css'
 
@@ -60,6 +66,7 @@ export default function OfferingRoster() {
   const [addForm, setAddForm] = useState(EMPTY_FORM)
   const [addTouched, setAddTouched] = useState(false)
   const [addingStudent, setAddingStudent] = useState(false)
+  const [addServerFieldErrors, setAddServerFieldErrors] = useState({})
 
   const loadRoster = useCallback(async () => {
     setLoading(true)
@@ -102,6 +109,12 @@ export default function OfferingRoster() {
       setAddForm((prev) => ({ ...prev, [field]: e.target.value }))
       setAddTouched(true)
       setActionError(null)
+      setAddServerFieldErrors((prev) => {
+        if (!prev[field]) return prev
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
     }
   }
 
@@ -109,6 +122,7 @@ export default function OfferingRoster() {
     setShowAddRow(true)
     setAddForm(EMPTY_FORM)
     setAddTouched(false)
+    setAddServerFieldErrors({})
     setActionError(null)
     setSuccessMessage(null)
   }
@@ -117,6 +131,7 @@ export default function OfferingRoster() {
     setShowAddRow(false)
     setAddForm(EMPTY_FORM)
     setAddTouched(false)
+    setAddServerFieldErrors({})
   }
 
   const addRowIssues = useMemo(
@@ -125,15 +140,21 @@ export default function OfferingRoster() {
   )
   const addRowHasIssues = addTouched && addRowIssues.length > 0
 
+  const addClientFieldErrors = useMemo(
+    () => (addTouched ? getRosterFieldErrors(addForm) : {}),
+    [addForm, addTouched]
+  )
+  const addFieldErrors = { ...addClientFieldErrors, ...addServerFieldErrors }
+
   async function handleAddStudent() {
     if (addRowIssues.length) {
       setAddTouched(true)
-      setActionError(addRowIssues.join('; '))
       return
     }
 
     setAddingStudent(true)
     setActionError(null)
+    setAddServerFieldErrors({})
     setSuccessMessage(null)
     try {
       await addRosterStudent(offeringId, {
@@ -146,7 +167,12 @@ export default function OfferingRoster() {
       setSuccessMessage('Student added to roster.')
       await loadRoster()
     } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
+      const fieldErrors = mapRosterFieldErrorsFromResponse(err)
+      if (fieldErrors) {
+        setAddServerFieldErrors(fieldErrors)
+      } else {
+        setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
+      }
     } finally {
       setAddingStudent(false)
     }
@@ -388,39 +414,43 @@ export default function OfferingRoster() {
                           <td>
                             <input
                               aria-label="New student number"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.student_number ? styles.invalidInput : ''}`}
                               value={addForm.student_number}
                               onChange={updateAddField('student_number')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.student_number}</p>
                           </td>
                           <td>
                             <input
                               aria-label="New student first name"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.first_name ? styles.invalidInput : ''}`}
                               value={addForm.first_name}
                               onChange={updateAddField('first_name')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.first_name}</p>
                           </td>
                           <td>
                             <input
                               aria-label="New student last name"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.last_name ? styles.invalidInput : ''}`}
                               value={addForm.last_name}
                               onChange={updateAddField('last_name')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.last_name}</p>
                           </td>
                           <td>
                             <input
                               aria-label="New student email"
                               type="email"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.email ? styles.invalidInput : ''}`}
                               value={addForm.email}
                               onChange={updateAddField('email')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.email}</p>
                           </td>
                         </tr>
                       </tbody>
