@@ -386,8 +386,12 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('auto-syncs total marks to the exam when a question is added', async () => {
+  it('auto-syncs total marks to the exam when a question is added, with no manual edit path', async () => {
     renderPage()
+
+    // Total Marks has no manual save/cancel affordance — it's a read-only,
+    // disabled field that only ever changes via the autosync below.
+    expect(await screen.findByLabelText('Total Marks')).toBeDisabled()
 
     const addButton = await screen.findByRole('button', { name: 'Add Available question' })
     fireEvent.click(addButton)
@@ -398,6 +402,7 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 2 })
     })
+    expect(await screen.findByText('Auto-saved')).toBeInTheDocument()
   })
 
   it('navigates to the specific question in its bank when "View in question bank" is clicked', async () => {

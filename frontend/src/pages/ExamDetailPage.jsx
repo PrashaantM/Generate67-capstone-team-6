@@ -86,10 +86,11 @@ export default function ExamDetailPage () {
   const [success, setSuccess] = useState('')
 
   // metadata form
-  const [form, setForm] = useState({ exam_title: '', exam_date: '', total_marks: '0', instructions: '' })
+  const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
+  const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
 
   // question selection
   const [selectionMode, setSelectionMode] = useState('manual')
@@ -134,7 +135,6 @@ export default function ExamDetailPage () {
       setForm({
         exam_title: data.exam_title || '',
         exam_date: data.exam_date || '',
-        total_marks: String(data.total_marks ?? 0),
         instructions: data.instructions || '',
       })
       setMetadataDirty(false)
@@ -178,6 +178,12 @@ export default function ExamDetailPage () {
     const timer = window.setTimeout(() => setSuccess(''), 4000)
     return () => window.clearTimeout(timer)
   }, [success])
+
+  useEffect(() => {
+    if (!totalMarksJustSynced) return undefined
+    const timer = window.setTimeout(() => setTotalMarksJustSynced(false), 2500)
+    return () => window.clearTimeout(timer)
+  }, [totalMarksJustSynced])
 
   useEffect(() => {
     if (!exam?.offering_id) return
@@ -284,14 +290,9 @@ export default function ExamDetailPage () {
     if (savingMetadata) return false
 
     const title = form.exam_title.trim()
-    const totalMarksValue = Number(form.total_marks || 0)
 
     if (!title) {
       setError('Exam title is required.')
-      return false
-    }
-    if (Number.isNaN(totalMarksValue) || totalMarksValue < 0) {
-      setError('Total marks cannot be negative.')
       return false
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {
@@ -307,7 +308,6 @@ export default function ExamDetailPage () {
       const response = await updateExam(examId, {
         exam_title: title,
         exam_date: form.exam_date || null,
-        total_marks: totalMarksValue,
         instructions: form.instructions || null,
       })
       setExam(response.data)
@@ -327,7 +327,6 @@ export default function ExamDetailPage () {
     setForm({
       exam_title: exam.exam_title || '',
       exam_date: exam.exam_date || '',
-      total_marks: String(exam.total_marks ?? 0),
       instructions: exam.instructions || '',
     })
     setMetadataDirty(false)
@@ -394,11 +393,9 @@ export default function ExamDetailPage () {
 
   /* ------------------------- question selection ----------------------- */
 
-  // Keeps the exam's total marks matching the sum of attached question
-  // marks automatically, so the instructor doesn't have to manually
-  // re-enter and save it every time a question is added, removed, or
-  // re-marked. The field stays editable — a later manual edit simply
-  // overrides this until the next question change re-syncs it.
+  // Total Marks is a fully autosaved, read-only field — it always mirrors
+  // the sum of attached question marks and is never hand-edited, so there
+  // is no manual value for this sync to ever clobber.
   async function syncTotalMarksToQuestions (nextQuestions) {
     if (!isDraft) return
     const nextTotal = nextQuestions.reduce((total, question) => total + Number(question.marks || 0), 0)
@@ -407,11 +404,11 @@ export default function ExamDetailPage () {
     try {
       const response = await updateExam(examId, { total_marks: nextTotal })
       setExam(response.data)
-      setForm(current => ({ ...current, total_marks: String(response.data.total_marks) }))
+      setTotalMarksJustSynced(true)
     } catch {
       // Non-critical: the question change itself already succeeded, and
       // the finalization requirements will simply keep flagging the
-      // mismatch until the next successful sync or a manual save.
+      // mismatch until the next successful sync.
     }
   }
 
@@ -779,15 +776,17 @@ export default function ExamDetailPage () {
 
           <label className={styles.metadataField}>
             Total Marks
-            <input
-              className={styles.input}
-              type="number"
-              min="0"
-              step="0.5"
-              value={form.total_marks}
-              disabled={!isDraft || savingMetadata}
-              onChange={event => updateField('total_marks', event.target.value)}
-            />
+            <div className={styles.totalMarksDisplay}>
+              <input
+                className={styles.input}
+                type="number"
+                value={targetTotalMarks}
+                disabled
+                readOnly
+                title="Auto-calculated from the marks of attached questions. Adjust individual question marks below to change this."
+              />
+              {totalMarksJustSynced && <span className={styles.autoSavedTag}>Auto-saved</span>}
+            </div>
           </label>
 
           <label className={`${styles.metadataField} ${styles.instructionsField}`}>

@@ -144,6 +144,23 @@
   background: var(--surface-2);
 }
 
+.totalMarksDisplay {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.autoSavedTag {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--green);
+  background: var(--green-light);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.5rem;
+}
+
 /* ---- metadata row ---- */
 
 .metadataRow {
