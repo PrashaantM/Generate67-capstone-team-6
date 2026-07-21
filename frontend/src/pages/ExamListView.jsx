@@ -237,7 +237,7 @@ export default function ExamListView () {
 
     try {
       const response = await duplicateExam(examId, { keep_variants: keepVariants })
-      navigate(`/exams/${response.data.exam_id}`)
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
     } catch (requestError) {
       setError(
         getErrorMessage(
