@@ -26,5 +26,16 @@ export function validateCsvPreview (headers, rowCount) {
       : 'No question columns (q1, q2, ...) were detected.',
   })
 
+  const hasVariantId = headers.includes('variant_id')
+  const hasGenerationId = headers.includes('generation_id')
+  checks.push({
+    ok: true,
+    message: hasVariantId
+      ? 'variant_id uniquely identifies the variant; its label and optional generation_id must match.'
+      : hasGenerationId
+        ? 'generation_id and variant_label identify the generated variant together.'
+        : 'Label-only import works only when each variant_label is unique across generations.',
+  })
+
   return checks
 }

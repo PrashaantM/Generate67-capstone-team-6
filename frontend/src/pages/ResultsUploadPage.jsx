@@ -186,7 +186,7 @@ export default function ResultsUploadPage() {
         <section className={styles.uploadCard}>
           <form onSubmit={handleSubmit} className={styles.form}>
             <div className={styles.stepHeading}><span className={styles.stepNum}>1</span><h2>Upload the results CSV</h2></div>
-            <p className={styles.stepHint}>Every row needs a <code>variant_label</code> matching one of this exam&apos;s generated variants.</p>
+            <p className={styles.stepHint}>Every row needs a <code>variant_label</code>. If that label is reused across generations, also include <code>generation_id</code> or the unique <code>variant_id</code>.</p>
             <label className={`${styles.fileDrop} ${isDragging ? styles.fileDropActive : ""}`} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
               <strong>Drop CSV file here or click to browse</strong>
               <small>q1...qN should contain selected answer labels such as A, B, C, or D</small>
@@ -201,7 +201,12 @@ export default function ResultsUploadPage() {
         </section>
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}><h2>Upload History</h2>{uploadHistory.length === 0 && <p className={styles.infoCardText}>No uploads yet for this exam.</p>}{uploadHistory.length > 0 && <table className={styles.historyTable}><thead><tr><th>File Name</th><th>Uploaded At</th><th>Status</th></tr></thead><tbody>{uploadHistory.map((upload) => <tr key={upload.upload_id}><td>{upload.file_name}</td><td>{formatUploadDate(upload.upload_date)}</td><td><StatusBadge status={upload.status} /></td></tr>)}</tbody></table>}</section>
-          <section className={styles.infoCard}><h2>CSV Format</h2><pre>{`student_number,first_name,last_name,email,variant_label,q1,q2\n100001,Asha,Patel,asha@example.com,1,A,B\n100002,Noah,Lee,noah@example.com,2,C,D`}</pre></section>
+          <section className={styles.infoCard}>
+            <h2>CSV Format</h2>
+            <p className={styles.infoCardText}>Use <code>variant_label</code> alone when it is unique for the exam. For labels reused across generations, pair it with <code>generation_id</code>:</p>
+            <pre>{`student_number,first_name,last_name,email,variant_label,generation_id,q1,q2\n100001,Asha,Patel,asha@example.com,1,12,A,B`}</pre>
+            <p className={styles.infoCardText}>Alternatively, include <code>variant_id</code> as the unique variant reference. Any supplied label and generation must match that variant.</p>
+          </section>
         </aside>
       </div>
     </main>

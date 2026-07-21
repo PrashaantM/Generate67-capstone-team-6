@@ -217,7 +217,11 @@ class FakePool:
                     return None
 
                 self.explicit_variant_id = variant_id
-                return {"variant_id": variant_id}
+                return {
+                    "variant_id": variant_id,
+                    "variant_label": "1",
+                    "generation_id": 2,
+                }
 
             if "variant_label = $2" in query:
                 variant_label = args[1]
@@ -483,6 +487,57 @@ class TestResultUpload:
         assert response.status_code == 200
         assert response.json()["students_imported"] == 1
 
+    def test_upload_results_accepts_consistent_variant_and_generation_ids(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,"
+            "variant_id,generation_id,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,42,2,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["students_imported"] == 1
+
+    def test_upload_results_rejects_variant_id_with_wrong_label(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,variant_id,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,2,42,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == (
+            "Row 2: Variant id 42 belongs to variant label 1, not 2."
+        )
+
+    def test_upload_results_rejects_variant_id_with_wrong_generation(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,"
+            "variant_id,generation_id,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,42,3,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == (
+            "Row 2: Variant id 42 belongs to generation 2, not 3."
+        )
+
     def test_upload_results_accepts_generation_id_column(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,generation_id,q1,q2\n"
@@ -512,6 +567,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
+        assert response.json()["detail"].startswith("Row 2:")
         assert "matches 2 generations" in response.json()["detail"]
         assert "generation_id or variant_id" in response.json()["detail"]
 
