@@ -8,7 +8,7 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
-import { addRosterStudent, fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
+import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { createBlankExam, fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
@@ -16,7 +16,6 @@ import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
-import Modal from '../components/common/Modal'
 import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
 import EditableText from '../components/common/EditableText'
@@ -32,98 +31,6 @@ function formatEnrolledDate(value) {
 
 function offeringLabel(offering) {
   return `${offering.term} ${offering.year} · Section ${offering.section}`
-}
-
-const EMPTY_STUDENT_FORM = { student_number: '', first_name: '', last_name: '', email: '' }
-
-function AddStudentModal({ open, onClose, onAdded, offeringId, onManageRoster }) {
-  const [form, setForm] = useState(EMPTY_STUDENT_FORM)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  function updateField(field, value) {
-    setForm((current) => ({ ...current, [field]: value }))
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await addRosterStudent(offeringId, {
-        student_number: form.student_number.trim(),
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: form.email.trim(),
-      })
-      setForm(EMPTY_STUDENT_FORM)
-      onAdded()
-    } catch (err) {
-      setError(getBackendErrorMessage(err, 'Failed to add student.'))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Add Student"
-      titleActions={
-        <button type="button" className={styles.modalHeaderButton} onClick={onManageRoster}>
-          Manage Roster (CSV import)
-        </button>
-      }
-    >
-      <form
-        onSubmit={handleSubmit}
-        className={styles.form}
-        id="add-student-form"
-      >
-        <FormField label="Student number">
-          <input
-            required
-            value={form.student_number}
-            onChange={(e) => updateField('student_number', e.target.value)}
-          />
-        </FormField>
-        <FormField label="First name">
-          <input
-            required
-            value={form.first_name}
-            onChange={(e) => updateField('first_name', e.target.value)}
-          />
-        </FormField>
-        <FormField label="Last name">
-          <input
-            required
-            value={form.last_name}
-            onChange={(e) => updateField('last_name', e.target.value)}
-          />
-        </FormField>
-        <FormField label="Email">
-          <input
-            type="email"
-            required
-            value={form.email}
-            onChange={(e) => updateField('email', e.target.value)}
-          />
-        </FormField>
-
-        {error && <p className={styles.error} role="alert">{error}</p>}
-
-        <div className={styles.modalActions}>
-          <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={saving}>
-            Cancel
-          </button>
-          <button type="submit" className={styles.primaryButton} disabled={saving}>
-            {saving ? 'Adding…' : 'Add Student'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  )
 }
 
 export default function CourseDetail() {
@@ -151,7 +58,6 @@ export default function CourseDetail() {
   const [roster, setRoster] = useState([])
   const [rosterLoading, setRosterLoading] = useState(false)
   const [rosterError, setRosterError] = useState('')
-  const [showAddStudent, setShowAddStudent] = useState(false)
   const [removingStudentId, setRemovingStudentId] = useState(null)
   const [popoverStudent, setPopoverStudent] = useState(null)
   const [popoverAnchor, setPopoverAnchor] = useState(null)
@@ -572,7 +478,10 @@ export default function CourseDetail() {
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
                   {canMutateOffering && (
-                    <PlusIconButton label="Add/import students" onClick={() => setShowAddStudent(true)} />
+                    <PlusIconButton
+                      label="Add/import students"
+                      onClick={() => navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`)}
+                    />
                   )}
                 </div>
               </div>
@@ -785,20 +694,6 @@ export default function CourseDetail() {
         />
       )}
 
-      {selectedOffering && (
-        <AddStudentModal
-          open={showAddStudent}
-          offeringId={selectedOffering.offering_id}
-          onClose={() => setShowAddStudent(false)}
-          onAdded={() => {
-            setShowAddStudent(false)
-            loadRoster()
-          }}
-          onManageRoster={() =>
-            navigate(`/offerings/${selectedOffering.offering_id}/roster?courseId=${courseId}`)
-          }
-        />
-      )}
     </div>
   )
 }
