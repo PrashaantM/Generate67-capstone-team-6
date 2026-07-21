@@ -656,17 +656,19 @@ export default function ExamDetailPage () {
         </section>
       )}
 
-      <FinalizeExamModal
-        open={showFinalizePreview}
-        attachedQuestions={attachedQuestions}
-        totalMarks={totalMarks}
-        targetTotalMarks={targetTotalMarks}
-        finalizeAcknowledged={finalizeAcknowledged}
-        finalizing={finalizing}
-        onClose={handleCloseFinalizePreview}
-        onFinalize={handleFinalizeExam}
-        onAcknowledgeChange={setFinalizeAcknowledged}
-      />
+      {showFinalizePreview && (
+        <FinalizeExamModal
+          open={showFinalizePreview}
+          attachedQuestions={attachedQuestions}
+          totalMarks={totalMarks}
+          targetTotalMarks={targetTotalMarks}
+          finalizeAcknowledged={finalizeAcknowledged}
+          finalizing={finalizing}
+          onClose={handleCloseFinalizePreview}
+          onFinalize={handleFinalizeExam}
+          onAcknowledgeChange={setFinalizeAcknowledged}
+        />
+      )}
     </div>
   )
 }
