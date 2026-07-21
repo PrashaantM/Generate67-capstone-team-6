@@ -189,6 +189,13 @@ async def _verify_exam_owner(
     exam_id: int,
     instructor_id: int,
 ) -> dict:
+    """Confirms the exam exists and belongs to this instructor.
+
+    This is a pure ownership check with no opinion on the exam's lifecycle
+    status — it backs both the results-upload endpoint (which layers
+    _enforce_uploadable_exam_status on top) and the read-only upload-history
+    endpoint, which must stay reachable for archived exams too.
+    """
     exam = await db.fetchrow(
         """
         SELECT
@@ -216,33 +223,37 @@ async def _verify_exam_owner(
             detail="Exam not found.",
         )
 
-    result = dict(exam)
+    return dict(exam)
 
-    if result["course_status"] == "archived":
+
+def _enforce_uploadable_exam_status(exam: dict) -> None:
+    """Raises 409 unless this exam is currently eligible for a new results
+    upload. Only the upload endpoint should call this — history/read access
+    must remain available regardless of the exam's current lifecycle status.
+    """
+    if exam["course_status"] == "archived":
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded under an archived course.",
         )
 
-    if result["offering_status"] == "archived":
+    if exam["offering_status"] == "archived":
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded under an archived course offering.",
         )
 
-    if result["exam_status"] == "archived":
+    if exam["exam_status"] == "archived":
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded for an archived exam.",
         )
 
-    if result["exam_status"] not in ("completed", "analytics_available"):
+    if exam["exam_status"] not in ("completed", "analytics_available"):
         raise HTTPException(
             status_code=409,
             detail="Results can only be uploaded for a completed exam.",
         )
-
-    return result
 
 
 async def _find_roster_student(
@@ -551,6 +562,7 @@ async def upload_exam_results(
         exam_id,
         instructor_id,
     )
+    _enforce_uploadable_exam_status(exam)
 
     file_contents = await file.read()
     rows, question_columns = _read_csv_rows(file_contents)

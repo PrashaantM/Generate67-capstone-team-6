@@ -1,0 +1,29 @@
+# Used when a service's build context is the repo root (currently: backend,
+# so its production image can COPY infrastructure/database/migrations).
+# Keeps the build context small and out secrets/unrelated app trees.
+
+.git
+.github
+docs
+
+frontend
+worker
+
+**/.DS_Store
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+backend/.venv
+backend/venv
+backend/.pytest_cache
+backend/.mypy_cache
+backend/.ruff_cache
+backend/htmlcov
+backend/.coverage
+backend/tests
+
+**/.env
+**/.env.*
+!**/.env.example
+
+infrastructure/database/init

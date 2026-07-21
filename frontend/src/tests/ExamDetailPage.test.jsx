@@ -102,6 +102,22 @@ const ATTACHED_QUESTION = {
   answer_options: ['A', 'B'],
 }
 
+const SECOND_ATTACHED_QUESTION = {
+  exam_question_id: 901,
+  exam_id: 5,
+  question_id: 12,
+  question_number: 2,
+  marks: 1,
+  is_mandatory: false,
+  question_text: 'Second attached question',
+  difficulty: 'medium',
+  topic: 'recursion',
+  bank_id: 1,
+  bank_name: 'Question1',
+  status: 'active',
+  answer_options: ['A', 'B'],
+}
+
 const AVAILABLE_QUESTION = {
   question_id: 11,
   bank_id: 1,
@@ -378,6 +394,37 @@ describe('ExamDetailPage', () => {
 
     expect(confirmSpy).toHaveBeenCalled()
     expect(deleteExamQuestion).not.toHaveBeenCalled()
+  })
+
+  it('keeps an unsaved mark edit on another question after removing a question', async () => {
+    fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION] })
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    renderPage()
+
+    await screen.findByText('Attached question')
+    await screen.findByText('Second attached question')
+
+    const secondRow = screen.getByText('Second attached question').closest('tr')
+    const secondMarksInput = within(secondRow).getByDisplayValue('1')
+    fireEvent.change(secondMarksInput, { target: { value: '7' } })
+    expect(secondMarksInput).toHaveValue(7)
+
+    const firstRow = screen.getByText('Attached question').closest('tr')
+    fireEvent.click(within(firstRow).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => {
+      expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
+    })
+
+    // The removed question moves back to the available pool (no longer
+    // has a marks input), while the removal must not have refetched server
+    // state and wiped out the unsaved mark edit on the remaining question.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Add Attached question' })).toBeInTheDocument()
+    })
+    const survivingRow = screen.getByText('Second attached question').closest('tr')
+    expect(within(survivingRow).getByDisplayValue('7')).toBeInTheDocument()
+    expect(fetchExamQuestions).toHaveBeenCalledTimes(1)
   })
 
   it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {

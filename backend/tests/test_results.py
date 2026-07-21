@@ -29,11 +29,15 @@ class FakePool:
         question_marks=2,
         answer_mappings=None,
         exam_status="completed",
+        offering_status="active",
+        course_status="active",
     ):
         self.total_marks = total_marks
         self.question_count = question_count
         self.question_marks = question_marks
         self.exam_status = exam_status
+        self.offering_status = offering_status
+        self.course_status = course_status
         self.label_match_count = 1
         self.resolved_variant_id = 1
         self.explicit_variant_id = None
@@ -184,8 +188,8 @@ class FakePool:
                 "offering_id": 10,
                 "exam_title": "Midterm 1",
                 "exam_status": self.exam_status,
-                "offering_status": "active",
-                "course_status": "active",
+                "offering_status": self.offering_status,
+                "course_status": self.course_status,
             }
 
         if (
@@ -455,6 +459,22 @@ class TestResultUpload:
 
         assert response.status_code == 409
         assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
+
+    def test_upload_results_rejects_archived_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="archived")))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Results cannot be uploaded for an archived exam."
 
     def test_upload_results_rejects_ongoing_exam(self):
         client = TestClient(get_test_app(FakePool(exam_status="ongoing")))
@@ -1230,3 +1250,17 @@ class TestResultUploadHistory:
         )
 
         assert response.status_code == 403
+
+    def test_list_result_uploads_returns_history_for_archived_exam(self):
+        # Ownership + read access must not depend on upload eligibility:
+        # an archived exam can no longer accept new uploads, but its past
+        # upload history must still be viewable.
+        client = TestClient(get_test_app(FakePool(exam_status="archived")))
+
+        response = client.get(
+            "/api/v1/results/exams/1/uploads",
+            headers=auth_headers(),
+        )
+
+        assert response.status_code == 200
+        assert [item["upload_id"] for item in response.json()] == [3, 2, 1]

@@ -108,6 +108,14 @@ function computePercentageAutoFill (percentages) {
   return { level: target, value: Math.max(0, 100 - sumFilled) }
 }
 
+// Bounds a percentage value to [0, 100] — the single source of truth for
+// that bound, so the input field, the live preview, and the committed
+// counts can never disagree (e.g. a typed "150" reading back as 150% while
+// everything else silently treats it as 100%).
+function clampPercent (value) {
+  return Math.max(0, Math.min(100, Number(value) || 0))
+}
+
 // Converts a set of per-level percentages of `total` into integer counts.
 // Rounding each level independently can undershoot `total` even when the
 // percentages add up to exactly 100% (e.g. 33/33/34% of 10 -> 3/3/3 = 9, not
@@ -115,7 +123,7 @@ function computePercentageAutoFill (percentages) {
 // unit(s) to whichever level(s) were rounded down the most.
 function computeCountsFromPercentages (percentages, total) {
   const exact = DIFFICULTY_LEVELS.map((level) => {
-    const percent = Math.max(0, Math.min(100, Number(percentages[level]) || 0))
+    const percent = clampPercent(percentages[level])
     const raw = (percent / 100) * total
     return { level, floor: Math.floor(raw), remainder: raw - Math.floor(raw) }
   })
@@ -361,7 +369,11 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   function updateDifficultyPercentageText(level, value) {
-    setPercentageText((current) => ({ ...current, [level]: value }))
+    // Normalize what's actually shown, not just what's saved — otherwise a
+    // typed "150" keeps reading back as 150% while validation and the
+    // saved counts silently treat it as 100%.
+    const normalized = value === '' ? '' : String(clampPercent(value))
+    setPercentageText((current) => ({ ...current, [level]: normalized }))
     setAutoFilledLevel((current) => (current === level ? null : current))
   }
 
@@ -418,7 +430,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     const total = Number(draft.questions_per_exam) || 0
     const rawText = percentageText[level]
     if (isBlank(rawText) || total <= 0) return null
-    const percent = Math.max(0, Math.min(100, Number(rawText) || 0))
+    const percent = clampPercent(rawText)
     return Math.round((percent / 100) * total)
   }
 

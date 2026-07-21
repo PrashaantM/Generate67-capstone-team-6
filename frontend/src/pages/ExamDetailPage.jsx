@@ -433,10 +433,7 @@ export default function ExamDetailPage () {
   async function handleRemoveQuestion (examQuestionId) {
     if (saving) return
 
-    const confirmMessage = draftDirty
-      ? 'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
-      : 'Remove this question from the exam draft?'
-    if (!window.confirm(confirmMessage)) return
+    if (!window.confirm('Remove this question from the exam draft?')) return
 
     setSaving(true)
     setError('')
@@ -444,22 +441,19 @@ export default function ExamDetailPage () {
 
     try {
       await deleteExamQuestion(examId, examQuestionId)
-      let nextAttached
-      if (draftDirty) {
-        // Other rows may have unsaved marks/order edits — refetch to get
-        // back to server truth before renumbering around the removed row.
-        nextAttached = renumberQuestions(await loadQuestionData())
-      } else {
-        const removedQuestion = attachedQuestions.find(question => question.exam_question_id === examQuestionId)
-        nextAttached = renumberQuestions(
-          attachedQuestions.filter(question => question.exam_question_id !== examQuestionId)
-        )
-        if (removedQuestion) {
-          setAvailableQuestions(current => [
-            ...current,
-            { ...removedQuestion, option_count: removedQuestion.answer_options?.length ?? 0 },
-          ])
-        }
+      // Removed rows are deleted on the server immediately, but other rows'
+      // marks/mandatory/order edits only live in local state until the next
+      // save — filter and renumber locally instead of refetching so those
+      // unsaved edits on the remaining questions survive the removal.
+      const removedQuestion = attachedQuestions.find(question => question.exam_question_id === examQuestionId)
+      const nextAttached = renumberQuestions(
+        attachedQuestions.filter(question => question.exam_question_id !== examQuestionId)
+      )
+      if (removedQuestion) {
+        setAvailableQuestions(current => [
+          ...current,
+          { ...removedQuestion, option_count: removedQuestion.answer_options?.length ?? 0 },
+        ])
       }
       setAttachedQuestions(nextAttached)
       setDraftDirty(true)

@@ -32,6 +32,13 @@ def _resolve_migrations_dir() -> Path:
 
 MIGRATIONS_DIR = _resolve_migrations_dir()
 
+# Arbitrary fixed key for a session-level advisory lock (fits in a signed
+# bigint). Every process running run_pending_migrations blocks on this same
+# lock, so with multiple Uvicorn workers (or multiple app instances) starting
+# at once, only one of them applies migrations at a time; the rest wait, then
+# re-check schema_migrations and find nothing left to do.
+_MIGRATION_ADVISORY_LOCK_KEY = 8_745_291_063
+
 
 async def run_pending_migrations(pool: asyncpg.Pool) -> None:
     """Applies any migration file not yet recorded in schema_migrations."""
@@ -44,30 +51,36 @@ async def run_pending_migrations(pool: asyncpg.Pool) -> None:
         return
 
     async with pool.acquire() as connection:
-        await connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS schema_migrations (
-                filename VARCHAR(255) PRIMARY KEY,
-                applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-
-        applied = {
-            row["filename"]
-            for row in await connection.fetch("SELECT filename FROM schema_migrations")
-        }
-
-        for migration_file in migration_files:
-            if migration_file.name in applied:
-                continue
-
-            logger.info("Applying database migration: %s", migration_file.name)
-            sql = migration_file.read_text()
-
-            async with connection.transaction():
-                await connection.execute(sql)
-                await connection.execute(
-                    "INSERT INTO schema_migrations (filename) VALUES ($1)",
-                    migration_file.name,
+        await connection.execute("SELECT pg_advisory_lock($1)", _MIGRATION_ADVISORY_LOCK_KEY)
+        try:
+            await connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    filename VARCHAR(255) PRIMARY KEY,
+                    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
+                """
+            )
+
+            # Re-read after acquiring the lock: another worker may have just
+            # applied some (or all) of these while we were waiting.
+            applied = {
+                row["filename"]
+                for row in await connection.fetch("SELECT filename FROM schema_migrations")
+            }
+
+            for migration_file in migration_files:
+                if migration_file.name in applied:
+                    continue
+
+                logger.info("Applying database migration: %s", migration_file.name)
+                sql = migration_file.read_text()
+
+                async with connection.transaction():
+                    await connection.execute(sql)
+                    await connection.execute(
+                        "INSERT INTO schema_migrations (filename) VALUES ($1)",
+                        migration_file.name,
+                    )
+        finally:
+            await connection.execute("SELECT pg_advisory_unlock($1)", _MIGRATION_ADVISORY_LOCK_KEY)

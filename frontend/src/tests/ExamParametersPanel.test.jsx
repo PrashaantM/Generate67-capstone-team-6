@@ -179,6 +179,21 @@ describe('ExamParametersPanel difficulty distribution', () => {
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '40' } })
     expect(screen.getByText('(4 questions)')).toBeInTheDocument()
   })
+
+  it('clamps a percentage typed above 100 to 100, in both the field and its preview', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
+
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '150' } })
+
+    expect(screen.getByLabelText('easy')).toHaveValue('100')
+    expect(screen.getByText('(10 questions)')).toBeInTheDocument()
+
+    fireEvent.blur(screen.getByLabelText('easy'))
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Count' }))
+    expect(screen.getByLabelText('easy')).toHaveValue(10)
+  })
 })
 
 describe('ExamParametersPanel Versions / Questions per exam', () => {

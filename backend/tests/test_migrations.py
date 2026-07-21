@@ -4,11 +4,12 @@ migration file under infrastructure/database/migrations exactly once,
 tracked via the schema_migrations table.
 """
 
+import asyncio
 from pathlib import Path
 
 import pytest
 
-from app.migrations import run_pending_migrations
+from app.migrations import _MIGRATION_ADVISORY_LOCK_KEY, run_pending_migrations
 
 
 class _FakeConnection:
@@ -16,11 +17,17 @@ class _FakeConnection:
         self.already_applied = set(already_applied)
         self.executed_sql = []
         self.inserted_filenames = []
+        self.lock_calls = []
 
     async def execute(self, sql, *args):
-        if sql.strip().startswith("INSERT INTO schema_migrations"):
+        stripped = sql.strip()
+        if stripped.startswith("INSERT INTO schema_migrations"):
             self.inserted_filenames.append(args[0])
             self.already_applied.add(args[0])
+        elif stripped.startswith("SELECT pg_advisory_lock"):
+            self.lock_calls.append(("lock", args[0]))
+        elif stripped.startswith("SELECT pg_advisory_unlock"):
+            self.lock_calls.append(("unlock", args[0]))
         else:
             self.executed_sql.append(sql)
 
@@ -53,6 +60,65 @@ class _FakePool:
         return self.connection
 
 
+class _SharedMigrationStore:
+    """Simulates a real Postgres database shared by multiple workers: one
+    set of applied migrations, and one real advisory-lock-like mutex that
+    genuinely blocks concurrent holders."""
+
+    def __init__(self):
+        self.applied = set()
+        self.lock = asyncio.Lock()
+        self.active_holders = 0
+        self.max_concurrent_holders = 0
+        self.inserted_filenames = []
+
+
+class _ConcurrentFakeConnection:
+    def __init__(self, store):
+        self.store = store
+
+    async def execute(self, sql, *args):
+        # Yield to the event loop so two connections racing via
+        # asyncio.gather actually interleave instead of one running to
+        # completion before the other starts.
+        await asyncio.sleep(0)
+        stripped = sql.strip()
+        if stripped.startswith("SELECT pg_advisory_lock"):
+            await self.store.lock.acquire()
+            self.store.active_holders += 1
+            self.store.max_concurrent_holders = max(
+                self.store.max_concurrent_holders, self.store.active_holders
+            )
+        elif stripped.startswith("SELECT pg_advisory_unlock"):
+            self.store.active_holders -= 1
+            self.store.lock.release()
+        elif stripped.startswith("INSERT INTO schema_migrations"):
+            self.store.inserted_filenames.append(args[0])
+            self.store.applied.add(args[0])
+        # CREATE TABLE / migration DDL: no-op.
+
+    async def fetch(self, sql):
+        await asyncio.sleep(0)
+        return [{"filename": name} for name in self.store.applied]
+
+    def transaction(self):
+        return _NullTransaction()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info):
+        return False
+
+
+class _ConcurrentFakePool:
+    def __init__(self, store):
+        self.store = store
+
+    def acquire(self):
+        return _ConcurrentFakeConnection(self.store)
+
+
 @pytest.fixture
 def migrations_dir(tmp_path, monkeypatch):
     directory = tmp_path / "migrations"
@@ -73,6 +139,10 @@ async def test_applies_all_pending_migrations_in_order(migrations_dir):
     assert connection.inserted_filenames == ["0001_first.sql", "0002_second.sql"]
     # executed_sql[0] is the schema_migrations bootstrap DDL; the rest are the migrations.
     assert len(connection.executed_sql) == 3
+    assert connection.lock_calls == [
+        ("lock", _MIGRATION_ADVISORY_LOCK_KEY),
+        ("unlock", _MIGRATION_ADVISORY_LOCK_KEY),
+    ]
 
 
 @pytest.mark.asyncio
@@ -96,3 +166,36 @@ async def test_missing_migrations_dir_is_a_noop(tmp_path, monkeypatch):
 
     assert connection.executed_sql == []
     assert connection.inserted_filenames == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_workers_serialize_and_apply_each_migration_once(migrations_dir):
+    """Simulates the production `--workers 4` startup: multiple processes
+    call run_pending_migrations against the same database at the same time.
+    The advisory lock must serialize them, and the loser(s) must re-read
+    schema_migrations after acquiring the lock instead of redundantly
+    applying what the winner already recorded."""
+    store = _SharedMigrationStore()
+    pool_a = _ConcurrentFakePool(store)
+    pool_b = _ConcurrentFakePool(store)
+
+    await asyncio.gather(
+        run_pending_migrations(pool_a),
+        run_pending_migrations(pool_b),
+    )
+
+    assert sorted(store.inserted_filenames) == ["0001_first.sql", "0002_second.sql"]
+    assert store.max_concurrent_holders == 1
+
+
+@pytest.mark.asyncio
+async def test_repeated_startup_is_a_noop_once_migrations_are_recorded(migrations_dir):
+    """A second (duplicate) startup against an already-migrated database
+    must not re-apply or re-insert anything."""
+    store = _SharedMigrationStore()
+    pool = _ConcurrentFakePool(store)
+
+    await run_pending_migrations(pool)
+    await run_pending_migrations(pool)
+
+    assert store.inserted_filenames == ["0001_first.sql", "0002_second.sql"]
