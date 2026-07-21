@@ -158,6 +158,13 @@
   color: var(--red);
 }
 
+.addRowErrorText {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
+}
+
 .btn {
   padding: 10px 16px;
   border: none;
@@ -290,6 +297,12 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--text);
+}
+
+.actionBarError {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
 }
 
 .actionBarButtons {

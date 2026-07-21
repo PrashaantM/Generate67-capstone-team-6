@@ -13,6 +13,7 @@ export default function EditableText({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -26,11 +27,13 @@ export default function EditableText({
   function startEditing() {
     if (disabled) return
     setDraft(value)
+    setError(null)
     setEditing(true)
   }
 
   function cancel() {
     setDraft(value)
+    setError(null)
     setEditing(false)
   }
 
@@ -41,10 +44,12 @@ export default function EditableText({
       return
     }
     setSaving(true)
+    setError(null)
     try {
       await onSave(trimmed)
       setEditing(false)
-    } catch {
+    } catch (err) {
+      setError(err?.message || 'Failed to save.')
       // Keep the field open on failure so the user can retry or press Escape to cancel.
     } finally {
       setSaving(false)
@@ -59,7 +64,10 @@ export default function EditableText({
           type={type}
           className={styles.input}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setError(null)
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -74,6 +82,7 @@ export default function EditableText({
           disabled={saving}
           aria-label={ariaLabel}
         />
+        {error && <span className={styles.error} role="alert">{error}</span>}
       </Tag>
     )
   }

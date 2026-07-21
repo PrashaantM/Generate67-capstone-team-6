@@ -50,7 +50,6 @@ export default function OfferingRoster() {
   const [isOfferingArchived, setIsOfferingArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-  const [actionError, setActionError] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
 
   const [csvPanelOpen, setCsvPanelOpen] = useState(true)
@@ -66,9 +65,11 @@ export default function OfferingRoster() {
   const [addTouched, setAddTouched] = useState(false)
   const [addingStudent, setAddingStudent] = useState(false)
   const [addServerFieldErrors, setAddServerFieldErrors] = useState({})
+  const [addRowError, setAddRowError] = useState(null)
 
   const [selectedStudentIds, setSelectedStudentIds] = useState(() => new Set())
   const [bulkRemoving, setBulkRemoving] = useState(false)
+  const [bulkRemoveError, setBulkRemoveError] = useState(null)
 
   const loadRoster = useCallback(async () => {
     setLoading(true)
@@ -115,7 +116,7 @@ export default function OfferingRoster() {
     return (e) => {
       setAddForm((prev) => ({ ...prev, [field]: e.target.value }))
       setAddTouched(true)
-      setActionError(null)
+      setAddRowError(null)
       setAddServerFieldErrors((prev) => {
         if (!prev[field]) return prev
         const next = { ...prev }
@@ -130,7 +131,7 @@ export default function OfferingRoster() {
     setAddForm(EMPTY_FORM)
     setAddTouched(false)
     setAddServerFieldErrors({})
-    setActionError(null)
+    setAddRowError(null)
     setSuccessMessage(null)
   }
 
@@ -139,6 +140,7 @@ export default function OfferingRoster() {
     setAddForm(EMPTY_FORM)
     setAddTouched(false)
     setAddServerFieldErrors({})
+    setAddRowError(null)
   }
 
   const addRowIssues = useMemo(
@@ -160,7 +162,7 @@ export default function OfferingRoster() {
     }
 
     setAddingStudent(true)
-    setActionError(null)
+    setAddRowError(null)
     setAddServerFieldErrors({})
     setSuccessMessage(null)
     try {
@@ -178,7 +180,7 @@ export default function OfferingRoster() {
       if (fieldErrors) {
         setAddServerFieldErrors(fieldErrors)
       } else {
-        setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
+        setAddRowError(getBackendErrorMessage(err, 'Failed to add student.'))
       }
     } finally {
       setAddingStudent(false)
@@ -186,7 +188,6 @@ export default function OfferingRoster() {
   }
 
   async function handleFieldSave(student, field, value) {
-    setActionError(null)
     try {
       const updated = await updateRosterStudent(offeringId, student.student_id, { [field]: value })
       setStudents((prev) =>
@@ -194,12 +195,12 @@ export default function OfferingRoster() {
       )
       setSuccessMessage('Student updated.')
     } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to update student.'))
-      throw err
+      throw new Error(getBackendErrorMessage(err, 'Failed to update student.'))
     }
   }
 
   function toggleSelectStudent(studentId) {
+    setBulkRemoveError(null)
     setSelectedStudentIds((prev) => {
       const next = new Set(prev)
       if (next.has(studentId)) {
@@ -212,12 +213,14 @@ export default function OfferingRoster() {
   }
 
   function toggleSelectAllStudents() {
+    setBulkRemoveError(null)
     setSelectedStudentIds((prev) =>
       prev.size === students.length ? new Set() : new Set(students.map((student) => student.student_id))
     )
   }
 
   function clearSelection() {
+    setBulkRemoveError(null)
     setSelectedStudentIds(new Set())
   }
 
@@ -233,7 +236,7 @@ export default function OfferingRoster() {
     if (!confirmed) return
 
     setBulkRemoving(true)
-    setActionError(null)
+    setBulkRemoveError(null)
     setSuccessMessage(null)
     const results = await Promise.allSettled(
       selectedStudents.map((student) => removeRosterStudent(offeringId, student.student_id))
@@ -248,7 +251,7 @@ export default function OfferingRoster() {
     if (failedCount === 0) {
       setSuccessMessage(`${removedCount} student${removedCount === 1 ? '' : 's'} removed from roster.`)
     } else {
-      setActionError(
+      setBulkRemoveError(
         `Removed ${removedCount} student(s). ${failedCount} could not be removed.`
       )
     }
@@ -257,7 +260,6 @@ export default function OfferingRoster() {
   function handleCsvFileSelect(file) {
     setCsvFile(file)
     setImportErrors([])
-    setActionError(null)
     setSuccessMessage(null)
     Papa.parse(file, {
       header: false,
@@ -286,7 +288,6 @@ export default function OfferingRoster() {
     setCsvFile(null)
     setCsvPreview(null)
     setImportErrors([])
-    setActionError(null)
   }
 
   async function handleImportCsv(e) {
@@ -295,7 +296,6 @@ export default function OfferingRoster() {
 
     setImporting(true)
     setImportErrors([])
-    setActionError(null)
     setSuccessMessage(null)
     try {
       const result = await importRosterCsv(offeringId, csvFile)
@@ -372,7 +372,6 @@ export default function OfferingRoster() {
       </div>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{loadError}</div>}
-      {actionError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{actionError}</div>}
       {successMessage && (
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
@@ -533,6 +532,9 @@ export default function OfferingRoster() {
                     Cancel
                   </button>
                 </div>
+                {addRowError && (
+                  <p className={styles.addRowErrorText} role="alert">{addRowError}</p>
+                )}
               </div>
             </div>
           ) : (
@@ -577,6 +579,9 @@ export default function OfferingRoster() {
                     <span className={styles.actionBarCount}>
                       {selectedStudentIds.size} selected
                     </span>
+                    {bulkRemoveError && (
+                      <span className={styles.actionBarError} role="alert">{bulkRemoveError}</span>
+                    )}
                     <div className={styles.actionBarButtons}>
                       <button
                         type="button"
