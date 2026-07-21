@@ -109,6 +109,9 @@ export default function ExamDetailPage () {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewAnchor, setPreviewAnchor] = useState(null)
 
+  const [selectedAvailableIds, setSelectedAvailableIds] = useState(() => new Set())
+  const lastClickedAvailableIndexRef = useRef(null)
+
   const [bankQuestionDetails, setBankQuestionDetails] = useState(new Map())
   const [optionsPopover, setOptionsPopover] = useState({ question: null, anchor: null })
 
@@ -194,6 +197,8 @@ export default function ExamDetailPage () {
   function handleBankSelectionChange (value) {
     bankSelectionTouchedRef.current = true
     setSelectedBankId(value)
+    setSelectedAvailableIds(new Set())
+    lastClickedAvailableIndexRef.current = null
   }
 
   useEffect(() => {
@@ -432,6 +437,73 @@ export default function ExamDetailPage () {
       await syncTotalMarksToQuestions(nextAttached)
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to add this question.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function toggleAvailableSelection (question, index, event) {
+    const id = question.question_id
+    setSelectedAvailableIds(current => {
+      const next = new Set(current)
+      if (event?.shiftKey && lastClickedAvailableIndexRef.current !== null) {
+        const start = Math.min(lastClickedAvailableIndexRef.current, index)
+        const end = Math.max(lastClickedAvailableIndexRef.current, index)
+        const shouldSelect = !next.has(id)
+        for (let i = start; i <= end; i += 1) {
+          const rangeId = bankAvailableQuestions[i]?.question_id
+          if (rangeId == null) continue
+          if (shouldSelect) next.add(rangeId)
+          else next.delete(rangeId)
+        }
+      } else if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+    lastClickedAvailableIndexRef.current = index
+  }
+
+  function toggleSelectAllAvailable () {
+    setSelectedAvailableIds(current => {
+      if (bankAvailableQuestions.length > 0 && current.size === bankAvailableQuestions.length) {
+        return new Set()
+      }
+      return new Set(bankAvailableQuestions.map(question => question.question_id))
+    })
+  }
+
+  async function handleAddSelectedQuestions () {
+    if (saving || selectedAvailableIds.size === 0) return
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    const questionsToAdd = bankAvailableQuestions.filter(question => selectedAvailableIds.has(question.question_id))
+    let nextNumber = attachedQuestions.reduce(
+      (max, item) => Math.max(max, Number(item.question_number || 0)),
+      0
+    ) + 1
+    const payloadQuestions = questionsToAdd.map(question => {
+      const entry = { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
+      nextNumber += 1
+      return entry
+    })
+
+    try {
+      const response = await bulkAttachExamQuestions(examId, { questions: payloadQuestions })
+      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      setAttachedQuestions(nextAttached)
+      const addedIds = new Set(questionsToAdd.map(question => question.question_id))
+      setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
+      setSelectedAvailableIds(new Set())
+      lastClickedAvailableIndexRef.current = null
+      setSuccess(`${questionsToAdd.length} question${questionsToAdd.length === 1 ? '' : 's'} added to the exam.`)
+      await syncTotalMarksToQuestions(nextAttached)
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to add the selected questions.'))
     } finally {
       setSaving(false)
     }
@@ -832,6 +904,26 @@ export default function ExamDetailPage () {
                     {attachedQuestions.length} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
                     {draftDirty ? 'Unsaved changes' : 'Saved'}
                   </span>
+                  {bankAvailableQuestions.length > 0 && (
+                    <>
+                      <label className={styles.selectAllLabel}>
+                        <input
+                          type="checkbox"
+                          checked={bankAvailableQuestions.length > 0 && selectedAvailableIds.size === bankAvailableQuestions.length}
+                          onChange={toggleSelectAllAvailable}
+                        />
+                        Select all available
+                      </label>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={handleAddSelectedQuestions}
+                        disabled={saving || selectedAvailableIds.size === 0}
+                      >
+                        Add Selected ({selectedAvailableIds.size})
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     className={styles.secondary}
@@ -944,18 +1036,30 @@ export default function ExamDetailPage () {
                           </tr>
                         ))}
 
-                        {bankAvailableQuestions.map(question => (
+                        {bankAvailableQuestions.map((question, index) => (
                           <tr key={question.question_id} className={styles.availableRow}>
                             <td style={columnStyle('order')}>
-                              <button
-                                type="button"
-                                className={styles.addButton}
-                                aria-label={`Add ${question.question_text}`}
-                                onClick={() => handleAddQuestion(question)}
-                                disabled={saving}
-                              >
-                                +
-                              </button>
+                              <span className={styles.availableSelectCell}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${question.question_text}`}
+                                  checked={selectedAvailableIds.has(question.question_id)}
+                                  onClick={event => {
+                                    event.preventDefault()
+                                    toggleAvailableSelection(question, index, event)
+                                  }}
+                                  onChange={() => {}}
+                                />
+                                <button
+                                  type="button"
+                                  className={styles.addButton}
+                                  aria-label={`Add ${question.question_text}`}
+                                  onClick={() => handleAddQuestion(question)}
+                                  disabled={saving}
+                                >
+                                  +
+                                </button>
+                              </span>
                             </td>
                             <td style={columnStyle('question')}>{question.question_text}</td>
                             <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>

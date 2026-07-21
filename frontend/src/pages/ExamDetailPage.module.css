@@ -469,6 +469,21 @@
   background: var(--surface-2);
 }
 
+.availableSelectCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.selectAllLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
 .addButton {
   width: 24px;
   height: 24px;

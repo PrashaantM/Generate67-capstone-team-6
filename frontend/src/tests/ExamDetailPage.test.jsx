@@ -357,6 +357,35 @@ describe('ExamDetailPage', () => {
     })
   })
 
+  it('selects multiple available questions and adds them together', async () => {
+    const secondAvailable = { ...AVAILABLE_QUESTION, question_id: 21, question_text: 'Second available question' }
+    fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION, secondAvailable] })
+    bulkAttachExamQuestions.mockResolvedValue({
+      data: [
+        { ...AVAILABLE_QUESTION, exam_question_id: 901, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] },
+        { ...secondAvailable, exam_question_id: 902, question_number: 3, marks: 1, is_mandatory: false, answer_options: [] },
+      ],
+    })
+
+    renderPage()
+
+    await screen.findByText('Available question')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all available' }))
+
+    const addSelectedButton = screen.getByRole('button', { name: 'Add Selected (2)' })
+    expect(addSelectedButton).toBeEnabled()
+    fireEvent.click(addSelectedButton)
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [
+          { question_id: 11, question_number: 2, marks: 1, is_mandatory: false },
+          { question_id: 21, question_number: 3, marks: 1, is_mandatory: false },
+        ],
+      })
+    })
+  })
+
   it('auto-syncs total marks to the exam when a question is added', async () => {
     renderPage()
 
