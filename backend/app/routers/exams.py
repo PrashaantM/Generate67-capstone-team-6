@@ -1021,18 +1021,32 @@ async def _exam_title_taken(
     return existing is not None
 
 
+_EXAM_TITLE_MAX_LENGTH = 255
+
+
+def _truncate_with_suffix(base_title: str, suffix_text: str) -> str:
+    """Truncates base_title so base_title + suffix_text fits in the
+    exam_title column (VARCHAR(255))."""
+    max_base_length = _EXAM_TITLE_MAX_LENGTH - len(suffix_text)
+    return base_title[:max_base_length] + suffix_text
+
+
 async def _generate_duplicate_title(
     db,
     offering_id: int,
     user_id: int,
     source_title: str,
 ) -> str:
-    """Generates "Title (Copy)", then "Title (Copy 1)", "Title (Copy 2)", ..."""
+    """Generates "Title (Copy)", then "Title (Copy 1)", "Title (Copy 2)", ...
+
+    Truncates the base title as needed so the generated candidate never
+    exceeds the exam_title column's 255-character limit.
+    """
     base_title = _strip_copy_suffix(source_title)
-    candidate = f"{base_title} (Copy)"
+    candidate = _truncate_with_suffix(base_title, " (Copy)")
     suffix = 1
     while await _exam_title_taken(db, offering_id, user_id, candidate):
-        candidate = f"{base_title} (Copy {suffix})"
+        candidate = _truncate_with_suffix(base_title, f" (Copy {suffix})")
         suffix += 1
     return candidate
 

@@ -995,6 +995,35 @@ def test_duplicating_a_duplicate_does_not_chain_copy_suffixes(client):
     assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
 
 
+def test_duplicate_truncates_title_near_255_char_limit(client):
+    long_title = "A" * 250
+    fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title=long_title))
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    new_title = response.json()["exam_title"]
+    assert len(new_title) <= 255
+    assert new_title == "A" * 248 + " (Copy)"
+
+
+def test_duplicate_truncates_title_when_numbered_copy_needed(client):
+    long_title = "A" * 250
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title=long_title),
+        taken_titles=["A" * 248 + " (Copy)"],
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    new_title = response.json()["exam_title"]
+    assert len(new_title) <= 255
+    assert new_title == "A" * 246 + " (Copy 1)"
+
+
 class _BlankExamFakeDb:
     """Same query-content dispatch as `_DuplicateFakeDb`, but for the
     offering-ownership lookup + blank-title loop used by `POST /exams/blank`."""
