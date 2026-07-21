@@ -1,5 +1,86 @@
 # **Weekly Team Log**
 
+# 17th July, 2026 (Friday) - 20th July, 2026 (Monday)
+## 17th July, 2026 (Friday) - 20th July, 2026 (Monday)
+
+### Timesheet
+![alt text](Khushi(17thJuly-20thJuly).png)
+
+### Current Tasks
+* [UBCO-COSC499-S2026/capstone-team-6#488](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/488)
+    * Implement the complete variant export workflow:
+        * Add export actions for individual generated variants.
+        * Add a **Download All Variants** action for generated variant sets.
+        * Clearly identify the currently selected variant generation.
+        * Support exporting:
+            * Questions only.
+            * Questions with answer key.
+            * Answer key only.
+        * Separate export actions from variant generation actions in the UI.
+        * Add loading indicators during export operations.
+        * Display clear and actionable error messages when exports fail.
+        * Display explanations for unavailable export states.
+        * Generate meaningful filenames for downloaded files.
+        * Preserve compatibility with existing export endpoints.
+        * Add frontend tests covering individual, bulk, and answer-key export workflows.
+
+* Review teammate pull requests:
+    * Verify implementation correctness and requirement coverage.
+    * Check automated test results and CI status.
+    * Provide review feedback and approve completed work.
+
+* Participate in project planning and coordination meetings:
+    * Prioritize remaining Feature Set 2 work.
+    * Divide the remaining usability and workflow issues across the team.
+    * Coordinate implementation plans to reduce overlap and merge conflicts.
+
+### Progress Update
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/488">UBCO-COSC499-S2026/capstone-team-6#488</a></td>
+        <td>In Progress</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:**
+    * I made good progress on the Variant Export Controls feature by planning and implementing the export workflow around generated exam variants rather than treating exporting as a separate page. This helped keep the workflow consistent with how instructors generate and manage variants.
+    * I continued reviewing teammate pull requests throughout the cycle, helping verify implementation quality and supporting integration as Feature Set 2 work began.
+    * The team used this cycle to reorganize the remaining work after peer testing by discussing priorities, assigning ownership, and planning implementation for the remaining usability improvements.
+
+* **What was done:**
+    * Began implementing Issue 488 by integrating export functionality directly into the generated variants interface.
+    * Added support for exporting individual variants as well as providing a workflow for downloading an entire generated variant set.
+    * Worked on exposing multiple export formats, including questions only, questions with answer keys, and answer-key-only exports.
+    * Continued refining the export workflow to clearly distinguish export actions from variant generation actions and improve the overall user experience.
+    * Worked on handling loading states, unavailable export states, descriptive filenames, and error handling so export behaviour is clearer for instructors.
+    * Reviewed teammate pull requests, verified CI status, and participated in code review discussions to help maintain code quality while multiple usability fixes were being merged.
+    * Participated in team meetings to plan the remaining Feature Set 2 implementation work and divide ownership of the remaining backlog created after peer testing.
+
+* **What didn't go well:**
+    * A communication issue resulted in another team member and me unknowingly implementing the same GitHub issue in parallel. Although both implementations progressed independently, only one could be merged, so I had to close my pull request after discovering the duplicate work.
+    * Because much of the team's effort after peer testing was focused on high-priority usability fixes, progress on several planned Feature Set 2 items started later than originally expected.
+    * The duplicate implementation highlighted the importance of confirming issue ownership before beginning development, particularly as the number of parallel bug-fix tasks increased.
+
+* **Process Retrospective:**
+    * This cycle reinforced the importance of regularly communicating issue ownership and implementation status before starting new work. A quick team check-in would have prevented duplicate development effort and reduced wasted implementation time.
+    * The planning meetings held after peer testing were valuable because they helped reorganize the remaining backlog into clearly assigned tasks, allowing the team to transition back toward Feature Set 2 development while continuing to address critical usability improvements.
+    * Continuing to review pull requests alongside implementation work helped keep the development branch stable and reduced integration problems as multiple features were merged simultaneously.
+
+### Next Cycle Goals (Personal plan for next week)
+* Complete and merge the Variant Export Controls feature with frontend tests and final review feedback addressed.
+* Continue implementing remaining Feature Set 2 usability improvements assigned during the planning meetings.
+* Continue reviewing teammate pull requests and assist with final integration, regression testing, and project stabilization before the final submission.
+
+---
+
 # 10th July, 2026 (Friday) - 16th July, 2026 (Thursday)
 
 ## 14th July, 2026 (Tuesday) - 16th July, 2026 (Thursday)
