@@ -72,6 +72,7 @@ export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
+  const highlightQuestionId = searchParams.get('question')
   const [bank, setBank] = useState(null)
   const [offering, setOffering] = useState(null)
   const [questions, setQuestions] = useState([])
@@ -137,6 +138,14 @@ export default function QuestionBankDetailPage () {
   useEffect(() => {
     loadQuestions()
   }, [loadQuestions])
+
+  // Scrolls to and briefly highlights a question deep-linked from elsewhere
+  // (e.g. the "view in bank" action on a question attached to an exam).
+  useEffect(() => {
+    if (!highlightQuestionId || loading || questions.length === 0) return
+    const node = document.getElementById(`question-${highlightQuestionId}`)
+    if (node) node.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [highlightQuestionId, loading, questions.length])
 
   function openCreateForm () {
     setEditingQuestion(null)
@@ -477,7 +486,12 @@ export default function QuestionBankDetailPage () {
           {questions.map((question, index) => (
             <article
               key={question.question_id}
-              className={styles.question}
+              id={`question-${question.question_id}`}
+              className={
+                String(question.question_id) === highlightQuestionId
+                  ? `${styles.question} ${styles.questionHighlighted}`
+                  : styles.question
+              }
             >
               <div className={styles.questionHeader}>
                 <div>

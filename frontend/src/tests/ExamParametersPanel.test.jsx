@@ -321,3 +321,16 @@ describe('ExamParametersPanel preset saving', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
+
+describe('ExamParametersPanel stale draft handling', () => {
+  it('does not restore edit mode from a stale sessionStorage draft once the exam is no longer a draft', async () => {
+    const { unmount } = renderPanel({ examStatus: 'draft' })
+    fireEvent.change(await screen.findByLabelText('Edit Parameters'), { target: { value: '' } })
+    expect(screen.getByLabelText('easy')).toBeInTheDocument()
+    unmount()
+
+    renderPanel({ examStatus: 'finalized' })
+    await screen.findByText('Finalized exams cannot edit parameters or generate seeds.')
+    expect(screen.queryByLabelText('easy')).not.toBeInTheDocument()
+  })
+})

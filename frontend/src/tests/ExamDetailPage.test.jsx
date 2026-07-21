@@ -120,6 +120,7 @@ function renderPage (initialPath = '/exams/5', locationState) {
       <Routes>
         <Route path="/exams" element={<p>Exam management opened</p>} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
+        <Route path="/banks/:bankId" element={<p>Question bank opened</p>} />
       </Routes>
     </MemoryRouter>
   )
@@ -344,7 +345,16 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('removes an attached question immediately, without a confirmation prompt', async () => {
+  it('navigates to the specific question in its bank when "View in question bank" is clicked', async () => {
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'View in question bank' }))
+
+    expect(await screen.findByText('Question bank opened')).toBeInTheDocument()
+  })
+
+  it('asks for confirmation before removing an attached question, and removes it once confirmed', async () => {
     const confirmSpy = vi.fn(() => true)
     vi.stubGlobal('confirm', confirmSpy)
     renderPage()
@@ -352,10 +362,22 @@ describe('ExamDetailPage', () => {
     await screen.findByText('Attached question')
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
+    expect(confirmSpy).toHaveBeenCalled()
     await waitFor(() => {
       expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
     })
-    expect(confirmSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not remove the question if the confirmation prompt is declined', async () => {
+    const confirmSpy = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirmSpy)
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(deleteExamQuestion).not.toHaveBeenCalled()
   })
 
   it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {

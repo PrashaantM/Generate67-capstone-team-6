@@ -604,7 +604,7 @@ export default function ExamListView () {
                       >
                         <td className={styles.serialCell}>{index + 1}</td>
                         <td>
-                          <span className={styles.examTitle}>{exam.exam_title}</span>
+                          <span className={styles.examTitle} title={exam.exam_title}>{exam.exam_title}</span>
                         </td>
                         <td className={styles.fixedCell}>{formatDate(exam.exam_date)}</td>
                         <td className={styles.fixedCell}>{formatMarks(exam.total_marks)}</td>
@@ -688,7 +688,7 @@ export default function ExamListView () {
                                   icon="export"
                                   label="Export Exam"
                                   disabled={saving}
-                                  onClick={() => navigate(`/exams/${exam.exam_id}`)}
+                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
                                 />
                                 <IconButton
                                   icon="ongoing"
@@ -714,6 +714,12 @@ export default function ExamListView () {
                             {exam.status === 'completed' && (
                               <>
                                 <IconButton
+                                  icon="export"
+                                  label="Export Exam"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                />
+                                <IconButton
                                   icon="duplicate"
                                   label="Duplicate"
                                   disabled={saving}
@@ -736,6 +742,12 @@ export default function ExamListView () {
                             )}
                             {exam.status === 'analytics_available' && (
                               <>
+                                <IconButton
+                                  icon="export"
+                                  label="Export Exam"
+                                  disabled={saving}
+                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                />
                                 <IconButton
                                   icon="duplicate"
                                   label="Duplicate"

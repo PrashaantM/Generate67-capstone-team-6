@@ -166,6 +166,17 @@ describe('QuestionBankDetailPage', () => {
     )
   })
 
+  it('scrolls to and highlights a question deep-linked via ?question=', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+
+    renderPage('/banks/7?question=10')
+    await screen.findByText('Existing question')
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
+    expect(scrollIntoView.mock.instances[0].id).toBe('question-10')
+  })
+
   it('loads and displays questions for the selected bank', async () => {
     renderPage()
 

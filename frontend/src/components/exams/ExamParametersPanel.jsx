@@ -216,10 +216,11 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       setConfig(next)
 
       const storedDraft = readStoredDraft(examId)
-      if (storedDraft) {
+      if (storedDraft && examStatus === 'draft') {
         setDraft(storedDraft)
         setEditing(true)
       } else {
+        if (storedDraft) clearStoredDraft(examId)
         setDraft(next)
       }
 

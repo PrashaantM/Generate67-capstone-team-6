@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal, Optional
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import get_current_user, require_instructor, require_owner
@@ -229,6 +230,18 @@ async def _ensure_exam_title_is_unique(
             status_code=status.HTTP_409_CONFLICT,
             detail="An exam with this title already exists for this Course Offering",
         )
+
+
+#: Name of the DB-level partial unique index backstopping
+#: `_ensure_exam_title_is_unique`'s SELECT-then-INSERT check, which is a
+#: TOCTOU race under concurrent requests. The pre-check above stays (it gives
+#: a fast, friendly error before attempting a write); this is the actual
+#: guard for the race window between that check and the write.
+_TITLE_UNIQUE_CONSTRAINT = "exam_title_unique_per_offering_owner"
+
+
+def _is_title_conflict(exc: asyncpg.UniqueViolationError) -> bool:
+    return getattr(exc, "constraint_name", None) == _TITLE_UNIQUE_CONSTRAINT
 
 
 def _variants_response(
@@ -492,36 +505,44 @@ async def create_exam(
         exam.exam_title,
     )
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO exam (
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status
+    try:
+        row = await db.fetchrow(
+            """
+            INSERT INTO exam (
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, 'draft')
+            RETURNING
+                exam_id,
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status,
+                created_at
+            """,
+            exam.offering_id,
+            user_id,
+            exam.exam_title,
+            exam.exam_date,
+            exam.instructions,
+            exam.total_marks,
         )
-        VALUES ($1, $2, $3, $4, $5, $6, 'draft')
-        RETURNING
-            exam_id,
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status,
-            created_at
-        """,
-        exam.offering_id,
-        user_id,
-        exam.exam_title,
-        exam.exam_date,
-        exam.instructions,
-        exam.total_marks,
-    )
+    except asyncpg.UniqueViolationError as exc:
+        if not _is_title_conflict(exc):
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An exam with this title already exists for this Course Offering",
+        ) from exc
 
     return dict(row)
 
@@ -529,7 +550,7 @@ async def create_exam(
 @router.post("/blank", response_model=ExamResponse, status_code=201)
 async def create_blank_exam(
     payload: ExamBlankCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -548,33 +569,44 @@ async def create_blank_exam(
 
     new_title = await _generate_blank_exam_title(db, payload.offering_id, user_id)
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO exam (
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status
-        )
-        VALUES ($1, $2, $3, NULL, NULL, 0, 'draft')
-        RETURNING
-            exam_id,
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status,
-            created_at
-        """,
-        payload.offering_id,
-        user_id,
-        new_title,
-    )
+    # Retries with a freshly-regenerated title if two concurrent requests
+    # race to insert the same auto-generated title (e.g. two rapid clicks of
+    # "Create a New Exam" both computing "Untitled Exam (2)").
+    max_attempts = 5
+    for attempt in range(max_attempts):
+        try:
+            row = await db.fetchrow(
+                """
+                INSERT INTO exam (
+                    offering_id,
+                    created_by_user_id,
+                    exam_title,
+                    exam_date,
+                    instructions,
+                    total_marks,
+                    status
+                )
+                VALUES ($1, $2, $3, NULL, NULL, 0, 'draft')
+                RETURNING
+                    exam_id,
+                    offering_id,
+                    created_by_user_id,
+                    exam_title,
+                    exam_date,
+                    instructions,
+                    total_marks,
+                    status,
+                    created_at
+                """,
+                payload.offering_id,
+                user_id,
+                new_title,
+            )
+            break
+        except asyncpg.UniqueViolationError as exc:
+            if not _is_title_conflict(exc) or attempt == max_attempts - 1:
+                raise
+            new_title = await _generate_blank_exam_title(db, payload.offering_id, user_id)
 
     await write_audit_log(
         db,
@@ -697,61 +729,69 @@ async def update_exam(
             exam_id,
         )
 
-    row = await db.fetchrow(
-        """
-        UPDATE exam
-        SET
-            exam_title = CASE
-                WHEN $1::boolean THEN $2::text
-                ELSE exam_title
-            END,
-            exam_date = CASE
-                WHEN $3::boolean THEN $4::date
-                ELSE exam_date
-            END,
-            total_marks = CASE
-                WHEN $5::boolean THEN $6::numeric
-                ELSE total_marks
-            END,
-            instructions = CASE
-                WHEN $7::boolean THEN $8::text
-                ELSE instructions
-            END,
-            status = CASE
-                WHEN $9::boolean THEN $10::text
-                ELSE status
-            END,
-            previous_status = CASE
-                WHEN $13::boolean THEN $14::text
-                ELSE previous_status
-            END
-        WHERE exam_id = $11 AND created_by_user_id = $12
-        RETURNING
+    try:
+        row = await db.fetchrow(
+            """
+            UPDATE exam
+            SET
+                exam_title = CASE
+                    WHEN $1::boolean THEN $2::text
+                    ELSE exam_title
+                END,
+                exam_date = CASE
+                    WHEN $3::boolean THEN $4::date
+                    ELSE exam_date
+                END,
+                total_marks = CASE
+                    WHEN $5::boolean THEN $6::numeric
+                    ELSE total_marks
+                END,
+                instructions = CASE
+                    WHEN $7::boolean THEN $8::text
+                    ELSE instructions
+                END,
+                status = CASE
+                    WHEN $9::boolean THEN $10::text
+                    ELSE status
+                END,
+                previous_status = CASE
+                    WHEN $13::boolean THEN $14::text
+                    ELSE previous_status
+                END
+            WHERE exam_id = $11 AND created_by_user_id = $12
+            RETURNING
+                exam_id,
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status,
+                created_at
+            """,
+            "exam_title" in fields_set,
+            exam_update.exam_title,
+            "exam_date" in fields_set,
+            exam_update.exam_date,
+            "total_marks" in fields_set,
+            exam_update.total_marks,
+            "instructions" in fields_set,
+            exam_update.instructions,
+            "status" in fields_set,
+            exam_update.status,
             exam_id,
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status,
-            created_at
-        """,
-        "exam_title" in fields_set,
-        exam_update.exam_title,
-        "exam_date" in fields_set,
-        exam_update.exam_date,
-        "total_marks" in fields_set,
-        exam_update.total_marks,
-        "instructions" in fields_set,
-        exam_update.instructions,
-        "status" in fields_set,
-        exam_update.status,
-        exam_id,
-        user_id,
-        archiving,
-        existing_exam["status"],
-    )
+            user_id,
+            archiving,
+            existing_exam["status"],
+        )
+    except asyncpg.UniqueViolationError as exc:
+        if not _is_title_conflict(exc):
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An exam with this title already exists for this Course Offering",
+        ) from exc
 
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
@@ -786,6 +826,16 @@ async def update_exam(
             target_id=row["exam_id"],
             target_label=row["exam_title"],
         )
+    elif "status" in fields_set and exam_update.status == "ongoing":
+        await write_audit_log(
+            db,
+            action="exam.start_ongoing",
+            success=True,
+            actor_user_id=user_id,
+            target_type="exam",
+            target_id=row["exam_id"],
+            target_label=row["exam_title"],
+        )
 
     if fields_set & {"exam_title", "exam_date", "total_marks", "instructions"}:
         await write_audit_log(
@@ -804,7 +854,7 @@ async def update_exam(
 @router.delete("/{exam_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_exam(
     exam_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -823,6 +873,27 @@ async def delete_exam(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only draft or archived exams can be deleted",
+        )
+
+    # `student_variant_assignment` cascades on exam deletion (see
+    # 07_student_variant_assignment.sql). An archived exam that once reached
+    # "completed"/"analytics_available" may have real student-to-variant
+    # assignments (UR2.13/UR2.16) — deleting it would silently and
+    # irreversibly erase the scoring-alignment record. Draft exams can never
+    # have assignments (they precede variant generation), so this only ever
+    # blocks the archived case.
+    assignment_count = await db.fetchval(
+        "SELECT COUNT(*) FROM student_variant_assignment WHERE exam_id = $1",
+        exam_id,
+    )
+    if assignment_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This exam has student variant assignments on record and cannot "
+                "be permanently deleted; leave it archived to preserve the "
+                "scoring-alignment history."
+            ),
         )
 
     await db.execute(
@@ -845,7 +916,7 @@ async def delete_exam(
 @router.post("/{exam_id}/unarchive", response_model=ExamResponse)
 async def unarchive_exam(
     exam_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -870,26 +941,34 @@ async def unarchive_exam(
         exam_id,
     )
 
-    row = await db.fetchrow(
-        """
-        UPDATE exam
-        SET status = $1, previous_status = NULL
-        WHERE exam_id = $2 AND created_by_user_id = $3
-        RETURNING
+    try:
+        row = await db.fetchrow(
+            """
+            UPDATE exam
+            SET status = $1, previous_status = NULL
+            WHERE exam_id = $2 AND created_by_user_id = $3
+            RETURNING
+                exam_id,
+                offering_id,
+                created_by_user_id,
+                exam_title,
+                exam_date,
+                instructions,
+                total_marks,
+                status,
+                created_at
+            """,
+            restored_status,
             exam_id,
-            offering_id,
-            created_by_user_id,
-            exam_title,
-            exam_date,
-            instructions,
-            total_marks,
-            status,
-            created_at
-        """,
-        restored_status,
-        exam_id,
-        user_id,
-    )
+            user_id,
+        )
+    except asyncpg.UniqueViolationError as exc:
+        if not _is_title_conflict(exc):
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An exam with this title already exists for this Course Offering",
+        ) from exc
 
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
@@ -1039,7 +1118,7 @@ async def _copy_exam_variants(db, source_exam_id: int, new_exam_id: int) -> None
 async def duplicate_exam(
     exam_id: int,
     payload: ExamDuplicateRequest = ExamDuplicateRequest(),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -1063,67 +1142,80 @@ async def duplicate_exam(
         db, source["offering_id"], user_id, source["exam_title"]
     )
 
-    async with db.transaction():
-        row = await db.fetchrow(
-            """
-            INSERT INTO exam (
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status
+    # Retries with a freshly-regenerated title (in a fresh transaction, since
+    # a failed statement aborts the current one) if two concurrent requests
+    # race to duplicate the same exam and both compute e.g. "Title (Copy)".
+    max_attempts = 5
+    for attempt in range(max_attempts):
+        try:
+            async with db.transaction():
+                row = await db.fetchrow(
+                    """
+                    INSERT INTO exam (
+                        offering_id,
+                        created_by_user_id,
+                        exam_title,
+                        exam_date,
+                        instructions,
+                        total_marks,
+                        status
+                    )
+                    VALUES ($1, $2, $3, NULL, $4, $5, 'draft')
+                    RETURNING
+                        exam_id,
+                        offering_id,
+                        created_by_user_id,
+                        exam_title,
+                        exam_date,
+                        instructions,
+                        total_marks,
+                        status,
+                        created_at
+                    """,
+                    source["offering_id"],
+                    user_id,
+                    new_title,
+                    source["instructions"],
+                    source["total_marks"],
+                )
+
+                new_exam_id = row["exam_id"]
+
+                await db.execute(
+                    """
+                    INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
+                    SELECT $1, question_id, question_number, marks, is_mandatory
+                    FROM exam_question
+                    WHERE exam_id = $2
+                    """,
+                    new_exam_id,
+                    exam_id,
+                )
+
+                await db.execute(
+                    """
+                    INSERT INTO exam_construction_config (
+                        exam_id, number_of_versions, questions_per_exam,
+                        shuffle_questions, shuffle_answers, difficulty_distribution
+                    )
+                    SELECT $1, number_of_versions, questions_per_exam,
+                           shuffle_questions, shuffle_answers, difficulty_distribution
+                    FROM exam_construction_config
+                    WHERE exam_id = $2
+                    """,
+                    new_exam_id,
+                    exam_id,
+                )
+
+                if keep_variants:
+                    await _copy_exam_variants(db, exam_id, new_exam_id)
+            break
+        except asyncpg.UniqueViolationError as exc:
+            if not _is_title_conflict(exc) or attempt == max_attempts - 1:
+                raise
+            new_title = await _generate_duplicate_title(
+                db, source["offering_id"], user_id, source["exam_title"]
             )
-            VALUES ($1, $2, $3, NULL, $4, $5, 'draft')
-            RETURNING
-                exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            """,
-            source["offering_id"],
-            user_id,
-            new_title,
-            source["instructions"],
-            source["total_marks"],
-        )
-
-        new_exam_id = row["exam_id"]
-
-        await db.execute(
-            """
-            INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
-            SELECT $1, question_id, question_number, marks, is_mandatory
-            FROM exam_question
-            WHERE exam_id = $2
-            """,
-            new_exam_id,
-            exam_id,
-        )
-
-        await db.execute(
-            """
-            INSERT INTO exam_construction_config (
-                exam_id, number_of_versions, questions_per_exam,
-                shuffle_questions, shuffle_answers, difficulty_distribution
-            )
-            SELECT $1, number_of_versions, questions_per_exam,
-                   shuffle_questions, shuffle_answers, difficulty_distribution
-            FROM exam_construction_config
-            WHERE exam_id = $2
-            """,
-            new_exam_id,
-            exam_id,
-        )
-
-        if keep_variants:
-            await _copy_exam_variants(db, exam_id, new_exam_id)
 
     await write_audit_log(
         db,

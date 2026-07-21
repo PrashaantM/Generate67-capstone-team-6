@@ -69,7 +69,7 @@ const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   options: 90,
   marks: 90,
   mandatory: 100,
-  actions: 90,
+  actions: 110,
 }
 
 export default function ExamDetailPage () {
@@ -86,7 +86,7 @@ export default function ExamDetailPage () {
   const [success, setSuccess] = useState('')
 
   // metadata form
-  const [form, setForm] = useState({ exam_title: '', exam_date: '', total_marks: '0' })
+  const [form, setForm] = useState({ exam_title: '', exam_date: '', total_marks: '0', instructions: '' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
@@ -132,6 +132,7 @@ export default function ExamDetailPage () {
         exam_title: data.exam_title || '',
         exam_date: data.exam_date || '',
         total_marks: String(data.total_marks ?? 0),
+        instructions: data.instructions || '',
       })
       setMetadataDirty(false)
     } catch (err) {
@@ -302,6 +303,7 @@ export default function ExamDetailPage () {
         exam_title: title,
         exam_date: form.exam_date || null,
         total_marks: totalMarksValue,
+        instructions: form.instructions || null,
       })
       setExam(response.data)
       setMetadataDirty(false)
@@ -321,6 +323,7 @@ export default function ExamDetailPage () {
       exam_title: exam.exam_title || '',
       exam_date: exam.exam_date || '',
       total_marks: String(exam.total_marks ?? 0),
+      instructions: exam.instructions || '',
     })
     setMetadataDirty(false)
     setError('')
@@ -429,6 +432,11 @@ export default function ExamDetailPage () {
 
   async function handleRemoveQuestion (examQuestionId) {
     if (saving) return
+
+    const confirmMessage = draftDirty
+      ? 'Remove this question from the exam draft? This will discard unsaved order, marks, and mandatory changes.'
+      : 'Remove this question from the exam draft?'
+    if (!window.confirm(confirmMessage)) return
 
     setSaving(true)
     setError('')
@@ -619,6 +627,31 @@ export default function ExamDetailPage () {
       <div className={styles.titleRow}>
         <h1 className={styles.title}>{exam.exam_title} Details</h1>
         <StatusBadge status={exam.status} />
+        {!isDraft && (
+          <div className={styles.hubActions}>
+            <IconButton
+              icon="export"
+              label="Export Exam"
+              onClick={() => navigate(`/exports?examId=${examId}`)}
+            />
+            {exam.status === 'completed' && (
+              <IconButton
+                icon="upload"
+                label="Upload Results"
+                onClick={() => navigate(`/exams/${examId}/results/upload`, {
+                  state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
+                })}
+              />
+            )}
+            {exam.status === 'analytics_available' && (
+              <IconButton
+                icon="analytics"
+                label="View Analysis"
+                onClick={() => navigate(`/exams/${examId}/analysis`)}
+              />
+            )}
+          </div>
+        )}
         {isFreshlyCreatedDraft && isDraft && (
           <div className={styles.freshDraftActions}>
             <button
@@ -681,6 +714,18 @@ export default function ExamDetailPage () {
               value={form.total_marks}
               disabled={!isDraft || savingMetadata}
               onChange={event => updateField('total_marks', event.target.value)}
+            />
+          </label>
+
+          <label className={`${styles.metadataField} ${styles.instructionsField}`}>
+            Instructions
+            <textarea
+              className={styles.input}
+              rows={3}
+              value={form.instructions}
+              disabled={!isDraft || savingMetadata}
+              onChange={event => updateField('instructions', event.target.value)}
+              placeholder="Shown to students on the exam cover page (optional)."
             />
           </label>
 
@@ -884,6 +929,11 @@ export default function ExamDetailPage () {
                               />
                             </td>
                             <td style={columnStyle('actions')}>
+                              <IconButton
+                                icon="edit"
+                                label="View in question bank"
+                                onClick={() => navigate(`/banks/${question.bank_id}?question=${question.question_id}`)}
+                              />
                               <IconButton icon="remove" label="Remove" danger onClick={() => handleRemoveQuestion(question.exam_question_id)} />
                             </td>
                           </tr>

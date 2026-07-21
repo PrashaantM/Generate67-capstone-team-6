@@ -3,6 +3,7 @@ from datetime import date, datetime
 import os
 from unittest.mock import AsyncMock
 
+import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -445,6 +446,61 @@ def test_update_exam_rejects_duplicate_title(client):
     assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
 
 
+def _title_unique_violation():
+    exc = asyncpg.UniqueViolationError("duplicate key value violates unique constraint")
+    exc.constraint_name = "exam_title_unique_per_offering_owner"
+    return exc
+
+
+def test_create_exam_rejects_title_conflict_from_a_concurrent_insert(client):
+    """The pre-check SELECT finds nothing (no visible conflict yet), but the
+    INSERT itself hits the DB-level unique index because another request
+    inserted the same title in the race window between the two."""
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_offering_row(user_id=1, offering_id=2),
+        None,
+        _title_unique_violation(),
+    ]
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/exams",
+            headers=auth_headers(),
+            json={
+                "offering_id": 2,
+                "exam_title": "Midterm 1",
+                "exam_date": "2026-10-15",
+                "instructions": "Answer all questions.",
+                "total_marks": 100,
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+
+
+def test_update_exam_rejects_title_conflict_from_a_concurrent_insert(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [
+        _sample_exam_row(1),
+        None,
+        _title_unique_violation(),
+    ]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={
+                "exam_title": "Midterm 1",
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+
+
 def test_update_exam_rejects_empty_update(client):
     response = client.patch(
         "/api/v1/exams/1",
@@ -718,6 +774,7 @@ def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):
 def test_delete_draft_exam_succeeds(client):
     mock_db = _make_mock_db()
     mock_db.fetchrow.return_value = _sample_exam_row(1)
+    mock_db.fetchval.return_value = 0
 
     with db_override(mock_db):
         response = client.delete("/api/v1/exams/1", headers=auth_headers())
@@ -732,6 +789,7 @@ def test_delete_archived_exam_succeeds(client):
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
     mock_db.fetchrow.return_value = archived
+    mock_db.fetchval.return_value = 0
 
     with db_override(mock_db):
         response = client.delete("/api/v1/exams/1", headers=auth_headers())
@@ -739,6 +797,21 @@ def test_delete_archived_exam_succeeds(client):
     assert response.status_code == 204
     delete_query = mock_db.execute.await_args_list[0].args[0]
     assert "DELETE FROM exam" in delete_query
+
+
+def test_delete_archived_exam_with_student_assignments_is_rejected(client):
+    mock_db = _make_mock_db()
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    mock_db.fetchrow.return_value = archived
+    mock_db.fetchval.return_value = 3
+
+    with db_override(mock_db):
+        response = client.delete("/api/v1/exams/1", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert "student variant assignments" in response.json()["detail"]
+    mock_db.execute.assert_not_awaited()
 
 
 def test_delete_rejects_non_draft_non_archived_exam(client):
@@ -926,9 +999,10 @@ class _BlankExamFakeDb:
     """Same query-content dispatch as `_DuplicateFakeDb`, but for the
     offering-ownership lookup + blank-title loop used by `POST /exams/blank`."""
 
-    def __init__(self, offering_row, taken_titles=()):
+    def __init__(self, offering_row, taken_titles=(), insert_conflicts=0):
         self.offering_row = offering_row
         self.taken_titles = {t.lower() for t in taken_titles}
+        self.insert_conflicts = insert_conflicts
 
     async def execute(self, query, *args):
         return None
@@ -940,6 +1014,9 @@ class _BlankExamFakeDb:
             candidate = args[2]
             return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
         if "INSERT INTO exam (" in query:
+            if self.insert_conflicts > 0:
+                self.insert_conflicts -= 1
+                raise _title_unique_violation()
             offering_id, user_id, exam_title = args
             return {
                 "exam_id": 7,
@@ -989,6 +1066,43 @@ def test_create_blank_exam_numbers_further_untitled_drafts(client):
         )
 
     assert response.json()["exam_title"] == "Untitled Exam (2)"
+
+
+def test_create_blank_exam_retries_after_a_concurrent_title_conflict(client):
+    """Simulates another request grabbing the auto-generated title in the
+    race window between the pre-check and the INSERT: the first INSERT
+    attempt hits the DB-level unique index, and the endpoint should retry
+    instead of surfacing a 409 to the user for a title they never typed."""
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+        insert_conflicts=1,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Untitled Exam"
+
+
+def test_create_blank_exam_gives_up_after_repeated_title_conflicts(client):
+    fake_db = _BlankExamFakeDb(
+        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
+        insert_conflicts=5,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/blank",
+            headers=auth_headers(),
+            json={"offering_id": 2},
+        )
+
+    assert response.status_code >= 500
 
 
 class _VariantCopyFakeDb:

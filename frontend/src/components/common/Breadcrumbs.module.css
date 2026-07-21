@@ -15,6 +15,7 @@
   padding: 0;
   cursor: pointer;
   font: inherit;
+  overflow-wrap: anywhere;
 }
 
 .breadcrumbLink:hover {
@@ -29,4 +30,5 @@
 .breadcrumbCurrent {
   color: var(--text-3);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }

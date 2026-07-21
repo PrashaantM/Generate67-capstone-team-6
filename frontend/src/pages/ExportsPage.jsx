@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { fetchExams } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import ExamExportPanel from '../components/exams/ExamExportPanel'
@@ -19,6 +20,8 @@ const STATUS_NOTES = {
 }
 
 export default function ExportsPage() {
+  const [searchParams] = useSearchParams()
+  const preselectedExamId = searchParams.get('examId') || ''
   const [exams, setExams] = useState([])
   const [selectedExamId, setSelectedExamId] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -31,10 +34,17 @@ export default function ExportsPage() {
 
   useEffect(() => {
     fetchExams()
-      .then(res => setExams(res.data))
+      .then(res => {
+        setExams(res.data)
+        if (preselectedExamId && res.data.some(exam => String(exam.exam_id) === preselectedExamId)) {
+          setSelectedExamId(preselectedExamId)
+        }
+      })
       .catch(() => setError('Failed to load exams.'))
       .finally(() => setExamsLoading(false))
-  }, [])
+    // Only re-run if the deep-linked exam id itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedExamId])
 
   useEffect(() => {
     fetchCourses()

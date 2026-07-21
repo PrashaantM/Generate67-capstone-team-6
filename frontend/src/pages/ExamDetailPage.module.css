@@ -18,12 +18,20 @@
   margin-left: auto;
 }
 
+.hubActions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
 .title {
   font-size: 22px;
   font-weight: 800;
   color: var(--text);
   letter-spacing: -0.4px;
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel {
@@ -154,6 +162,15 @@
   color: var(--text);
   flex: 1 1 200px;
   min-width: 160px;
+}
+
+.instructionsField {
+  flex-basis: 100%;
+}
+
+.instructionsField textarea {
+  resize: vertical;
+  font: inherit;
 }
 
 .metadataActions {
