@@ -9,6 +9,7 @@ import {
   formatVariantStrategyLabel,
 } from '../../api/variants'
 import { getBackendErrorMessage } from '../../api/client'
+import { duplicateExam, updateExam, fetchExamQuestions, updateExamQuestion } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
@@ -65,6 +66,8 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [answerKey, setAnswerKey] = useState(null)
   const [edits, setEdits] = useState({ exam_title: null, instructions: null, questions: {} })
   const [undoStack, setUndoStack] = useState([])
+  const [copying, setCopying] = useState(false)
+  const [copyMessage, setCopyMessage] = useState(null)
 
   function recordEdit(next) {
     setUndoStack((stack) => [...stack, edits])
@@ -92,6 +95,34 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setEdits(previous)
     setPreviewVariant(applyEdits(previewVariant))
     setAnswerKey(applyEdits(answerKey))
+  }
+
+  async function createEditedDraftCopy () {
+    if (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions) return
+    setCopying(true)
+    setCopyMessage(null)
+    try {
+      const response = await duplicateExam(examId, { keep_variants: false })
+      const draft = response.data
+      const title = edits.exam_title ? `${edits.exam_title.trim()} copy` : draft.exam_title
+      const metadata = {}
+      if (title && title !== draft.exam_title) metadata.exam_title = title
+      if (edits.instructions != null) metadata.instructions = edits.instructions.trim()
+      if (Object.keys(metadata).length > 0) await updateExam(draft.exam_id, metadata)
+      if (Object.keys(edits.questions).length > 0) {
+        const questions = await fetchExamQuestions(draft.exam_id)
+        await Promise.all(questions.data.map((question) => {
+          const edit = edits.questions[question.question_number]
+          if (!edit) return null
+          return updateExamQuestion(draft.exam_id, question.exam_question_id, { question_text: edit.question_text })
+        }))
+      }
+      setCopyMessage(`Created draft copy “${title}”.`)
+    } catch (err) {
+      setCopyMessage(getBackendErrorMessage(err, 'Unable to create the edited draft copy.'))
+    } finally {
+      setCopying(false)
+    }
   }
 
   const loadVariants = useCallback(async ({
@@ -285,6 +316,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       {successMessage && (
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
+      {copyMessage && <div className={`${styles.alert} ${copyMessage.startsWith('Unable') ? styles.alertError : styles.alertSuccess}`}>{copyMessage}</div>}
 
       <div className={styles.tableWrap}>
         {loading ? (
@@ -440,6 +472,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 </span>
               )}
               <div className={styles.actions}>
+                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closeAnswerKey}>Close</button>
               </div>
