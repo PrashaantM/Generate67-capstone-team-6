@@ -1,5 +1,69 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Backend Review, Requirements Audit, and Planning Cycle: July 17 - July 20, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-july20.png)
+
+Total tracked time: **10:25:00**
+
+| Activity | Time |
+|---|---:|
+| PR review and refactoring | 05:40:00 |
+| Team meetings, planning, and PR review | 04:45:00 |
+| General PR review | 01:10:00 |
+| **Total** | **10:25:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Reviewed and re-reviewed teammate pull requests.
+- Performed requirements traceability and project gap analysis.
+- Reviewed large workflow redesigns affecting exam construction and results workflows.
+- Participated in team planning and feature discussions.
+
+---
+
+### Completed Since Last Reporting Date
+
+- Reviewed multiple teammate pull requests, including large feature redesigns and requested-change follow-ups.
+- Verified branch state, CI status, mergeability, and test coverage before reviews.
+- Performed a project-wide requirements audit to identify implemented, partial, and missing functionality.
+- Reviewed the redesigned Exam Details workflow against related project requirements.
+- Continued using exact branch and commit verification for PR reviews.
+
+---
+
+### Testing / Verification
+
+- Verified exact PR heads against the latest `dev`.
+- Reviewed backend and frontend test results.
+- Verified CI status before review decisions.
+- Performed mergeability and branch-state checks.
+- Conducted manual workflow reviews where appropriate.
+
+---
+
+### Work In Progress
+
+Current WIP: **2**
+
+- Requirements review and remaining project gaps.
+- Continued teammate PR reviews and follow-up.
+
+---
+
+### Next Cycle Goals
+
+- Continue requirements verification against remaining features.
+- Work on the exam export page and functionality.
+- Continue reviewing teammate pull requests and requested-change follow-up.
+- Help finalize remaining project requirements before release.
+
 ## Backend Data Flow, Bug Fix, and PR Review Cycle: July 10 - July 16, 2026
 
 ### Timesheet
