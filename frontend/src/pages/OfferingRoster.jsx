@@ -606,7 +606,7 @@ export default function OfferingRoster() {
                     <table className={`${previewTableStyles.table} ${styles.rosterTable}`}>
                       <thead>
                         <tr>
-                          <th className={styles.checkboxCell}>
+                          <th className={styles.checkboxHeaderCell}>
                             <input
                               type="checkbox"
                               aria-label="Select all students"
@@ -620,6 +620,11 @@ export default function OfferingRoster() {
                               onChange={toggleSelectAllStudents}
                               disabled={bulkRemoving}
                             />
+                            <span
+                              className={`${styles.checkboxHeaderLabel} ${selectedStudentIds.size > 0 ? styles.checkboxHeaderLabelActive : ''}`}
+                            >
+                              {selectedStudentIds.size > 0 ? `Delete (${selectedStudentIds.size})` : 'Delete'}
+                            </span>
                           </th>
                           <th>Student #</th>
                           <th>First Name</th>
