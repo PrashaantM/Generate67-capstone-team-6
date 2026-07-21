@@ -1,9 +1,607 @@
+## Date Range (7/14 - 7/16)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July14-July16).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Instructor Workspace Redesign, split into reviewable PRs (#426, #427, #428, #429, #431, #432, #433, #434, #435, #436, #437)
+    * Split the full instructor-workspace redesign into focused branches to keep PRs reviewable: shared UI kit and design tokens (PR#436), sidebar/top-nav rework with a Capstone rebrand (PR#426), dashboard and summary-card redesign (PR#427), courses/course detail/offering redesign (PR#428), exam list/detail restyle and export-panel wiring (PR#429), results upload restyle with CSV preview validation (PR#431), question banks list/detail restyle (PR#432), admin instructor accounts restyle (PR#433, PR#437), auth/session hardening and login page styling (PR#434), and a backend refactor of roster enrollment, variant labels, admin stats, and the OTP service (PR#435).
+
+  * Fix/UI workflow 2 (PR#440)
+    * Reworked course cards, the Question Banks overview page, and Export Exam filters plus a download-all action. Addressed a review finding from Kohei where dragging to reorder while a filter was active saved an order containing only the visible banks, silently dropping the rest and corrupting the sibling page's ordering through the same storage key.
+
+  * Course Offering Question Banks navigation and Course Detail redesign (in progress)
+    * Added a Question Banks nav item scoped to the selected offering so authorized users can open or create banks without losing offering context, with archived banks excluded, an empty state, and navigation tests.
+    * Redesigned Course Detail: merged header row, delete-student and archive-bank actions, and consistent plus-icon affordances; removed the dead add-student/add-exam buttons and the course description field; added archive/unarchive to the global Question Banks page.
+    * Fixed two navigation bugs: clicking through from a Course Details page no longer skips past Course Details straight back to the Courses list, and opening a bank from a course's Question Banks page now produces the correct two-level breadcrumb. Renamed "Detail" to "Details" in breadcrumb labels for consistency.
+
+  * Code Reviews and Team Collaboration
+    * Worked with Kohei to resolve review findings on the frontend-foundation (PR#436) and Fix/UI workflow 2 (PR#440) PRs.
+    * Participated in the post-peer-testing team meeting: agreed to a merge freeze ahead of demo days (branches merged by noon the day before each event) and helped fold the July 14th peer testing feedback into the shared 51-item bug fix backlog.
+
+### Progress Update (since 7/14/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Shared UI kit and design tokens (PR#436)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Sidebar/top-nav redesign and Capstone rebrand (PR#426)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Dashboard and summary card redesign (PR#427)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Courses, course detail, and offering redesign (PR#428)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam list/detail restyle and export panel wiring (PR#429)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Results upload restyle with CSV preview validation (PR#431)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Question banks list/detail restyle (PR#432)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Admin instructor accounts restyle (PR#433, PR#437)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Auth/session hardening and login page styling (PR#434)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Backend refactor: roster enrollment, variant labels, admin stats, OTP service (PR#435)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Fix/UI workflow 2: course cards, Question Banks overview, export filters (PR#440)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Course offering Question Banks nav and Course Detail redesign</td>
+        <td>In progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Team meeting: Post peer testing</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle was spent turning the instructor-workspace redesign into a set of small, independently reviewable PRs rather than one large branch: shared design tokens and UI kit first, then sidebar/nav, dashboard, courses, exams/exports, question banks, results upload, and admin accounts on top of it. All eleven split PRs plus the follow-up Fix/UI workflow 2 PR were merged, with review feedback from Kohei addressed on the frontend foundation and UI workflow PRs, including a drag-to-reorder bug that could silently drop question banks and corrupt a sibling page's saved order.
+
+Peer testing on the 14th exposed that a UI change merged right before the event had broken parts of the system for testers, which led to the team-wide merge-freeze rule for demo days. Work carried into the course offering Question Banks navigation and Course Detail redesign is still in progress and did not land before the cycle ended.
+
+### Next Cycle Goals
+
+  * Finish and merge the course offering Question Banks navigation and Course Detail redesign.
+  * Pick up items from the shared 51-item bug fix backlog based on priority and dependencies.
+  * Continue code reviews and support teammates finishing their split-PR work.
+
+
+
+  <br><br>
+
+## Date Range (7/10 - 7/13)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July10-July13).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Outbound Email Delivery Service (PR#405, Issue#373)
+    * Added an outbound email delivery service with a console backend for dev/CI and an SMTP backend for production, selected via EMAIL_BACKEND, so the upcoming OTP and account-activation emails have a real delivery path in production without hitting a live SMTP server during tests.
+
+  * Password Reset via OTP (PR#406, PR#407, Issue#374, Issue#408)
+    * Replaced the link-based password reset flow with a 6-digit OTP: added OTP expiry config, reworked the forgot-password page for the new verification flow, and fixed schema and concurrency issues found in review. Addressed a review finding where a failed "Resend code" only surfaced its error on the email-entry step, while the Resend link actually lives on the code-entry step, giving no visible feedback on failure there.
+
+  * Account Activation for Admin-Created Instructors (PR#414, PR#415, Issue#409)
+    * Added email-based account activation for admin-created instructors, reusing the OTP system, and replaced the old reset-password page with a dedicated activation page. Added test coverage for confirm_account_activation and the account_activation_token path through verify_and_lock_otp, which had only been exercised indirectly via the password-reset path.
+
+  * Admin-Managed Instructor Accounts (PR#416, Issue#411)
+    * Admins can now create instructor accounts without setting a password; the instructor activates via an emailed code instead. Wrapped the new user and activation-token writes in a transaction per review feedback, so an SMTP failure can no longer leave a half-created account behind.
+
+  * Session Handling / Multiple Logins Fix (PR#417)
+    * Fixed a bug allowing multiple concurrent logins by switching the auth session, including the stored user key, from localStorage to sessionStorage.
+
+  * Sidebar Profile Popup (PR#418, Issue#413)
+    * Added an account info popup to the sidebar profile. Addressed a review finding where the sidebar avatar's initials and the adjacent email text didn't correspond to the same identity fields; both now show the instructor's name.
+
+  * Code Reviews and Team Collaboration
+    * Merged several completed teammate PRs after review approval (refactors #380-#386, parametric exam generation #390/#392/#393, archived-courses read-only #387, upload-history fix #381).
+    * Participated in the pre-peer-testing PR review session and the follow-up meeting to decide which bugs to pick up next.
+
+### Progress Update (since 7/10/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Outbound email delivery service, console/SMTP backends (PR#405)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Password reset OTP flow, backend and UI (PR#406, PR#407)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Account activation for admin-created instructors (PR#414, PR#415)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Admin-managed instructor accounts (PR#416)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Session handling / multiple logins fix (PR#417)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Sidebar profile popup (PR#418)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Merged approved teammate PRs (#380-387, #390-393)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meetings: pre-peer-testing PR review and next-bugs sync</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle built out the authentication hardening arc end to end ahead of peer testing: outbound email delivery, OTP-based password reset, account activation for admin-created instructors, admin-managed instructor accounts, a session-storage fix for the multiple-logins bug, and the sidebar profile popup. Each PR went through review with Kohei and had the resulting feedback addressed, including a transaction-safety fix on account creation and added test coverage on the activation OTP path.
+
+Time was also spent merging approved teammate PRs and attending the team's pre-peer-testing review session, where the group split into a PR-review track and a peer-testing-prep track.
+
+### Next Cycle Goals
+
+  * Kick off the instructor-workspace redesign, split into small reviewable PRs (foundation/design tokens, nav, dashboard, courses, exams/exports, question banks, results upload, admin accounts).
+  * Continue addressing review feedback and merging approved teammate PRs.
+  * Prepare for peer testing on the 14th.
+
+
+
+  <br><br>
+
+## Date Range (7/7 - 7/9)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July7-July9).png)
+
+### Current Tasks (Provide sufficient detail)
+  * MVP Bug Fixes and Stabilization
+    * Completed bug fixes across all implemented MVP features, including authentication, dashboards, question banks, exams, results, exports, and course management. Resolved functional issues to improve feature reliability, consistency, and overall application stability in preparation for the MVP release.
+
+  * Manual Application Testing
+    * Performed comprehensive manual testing of the application by validating end-to-end workflows for both instructor and administrator roles. Verified functionality across all major features and identified bugs, UI inconsistencies, and edge cases that required attention.
+
+  * Bug Tracking and Prioritization
+    * Documented all identified bugs and issues discovered during testing. Categorized them by feature area and severity to create a structured plan for resolving critical issues first, followed by usability and minor enhancements.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed teammate pull requests and provided feedback to maintain code quality and consistency across the project.
+    * Participated in team meetings to discuss testing results, coordinate bug-fixing efforts, and align priorities for completing the MVP.
+
+## Date Range (6/26 - 7/6)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June26-July6).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Basic Dashboards Feature Implementation
+    * Completed implementation of the Basic Dashboards feature based on defined user and functional requirements. Developed dashboard functionality to provide instructors with a clear starting point for managing courses, question banks, exams, and exports while ensuring role-appropriate navigation.
+    * Implemented dashboard structure optimized for desktop usage with clear workflow entry points and appropriate empty states. Ensured administrator views provide centralized access to user management and system access functions while preventing instructor accounts from accessing admin-only options.
+
+  * Export Functionality Feature Implementation
+    * Completed implementation of exam export functionality supporting print-ready DOCX and PDF generation. The feature allows instructors to export generated exam variants and separate answer keys.
+    * Ensured exported documents include required information such as course name, exam title, version labels, instructions, questions, and answer options. Verified that answer keys remain synchronized with generated exam variants.
+
+  * Authentication and Role Management Feature Implementation
+    * Completed implementation of authentication and role-based access control functionality. Added secure login workflows for administrators and instructors with separate permissions based on user roles.
+    * Implemented backend protection for restricted routes and ensured unauthorized users cannot access protected pages or API endpoints. Followed secure password storage practices using hashing.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed teammate pull requests and provided feedback to maintain code quality, consistency, and adherence to project standards.
+    * Participated in team meetings and synchronization discussions to coordinate feature progress, resolve issues, and align development efforts with milestone deadlines.
+
+### Progress Update (since 6/26/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Basic Dashboards feature implementation with instructor and administrator workflows</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Export functionality for exam DOCX/PDF generation and answer key exports</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Authentication and role-based access control implementation</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Code reviews and pull request feedback</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meetings and development synchronization</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on completing major Feature Set #1 functionality, including Basic Dashboards, Export Functionality, and Authentication & Roles.
+
+The Basic Dashboards feature was completed to provide instructors and administrators with role-specific entry points into the application. The dashboard supports instructor workflows for managing courses, question banks, exams, and exports while providing administrators with centralized user and system access management.
+
+Export functionality was implemented to allow instructors to generate print-ready exam documents and answer keys. The implementation supports DOCX and PDF exports with version labeling and ensures generated answer keys correspond correctly with exam variants.
+
+Authentication and role management functionality was completed to establish secure access control throughout the application. User authentication, password security, protected routes, and role-based permissions were implemented to ensure instructors and administrators have appropriate access levels.
+
+Additional time was spent reviewing teammate pull requests, participating in meetings, and ensuring completed features aligned with project requirements and milestone objectives.
+
+### Next Cycle Goals
+
+  * Refactor existing code to improve maintainability, organization, and consistency across features
+  * Address remaining bugs and improve feature stability
+  * Continue development and preparation for Milestone 3 deliverables
+  * Complete additional code reviews and support team integration efforts
+
+
+
+
+  <br><br>
+
+## Date Range (6/12 - 6/15)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June12-June15).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Database Architecture and Design Pattern Documentation
+    * Collaborated on finalizing the database architecture using PostgreSQL with parameterized SQL (SQLAlchemy) and a repository/DAO pattern for managing database access. This approach ensures protection against SQL injection while keeping the database layer organized and maintainable.
+  * Feature Decomposition and Issue Creation
+    * Created sub-issues derived from main feature assignments based on allocated work and user requirements. Each sub-issue was configured with Milestone, Assignee, Kanban board status, and detailed Description. Sub-issues follow the naming convention "Feature [number]: [description]" and correspond to individual PRs with a 500-line code limit per PR.
+  * Admin Feature Code Review and Bug Fixes
+    * Self-reviewed the admin feature for instructor management and made bug fixes. Reviewed code changes from teammates and provided feedback on open pull requests.
+  * Repository Maintenance
+    * Fixed a bug where a .env file was accidentally pushed to the dev branch. Safely removed the file in a separate branch to prevent credentials from being exposed.
+
+### Progress Update (since 6/12/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Database architecture decisions — PostgreSQL, SQLAlchemy, repository/DAO pattern</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Feature decomposition and sub-issue creation with milestones and assignments</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Admin instructor management feature self-review and bug fixes</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate code reviews and feedback</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Remove .env from dev branch and prevent future commits</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on establishing the technical foundation and organizing Feature Set #1 work into manageable, trackable units with clear ownership and milestone deadlines.
+
+Database architecture decisions were finalized with PostgreSQL, SQLAlchemy ORM, and a repository/DAO pattern to ensure secure, maintainable data access. This approach protects against SQL injection while providing a clean separation of concerns.
+
+Feature work was decomposed into sub-issues with clear ownership, milestones aligned to M1 (June 19), M2 (June 23), and M3 (June 30) deadlines. Each sub-issue corresponds to a single pull request limited to 500 lines of code for maintainability and reviewability.
+
+The admin instructor management feature was reviewed and refined ahead of the Proof of Life demo. A critical bug where .env was accidentally committed to dev was safely remediated to prevent credential exposure.
+
+### Next Cycle Goals
+
+  * Begin implementation of assigned Feature Set #1 work following the established sub-issue and PR structure
+  * Ensure all PR submissions include a review of another open pull request from a teammate
+  * Meet feature milestone deadlines to keep development on critical path
+  * Participate in knowledge check activities and ongoing team synchronization
+
+
+<br><br>
+
+## Date Range (6/9 - 6/11)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June9-June11).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Fix Login UI Role Selector Bug
+    * Removed the separate Instructor and Admin login buttons from the UI. The role selector was misleading because credentials worked regardless of which button was clicked. Login now uses a single form and relies entirely on the role returned in the JWT from the backend.
+  * Admin Instructor Account Management Feature
+    * Implemented the admin-side feature to create and manage instructor accounts after login. Built the instructor accounts dashboard UI, account creation form with field validation, and wired up the frontend to the backend API endpoints for listing, creating, editing, deactivating, and deleting instructor accounts.
+  * Test Coverage for Login UI Fix and Admin Feature
+    * Wrote tests covering the updated single-form login flow, admin instructor account creation, and account management operations to validate the changes ahead of the Proof of Life demo.
+  * Peer Code Review
+    * Reviewed and approved teammate pull requests ahead of the demo deadline, including changes requested on backend PRs.
+
+### Progress Update (since 6/9/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Fix login UI — remove separate Instructor/Admin role selector</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Admin instructor account management feature (frontend + backend integration)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Test suite for login fix and admin instructor management</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate PR reviews</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on resolving the final login UI issues and implementing the admin instructor account management feature ahead of the Proof of Life demo.
+
+The login role selector was removed from the frontend after identifying that credentials worked regardless of which role button was clicked. The UI now presents a single login form and the backend JWT determines the user's role on successful authentication.
+
+The admin instructor accounts feature was built end to end, giving administrators the ability to list, create, edit, deactivate, and delete instructor accounts directly from the dashboard. This feature was identified as a required capability during the June 11th team meeting.
+
+Test coverage was added for both changes to validate correct behaviour before the demo. Teammate pull requests were reviewed and approved to unblock remaining merges.
+
+### Next Cycle Goals
+
+  * Attend Proof of Life demo and present completed authentication and admin features
+  * Participate in post-demo team meeting to create roadmap, milestones, and critical path for Feature Set #1
+  * Divide Feature Set #1 tasks equally among all six team members with clearly scoped ownership
+
+
+
+<br><br>
+
+## Date Range (6/5 - 6/8)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June5-June8).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Frontend Authentication and API Integration (Task #60)
+    * Implemented the full frontend authentication flow including AuthContext for global auth state, protected route setup to guard instructor and admin pages, an API client for communicating with the backend login endpoint, localStorage session handling to persist login state across page refreshes, and automatic logout behavior on session expiry or unauthorized responses.
+  * Frontend Routing Setup
+    * Set up React Router with role-based routing so that admin and instructor users are directed to their respective dashboards on login and cannot access routes outside their role.
+  * Test Coverage for Frontend Authentication
+    * Wrote tests covering the login flow, AuthContext behaviour, and protected route enforcement to validate the frontend authentication implementation.
+  * Peer Code Review
+    * Reviewed pull requests from teammates during the early part of the cycle, provided feedback, and approved changes for merging.
+
+### Progress Update (since 6/5/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#60 — Frontend authentication and API integration</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Frontend routing and protected route setup</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Frontend authentication test suite</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Teammate PR reviews</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on completing the frontend side of Feature 1 as part of the Phase 1 Proof of Life goal agreed in the June 7th team meeting.
+
+The full frontend authentication flow was implemented, including AuthContext, protected routes, an API client, localStorage session handling, and automatic logout. These pieces connect the React frontend to the real backend login endpoint built by Khushi and enforce role-based access at the routing level.
+
+React Router was configured with role-aware routing so that admin and instructor users are directed to their respective dashboards on login and blocked from accessing routes outside their role.
+
+Test coverage was added for the authentication flow and protected routes. Teammate PR reviews were completed to support parallel work across the team.
+
+### Next Cycle Goals
+
+  * Fix login UI so users do not select separate Instructor/Admin login buttons
+    * The role selector is misleading since credentials work regardless of which button is clicked. Remove it and rely on the JWT role from the backend.
+  * Implement admin instructor account management feature
+    * Admins need the ability to create instructor accounts after login for the Proof of Life demo.
+  * Complete PR reviews ahead of demo deadline
+
+
+
+<br><br>
+
+
+
+## Date Range (6/2 - 6/4)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(June2-June4).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Update Documentation Logs and Naming Standards
+    * Updated document log information to reflect feedback and recommendations provided during the team meeting. Created and refined individual log labels, team log labels, and a consistent naming convention to improve project organization and traceability.
+  * Align Use Case Diagram, Prototype, and ER Diagram
+    * Reviewed and matched the Use Case Diagram workflows and prototype mockups against the ER Diagram to ensure consistency between system requirements, user interactions, and database design. Identified discrepancies and updated artifacts as needed.
+  * Backlog Cleanup and Duplicate Resolution
+    * Audited the project backlog to identify duplicate tasks, stories, and entries. Removed redundant items and reorganized backlog content to improve clarity and maintain an accurate project backlog.
+  * Docker Infrastructure Setup
+    * Assisted with Docker infrastructure setup, including environment configuration, containerization planning, and preparation of supporting documentation for future development and deployment workflows.
+
+### Progress Update (since 6/1/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Documentation Log Updates and Naming Standard Creation</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Use Case, Prototype, and ER Diagram Alignment</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Backlog Duplicate Identification and Cleanup</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Docker Infrastructure Setup</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on improving project organization, design consistency, and development infrastructure.
+
+Documentation logs were updated based on feedback received during team meetings, and a standardized naming convention was established for both individual and team logs to improve project traceability.
+
+Significant effort was spent ensuring consistency between the Use Case Diagram, prototype mockups, and ER Diagram. These reviews helped align system requirements, user workflows, and database design before implementation activities begin.
+
+The project backlog was audited to identify and remove duplicate tasks and stories, resulting in a cleaner and more manageable planning process.
+
+Initial Docker infrastructure setup was also completed to support future development, testing, and deployment workflows. Supporting configuration and documentation were prepared to establish a foundation for upcoming implementation work.
+
+### Next Cycle Goals
+
+  * Break large Docker pull request into smaller focused pull requests
+    * Separate Docker Compose configuration, backend API setup, database configuration, and documentation updates into manageable and reviewable changes.
+  * Complete Design Demonstration Video
+    * Finalize and record the design walkthrough video showcasing project architecture, diagrams, prototype functionality, and key design decisions.
+  * Feature Brainstorming and Planning
+    * Collaborate with team members to identify, evaluate, and prioritize upcoming features. Refine requirements and prepare implementation plans for future development cycles.
+
+
+
+<br><br>
+
+
+
 ## Date Range (5/30 - 6/1)
 
 ### Timesheet
 Clockify report
 
-![alt text](prashaant_clockify_june1.png)
+![alt text](prashaant_clockify_(May30-June1).png)
 
 ### Current Tasks (Provide sufficient detail)
   * Finalize and Review Design Diagrams
@@ -68,11 +666,11 @@ Some work required waiting for additional team input before final approval, but 
 
 
 
-## Date Range: (5/27 - 5/29)
+## Date Range: (5/24 - 5/29)
 
 ### Timesheet
 Clockify report
-![alt text](prashaant_clockify_may29.png)
+![alt text](prashaant_clockify_(May24-May29).png)
 
 ### Current Tasks
   * Complete and finalize Use Case Diagram
