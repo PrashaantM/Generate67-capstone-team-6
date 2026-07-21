@@ -42,8 +42,8 @@ As the project moves closer to Feature Set 2 completion, the remaining work cent
 |---|---:|
 | Gabriel Sofekun | 14:45:00 |
 | Ishaan Singh Yadav | 10:25:00 |
-| Khushi Lakshmi Kishan | *(See individual Clockify report)* |
-| Thanmay Gopal | *(Clockify screenshot pending)* |
+| Khushi Lakshmi Kishan | 05:52:07 |
+| Thanmay Gopal | See Individual Clockify Report |
 
 ---
 
