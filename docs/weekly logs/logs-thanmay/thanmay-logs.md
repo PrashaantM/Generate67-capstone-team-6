@@ -1,3 +1,182 @@
+## 7/10 - 7/20
+
+### Timesheet
+Clockify report
+![alt text](thanmay-10-clockify.png)
+- Total hours this cycle: _(Clockify screenshot to be added)_
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feat: Add finalize exam action on exam detail page (Issue / PR#399)
+      * Completed (merged). Added a finalize action on the exam detail UI so instructors can move an exam out of draft without calling the API manually. This unblocked the Feature 13 flow (variant generation + student assignment) that previously stalled when exams stayed in draft after peer testing. Merged into `dev`. Feature 13 / UR2.10 path.
+
+  * Refactor: Feature 5 roster enrollment service + removal guards (PR#395, PR#398)
+      * Completed (merged). Extracted shared roster enrollment service logic and blocked roster removals when assignments or results already exist, so Feature 5 roster edits stay safe against Feature 13 assignment / results data. Parent Feature 5 cleanup after MVP.
+
+  * Refactor: Feature 13 shared error helper + unify V2/V3 variant labels (PR#396, PR#397)
+      * Completed (merged). Centralized backend error messaging across Feature 13 panels and unified variant label display so V2/V3 panels stay consistent with numeric / generation-aware labels used by results CSV. Reduces duplicate error-handling code and label drift across variant UI.
+
+  * Fix: Display Variant Generation Metadata (Issue#458, PR#459)
+      * Completed (merged). Extended `GET /exams/{id}/variants` to return `generation_id`, `strategy`, and `generation_count` from `variant_generation_session`, and updated `ExamVariantPanel` to show Status, Strategy, and batch size beside each generated variant (V1 row unchanged). Backend + frontend tests added. Closes #458. Charter: Display Variant Generation Metadata.
+
+  * Fix: Add Correct-Answer Labels to Question Forms (Issue#468, PR#469)
+      * Completed (merged). Question create/edit forms now show a live correct-answer summary (`Correct answer: none selected` / `B` / multi-correct `A, C`), a Correct column header, highlighted selected rows, and the same summary on the preview step. Shared helper keeps single- and multi-correct letter labels consistent. Closes #468. Question-bank UX polish for instructors.
+
+  * Fix: Add Results Import Validation Summary (Issue#482, PR#483)
+      * In review (open). Implemented charter Issue 13 / UR2.15 / FR6.1–FR6.3: results CSV upload returns a structured `validation_summary` (accepted/rejected counts, warnings/errors, per-issue list). Incomplete answer cells warn as `incomplete_scan` without blocking an otherwise valid import; failures return structured detail instead of a bare string. Results Upload UI renders the summary on success and failure; backend 43 + frontend 20 focused tests passed in Docker. Branch: `fix/482/results-import-validation-summary`. Awaiting teammate reviews / merge into `dev`.
+
+  * Fix: Add Exam Workflow Tabs on Exam Detail (Issue#454, PR#455)
+      * Parked / closed PR. Started exam-detail workflow tabs, then closed the PR after the larger Exam Details redesign (PR#479) landed in review — continuing tabs on top of the old layout would conflict. Issue #454 remains open until #479 merges and the tab work can be rebased onto the redesigned page.
+
+  * Local Question Bank sharing / interop validation (UR2.21, UR2.23, UR2.25–UR2.27, FR3.x)
+      * Built and manually tested locally on branch `feature/qb-sharing-interop-local` (not pushed yet): multi-format import (CSV / AIKEN / Blackboard / Respondus), bank export CSV+AIKEN, share/copy/readonly original, course archive ZIP, exam templates CRUD, offering ↔ bank assignment, and exam builder pull from assigned banks. Created a COSC 699 course for end-to-end manual testing and added automated tests (backend bank access/sharing/archive/templates/import + frontend BankSharingPanel / ExamTemplatesPage). Keeping this local until the team agrees on PR split size before push.
+
+  * Review: Redesign Exam Details unify metadata + builder (PR#479)
+      * Requested changes. Pulled `redesign/exam-details-page` and ran focused tests locally (backend exams/presets/results **86 passed**; frontend ExamDetail/list/parameters/routing **107 passed**; CI green). Flagged three blockers: draft can skip finalize into ongoing/completed; results upload not gated to `completed` server-side; Save & Continue Later drops `draftDirty` question edits. Also noted PR size vs ≤500-line guideline. Waiting on author fixes before approve.
+
+  * Review: Connected question banks and exams to course offering (PR#466)
+      * Approved. Checked offering-scoped bank/exam filtering against the course-offering workspace model so exam builder only sees banks assigned to the offering.
+
+  * Review: Add Question Banks to the Course-Offering Workspace (PR#460)
+      * Approved. Verified offering ↔ question-bank assignment UX/API alignment with design (banks at course level, assigned to offerings for exams).
+
+  * Review: Contextual results upload workflow and exam actions (PR#465)
+      * Requested changes, then approved after follow-ups. Reviewed removal of manual exam-id results upload path and contextual exam actions; confirmed fixes addressed the review notes.
+
+  * Review: Handle ambiguous variant labels (PR#477)
+      * Approved. Checked Gabriel’s ambiguous variant-label handling for results import against Feature 13 generation metadata and CSV guidance.
+
+  * Review: Exam construction errors (PR#456) and breadcrumbs navigation (PR#450)
+      * Requested changes then approved #456 after fixes; approved #450 for unified breadcrumbs / back navigation consistency.
+
+  * Team coordination / charter freeze prep
+      * Mapped remaining independent bug-fix charter rows (including Issue 13 validation summary) against open PRs and merge order (e.g. red Manage Exams #481 / PR#479 before stacking #454 tabs). Used design docs + local test checklists to verify question-bank → offering → exam create/import/export paths before freeze.
+
+### Progress Update (since 7/10)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Finalize exam action (PR #399)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Refactor: Roster enrollment + remove guards (PR #395, #398)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Refactor: Feature 13 errors + variant labels (PR #396, #397)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Variant generation metadata (Issue #458, PR #459)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Correct-answer labels (Issue #468, PR #469)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Results import validation summary (Issue #482, PR #483)
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Exam workflow tabs (Issue #454, PR #455)
+        </td>
+        <td>Parked (awaiting PR #479)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Local QB sharing / interop (UR2.25–27 / FR3.x)
+        </td>
+        <td>Local only (not pushed)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Exam Details redesign (PR #479)
+        </td>
+        <td>Changes requested
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Offering banks / filters (PR #460, #466)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Results upload + variant labels (PR #465, #477)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Exam construction errors + breadcrumbs (PR #456, #450)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle was mostly post-MVP bug fixes and Feature 5 / Feature 13 polish rather than greenfield features. What went well: shipping finalize-exam (#399), variant generation metadata (#459), and correct-answer labels (#469) closed concrete instructor-facing gaps from peer testing and the charter table. Opening #482 / PR #483 for the results import validation summary covers UR2.15 / FR6.1–FR6.3 with structured warnings for incomplete scans, which was one of the clearer remaining independent fixes I could own without waiting on the Manage Exams redesign.
+
+Reviews took a large share of time and were useful — especially REQUEST CHANGES on PR #479 (draft lifecycle skip, results upload gate, Save & Continue Later dropping draft question edits) and the offering-bank PRs (#460 / #466) that lock down how question banks connect to course offerings for exam building. What was harder: #454 exam workflow tabs had to be parked because stacking it on the old exam detail page would conflict with #479; coordinating merge order (red redesign first, then tabs) mattered more than finishing the tab UI early. Local QB sharing/interop work is further along than what is on GitHub — I kept it unpushed intentionally so it can be split into reviewable PRs instead of one oversized branch.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+  * Add the Clockify screenshot (`thanmay-10-clockify.png`) and total hours for this cycle
+  * Land PR #483 (Results Import Validation Summary) after teammate approvals
+  * Re-review PR #479 once draft lifecycle / results upload / Save & Continue Later blockers are fixed
+  * After #479 merges, revive Issue #454 exam workflow tabs on the redesigned exam detail page
+  * Split and open reviewable PRs for local question-bank sharing / import-export / archive / templates work
+  * Continue teammate PR reviews (2 approvals for `dev`) and freeze-prep testing on course → offering → bank → exam → results
+
+---
+
 ## 7/7 - 7/9
 
 ### Timesheet
