@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 export default function useDragReorder(items, idKey, onReorder) {
   const [draggedId, setDraggedId] = useState(null)
+  const [dragOverId, setDragOverId] = useState(null)
 
   function handleProps(item) {
     return {
@@ -10,15 +11,27 @@ export default function useDragReorder(items, idKey, onReorder) {
         e.stopPropagation()
         setDraggedId(item[idKey])
       },
-      onDragEnd: () => setDraggedId(null),
+      onDragEnd: () => {
+        setDraggedId(null)
+        setDragOverId(null)
+      },
     }
   }
 
   function dropProps(item) {
     return {
-      onDragOver: (e) => e.preventDefault(),
+      onDragOver: (e) => {
+        e.preventDefault()
+        if (draggedId != null && draggedId !== item[idKey]) {
+          setDragOverId(item[idKey])
+        }
+      },
+      onDragLeave: () => {
+        setDragOverId((current) => (current === item[idKey] ? null : current))
+      },
       onDrop: (e) => {
         e.preventDefault()
+        setDragOverId(null)
         if (draggedId == null || draggedId === item[idKey]) return
         const ids = items.map((i) => i[idKey])
         const from = ids.indexOf(draggedId)
@@ -33,5 +46,5 @@ export default function useDragReorder(items, idKey, onReorder) {
     }
   }
 
-  return { handleProps, dropProps, draggedId }
+  return { handleProps, dropProps, draggedId, dragOverId }
 }

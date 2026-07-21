@@ -505,7 +505,7 @@ export default function ExamDetailPage () {
     setSuccess('')
   }
 
-  const { handleProps: dragHandleProps, dropProps: dragDropProps, draggedId } = useDragReorder(
+  const { handleProps: dragHandleProps, dropProps: dragDropProps, draggedId, dragOverId } = useDragReorder(
     bankAttachedQuestions,
     'exam_question_id',
     handleReorderWithinBank
@@ -884,11 +884,15 @@ export default function ExamDetailPage () {
                         {bankAttachedQuestions.map(question => (
                           <tr
                             key={question.exam_question_id}
-                            className={draggedId === question.exam_question_id ? styles.dragging : ''}
+                            className={[
+                              draggedId === question.exam_question_id ? styles.dragging : '',
+                              dragOverId === question.exam_question_id ? styles.dragOver : '',
+                            ].filter(Boolean).join(' ')}
+                            {...dragHandleProps(question)}
                             {...dragDropProps(question)}
                           >
                             <td style={columnStyle('order')}>
-                              <span className={styles.dragHandle} title="Drag to reorder" {...dragHandleProps(question)}>
+                              <span className={styles.dragHandle} title="Drag row to reorder">
                                 <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
                                   <circle cx="2.5" cy="2.5" r="1.5" />
                                   <circle cx="7.5" cy="2.5" r="1.5" />
