@@ -1,7 +1,5 @@
 # **Weekly Team Log**
 
-# **Weekly Team Log**
-
 # 17th July, 2026 (Friday) - 20th July, 2026 (Monday)
 ## 17th July, 2026 (Friday) - 20th July, 2026 (Monday)
 
