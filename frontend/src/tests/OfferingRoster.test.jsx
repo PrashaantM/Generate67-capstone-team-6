@@ -417,11 +417,57 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
 
     expect(await screen.findByText('Grace')).toBeInTheDocument()
     expect(screen.getByText(/1 row.* detected/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import 1 Student' })).not.toBeDisabled()
+  })
+
+  it('shows a ready message and emphasizes the import button when the csv has no errors', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
+    await screen.findByText('Grace')
+
+    expect(
+      await screen.findByText('✓ All 1 row is valid and ready to import!')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' }).className).toMatch(/submitButtonEmphasized/)
+  })
+
+  it('does not show a ready message when the csv has blocking errors', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n123,Grace,Hopper,not-an-email')
+    await screen.findByText(/student_number must be an 8-digit number/)
+
+    expect(screen.queryByText(/is valid and ready to import/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' }).className).not.toMatch(/submitButtonEmphasized/)
+  })
+
+  it('flags a row whose student_number already exists on the roster and blocks submission', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Ada,Lovelace,ada@example.com')
+
+    expect(await screen.findByText('Student is already on this roster')).toBeInTheDocument()
+    expect(screen.queryByText(/is valid and ready to import/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
+    expect(importRosterCsv).not.toHaveBeenCalled()
+  })
+
+  it('flags a row whose email already belongs to a different roster student', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,ada@example.com')
+
+    expect(await screen.findByText('Email already in use by a different student')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
   })
 
   it('marks invalid rows with a row number and explanation, and blocks submission', async () => {
@@ -440,7 +486,7 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    selectRosterFile('student_number,first_name,last_name,email,email\n12345678,Grace,Hopper,grace@example.com,ignored@example.com')
+    selectRosterFile('student_number,first_name,last_name,email,email\n55667788,Grace,Hopper,grace@example.com,ignored@example.com')
 
     expect(await screen.findByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
     expect(importRosterCsv).not.toHaveBeenCalled()
@@ -450,7 +496,7 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove selected file' }))
@@ -466,7 +512,7 @@ describe('csv import preview', () => {
 
     expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeInTheDocument()
 
-    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
 
     expect(screen.queryByRole('button', { name: '+ Add a Student' })).not.toBeInTheDocument()
@@ -480,7 +526,7 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -495,7 +541,7 @@ describe('csv import preview', () => {
 
     const file = selectRosterFile(
       'student_number,first_name,last_name,email\n' +
-      '12345678,Grace,Hopper,grace@example.com\n' +
+      '55667788,Grace,Hopper,grace@example.com\n' +
       '87654321,Ada,Lovelace,ada2@example.com'
     )
     await screen.findByText('Grace')
@@ -525,7 +571,7 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 Student' }))
 
@@ -550,7 +596,7 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 Student' }))
 

@@ -200,6 +200,13 @@
   color: var(--text-3);
 }
 
+.readyMessage {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green);
+}
+
 .csvPreviewSection {
   display: flex;
   flex-direction: column;

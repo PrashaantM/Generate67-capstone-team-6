@@ -75,9 +75,20 @@ export function buildRosterStructuralChecks (headers, rowCount) {
   return checks
 }
 
-export function validateRosterRows (rows, headers) {
+// existingRoster is the offering's current roster (as returned by
+// fetchRoster: [{ student_number, email }, ...]). Rows that match an
+// already-enrolled student are flagged the same way the backend's
+// validate_enrollment_rows() rejects them, so the preview does not claim a
+// CSV is "ready to import" when the server would reject it.
+export function validateRosterRows (rows, headers, existingRoster = []) {
   const seenNumbers = new Set()
   const seenEmails = new Set()
+  const enrolledNumbers = new Set(
+    existingRoster.map((student) => String(student.student_number ?? '').trim())
+  )
+  const enrolledEmails = new Set(
+    existingRoster.map((student) => String(student.email ?? '').trim().toLowerCase())
+  )
 
   return rows.map((row, index) => {
     const rowNumber = index + 2
@@ -106,6 +117,10 @@ export function validateRosterRows (rows, headers) {
         errors.push('Duplicate student_number in CSV file')
       }
       seenNumbers.add(studentNumber)
+
+      if (enrolledNumbers.has(studentNumber)) {
+        errors.push('Student is already on this roster')
+      }
     }
 
     const normalizedEmail = email.toLowerCase()
@@ -114,6 +129,10 @@ export function validateRosterRows (rows, headers) {
         errors.push('Duplicate email in CSV file')
       }
       seenEmails.add(normalizedEmail)
+
+      if (!enrolledNumbers.has(studentNumber) && enrolledEmails.has(normalizedEmail)) {
+        errors.push('Email already in use by a different student')
+      }
     }
 
     return { rowNumber, data: row, errors }

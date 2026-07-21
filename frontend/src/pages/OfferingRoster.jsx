@@ -277,12 +277,13 @@ export default function OfferingRoster() {
     [csvPreview]
   )
   const csvRowResults = useMemo(
-    () => (csvPreview ? validateRosterRows(csvPreview.rows, csvPreview.headers) : []),
-    [csvPreview]
+    () => (csvPreview ? validateRosterRows(csvPreview.rows, csvPreview.headers, students) : []),
+    [csvPreview, students]
   )
   const hasBlockingCsvErrors =
     csvStructuralChecks.some((check) => !check.ok) ||
     csvRowResults.some((row) => row.errors.length > 0)
+  const csvReadyToImport = Boolean(csvPreview) && !hasBlockingCsvErrors
 
   const isArchived = isCourseArchived || isOfferingArchived
   const archivedMessage = isCourseArchived
@@ -346,6 +347,13 @@ export default function OfferingRoster() {
               {csvPreview && <span className={styles.previewTitle}> [ PREVIEW ]</span>}
             </button>
           }
+          headerCenter={
+            csvReadyToImport && (
+              <p className={styles.readyMessage}>
+                {`✓ All ${csvPreview.totalRowCount} row${csvPreview.totalRowCount === 1 ? '' : 's'} ${csvPreview.totalRowCount === 1 ? 'is' : 'are'} valid and ready to import!`}
+              </p>
+            )
+          }
           collapsed={!csvPanelOpen}
           file={csvFile}
           onFileSelect={handleCsvFileSelect}
@@ -359,6 +367,7 @@ export default function OfferingRoster() {
               : 'Import Students'
           }
           canSubmit={!hasBlockingCsvErrors}
+          submitEmphasized={csvReadyToImport}
           disabled={isArchived}
           chooseFileLabel="Choose CSV File"
         >
