@@ -379,7 +379,7 @@ describe('ExamListView Component', () => {
     await waitFor(() => {
       expect(api.duplicateExam).toHaveBeenCalledWith(101, { keep_variants: false })
     })
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/202')
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/202', { state: { freshlyCreated: true } })
   })
 
   it('shows a Keep/Discard Variants dialog when duplicating a completed exam', async () => {
