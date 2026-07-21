@@ -427,6 +427,30 @@ describe('bulk select and remove', () => {
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument()
   })
 
+  it('reports a partial failure and clears the selection when only some removals succeed', async () => {
+    fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
+    removeRosterStudent.mockImplementation((offeringIdArg, studentId) =>
+      studentId === 42 ? Promise.resolve() : Promise.reject(new Error('Cannot remove student'))
+    )
+    renderPage()
+    await screen.findByText('Ada')
+
+    fireEvent.click(screen.getByLabelText('Select all students'))
+    await screen.findByText('2 selected')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }))
+
+    await waitFor(() => {
+      expect(removeRosterStudent).toHaveBeenCalledWith('5', 42)
+      expect(removeRosterStudent).toHaveBeenCalledWith('5', 43)
+    })
+
+    expect(
+      await screen.findByText('Removed 1 student(s). 1 could not be removed.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument()
+    expect(screen.queryByText('2 students removed from roster.')).not.toBeInTheDocument()
+  })
+
   it('clears the selection without removing anyone', async () => {
     fetchRoster.mockResolvedValue([ROSTER_ROW, SECOND_ROW])
     renderPage()

@@ -574,11 +574,13 @@ export default function OfferingRoster() {
             ) : null}
             {!loading && students.length > 0 && (
               <div className={styles.actionBarSlot}>
-                {selectedStudentIds.size > 0 && (
+                {(selectedStudentIds.size > 0 || bulkRemoveError) && (
                   <div className={styles.actionBar}>
-                    <span className={styles.actionBarCount}>
-                      {selectedStudentIds.size} selected
-                    </span>
+                    {selectedStudentIds.size > 0 && (
+                      <span className={styles.actionBarCount}>
+                        {selectedStudentIds.size} selected
+                      </span>
+                    )}
                     {bulkRemoveError && (
                       <span className={styles.actionBarError} role="alert">{bulkRemoveError}</span>
                     )}

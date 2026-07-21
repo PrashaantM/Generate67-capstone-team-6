@@ -2,6 +2,21 @@ const REQUIRED_COLUMNS = ['student_number', 'first_name', 'last_name', 'email']
 const STUDENT_NUMBER_PATTERN = /^\d{8}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+// Single source of truth for "is this field missing, or present but the
+// wrong format" so validateRosterRows (CSV import) and getRosterFieldErrors
+// (manual Add a Student form) can't independently drift on which fields are
+// required or what counts as a valid student_number/email — they render
+// different message wording on purpose (CSV mirrors the backend's snake_case
+// messages, the manual form uses humanized labels), but both derive that
+// decision from here.
+function fieldStatus (field, rawValue) {
+  const value = String(rawValue ?? '').trim()
+  if (!value) return 'missing'
+  if (field === 'student_number' && !STUDENT_NUMBER_PATTERN.test(value)) return 'invalid'
+  if (field === 'email' && !EMAIL_PATTERN.test(value)) return 'invalid'
+  return null
+}
+
 function normalizeHeaderName (name) {
   return String(name ?? '').trim().toLowerCase()
 }
@@ -97,18 +112,18 @@ export function validateRosterRows (rows, headers, existingRoster = []) {
     const normalizedRow = normalizeRow(row, rowHeaders)
 
     REQUIRED_COLUMNS.forEach((column) => {
-      if (!String(normalizedRow[column] ?? '').trim()) {
+      if (fieldStatus(column, normalizedRow[column]) === 'missing') {
         errors.push(`Missing required field: ${column}`)
       }
     })
 
     const studentNumber = String(normalizedRow.student_number ?? '').trim()
-    if (studentNumber && !STUDENT_NUMBER_PATTERN.test(studentNumber)) {
+    if (fieldStatus('student_number', studentNumber) === 'invalid') {
       errors.push('student_number must be an 8-digit number')
     }
 
     const email = String(normalizedRow.email ?? '').trim()
-    if (email && !EMAIL_PATTERN.test(email)) {
+    if (fieldStatus('email', email) === 'invalid') {
       errors.push('Invalid email address')
     }
 
@@ -139,37 +154,34 @@ export function validateRosterRows (rows, headers, existingRoster = []) {
   })
 }
 
-// Same field-format rules as validateRosterRows, keyed by field name instead
-// of a flat list, so the manual "Add a Student" form can show each message
-// under its own input instead of one joined banner. Cross-row duplicate
-// checks are intentionally omitted since a single manual entry has no other
-// rows to collide with.
+// Same field-format rules as validateRosterRows (via fieldStatus), keyed by
+// field name instead of a flat list, so the manual "Add a Student" form can
+// show each message under its own input instead of one joined banner. The
+// wording here is intentionally humanized ("student number" vs the CSV
+// path's snake_case "student_number", which mirrors the backend) — only the
+// missing/invalid decision is shared, not the message text. Cross-row
+// duplicate checks are intentionally omitted since a single manual entry has
+// no other rows to collide with.
+const FIELD_LABELS = {
+  student_number: 'student number',
+  first_name: 'first name',
+  last_name: 'last name',
+  email: 'email',
+}
+
 export function getRosterFieldErrors (row) {
   const errors = {}
 
-  const studentNumber = String(row.student_number ?? '').trim()
-  if (!studentNumber) {
-    errors.student_number = 'Missing required field: student number'
-  } else if (!STUDENT_NUMBER_PATTERN.test(studentNumber)) {
-    errors.student_number = 'student number must be an 8-digit number'
-  }
-
-  const firstName = String(row.first_name ?? '').trim()
-  if (!firstName) {
-    errors.first_name = 'Missing required field: first name'
-  }
-
-  const lastName = String(row.last_name ?? '').trim()
-  if (!lastName) {
-    errors.last_name = 'Missing required field: last name'
-  }
-
-  const email = String(row.email ?? '').trim()
-  if (!email) {
-    errors.email = 'Missing required field: email'
-  } else if (!EMAIL_PATTERN.test(email)) {
-    errors.email = 'Invalid email address'
-  }
+  REQUIRED_COLUMNS.forEach((field) => {
+    const status = fieldStatus(field, row[field])
+    if (status === 'missing') {
+      errors[field] = `Missing required field: ${FIELD_LABELS[field]}`
+    } else if (status === 'invalid') {
+      errors[field] = field === 'email'
+        ? 'Invalid email address'
+        : `${FIELD_LABELS[field]} must be an 8-digit number`
+    }
+  })
 
   return errors
 }
