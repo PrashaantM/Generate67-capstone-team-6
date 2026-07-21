@@ -60,7 +60,10 @@
 }
 
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 1;
+  background: #e5e7eb;
+  border-color: #d1d5db;
+  color: #9ca3af;
   cursor: not-allowed;
 }
 
@@ -166,7 +169,23 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
   padding: 20px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
+
+.editInput,
+.editText {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.editText { min-height: 64px; resize: vertical; }
 
 .modalTitle {
   font-size: 16px;

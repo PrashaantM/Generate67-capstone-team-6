@@ -63,6 +63,36 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [answerKeyLoading, setAnswerKeyLoading] = useState(false)
   const [answerKeyError, setAnswerKeyError] = useState(null)
   const [answerKey, setAnswerKey] = useState(null)
+  const [edits, setEdits] = useState({ exam_title: null, instructions: null, questions: {} })
+  const [undoStack, setUndoStack] = useState([])
+
+  function recordEdit(next) {
+    setUndoStack((stack) => [...stack, edits])
+    setEdits(next)
+  }
+
+  function updateQuestionEdit(questionNumber, patch) {
+    recordEdit({ ...edits, questions: { ...edits.questions, [questionNumber]: { ...(edits.questions[questionNumber] || {}), ...patch } } })
+  }
+
+  function applyEdits(data) {
+    if (!data) return data
+    return { ...data, exam_title: edits.exam_title ?? data.exam_title, instructions: edits.instructions ?? data.instructions,
+      questions: data.questions?.map((q) => {
+        const edit = edits.questions[q.question_number] || {}
+        const options = edit.answer_options || q.answer_options
+        return { ...q, ...edit, answer_options: options, correct_options: edit.answer_options || q.correct_options }
+      }) }
+  }
+
+  function undoLastEdit() {
+    if (undoStack.length === 0) return
+    const previous = undoStack[undoStack.length - 1]
+    setUndoStack(undoStack.slice(0, -1))
+    setEdits(previous)
+    setPreviewVariant(applyEdits(previewVariant))
+    setAnswerKey(applyEdits(answerKey))
+  }
 
   const loadVariants = useCallback(async ({
     preserveExisting = false,
@@ -173,7 +203,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setPreviewVariant(null)
     try {
       const detail = await fetchVariantDetail(examId, variantId)
-      setPreviewVariant(detail)
+      setPreviewVariant(applyEdits(detail))
     } catch (err) {
       setPreviewError(getBackendErrorMessage(err, 'Failed to load variant preview.'))
     } finally {
@@ -194,7 +224,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setAnswerKey(null)
     try {
       const data = await fetchVariantAnswerKey(examId, variantId)
-      setAnswerKey(data)
+      setAnswerKey(applyEdits(data))
     } catch (err) {
       setAnswerKeyError(getBackendErrorMessage(err, 'Failed to load answer key.'))
     } finally {
@@ -409,6 +439,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   {answerKey.is_valid ? 'Valid' : `${answerKey.issue_count} issue(s)`}
                 </span>
               )}
+              <div className={styles.actions}>
+                <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
+                <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closeAnswerKey}>Close</button>
+              </div>
             </div>
 
             {answerKeyLoading && <div className={styles.loading}>Loading answer key…</div>}
@@ -547,16 +581,21 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 <div className={styles.modalHeader}>
                   <div>
                     <p className={styles.modalEyebrow}>Student Copy Preview</p>
+                    <input aria-label="Exam name" className={styles.editInput} value={previewVariant.exam_title || ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, exam_title: value }); setPreviewVariant({ ...previewVariant, exam_title: value }) }} />
                     <h3 id="variant-preview-title" className={styles.modalTitle}>
                       {previewVariant.exam_title} — {formatVariantDisplayLabel(previewVariant)}
                     </h3>
+                  </div>
+                  <div className={styles.actions}>
+                    <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
+                    <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closePreview}>Close</button>
                   </div>
                 </div>
 
                 {previewVariant.instructions && (
                   <div className={styles.instructionsBox}>
                     <span>Instructions</span>
-                    <p>{previewVariant.instructions}</p>
+                    <textarea aria-label="Exam instructions" value={previewVariant.instructions || ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
                   </div>
                 )}
 
@@ -567,12 +606,12 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                         <span className={styles.questionBadge}>Q{question.question_number}</span>
                       </div>
 
-                      <p className={styles.questionPrompt}>{question.question_text}</p>
+                      <textarea aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; updateQuestionEdit(question.question_number, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => q.question_number === question.question_number ? { ...q, question_text: value } : q) }) }} />
 
                       <div className={styles.optionStack}>
                         {question.answer_options.map((option) => (
                           <div key={option.option_label} className={styles.optionPreviewRow}>
-                            <span>{option.option_label}. {option.option_text}</span>
+                            <input aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const answer_options = question.answer_options.map((o) => o.option_label === option.option_label ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(question.question_number, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => q.question_number === question.question_number ? { ...q, answer_options } : q) }) }} />
                           </div>
                         ))}
                       </div>
@@ -582,6 +621,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               </>
             ) : null}
             <div className={styles.modalActions}>
+              <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
               <button
                 type="button"
                 className={`${styles.btn} ${styles.btnSecondary}`}
