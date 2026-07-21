@@ -178,6 +178,31 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     return dict(row)
 
 
+_EXAM_OWNER_SELECT_FOR_UPDATE = _EXAM_OWNER_SELECT + " FOR UPDATE OF e"
+
+
+async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> dict:
+    """Same as `_require_owned_exam`, but locks the exam row (only `e`, not
+    the joined course/offering rows) until the caller's transaction ends.
+
+    Callers must invoke this from inside `async with db.transaction():`.
+    Without the lock, a status/metadata update is validated against a
+    snapshot that a concurrent request can invalidate before the write
+    lands — e.g. two requests both read "finalized", one archives it, then
+    the other's now-stale "finalized -> ongoing" write overwrites that
+    archive. See `lock_exam_history` for the same pattern applied to
+    variant history mutations.
+    """
+    row = await db.fetchrow(_EXAM_OWNER_SELECT_FOR_UPDATE, exam_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam not found",
+        )
+    require_owner(row["created_by_user_id"], current_user)
+    return dict(row)
+
+
 def _ensure_exam_course_is_active(exam_row: dict) -> None:
     """Blocks management actions on an exam whose parent course is archived."""
     if exam_row["course_status"] == "archived":
@@ -698,93 +723,94 @@ async def update_exam(
             detail="Offering cannot be changed after exam creation.",
         )
 
-    existing_exam = await _require_owned_exam(db, exam_id, current_user)
-    archiving = fields_set == {"status"} and exam_update.status == "archived"
-    if not archiving:
-        _ensure_exam_course_is_active(existing_exam)
-    _validate_exam_update_lifecycle(existing_exam, exam_update)
-
-    if (
-        "status" in fields_set
-        and exam_update.status == "finalized"
-        and existing_exam["status"] == "draft"
-    ):
-        effective_total_marks = (
-            exam_update.total_marks
-            if "total_marks" in fields_set
-            else existing_exam["total_marks"]
-        )
-        await _validate_exam_ready_for_finalization(
-            db,
-            exam_id,
-            effective_total_marks,
-        )
-
-    if "exam_title" in fields_set:
-        await _ensure_exam_title_is_unique(
-            db,
-            existing_exam["offering_id"],
-            user_id,
-            exam_update.exam_title,
-            exam_id,
-        )
-
     try:
-        row = await db.fetchrow(
-            """
-            UPDATE exam
-            SET
-                exam_title = CASE
-                    WHEN $1::boolean THEN $2::text
-                    ELSE exam_title
-                END,
-                exam_date = CASE
-                    WHEN $3::boolean THEN $4::date
-                    ELSE exam_date
-                END,
-                total_marks = CASE
-                    WHEN $5::boolean THEN $6::numeric
-                    ELSE total_marks
-                END,
-                instructions = CASE
-                    WHEN $7::boolean THEN $8::text
-                    ELSE instructions
-                END,
-                status = CASE
-                    WHEN $9::boolean THEN $10::text
-                    ELSE status
-                END,
-                previous_status = CASE
-                    WHEN $13::boolean THEN $14::text
-                    ELSE previous_status
-                END
-            WHERE exam_id = $11 AND created_by_user_id = $12
-            RETURNING
+        async with db.transaction():
+            existing_exam = await _require_owned_exam_locked(db, exam_id, current_user)
+            archiving = fields_set == {"status"} and exam_update.status == "archived"
+            if not archiving:
+                _ensure_exam_course_is_active(existing_exam)
+            _validate_exam_update_lifecycle(existing_exam, exam_update)
+
+            if (
+                "status" in fields_set
+                and exam_update.status == "finalized"
+                and existing_exam["status"] == "draft"
+            ):
+                effective_total_marks = (
+                    exam_update.total_marks
+                    if "total_marks" in fields_set
+                    else existing_exam["total_marks"]
+                )
+                await _validate_exam_ready_for_finalization(
+                    db,
+                    exam_id,
+                    effective_total_marks,
+                )
+
+            if "exam_title" in fields_set:
+                await _ensure_exam_title_is_unique(
+                    db,
+                    existing_exam["offering_id"],
+                    user_id,
+                    exam_update.exam_title,
+                    exam_id,
+                )
+
+            row = await db.fetchrow(
+                """
+                UPDATE exam
+                SET
+                    exam_title = CASE
+                        WHEN $1::boolean THEN $2::text
+                        ELSE exam_title
+                    END,
+                    exam_date = CASE
+                        WHEN $3::boolean THEN $4::date
+                        ELSE exam_date
+                    END,
+                    total_marks = CASE
+                        WHEN $5::boolean THEN $6::numeric
+                        ELSE total_marks
+                    END,
+                    instructions = CASE
+                        WHEN $7::boolean THEN $8::text
+                        ELSE instructions
+                    END,
+                    status = CASE
+                        WHEN $9::boolean THEN $10::text
+                        ELSE status
+                    END,
+                    previous_status = CASE
+                        WHEN $13::boolean THEN $14::text
+                        ELSE previous_status
+                    END
+                WHERE exam_id = $11 AND created_by_user_id = $12
+                RETURNING
+                    exam_id,
+                    offering_id,
+                    created_by_user_id,
+                    exam_title,
+                    exam_date,
+                    instructions,
+                    total_marks,
+                    status,
+                    created_at
+                """,
+                "exam_title" in fields_set,
+                exam_update.exam_title,
+                "exam_date" in fields_set,
+                exam_update.exam_date,
+                "total_marks" in fields_set,
+                exam_update.total_marks,
+                "instructions" in fields_set,
+                exam_update.instructions,
+                "status" in fields_set,
+                exam_update.status,
                 exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            """,
-            "exam_title" in fields_set,
-            exam_update.exam_title,
-            "exam_date" in fields_set,
-            exam_update.exam_date,
-            "total_marks" in fields_set,
-            exam_update.total_marks,
-            "instructions" in fields_set,
-            exam_update.instructions,
-            "status" in fields_set,
-            exam_update.status,
-            exam_id,
-            user_id,
-            archiving,
-            existing_exam["status"],
-        )
+                user_id,
+                archiving,
+                existing_exam["status"],
+            )
     except asyncpg.UniqueViolationError as exc:
         if not _is_title_conflict(exc):
             raise
@@ -923,45 +949,47 @@ async def unarchive_exam(
     Restore an archived exam to the status it held before archiving.
     """
     user_id = int(current_user["sub"])
-    existing_exam = await _require_owned_exam(db, exam_id, current_user)
-
-    if existing_exam["status"] != "archived":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only archived exams can be unarchived",
-        )
-
-    restored_status = existing_exam["previous_status"] or "draft"
-
-    await _ensure_exam_title_is_unique(
-        db,
-        existing_exam["offering_id"],
-        user_id,
-        existing_exam["exam_title"],
-        exam_id,
-    )
 
     try:
-        row = await db.fetchrow(
-            """
-            UPDATE exam
-            SET status = $1, previous_status = NULL
-            WHERE exam_id = $2 AND created_by_user_id = $3
-            RETURNING
+        async with db.transaction():
+            existing_exam = await _require_owned_exam_locked(db, exam_id, current_user)
+
+            if existing_exam["status"] != "archived":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Only archived exams can be unarchived",
+                )
+
+            restored_status = existing_exam["previous_status"] or "draft"
+
+            await _ensure_exam_title_is_unique(
+                db,
+                existing_exam["offering_id"],
+                user_id,
+                existing_exam["exam_title"],
                 exam_id,
-                offering_id,
-                created_by_user_id,
-                exam_title,
-                exam_date,
-                instructions,
-                total_marks,
-                status,
-                created_at
-            """,
-            restored_status,
-            exam_id,
-            user_id,
-        )
+            )
+
+            row = await db.fetchrow(
+                """
+                UPDATE exam
+                SET status = $1, previous_status = NULL
+                WHERE exam_id = $2 AND created_by_user_id = $3
+                RETURNING
+                    exam_id,
+                    offering_id,
+                    created_by_user_id,
+                    exam_title,
+                    exam_date,
+                    instructions,
+                    total_marks,
+                    status,
+                    created_at
+                """,
+                restored_status,
+                exam_id,
+                user_id,
+            )
     except asyncpg.UniqueViolationError as exc:
         if not _is_title_conflict(exc):
             raise

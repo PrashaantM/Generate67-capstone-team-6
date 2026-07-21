@@ -249,6 +249,16 @@ describe('ExamDetailPage', () => {
     expect(deleteExam).not.toHaveBeenCalled()
   })
 
+  it('leaves a freshly created draft persisted when the user navigates away without Cancel or Save & Continue Later', async () => {
+    renderPage('/exams/5', { freshlyCreated: true })
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Exams' }))
+
+    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(deleteExam).not.toHaveBeenCalled()
+  })
+
   it('saves dirty metadata then returns to Manage Exams on Save & Continue Later', async () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })

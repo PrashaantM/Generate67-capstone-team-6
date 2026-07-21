@@ -341,6 +341,13 @@ export default function ExamDetailPage () {
     navigate('/exams')
   }
 
+  // Duplicating or blank-creating an exam persists the new draft row
+  // immediately (same as any other draft), so "Cancel" here is just a
+  // convenience shortcut to undo that specific action, not a save gate.
+  // Leaving a freshly created draft any other way (breadcrumb, back button,
+  // another route) intentionally leaves it in place — identical to how any
+  // other draft exam behaves once it exists. It can still be removed later
+  // from Manage Exams via "Delete Permanently".
   async function handleCancelDraft () {
     if (deletingDraft) return
     if (!window.confirm('Discard this draft exam? It will be permanently deleted.')) return

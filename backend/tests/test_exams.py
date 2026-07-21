@@ -86,8 +86,17 @@ def _sample_offering_row(user_id: int = 1, offering_id: int = 2):
     }
 
 
+@asynccontextmanager
+async def _fake_transaction():
+    yield
+
+
 def _make_mock_db(fetch_return=None, fetchrow_return=None):
     db = AsyncMock()
+    # `db.transaction()` is a plain (non-async) call that returns an async
+    # context manager, not a coroutine — AsyncMock's auto-speccing would
+    # otherwise make it awaitable instead, so it must be replaced explicitly.
+    db.transaction = lambda: _fake_transaction()
     if fetch_return is not None:
         db.fetch.return_value = fetch_return
     if fetchrow_return is not None:
@@ -904,11 +913,6 @@ def test_list_exams_rejects_negative_offset(client):
     )
 
     assert response.status_code == 422
-
-
-@asynccontextmanager
-async def _fake_transaction():
-    yield
 
 
 class _DuplicateFakeDb:
