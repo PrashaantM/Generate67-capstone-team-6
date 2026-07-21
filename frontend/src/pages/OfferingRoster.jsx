@@ -13,7 +13,6 @@ import { getBackendErrorMessage } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
-import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import EditableText from '../components/common/EditableText'
 import {
   buildCsvRowFromValues,
@@ -347,7 +346,6 @@ export default function OfferingRoster() {
               {csvPreview && <span className={styles.previewTitle}> [ PREVIEW ]</span>}
             </button>
           }
-          headerCenter={csvPreview && <CsvValidationSummary checks={csvStructuralChecks} />}
           collapsed={!csvPanelOpen}
           file={csvFile}
           onFileSelect={handleCsvFileSelect}
@@ -394,7 +392,7 @@ export default function OfferingRoster() {
             </div>
           )}
 
-          {showAddRow ? (
+          {!csvPreview && (showAddRow ? (
             <div className={styles.addRowWrapper}>
               <div className={styles.addRowContent}>
                 <div className={`${previewTableStyles.wrapper} ${styles.addRowTableWrapper}`}>
@@ -491,7 +489,7 @@ export default function OfferingRoster() {
             >
               + Add a Student
             </button>
-          )}
+          ))}
         </CsvImportPanel>
       </section>
 

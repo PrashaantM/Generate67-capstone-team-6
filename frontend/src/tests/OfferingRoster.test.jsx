@@ -442,8 +442,7 @@ describe('csv import preview', () => {
 
     selectRosterFile('student_number,first_name,last_name,email,email\n12345678,Grace,Hopper,grace@example.com,ignored@example.com')
 
-    expect(await screen.findByText(/Duplicate column header\(s\): email/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
     expect(importRosterCsv).not.toHaveBeenCalled()
   })
 
@@ -459,6 +458,22 @@ describe('csv import preview', () => {
     expect(screen.queryByText('Grace')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import Students' })).toBeDisabled()
     expect(importRosterCsv).not.toHaveBeenCalled()
+  })
+
+  it('hides the add-a-student button while a CSV preview is showing', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeInTheDocument()
+
+    selectRosterFile('student_number,first_name,last_name,email\n12345678,Grace,Hopper,grace@example.com')
+    await screen.findByText('Grace')
+
+    expect(screen.queryByRole('button', { name: '+ Add a Student' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected file' }))
+
+    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeInTheDocument()
   })
 
   it('lets a user cancel the import without saving', async () => {

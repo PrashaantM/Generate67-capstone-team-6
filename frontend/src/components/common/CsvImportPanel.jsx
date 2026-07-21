@@ -6,7 +6,6 @@ export default function CsvImportPanel ({
   fileInputLabel,
   accept = '.csv,text/csv',
   heading,
-  headerCenter,
   collapsed = false,
   file,
   onFileSelect,
@@ -103,7 +102,6 @@ export default function CsvImportPanel ({
       <form className={styles.panel} onSubmit={onSubmit} noValidate>
         <div className={styles.headingRow}>
           <div className={styles.heading}>{heading}</div>
-          {headerCenter && <div className={styles.headerCenter}>{headerCenter}</div>}
           <div className={styles.submitControls}>
             {submitButton}
             {cancelButton}
