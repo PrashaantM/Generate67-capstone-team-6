@@ -1,3 +1,578 @@
+## 7/7 - 7/9
+
+### Timesheet
+Clockify report
+![alt text](thanmay-9-clockify.png)
+- Total hours this cycle: 04:11:00
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feature 5: Link to offering roster from courses UI (Issue#258, PR#262)
+      * Completed (merged). Added navigation from the course/offering workflow to the roster page so instructors can manage students without manually entering the roster URL. This closes the last Feature 5 navigation gap after roster schema (#179), roster API (#180), CSV import (#197), and roster UI (#204). Merged into `dev`, closing #258. Frontend, M1. Parent: #155. UR2.8.
+
+  * Fix: Instructor password recovery flow (Issue#283, PR#289)
+      * Completed (merged). Replaced the login-page mailto placeholder with a real reset flow: `08_password_reset_token.sql`, request/confirm API endpoints (`POST /api/v1/auth/password-reset/request` and `/confirm`), and `/forgot-password` + `/reset-password` frontend pages with tests. Development mode returns `reset_url` for local testing (SMTP not wired yet). Closes #283. UR2.1. Feature 1.
+
+  * Fix: Expand analysis tools beyond similarity-only view (Issue#286, PR#294)
+      * Completed (merged). Added `GET /api/v1/analysis/exams/{exam_id}/summary` for class average/median/min/max, score distribution, per-question performance, and per-variant comparison. Expanded `ExamAnalysisPage` to show summary cards, distribution bars, question table, variant table, and the existing similarity section. Closes #286. UR2.12 / UR2.24. Feature 14.
+
+  * Fix: Exam builder workflow, numeric variants, and exports nav (Issue#308, PR#314)
+      * Closed (not merged). Opened PR targeting `dev` to merge Configure into Select (2-step wizard), switch variant labels from letters to numbers (`"1"`, `"2"`, …) for results CSV compatibility, improve variant assignment UX (auto-assign + local state patch), and restore Exports in the sidebar. PR #314 was closed after overlapping fixes merged via PR #315/#318. Re-tested the merged flow on `dev`.
+
+  * Checking implemented features (Feature 5 & Feature 13 focus)
+      * Ran the system end-to-end on latest `dev` (Docker) for my owned areas: course → offering → roster (Feature 5) and exam → variants → assignment → export/results path (Feature 13). Compared observed behavior against the requirements PDF and MVP plan, and noted gaps for peer testing (e.g. finalize exam UI missing, dummy upload history on results page).
+
+  * Team Meeting: Find bugs
+      * Team meeting where each member brought bugs found during post-MVP testing. Group sorted findings by type (workflow, validation, UI, backend connectivity) to form the fix backlog before peer testing.
+
+  * Create Issues
+      * Helped turn pooled bugs into tracked GitHub issues so defects could be assigned with the PR-by-Friday / merged-by-Saturday plan.
+
+  * Review peer individual logs (PR#303, PR#304, PR#310)
+      * Reviewed and approved Kohei, Gabriel, and Ishaan Week 6 individual log PRs targeting `logs`.
+
+  * MVP / presentation prep (Feature 5 & Feature 13)
+      * Prepared demo talking points for student roster management (UR2.8) and exam variant generation + student-variant assignment (UR2.10, UR2.13, UR2.16), including PR chain (#179, #180, #197, #204, #262 and #218, #230, #234, #261–#263, #279, #299).
+
+### Progress Update (since 7/7)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster nav link (Issue #258, PR #262)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Password recovery (Issue #283, PR #289)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Analysis summary (Issue #286, PR #294)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Exam builder / variants / exports (Issue #308, PR #314)
+        </td>
+        <td>Closed (superseded by PR #315/#318)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Checking implemented features (Feature 5 & 13)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Team Meeting: Find bugs
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Create Issues
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review peer logs (PR #303, #304, #310)
+        </td>
+        <td>Completed
+        </td>
+        <td>XS
+        </td>
+    </tr>
+    <tr>
+        <td>MVP / presentation prep (Feature 5 & 13)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+We hit the MVP deadline, but moving fast left a long bug list. This cycle shifted from new feature work to consolidation: I merged the remaining Feature 5 navigation piece (#262), shipped password recovery (#289) and richer exam analysis (#294), and tried to close the exam-builder/variant integration gap (#308 via #314, with equivalent fixes landing as #315/#318). I also ran end-to-end checks on Feature 5 rosters and Feature 13 variants against the requirements doc, which surfaced real workflow blockers—especially the missing finalize-exam action in the UI and dummy upload history on the results page.
+
+The bug-hunt meeting and issue creation helped turn scattered findings into a shared backlog instead of everyone fixing things in isolation. What was harder: stacked fixes touching the same exam-builder files (#314 vs #315/#318) meant extra coordination to avoid duplicate PRs. For peer testing, Feature 5 is demo-ready end-to-end; Feature 13 is mostly on `dev` but the full instructor flow still depends on finalize + results upload working cleanly.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+Fix bugs assigned to me from the post-MVP backlog and support peer testing (Tuesday), with the PR-by-Friday-7pm / merged-by-Saturday-3pm plan. Priority items tied to my features:
+
+- Fix: Add finalize-exam action in the UI so variant generation and assignment work without manual API calls
+- Fix: Variant assignment / exam-builder UX follow-ups from peer testing
+- Fix: Replace dummy Upload History on results page (if assigned)
+- Continue teammate PR reviews (2 approvals required for `dev`)
+- Demo Feature 5 (roster CRUD + CSV import) and Feature 13 (generate variants, assign students, align with results CSV) at peer testing
+
+---
+
+## 6/26 - 7/6
+
+### Timesheet
+Clockify report
+![alt text](thanmay-8-clockify.png)
+- Total hours this cycle: 24:27:37
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 13: Exam variants (PRs #230, #234, #261–#263, #279)
+    * Completed/merged the variant generation pipeline and UI work, including shuffle + persistence, variant generation UI, and student variant assignment wiring.
+  * Fix: Audit logging for auth and privileged actions (PR #293)
+    * Added persistent audit logging (auth + admin + destructive actions) and an admin-only audit log viewer endpoint.
+  * Fix: Document UR2.7 variant management MVP scope (PR #299)
+    * Added scope documentation and tests to clarify MVP expectations for variant management.
+  * Review / maintenance
+    * Continued reviewing teammate PRs and following up on CI / merge readiness as needed.
+
+### Progress Update (since 6/26)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Feature 13: Exam variants (PRs #230, #234, #261–#263, #279)</td>
+        <td>Completed (Merged)</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Fix: Audit logging (PR #293)</td>
+        <td>Completed (Merged)</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Fix: Variant management scope (PR #299)</td>
+        <td>Completed (Merged)</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle I focused on finishing and merging the remaining Feature 13 exam variant work and closing gaps identified during review (audit logging and scope clarification). Merging these changes helped stabilize M2 functionality and improved traceability for privileged actions.
+
+### Next Cycle Goals
+
+  * Keep individual logs up to date each cycle with correct Clockify exports
+  * Continue teammate PR reviews and support merge readiness
+
+---
+
+## 6/18 - 6/25
+
+### Timesheet
+Clockify report
+![alt text](thanmay-7-clockify.png)
+- Total hours this cycle: 08:42:26
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 5: Roster CSV import (PR#197, Issues#157, #159–#161)
+    * Merged into `dev` on June 22. Implemented `POST /api/v1/offerings/{id}/roster/import` with CSV validation, duplicate detection, and row-level error reporting. Addressed review feedback: UTF-8 encoding for uploaded files and clearer row numbers in import error messages. Closes Issues#157, #159, #160, #161. Linked to UR2.8, FR5.3–FR5.5. M1 milestone. Parent: #155.
+  * Feature 5: Roster UI (PR#204, Issue#162)
+    * In review. Built frontend roster management (list, add, remove, CSV import) wired to the roster API, with loading/empty/error states and row-level import error display. Addressed Ishaan's review feedback by removing the manual `Content-Type: multipart/form-data` header from `importRosterCsv()` so the browser sets the multipart boundary correctly. Gabriel approved; awaiting Ishaan re-review after rebase onto latest `dev`. Closes #162 when merged; completes parent #155.
+  * Feature 13: Exam variant generation — API scaffold (PR#218, Issue#171)
+    * In review. Opened PR targeting `dev`. Added Pydantic schemas, stub variant routes on the exams router (`POST/GET/PATCH`), worker task stub (`generate_exam_variants_for_exam`), and unit tests. Validates request payloads (422 on bad input), enforces instructor ownership via `require_instructor()` + `require_owner()`, returns stub A–Z variant labels with `"stub": true`. Ran focused Docker pytest before opening PR. Part of parent #103 (M2). Closes #171.
+  * Review: Feature 12 Instructor manage exam (PR#212, Issue#134)
+    * Reviewed Gabriel's exam management CRUD PR against `dev`. Verified exam GET/PATCH/archive endpoints, status filter, and integration test coverage. Approved.
+  * Review: Feature 14 Similarity detection (PR#213, Issue#206)
+    * Pulled branch locally and ran similarity tests (8/8 passed). Reviewed API behaviour against charter requirements. Approved with rebase note after #205 merged.
+  * Review: Feature 6 Question bank CRUD (PR#187, Issue#114)
+    * Requested changes on Kohei's PR: raw SQL table-name casing (`question_bank` vs `QuestionBank`), missing 404 on PATCH/DELETE, and unresolved merge conflicts with `dev`.
+  * Review: Peer individual logs (PR#216 Gabriel, PR#217 Kohei)
+    * Reviewed and approved both Week 5 individual log PRs targeting `logs`.
+  * Team meeting (June 23)
+    * Attended team sync on M1/M2 progress, Feature 5 merge order (#197 → #204), and Feature 13 scaffold review plan.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster CSV import (PR #197)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster UI (PR #204, Issue #162)
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 13: Variant API scaffold (PR #218, Issue #171)
+        </td>
+        <td>In Review
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 12 exam management (PR #212)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 14 similarity (PR #213)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Feature 6 question bank CRUD (PR #187)
+        </td>
+        <td>Completed (Changes Requested)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Peer logs (PR #216, #217)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>XS
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle I merged Feature 5 CSV import (#197) and opened the final Feature 5 PR (#204 roster UI) plus the first Feature 13 PR (#218 variant API scaffold). I also reviewed four teammate PRs (#212, #213, #187, and peer log PRs #216/#217). Splitting Feature 5 into four small PRs (schema, API, CSV, UI) kept reviews focused — three of four are merged or approved. Opening #218 as a stub scaffold before shuffle logic (#166) matches how the team split other features and should keep M2 reviews manageable.
+
+What was harder: #204 needed a rebase after #197 merged and Ishaan's multipart header feedback before final approval. Stacked PR dependencies (schema → API → CSV → UI) meant merge order mattered more than expected. Clockify for this cycle (08:42:26) was mostly Feature 13 tests/PR prep and the June 23 team meeting — I forgot to start the timer for some Feature 13 discussion time.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Rebase PR#204 onto latest `dev`, get Ishaan's re-approval, and merge into `dev`, closing Feature 5 (#162, parent #155).
+- Get PR#218 reviewed and merged; begin variant shuffle logic PR (#166 under parent #103).
+- Continue teammate PR reviews (2 approvals required for `dev`).
+- Track all work sessions in Clockify from the start of each block.
+
+Remaining Feature 13 sub-issues (under #103 Exam Variant Generation):
+- Implement question shuffle logic (Issue#166)
+- Implement answer-option shuffle logic (Issue#167)
+- Enforce variant uniqueness constraints (Issue#168)
+- Persist variant mappings to `variant_answer_option` (Issue#169)
+- Wire worker task to real generation pipeline (Issue#170)
+- Variant generation UI (Issue#172)
+
+---
+
+## 6/16 - 6/18
+
+### Timesheet
+Clockify report
+![alt text](thanmay-5-clockify.png)
+- Total hours this cycle: 08:57:55
+
+### Current Tasks (Provide sufficient detail)
+  * Feature 5: Student Roster Management — issue breakdown (Issue#155, Issues#156–#162)
+    * Created parent issue #155 and sub-issues for UR2.8 and FR5.1–FR5.5 (schema, API, CSV import, UI).
+    * Split M1 work into small PRs (≤500 lines), following Kohei’s question bank schema pattern (PR#139).
+    * Kept roster work separate from Khushi’s Feature 4 (`course`, `course_offering`) to avoid merge conflicts.
+  * Feature 5: Roster schema (PR#179, Issue#158)
+    * Added `05_offering_roster.sql` junction table linking `course_offering` ↔ `student`.
+    * Added `backend/tests/test_roster_database.py` and updated `conftest.py` with `05_offering_roster.sql`.
+    * Opened PR#179 targeting `dev`. Closes Issue#158. Linked to UR2.8, FR5.1. M1 milestone.
+  * Feature 5: Roster API (PR#180, Issues#156, #159, #161)
+    * Implemented `GET/POST/DELETE /api/v1/offerings/{id}/roster` in `backend/app/routers/roster.py`.
+    * Added Pydantic schemas and 12 unit tests in `backend/tests/test_roster.py`.
+    * Instructor ownership via `course.created_by_user_id`; reuses existing `student` row by `student_number`.
+    * Opened PR#180 targeting `dev`. Closes Issue#156. In review; depends on PR#179 merge first.
+  * Feature 13: Exam variant generation (local WIP only — M2)
+    * Explored variant scaffolding locally; time tracked in Clockify but not included in open PRs (M1 focus is Feature 5).
+  * Testing
+    * Ran roster tests in Docker: 4 schema tests + 12 API tests passed.
+    * Ran full backend suite: 100 tests passed with no regressions.
+  * Design document and charter alignment
+    * Cross-checked Feature 5 against `design.md`, charter UR2.8 / FR5.1–FR5.4, and team Feature Set #1 split.
+    * Confirmed `05_` init file order after Kohei’s `04_question_bank.sql` on `dev`.
+  * Review PR#182 (Feature 8: backend create question endpoint)
+    * Reviewed Ishaan’s PR against latest `dev`, design.md, and charter Feature 8 mapping.
+    * Verified clean merge with `dev` and no file overlap with roster PRs.
+
+### Progress Update (since 6/16)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Issue breakdown (Issue #155, #156–#162)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster schema (PR #179, Issue #158)
+        </td>
+        <td>In Review
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster API (PR #180, Issue #156)
+        </td>
+        <td>In Review
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review PR #182 (Feature 8)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: CSV import (Issues #157, #160)
+        </td>
+        <td>To Do
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feature 5: Roster UI (Issue #162, closes #155)
+        </td>
+        <td>To Do
+        </td>
+        <td>L
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle I moved from planning into Feature 5 implementation for M1. Splitting roster into schema first (PR#179) then API (PR#180) worked well and matched how Kohei landed the question bank schema before CRUD. Docker pytest gave confidence — 100 backend tests passed after the roster API work.
+
+What went well: design alignment before coding avoided touching Khushi’s course tables; small PRs are easier to review than one large Feature 5 branch. Reviewing PR#182 also helped confirm question/answer_option patterns the team will reuse later for variants.
+
+What was harder: PR#180 is stacked on PR#179, so merge order matters. Local Docker needed rebuild and correct env vars for integration tests. Some Clockify time went to Feature 13 exploration, which is M2 and was kept out of open PRs on purpose.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Get PR#179 reviewed and merged, then rebase/merge PR#180.
+- Open PR for CSV roster import (Issues#157, #160) and roster UI (Issue#162, closes #155).
+- Hit M1 deadline (June 19) for Feature 5.
+- Continue teammate PR reviews (2 approvals required for `dev`).
+- Track all sessions in Clockify from the start of each work block.
+
+---
+
+## 6/12 - 6/15
+
+### Timesheet
+Clockify report
+![alt text](thanmay-6-clockify.png)
+- Total hours this cycle: 02:25:17
+
+*Clockify report above covers Jun 7–13 (report total 09:13:23). Hours shown are Jun 12–13 only, which fall in this cycle. June 9–11 screenshot remains in the section below (`thanmay-4-clockify.png`).*
+
+### Current Tasks (Provide sufficient detail)
+  * Design document review with team
+    * Worked with the group to review `docs/design/design.md` against the ER diagram, DFD, and charter requirements
+    * Cross-checked design sections with merged Feature 1 work and discussed how upcoming features should align with documented architecture
+  * M1 milestone planning and Feature Set #1 work splitting
+    * Attended June 12, 13, and 15 team meetings to plan M1 (June 19), M2 (June 23), and M3 (June 30) deliverables
+    * Helped discuss how to split Feature Set #1 work across the team so each member owns at least two features across milestones
+    * Contributed to Pair 3 exams-list planning and dependency order with Pair 1 auth and Pair 2 course offerings
+  * Proof of Life demo (June 12)
+    * Attended the June 12 proof-of-life presentation and supported Feature 1 demo Q&A on database seed users, JWT auth, RBAC, and admin instructor account flows
+  * Individual log preparation and submission
+    * Reviewed teammate log formats (Prashaant, Kohei, Khushi, Gabriel) to match Week 3&4 section headers and PR title conventions
+    * Prepared and submitted this individual log entry to the `logs` branch for June 9–11 and June 12–15
+
+### Progress Update (since 6/12/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Design document review with team</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>M1 milestone planning and Feature Set #1 work splitting</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Proof of Life demo participation (June 12)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Individual log preparation and submission</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle shifted from finishing Feature 1 into planning Feature Set #1. Working with the group on the design document and M1 planning helped clarify feature ownership and how to split work across milestones.
+
+Reviewing teammate log formats made this submission consistent with team conventions. I forgot to start Clockify at the beginning of the week, so the screenshot may not fully reflect all meeting and planning time from June 12–15.
+
+### Next Cycle Goals
+
+  * Begin assigned Feature Set #1 implementation for M1 (June 19 deadline)
+  * Start Pair 3 exams-list work following the split agreed in team meetings
+  * Track time in Clockify from the start of each work session
+  * Continue reviewing teammate PRs as part of the team review requirement
+
+<br><br>
+
+## Date Range (6/9 - 6/11)
+
+### Timesheet
+Clockify report
+
+![alt text](thanmay-4-clockify.png)
+
+*Note: I forgot to start Clockify at the beginning of this cycle (June 9). The screenshot above reflects the hours I tracked after starting the timer.*
+
+### Current Tasks (Provide sufficient detail)
+  * #87: User/authentication database schema and seed users
+    * Completed and merged PR #88 (`feature/f1-auth-db-seed-users`) with the Feature 1 `"user"` table, role CHECK constraint, and bcrypt seed users aligned to the ER diagram
+    * Added `02_seed.sql` with `admin@`, `instructor@`, and `deactivated@` accounts plus `ON CONFLICT (email) DO NOTHING` for safe local re-seeds
+  * Authentication database validation tests
+    * Implemented `backend/tests/test_auth_database.py` to validate schema columns, role constraints, seed integrity, and inactive-user flag
+    * Ran `python3 -m pytest tests/test_auth_database.py -v` and Docker-based runs when the infrastructure mount was available
+  * Proof of Life — Feature 1 demo preparation
+    * Attended June 9, 10, and 11 team meetings to review Feature 1 progress, set internal PR deadlines, and prepare for the June 12 proof-of-life presentation
+    * Ran local Docker integration tests on `dev` and `feature/admin-instructor-accounts` to verify login, JWT, RBAC, deactivated account handling, and admin instructor flows before the demo
+    * Helped troubleshoot local `.env` / `DATABASE_URL` password mismatches so teammates could run the stack consistently
+  * Review PR #91: Admin instructor accounts
+    * Reviewed Prashaant's `feature/admin-instructor-accounts` branch for schema compatibility (`department`, `last_login`) and alignment with UC-04 Manage Instructor Accounts
+    * Checked Pending / Active / Inactive account behaviour against seed data and admin stats endpoint responses
+  * Feature Set #1 / MVP planning
+    * Contributed to early team discussion on dividing Feature Set #1 work and preparing the post-presentation roadmap
+  * Working on issues and test fixes
+    * Identified and fixed failing `test_auth.py` sandbox tests locally so instructor/admin RBAC tests use `auth_utils` instead of the missing `app.dependencies` module
+    * Tracked open issues around admin branch merge order, stale frontend routing tests, and `.env` handling in PR #91
+
+### Progress Update (since 6/9/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#87 User/authentication database schema and seed users</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>test_auth_database.py schema and seed validation</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Team meetings — proof-of-life preparation (June 9, 10, 11)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Proof-of-life Feature 1 local integration testing</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review PR #91 admin instructor accounts</td>
+        <td>In Progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Feature Set #1 / MVP planning discussions</td>
+        <td>In Progress</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>test_auth.py RBAC sandbox fix (local)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This part of the week focused on closing out the database foundation for Feature 1 and getting the team ready for the proof-of-life demo. Merging PR #88 for Issue #87 went well and unblocked Khushi's login API, Kohei's JWT work, and Ishaan's RBAC helpers because everyone could rely on the same schema and seed users.
+
+Proof-of-life preparation went well — meetings on June 9, 10, and 11 kept PR review deadlines clear, and local Docker testing helped catch environment issues before the presentation. Splitting Feature 1 into smaller PRs worked much better than the large Docker PR from the earlier cycle.
+
+What did not go well: I forgot to start Clockify at the beginning of the cycle, so the screenshot may not fully reflect all work from June 9 onward. Cross-pair dependencies remain the main blocker when frontend and backend land on different branches at different times.
+
+### Next Cycle Goals
+
+  * Attend post–proof-of-life meetings and confirm owned Feature Set #1 features
+  * Help review and merge admin instructor management (PR #91) to `dev` after feedback and routing tests are addressed
+  * Continue design document alignment for Pair 3 exams-list work
+
+---
+
 ## 6/5 - 6/11
 
 ### Timesheet

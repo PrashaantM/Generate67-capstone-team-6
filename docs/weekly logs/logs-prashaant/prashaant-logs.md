@@ -1,3 +1,234 @@
+## Date Range (7/14 - 7/16)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July14-July16).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Instructor Workspace Redesign, split into reviewable PRs (#426, #427, #428, #429, #431, #432, #433, #434, #435, #436, #437)
+    * Split the full instructor-workspace redesign into focused branches to keep PRs reviewable: shared UI kit and design tokens (PR#436), sidebar/top-nav rework with a Capstone rebrand (PR#426), dashboard and summary-card redesign (PR#427), courses/course detail/offering redesign (PR#428), exam list/detail restyle and export-panel wiring (PR#429), results upload restyle with CSV preview validation (PR#431), question banks list/detail restyle (PR#432), admin instructor accounts restyle (PR#433, PR#437), auth/session hardening and login page styling (PR#434), and a backend refactor of roster enrollment, variant labels, admin stats, and the OTP service (PR#435).
+
+  * Fix/UI workflow 2 (PR#440)
+    * Reworked course cards, the Question Banks overview page, and Export Exam filters plus a download-all action. Addressed a review finding from Kohei where dragging to reorder while a filter was active saved an order containing only the visible banks, silently dropping the rest and corrupting the sibling page's ordering through the same storage key.
+
+  * Course Offering Question Banks navigation and Course Detail redesign (in progress)
+    * Added a Question Banks nav item scoped to the selected offering so authorized users can open or create banks without losing offering context, with archived banks excluded, an empty state, and navigation tests.
+    * Redesigned Course Detail: merged header row, delete-student and archive-bank actions, and consistent plus-icon affordances; removed the dead add-student/add-exam buttons and the course description field; added archive/unarchive to the global Question Banks page.
+    * Fixed two navigation bugs: clicking through from a Course Details page no longer skips past Course Details straight back to the Courses list, and opening a bank from a course's Question Banks page now produces the correct two-level breadcrumb. Renamed "Detail" to "Details" in breadcrumb labels for consistency.
+
+  * Code Reviews and Team Collaboration
+    * Worked with Kohei to resolve review findings on the frontend-foundation (PR#436) and Fix/UI workflow 2 (PR#440) PRs.
+    * Participated in the post-peer-testing team meeting: agreed to a merge freeze ahead of demo days (branches merged by noon the day before each event) and helped fold the July 14th peer testing feedback into the shared 51-item bug fix backlog.
+
+### Progress Update (since 7/14/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Shared UI kit and design tokens (PR#436)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Sidebar/top-nav redesign and Capstone rebrand (PR#426)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Dashboard and summary card redesign (PR#427)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Courses, course detail, and offering redesign (PR#428)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam list/detail restyle and export panel wiring (PR#429)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Results upload restyle with CSV preview validation (PR#431)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Question banks list/detail restyle (PR#432)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Admin instructor accounts restyle (PR#433, PR#437)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Auth/session hardening and login page styling (PR#434)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Backend refactor: roster enrollment, variant labels, admin stats, OTP service (PR#435)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Fix/UI workflow 2: course cards, Question Banks overview, export filters (PR#440)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Course offering Question Banks nav and Course Detail redesign</td>
+        <td>In progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Team meeting: Post peer testing</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle was spent turning the instructor-workspace redesign into a set of small, independently reviewable PRs rather than one large branch: shared design tokens and UI kit first, then sidebar/nav, dashboard, courses, exams/exports, question banks, results upload, and admin accounts on top of it. All eleven split PRs plus the follow-up Fix/UI workflow 2 PR were merged, with review feedback from Kohei addressed on the frontend foundation and UI workflow PRs, including a drag-to-reorder bug that could silently drop question banks and corrupt a sibling page's saved order.
+
+Peer testing on the 14th exposed that a UI change merged right before the event had broken parts of the system for testers, which led to the team-wide merge-freeze rule for demo days. Work carried into the course offering Question Banks navigation and Course Detail redesign is still in progress and did not land before the cycle ended.
+
+### Next Cycle Goals
+
+  * Finish and merge the course offering Question Banks navigation and Course Detail redesign.
+  * Pick up items from the shared 51-item bug fix backlog based on priority and dependencies.
+  * Continue code reviews and support teammates finishing their split-PR work.
+
+
+
+  <br><br>
+
+## Date Range (7/10 - 7/13)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July10-July13).png)
+
+### Current Tasks (Provide sufficient detail)
+  * Outbound Email Delivery Service (PR#405, Issue#373)
+    * Added an outbound email delivery service with a console backend for dev/CI and an SMTP backend for production, selected via EMAIL_BACKEND, so the upcoming OTP and account-activation emails have a real delivery path in production without hitting a live SMTP server during tests.
+
+  * Password Reset via OTP (PR#406, PR#407, Issue#374, Issue#408)
+    * Replaced the link-based password reset flow with a 6-digit OTP: added OTP expiry config, reworked the forgot-password page for the new verification flow, and fixed schema and concurrency issues found in review. Addressed a review finding where a failed "Resend code" only surfaced its error on the email-entry step, while the Resend link actually lives on the code-entry step, giving no visible feedback on failure there.
+
+  * Account Activation for Admin-Created Instructors (PR#414, PR#415, Issue#409)
+    * Added email-based account activation for admin-created instructors, reusing the OTP system, and replaced the old reset-password page with a dedicated activation page. Added test coverage for confirm_account_activation and the account_activation_token path through verify_and_lock_otp, which had only been exercised indirectly via the password-reset path.
+
+  * Admin-Managed Instructor Accounts (PR#416, Issue#411)
+    * Admins can now create instructor accounts without setting a password; the instructor activates via an emailed code instead. Wrapped the new user and activation-token writes in a transaction per review feedback, so an SMTP failure can no longer leave a half-created account behind.
+
+  * Session Handling / Multiple Logins Fix (PR#417)
+    * Fixed a bug allowing multiple concurrent logins by switching the auth session, including the stored user key, from localStorage to sessionStorage.
+
+  * Sidebar Profile Popup (PR#418, Issue#413)
+    * Added an account info popup to the sidebar profile. Addressed a review finding where the sidebar avatar's initials and the adjacent email text didn't correspond to the same identity fields; both now show the instructor's name.
+
+  * Code Reviews and Team Collaboration
+    * Merged several completed teammate PRs after review approval (refactors #380-#386, parametric exam generation #390/#392/#393, archived-courses read-only #387, upload-history fix #381).
+    * Participated in the pre-peer-testing PR review session and the follow-up meeting to decide which bugs to pick up next.
+
+### Progress Update (since 7/10/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Outbound email delivery service, console/SMTP backends (PR#405)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Password reset OTP flow, backend and UI (PR#406, PR#407)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Account activation for admin-created instructors (PR#414, PR#415)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Admin-managed instructor accounts (PR#416)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Session handling / multiple logins fix (PR#417)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Sidebar profile popup (PR#418)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Merged approved teammate PRs (#380-387, #390-393)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meetings: pre-peer-testing PR review and next-bugs sync</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle built out the authentication hardening arc end to end ahead of peer testing: outbound email delivery, OTP-based password reset, account activation for admin-created instructors, admin-managed instructor accounts, a session-storage fix for the multiple-logins bug, and the sidebar profile popup. Each PR went through review with Kohei and had the resulting feedback addressed, including a transaction-safety fix on account creation and added test coverage on the activation OTP path.
+
+Time was also spent merging approved teammate PRs and attending the team's pre-peer-testing review session, where the group split into a PR-review track and a peer-testing-prep track.
+
+### Next Cycle Goals
+
+  * Kick off the instructor-workspace redesign, split into small reviewable PRs (foundation/design tokens, nav, dashboard, courses, exams/exports, question banks, results upload, admin accounts).
+  * Continue addressing review feedback and merging approved teammate PRs.
+  * Prepare for peer testing on the 14th.
+
+
+
+  <br><br>
+
+## Date Range (7/7 - 7/9)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July7-July9).png)
+
+### Current Tasks (Provide sufficient detail)
+  * MVP Bug Fixes and Stabilization
+    * Completed bug fixes across all implemented MVP features, including authentication, dashboards, question banks, exams, results, exports, and course management. Resolved functional issues to improve feature reliability, consistency, and overall application stability in preparation for the MVP release.
+
+  * Manual Application Testing
+    * Performed comprehensive manual testing of the application by validating end-to-end workflows for both instructor and administrator roles. Verified functionality across all major features and identified bugs, UI inconsistencies, and edge cases that required attention.
+
+  * Bug Tracking and Prioritization
+    * Documented all identified bugs and issues discovered during testing. Categorized them by feature area and severity to create a structured plan for resolving critical issues first, followed by usability and minor enhancements.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed teammate pull requests and provided feedback to maintain code quality and consistency across the project.
+    * Participated in team meetings to discuss testing results, coordinate bug-fixing efforts, and align priorities for completing the MVP.
+
 ## Date Range (6/26 - 7/6)
 
 ### Timesheet
