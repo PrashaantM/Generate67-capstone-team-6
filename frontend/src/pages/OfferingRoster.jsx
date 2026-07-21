@@ -199,23 +199,6 @@ export default function OfferingRoster() {
     }
   }
 
-  async function handleRemove(student) {
-    const confirmed = window.confirm(
-      `Are you sure you want to remove ${student.first_name} ${student.last_name} from the roster?`
-    )
-    if (!confirmed) return
-
-    setActionError(null)
-    setSuccessMessage(null)
-    try {
-      await removeRosterStudent(offeringId, student.student_id)
-      setSuccessMessage('Student removed from roster.')
-      await loadRoster()
-    } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to remove student.'))
-    }
-  }
-
   function toggleSelectStudent(studentId) {
     setSelectedStudentIds((prev) => {
       const next = new Set(prev)
@@ -692,22 +675,6 @@ export default function OfferingRoster() {
                       </tbody>
                     </table>
                   </div>
-                </div>
-                <div className={styles.removeColumn}>
-                  <div className={styles.removeColumnHeader} aria-hidden="true" />
-                  {students.map((student) => (
-                    <div key={student.offering_roster_id} className={styles.removeColumnRow}>
-                      <button
-                        type="button"
-                        className={styles.removeIconButton}
-                        onClick={() => handleRemove(student)}
-                        data-tooltip="Remove Student"
-                        aria-label={`Remove ${student.first_name} ${student.last_name}`}
-                      >
-                        −
-                      </button>
-                    </div>
-                  ))}
                 </div>
               </div>
             )}

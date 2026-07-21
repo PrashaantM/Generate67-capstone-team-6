@@ -354,48 +354,6 @@ describe('collapsible sections', () => {
   })
 })
 
-describe('remove student', () => {
-  it('prompts for confirmation with the student name before removing', async () => {
-    renderPage()
-    await screen.findByText('Ada')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
-
-    expect(window.confirm).toHaveBeenCalledWith(
-      'Are you sure you want to remove Ada Lovelace from the roster?'
-    )
-    await waitFor(() => {
-      expect(removeRosterStudent).toHaveBeenCalledWith('5', 42)
-    })
-
-    expect(fetchRoster).toHaveBeenCalledTimes(2)
-    expect(await screen.findByText('Student removed from roster.')).toBeInTheDocument()
-  })
-
-  it('does not remove when confirmation is declined', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
-    renderPage()
-    await screen.findByText('Ada')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
-
-    expect(removeRosterStudent).not.toHaveBeenCalled()
-    expect(fetchRoster).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows remove error from api', async () => {
-    removeRosterStudent.mockRejectedValueOnce({
-      response: { data: { detail: 'Cannot remove student' } },
-    })
-    renderPage()
-    await screen.findByText('Ada')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
-
-    expect(await screen.findByText('Cannot remove student')).toBeInTheDocument()
-  })
-})
-
 describe('bulk select and remove', () => {
   const SECOND_ROW = {
     offering_roster_id: 2,
