@@ -30,12 +30,12 @@ As the project approaches its final development stage, the remaining work focuse
 
 | Area | Remaining Work | Assigned To |
 |---|---|---|
-| Variant export | Complete Issue #488, frontend tests, and merge remaining export workflow improvements | Khushi Lakshmi Kishan |
-| Generate Variants workflow | Finish preview editing improvements, validation updates, and pending local integration | Gabriel Sofekun |
-| Question bank redesign | Redesign shared question-bank architecture before resuming read-only and duplication functionality | Kohei Sawabe |
-| Results import | Merge validation-summary improvements and continue question-bank sharing/interoperability work | Thanmay Gopal |
-| Exam workflow redesign | Finish and merge the Exam Details and Manage Exams redesign, continue bug-fix backlog, and complete final requirements verification | Prashaant Mudgala |
-| Requirements verification | Continue validating remaining requirements, exam export functionality, and release readiness | Ishaan Singh Yadav |
+| Variant export | Complete Issue #488, frontend tests, and merge remaining export workflow improvements. Start working on Analysis and Visualization for Feature Set 2 | Khushi Lakshmi Kishan |
+| Generate Variants workflow | Finish preview editing improvements, validation updates, and pending local integration. Start working on Optical Mark Recognition (OMR) and Results Import for Feature Set 2 | Gabriel Sofekun |
+| Question bank redesign | Work on Question Banks, Templates, Sharing, Reuse, and Interoperability for Feature Set 2 | Kohei Sawabe |
+| Results import | Merge validation-summary improvements and continue question-bank sharing/interoperability work. Start working on Authentication, Role Management, and Auditing as well as Course Collaboration and Roster Management for Feature Set 2 | Thanmay Gopal |
+| Exam workflow redesign | Finish and merge the Exam Details and Manage Exams redesign, continue bug-fix backlog, and complete final requirements verification. Start working on Exam Configuration, Construction, Variants, and Answer Keys for Feature Set 2 | Prashaant Mudgala |
+| Requirements verification | Continue validating remaining requirements, exam export functionality, and release readiness. Start working on Student-Level Reporting and Export for Feature Set 2 | Ishaan Singh Yadav |
 | PR review & integration | Continue reviewing teammate pull requests, regression testing, and merge verification | All members |
 
 ---
