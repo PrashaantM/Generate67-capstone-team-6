@@ -347,6 +347,7 @@ export default function OfferingRoster() {
               {csvPreview && <span className={styles.previewTitle}> [ PREVIEW ]</span>}
             </button>
           }
+          headerCenter={csvPreview && <CsvValidationSummary checks={csvStructuralChecks} />}
           collapsed={!csvPanelOpen}
           file={csvFile}
           onFileSelect={handleCsvFileSelect}
@@ -376,7 +377,6 @@ export default function OfferingRoster() {
                 maxRows={csvPreview.rows.length}
                 rowMeta={csvRowResults}
               />
-              <CsvValidationSummary checks={csvStructuralChecks} />
             </div>
           )}
 
