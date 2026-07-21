@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import usePopoverDismiss from '../../hooks/usePopoverDismiss'
 import styles from './MiniCalendar.module.css'
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -54,40 +55,14 @@ export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYY
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    function handlePointerDown (event) {
-      if (!wrapRef.current?.contains(event.target)) setOpen(false)
-    }
-    function handleEscape (event) {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleEscape)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [open])
+  const closeCalendar = useCallback(() => setOpen(false), [])
+  usePopoverDismiss(open, closeCalendar, [wrapRef])
 
   // The year list stays capped to a small, always-scrollable box (rather
   // than a native <select> popup, which some environments render tall
   // enough to span the whole page once it has thousands of <option>s).
-  useEffect(() => {
-    if (!yearMenuOpen) return
-    function handlePointerDown (event) {
-      if (!yearMenuRef.current?.contains(event.target)) setYearMenuOpen(false)
-    }
-    function handleEscape (event) {
-      if (event.key === 'Escape') setYearMenuOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleEscape)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [yearMenuOpen])
+  const closeYearMenu = useCallback(() => setYearMenuOpen(false), [])
+  usePopoverDismiss(yearMenuOpen, closeYearMenu, [yearMenuRef])
 
   useEffect(() => {
     if (!yearMenuOpen) return

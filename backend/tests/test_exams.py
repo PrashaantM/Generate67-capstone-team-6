@@ -262,6 +262,70 @@ def test_update_exam_allows_archiving_under_archived_course(client):
     assert response.json()["status"] == "archived"
 
 
+def test_update_exam_rejects_bundled_edits_smuggled_in_with_archiving(client):
+    mock_db = _make_mock_db()
+    draft_under_archived_course = _sample_exam_row(1)
+    draft_under_archived_course["course_status"] = "archived"
+    mock_db.fetchrow.return_value = draft_under_archived_course
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"exam_title": "Retitled", "total_marks": 999, "status": "archived"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_draft_exam_cannot_skip_to_ongoing(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "ongoing"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Draft exams can only move to finalized or archived"
+
+
+def test_draft_exam_cannot_skip_to_completed(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "completed"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Draft exams can only move to finalized or archived"
+
+
+def test_draft_exam_cannot_skip_to_analytics_available(client):
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = _sample_exam_row(1)
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "analytics_available"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Exam status moves to analytics_available automatically after a results upload"
+    )
+
+
 def test_create_exam_rejects_empty_title(client):
     response = client.post(
         "/api/v1/exams",
@@ -913,7 +977,11 @@ def test_create_blank_exam_numbers_further_untitled_drafts(client):
 class _VariantCopyFakeDb:
     """Simulates the exam/exam_question/exam_variant/variant_question/
     variant_answer_option tables well enough to verify `_copy_exam_variants`
-    actually remaps ids correctly, rather than just counting query calls."""
+    actually remaps ids correctly, rather than just counting query calls.
+
+    `_copy_exam_variants` now issues set-based INSERT ... SELECT statements
+    (bridging old->new rows via variant_label / question_number) instead of
+    per-row round trips, so this fake replicates those joins in Python."""
 
     def __init__(self, source_status="completed"):
         self.source_status = source_status
@@ -966,27 +1034,6 @@ class _VariantCopyFakeDb:
                 "status": "draft",
                 "created_at": datetime(2026, 6, 8, 12, 0, 0),
             }
-        if "INSERT INTO exam_variant" in query:
-            _new_exam_id, variant_label, variant_status = args
-            variant_id = self.next_variant_id
-            self.next_variant_id += 1
-            self.inserted_variants.append(
-                {"variant_label": variant_label, "status": variant_status, "variant_id": variant_id}
-            )
-            return {"variant_id": variant_id}
-        if "INSERT INTO variant_question" in query:
-            variant_id, exam_question_id, question_number = args
-            vq_id = self.next_variant_question_id
-            self.next_variant_question_id += 1
-            self.inserted_variant_questions.append(
-                {
-                    "variant_id": variant_id,
-                    "exam_question_id": exam_question_id,
-                    "question_number": question_number,
-                    "variant_question_id": vq_id,
-                }
-            )
-            return {"variant_question_id": vq_id}
         raise AssertionError(f"Unexpected fetchrow query: {query}")
 
     async def fetch(self, query, *args):
@@ -1013,16 +1060,88 @@ class _VariantCopyFakeDb:
                 copied.append({"exam_question_id": new_id, "question_number": source_question["question_number"]})
             self.exam_questions[new_exam_id] = copied
             return None
-        if "INSERT INTO variant_answer_option" in query:
-            variant_question_id, answer_option_id, option_label = args
-            self.inserted_variant_answer_options.append(
-                {
-                    "variant_question_id": variant_question_id,
-                    "answer_option_id": answer_option_id,
-                    "option_label": option_label,
+
+        if "INSERT INTO exam_variant" in query:
+            new_exam_id, source_exam_id = args
+            copied = []
+            for source_variant in self.variants.get(source_exam_id, []):
+                new_id = self.next_variant_id
+                self.next_variant_id += 1
+                copied_variant = {
+                    "variant_id": new_id,
+                    "variant_label": source_variant["variant_label"],
+                    "status": source_variant["status"],
                 }
-            )
+                copied.append(copied_variant)
+                self.inserted_variants.append(dict(copied_variant))
+            self.variants[new_exam_id] = copied
             return None
+
+        if "INSERT INTO variant_question" in query:
+            new_exam_id, source_exam_id = args
+            new_variant_id_by_label = {
+                variant["variant_label"]: variant["variant_id"]
+                for variant in self.variants.get(new_exam_id, [])
+            }
+            new_exam_question_id_by_number = {
+                question["question_number"]: question["exam_question_id"]
+                for question in self.exam_questions.get(new_exam_id, [])
+            }
+            old_question_number_by_id = {
+                question["exam_question_id"]: question["question_number"]
+                for question in self.exam_questions.get(source_exam_id, [])
+            }
+
+            for old_variant in self.variants.get(source_exam_id, []):
+                new_variant_id = new_variant_id_by_label.get(old_variant["variant_label"])
+                if new_variant_id is None:
+                    continue
+                for vq in self.variant_questions.get(old_variant["variant_id"], []):
+                    question_number = old_question_number_by_id.get(vq["exam_question_id"])
+                    new_exam_question_id = new_exam_question_id_by_number.get(question_number)
+                    if new_exam_question_id is None:
+                        continue
+                    new_vq_id = self.next_variant_question_id
+                    self.next_variant_question_id += 1
+                    new_vq = {
+                        "variant_id": new_variant_id,
+                        "exam_question_id": new_exam_question_id,
+                        "question_number": vq["question_number"],
+                        "variant_question_id": new_vq_id,
+                    }
+                    self.variant_questions.setdefault(new_variant_id, []).append(new_vq)
+                    self.inserted_variant_questions.append(new_vq)
+            return None
+
+        if "INSERT INTO variant_answer_option" in query:
+            new_exam_id, source_exam_id = args
+            new_variant_id_by_label = {
+                variant["variant_label"]: variant["variant_id"]
+                for variant in self.variants.get(new_exam_id, [])
+            }
+
+            for old_variant in self.variants.get(source_exam_id, []):
+                new_variant_id = new_variant_id_by_label.get(old_variant["variant_label"])
+                if new_variant_id is None:
+                    continue
+                new_vq_id_by_number = {
+                    vq["question_number"]: vq["variant_question_id"]
+                    for vq in self.variant_questions.get(new_variant_id, [])
+                }
+                for old_vq in self.variant_questions.get(old_variant["variant_id"], []):
+                    new_vq_id = new_vq_id_by_number.get(old_vq["question_number"])
+                    if new_vq_id is None:
+                        continue
+                    for option in self.variant_answer_options.get(old_vq["variant_question_id"], []):
+                        self.inserted_variant_answer_options.append(
+                            {
+                                "variant_question_id": new_vq_id,
+                                "answer_option_id": option["answer_option_id"],
+                                "option_label": option["option_label"],
+                            }
+                        )
+            return None
+
         return None
 
 

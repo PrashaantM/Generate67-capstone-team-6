@@ -317,6 +317,16 @@ def _validate_exam_update_lifecycle(
             detail="Exam status moves to analytics_available automatically after a results upload",
         )
 
+    if (
+        current_status == "draft"
+        and "status" in fields_set
+        and exam_update.status not in (None, "draft", "finalized", "archived")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Draft exams can only move to finalized or archived",
+        )
+
 
 async def _validate_exam_ready_for_finalization(
     db,
@@ -657,7 +667,7 @@ async def update_exam(
         )
 
     existing_exam = await _require_owned_exam(db, exam_id, current_user)
-    archiving = "status" in fields_set and exam_update.status == "archived"
+    archiving = fields_set == {"status"} and exam_update.status == "archived"
     if not archiving:
         _ensure_exam_course_is_active(existing_exam)
     _validate_exam_update_lifecycle(existing_exam, exam_update)
@@ -750,6 +760,37 @@ async def update_exam(
         await write_audit_log(
             db,
             action="exam.archive",
+            success=True,
+            actor_user_id=user_id,
+            target_type="exam",
+            target_id=row["exam_id"],
+            target_label=row["exam_title"],
+        )
+    elif "status" in fields_set and exam_update.status == "finalized":
+        await write_audit_log(
+            db,
+            action="exam.finalize",
+            success=True,
+            actor_user_id=user_id,
+            target_type="exam",
+            target_id=row["exam_id"],
+            target_label=row["exam_title"],
+        )
+    elif "status" in fields_set and exam_update.status == "completed":
+        await write_audit_log(
+            db,
+            action="exam.complete",
+            success=True,
+            actor_user_id=user_id,
+            target_type="exam",
+            target_id=row["exam_id"],
+            target_label=row["exam_title"],
+        )
+
+    if fields_set & {"exam_title", "exam_date", "total_marks", "instructions"}:
+        await write_audit_log(
+            db,
+            action="exam.update_metadata",
             success=True,
             actor_user_id=user_id,
             target_type="exam",
@@ -926,98 +967,64 @@ async def _generate_blank_exam_title(
 
 async def _copy_exam_variants(db, source_exam_id: int, new_exam_id: int) -> None:
     """Deep-copies exam_variant -> variant_question -> variant_answer_option
-    from the source exam onto the new one.
+    from the source exam onto the new one using set-based INSERT ... SELECT
+    statements instead of a per-row round trip for every variant/question/option.
 
     variant_question references exam_question_id (not question_id), and the
     new exam_question rows just inserted have different ids than the
     source's — so old exam_question_id is bridged to new exam_question_id
     via question_number, which is identical between the two since row order
-    is preserved by the earlier INSERT ... SELECT.
+    is preserved by the earlier INSERT ... SELECT. Old and new exam_variant
+    rows are similarly bridged via variant_label, which is unique per exam_id.
     """
-    old_questions = await db.fetch(
-        "SELECT exam_question_id, question_number FROM exam_question WHERE exam_id = $1",
-        source_exam_id,
-    )
-    new_questions = await db.fetch(
-        "SELECT exam_question_id, question_number FROM exam_question WHERE exam_id = $1",
+    await db.execute(
+        """
+        INSERT INTO exam_variant (exam_id, variant_label, status)
+        SELECT $1, variant_label, status
+        FROM exam_variant
+        WHERE exam_id = $2
+        """,
         new_exam_id,
-    )
-    new_id_by_number = {row["question_number"]: row["exam_question_id"] for row in new_questions}
-    new_question_id_by_old_id = {
-        row["exam_question_id"]: new_id_by_number[row["question_number"]]
-        for row in old_questions
-        if row["question_number"] in new_id_by_number
-    }
-
-    variants = await db.fetch(
-        "SELECT variant_id, variant_label, status FROM exam_variant WHERE exam_id = $1",
         source_exam_id,
     )
 
-    for variant in variants:
-        new_variant = await db.fetchrow(
-            """
-            INSERT INTO exam_variant (exam_id, variant_label, status)
-            VALUES ($1, $2, $3)
-            RETURNING variant_id
-            """,
-            new_exam_id,
-            variant["variant_label"],
-            variant["status"],
-        )
-        new_variant_id = new_variant["variant_id"]
+    await db.execute(
+        """
+        INSERT INTO variant_question (variant_id, exam_question_id, question_number)
+        SELECT new_ev.variant_id, new_eq.exam_question_id, vq.question_number
+        FROM variant_question vq
+        JOIN exam_variant old_ev ON old_ev.variant_id = vq.variant_id
+        JOIN exam_variant new_ev
+          ON new_ev.exam_id = $1
+         AND new_ev.variant_label = old_ev.variant_label
+        JOIN exam_question old_eq ON old_eq.exam_question_id = vq.exam_question_id
+        JOIN exam_question new_eq
+          ON new_eq.exam_id = $1
+         AND new_eq.question_number = old_eq.question_number
+        WHERE old_ev.exam_id = $2
+        """,
+        new_exam_id,
+        source_exam_id,
+    )
 
-        variant_questions = await db.fetch(
-            """
-            SELECT variant_question_id, exam_question_id, question_number
-            FROM variant_question
-            WHERE variant_id = $1
-            """,
-            variant["variant_id"],
-        )
-
-        new_vq_id_by_old_id = {}
-        for vq in variant_questions:
-            new_exam_question_id = new_question_id_by_old_id.get(vq["exam_question_id"])
-            if new_exam_question_id is None:
-                continue
-            new_vq = await db.fetchrow(
-                """
-                INSERT INTO variant_question (variant_id, exam_question_id, question_number)
-                VALUES ($1, $2, $3)
-                RETURNING variant_question_id
-                """,
-                new_variant_id,
-                new_exam_question_id,
-                vq["question_number"],
-            )
-            new_vq_id_by_old_id[vq["variant_question_id"]] = new_vq["variant_question_id"]
-
-        if not new_vq_id_by_old_id:
-            continue
-
-        answer_options = await db.fetch(
-            """
-            SELECT variant_question_id, answer_option_id, option_label
-            FROM variant_answer_option
-            WHERE variant_question_id = ANY($1::int[])
-            """,
-            list(new_vq_id_by_old_id.keys()),
-        )
-
-        for option in answer_options:
-            new_variant_question_id = new_vq_id_by_old_id.get(option["variant_question_id"])
-            if new_variant_question_id is None:
-                continue
-            await db.execute(
-                """
-                INSERT INTO variant_answer_option (variant_question_id, answer_option_id, option_label)
-                VALUES ($1, $2, $3)
-                """,
-                new_variant_question_id,
-                option["answer_option_id"],
-                option["option_label"],
-            )
+    await db.execute(
+        """
+        INSERT INTO variant_answer_option (variant_question_id, answer_option_id, option_label)
+        SELECT new_vq.variant_question_id, vao.answer_option_id, vao.option_label
+        FROM variant_answer_option vao
+        JOIN variant_question old_vq ON old_vq.variant_question_id = vao.variant_question_id
+        JOIN exam_variant old_ev ON old_ev.variant_id = old_vq.variant_id
+        JOIN exam_variant new_ev
+          ON new_ev.exam_id = $1
+         AND new_ev.variant_label = old_ev.variant_label
+        JOIN variant_question new_vq
+          ON new_vq.variant_id = new_ev.variant_id
+         AND new_vq.question_number = old_vq.question_number
+        WHERE old_ev.exam_id = $2
+        """,
+        new_exam_id,
+        source_exam_id,
+    )
 
 
 @router.post("/{exam_id}/duplicate", response_model=ExamResponse, status_code=201)

@@ -210,7 +210,12 @@ export default function ExamParametersPanel({ examId, examStatus }) {
 
   function update(field, value) {
     setDraft((current) => ({ ...current, [field]: value }))
-    if (field === 'questions_per_exam') setAutoFilledLevel(null)
+    if (field === 'questions_per_exam') {
+      setAutoFilledLevel(null)
+      if (percentageMode) {
+        setPercentageText(computePercentageText(draft.difficulty_distribution, value))
+      }
+    }
   }
 
   // Matches updateDifficulty's blank-on-delete behavior: clearing the input

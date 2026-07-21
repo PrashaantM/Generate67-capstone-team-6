@@ -9,6 +9,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.results import ResultImportResponse, ResultUploadHistoryItem
+from app.services.audit_log import write_audit_log
 from app.services.exam_history_lock import lock_exam_history
 
 
@@ -193,6 +194,7 @@ async def _verify_exam_owner(
         SELECT
             e.exam_id,
             e.offering_id,
+            e.exam_title,
             e.status AS exam_status,
             co.status AS offering_status,
             c.status AS course_status
@@ -232,6 +234,12 @@ async def _verify_exam_owner(
         raise HTTPException(
             status_code=409,
             detail="Results cannot be uploaded for an archived exam.",
+        )
+
+    if result["exam_status"] not in ("completed", "analytics_available"):
+        raise HTTPException(
+            status_code=409,
+            detail="Results can only be uploaded for a completed exam.",
         )
 
     return result
@@ -781,7 +789,7 @@ async def upload_exam_results(
                 upload["upload_id"],
             )
 
-            await db.fetchrow(
+            analytics_row = await db.fetchrow(
                 """
                 UPDATE exam
                 SET status = 'analytics_available'
@@ -790,6 +798,28 @@ async def upload_exam_results(
                 """,
                 exam_id,
             )
+
+            await write_audit_log(
+                db,
+                action="results.upload",
+                success=True,
+                actor_user_id=instructor_id,
+                target_type="exam",
+                target_id=exam_id,
+                target_label=exam["exam_title"],
+                details=f"upload_id={upload['upload_id']}",
+            )
+
+            if analytics_row is not None:
+                await write_audit_log(
+                    db,
+                    action="exam.analytics_available",
+                    success=True,
+                    actor_user_id=instructor_id,
+                    target_type="exam",
+                    target_id=exam_id,
+                    target_label=exam["exam_title"],
+                )
 
     if processing_error is not None:
         raise processing_error

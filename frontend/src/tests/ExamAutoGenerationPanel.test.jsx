@@ -139,13 +139,16 @@ describe('ExamAutoGenerationPanel', () => {
     expect(await screen.findByText(/Generating from/i)).toHaveTextContent('Bank A')
   })
 
-  it('unlinks the previous bank and links the newly selected one when the dropdown changes', async () => {
+  it('links the newly selected bank without unlinking already-pooled banks when the dropdown changes', async () => {
     const { rerender } = renderPanel()
 
     await screen.findByText(/Generating from/i)
 
     fetchExamQuestionPools.mockResolvedValueOnce({
-      data: [{ pool_id: 2, bank_id: 4, bank_name: 'Bank B' }],
+      data: [
+        { pool_id: 1, bank_id: 3, bank_name: 'Bank A' },
+        { pool_id: 2, bank_id: 4, bank_name: 'Bank B' },
+      ],
     })
 
     rerender(
@@ -161,8 +164,32 @@ describe('ExamAutoGenerationPanel', () => {
     )
 
     await waitFor(() => {
-      expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 1)
       expect(linkExamQuestionPool).toHaveBeenCalledWith('5', { bank_id: 4 })
+    })
+    expect(unlinkExamQuestionPool).not.toHaveBeenCalled()
+  })
+
+  it('unlinks a pooled bank only when its explicit Unlink button is clicked', async () => {
+    fetchExamQuestionPools.mockResolvedValue({
+      data: [
+        { pool_id: 1, bank_id: 3, bank_name: 'Bank A' },
+        { pool_id: 2, bank_id: 4, bank_name: 'Bank B' },
+      ],
+    })
+
+    renderPanel()
+
+    await screen.findByText(/Generating from/i)
+    const pooledBankRow = (await screen.findByText('Bank B')).closest('div')
+
+    fetchExamQuestionPools.mockResolvedValueOnce({
+      data: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A' }],
+    })
+
+    fireEvent.click(within(pooledBankRow).getByRole('button', { name: 'Unlink' }))
+
+    await waitFor(() => {
+      expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 2)
     })
   })
 

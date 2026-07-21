@@ -11,6 +11,7 @@ from app.routers.exam_questions import (
 )
 from app.schemas.exam_presets import ExamPresetCreate, ExamPresetResponse
 from app.schemas.exam_questions import ExamConstructionConfigUpdate
+from app.services.audit_log import write_audit_log
 
 
 router = APIRouter(prefix="/exam-presets", tags=["exam-presets"])
@@ -47,6 +48,15 @@ async def create_exam_preset(
             status_code=status.HTTP_409_CONFLICT,
             detail="A preset with this name already exists",
         )
+    await write_audit_log(
+        db,
+        action="preset.create",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="exam_parameter_preset",
+        target_id=row["preset_id"],
+        target_label=row["name"],
+    )
     return _preset_row_to_dict(row)
 
 
@@ -73,12 +83,25 @@ async def delete_exam_preset(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    result = await db.execute(
-        "DELETE FROM exam_parameter_preset WHERE preset_id = $1 AND created_by_user_id = $2",
+    row = await db.fetchrow(
+        """
+        DELETE FROM exam_parameter_preset
+        WHERE preset_id = $1 AND created_by_user_id = $2
+        RETURNING preset_id, name
+        """,
         preset_id, int(current_user["sub"]),
     )
-    if result.endswith("0"):
+    if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preset not found")
+    await write_audit_log(
+        db,
+        action="preset.delete",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="exam_parameter_preset",
+        target_id=row["preset_id"],
+        target_label=row["name"],
+    )
 
 
 @exam_router.post("/{exam_id}/apply-preset/{preset_id}")
@@ -91,7 +114,7 @@ async def apply_exam_preset(
     exam = await _require_owned_exam(db, exam_id, current_user)
     _require_draft_exam(exam)
     row = await db.fetchrow(
-        "SELECT configuration FROM exam_parameter_preset WHERE preset_id = $1 AND created_by_user_id = $2",
+        "SELECT name, configuration FROM exam_parameter_preset WHERE preset_id = $1 AND created_by_user_id = $2",
         preset_id, int(current_user["sub"]),
     )
     if not row:
@@ -100,4 +123,15 @@ async def apply_exam_preset(
     if isinstance(configuration, str):
         configuration = json.loads(configuration)
     payload = ExamConstructionConfigUpdate(**configuration)
-    return await save_exam_construction_config(exam_id, payload, current_user, db)
+    result = await save_exam_construction_config(exam_id, payload, current_user, db)
+    await write_audit_log(
+        db,
+        action="preset.apply",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="exam",
+        target_id=exam_id,
+        target_label=row["name"],
+        details=f"preset_id={preset_id}",
+    )
+    return result

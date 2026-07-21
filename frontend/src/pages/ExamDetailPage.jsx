@@ -110,7 +110,6 @@ export default function ExamDetailPage () {
   const [saving, setSaving] = useState(false)
   const [draftDirty, setDraftDirty] = useState(false)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
-  const [lockedHintVisible, setLockedHintVisible] = useState(false)
   const [error, setError] = useState('')
 
   const [previewBankId, setPreviewBankId] = useState(null)
@@ -251,7 +250,7 @@ export default function ExamDetailPage () {
     const hasCompleteOrder = hasQuestions && attachedQuestions.every(
       (question, index) => Number(question.question_number) === index + 1
     )
-    const hasMatchingTotalMarks = hasQuestions && totalMarks === targetTotalMarks
+    const hasMatchingTotalMarks = hasQuestions && Math.abs(totalMarks - targetTotalMarks) < 0.005
 
     return [
       { key: 'questions', label: 'Select at least one question.', met: hasQuestions },
@@ -707,28 +706,15 @@ export default function ExamDetailPage () {
               >
                 Manual Selection
               </button>
-              <span className={styles.lockedTabWrap}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={false}
-                  aria-disabled="true"
-                  className={styles.modeLocked}
-                  onClick={() => {
-                    setLockedHintVisible(true)
-                    window.setTimeout(() => setLockedHintVisible(false), 1000)
-                  }}
-                >
-                  <svg className={styles.lockedIcon} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                    <circle cx="8" cy="8" r="6.5" />
-                    <line x1="3.5" y1="12.5" x2="12.5" y2="3.5" />
-                  </svg>
-                  Generate Variants
-                </button>
-                <span className={`${styles.lockedHint} ${lockedHintVisible ? styles.lockedHintVisible : ''}`} role="status">
-                  Finalize the exam to generate variants.
-                </span>
-              </span>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectionMode === 'auto'}
+                className={selectionMode === 'auto' ? styles.modeActive : styles.modeButton}
+                onClick={() => setSelectionMode('auto')}
+              >
+                Generate Variants
+              </button>
             </div>
 
             <div className={styles.bankPicker}>

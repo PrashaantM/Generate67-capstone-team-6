@@ -54,6 +54,25 @@ def _finalize_exam(api_client, headers, exam_id: int):
   assert response.status_code == 200, response.text
 
 
+def _advance_exam_to_completed(api_client, headers, exam_id: int):
+  """Results uploads are only accepted for completed/analytics_available
+  exams, so tests that upload results after generating variants need to walk
+  the exam through finalized -> ongoing -> completed first."""
+  ongoing_response = api_client.patch(
+    f"/api/v1/exams/{exam_id}",
+    headers=headers,
+    json={"status": "ongoing"},
+  )
+  assert ongoing_response.status_code == 200, ongoing_response.text
+
+  completed_response = api_client.patch(
+    f"/api/v1/exams/{exam_id}",
+    headers=headers,
+    json={"status": "completed"},
+  )
+  assert completed_response.status_code == 200, completed_response.text
+
+
 def _seed_finalized_exam_with_questions(
   api_client,
   db_connection,

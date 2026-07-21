@@ -3,6 +3,7 @@
 import uuid
 
 from tests.integration.conftest import auth_headers
+from tests.integration.test_variant_generation import _advance_exam_to_completed
 
 
 def _create_result_exam(
@@ -108,6 +109,8 @@ def _create_result_exam(
         },
     )
     assert variant_response.status_code == 201, variant_response.text
+
+    _advance_exam_to_completed(api_client, headers, exam_id)
 
     return headers, exam_id, question_ids
 

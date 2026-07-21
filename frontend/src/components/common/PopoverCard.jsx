@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import usePopoverDismiss from '../../hooks/usePopoverDismiss'
 import styles from './PopoverCard.module.css'
 
 const VIEWPORT_MARGIN = 12
@@ -45,34 +46,24 @@ export default function PopoverCard ({ open, onClose, anchorEl, children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, position, anchorEl])
 
+  usePopoverDismiss(open, onClose, [cardRef, anchorEl])
+
   useEffect(() => {
     if (!open) return
 
-    function handlePointerDown (event) {
-      if (cardRef.current?.contains(event.target)) return
-      if (anchorEl?.contains(event.target)) return
-      onClose()
-    }
-    function handleKeyDown (event) {
-      if (event.key === 'Escape') onClose()
-    }
     function handleReposition () {
       if (!anchorEl) return
       const rect = anchorEl.getBoundingClientRect()
       setPosition({ top: rect.bottom + 6, left: rect.left })
     }
 
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
     window.addEventListener('scroll', handleReposition, true)
     window.addEventListener('resize', handleReposition)
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('scroll', handleReposition, true)
       window.removeEventListener('resize', handleReposition)
     }
-  }, [open, onClose, anchorEl])
+  }, [open, anchorEl])
 
   if (!open || !position) return null
 

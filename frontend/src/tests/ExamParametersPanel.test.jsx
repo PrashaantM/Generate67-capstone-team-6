@@ -106,6 +106,17 @@ describe('ExamParametersPanel difficulty distribution', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enter Count' }))
     expect(screen.getByLabelText('easy')).toHaveValue(5)
   })
+
+  it('recomputes displayed percentages when Questions per exam changes', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
+    expect(screen.getByLabelText('easy')).toHaveValue(30)
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '20' } })
+
+    expect(screen.getByLabelText('easy')).toHaveValue(15)
+  })
 })
 
 describe('ExamParametersPanel Versions / Questions per exam', () => {

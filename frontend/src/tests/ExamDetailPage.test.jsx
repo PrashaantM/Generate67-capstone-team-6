@@ -32,6 +32,13 @@ vi.mock('../api/client', () => ({
   fetchExamPresets: vi.fn(() => Promise.resolve({ data: [] })),
   patchExamConstructionConfig: vi.fn(),
   generateExamRandomizationSeed: vi.fn(),
+  fetchExamQuestionPools: vi.fn(() => Promise.resolve({ data: [] })),
+  fetchPoolAvailability: vi.fn(() => Promise.resolve({ data: null })),
+  linkExamQuestionPool: vi.fn(() => Promise.resolve({ data: {} })),
+  unlinkExamQuestionPool: vi.fn(() => Promise.resolve({ data: {} })),
+  saveExamConstructionConfig: vi.fn(() => Promise.resolve({ data: {} })),
+  autoGenerateExamQuestions: vi.fn(),
+  previewExamSelection: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -315,18 +322,23 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('keeps the Generate Variants tab locked while the exam is a draft', async () => {
+  it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
+    const manualTab = screen.getByRole('tab', { name: 'Manual Selection' })
     const generateTab = screen.getByRole('tab', { name: /Generate Variants/ })
-    expect(generateTab).toHaveAttribute('aria-disabled', 'true')
+    expect(generateTab).not.toHaveAttribute('aria-disabled')
+    expect(manualTab).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.click(generateTab)
 
-    expect(generateTab).toHaveAttribute('aria-selected', 'false')
-    expect(screen.getByText('Finalize the exam to generate variants.')).toBeInTheDocument()
-    expect(screen.getByText('Attached question')).toBeInTheDocument()
+    expect(generateTab).toHaveAttribute('aria-selected', 'true')
+    expect(manualTab).toHaveAttribute('aria-selected', 'false')
+    expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Generation Configuration' })
+    ).toBeInTheDocument()
   })
 
   it('requires acknowledgement before finalizing from the preview modal', async () => {

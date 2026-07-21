@@ -254,30 +254,27 @@ export default function ExamAutoGenerationPanel({
     loadPanelData()
   }, [loadPanelData])
 
-  // Keep the linked question pool in sync with the "Choose your Question
-  // Bank" dropdown shared with Manual Selection: exactly one bank stays
-  // linked at a time, matching whichever bank the parent has selected.
+  // Link whichever bank is picked in the "Choose your Question Bank"
+  // dropdown shared with Manual Selection, in addition to any pools already
+  // linked — an instructor can pool several banks together (e.g. to satisfy
+  // a difficulty distribution no single bank can meet on its own), so
+  // switching the dropdown must never silently unlink an existing pool.
+  // Removing a pool is a separate, explicit action (see handleUnlinkPool).
   useEffect(() => {
     if (loading || !selectedBankId) return undefined
 
     const numericBankId = Number(selectedBankId)
     const alreadyLinked = linkedPools.some((pool) => pool.bank_id === numericBankId)
-    const staleLinks = linkedPools.filter((pool) => pool.bank_id !== numericBankId)
 
-    if (alreadyLinked && staleLinks.length === 0) return undefined
+    if (alreadyLinked) return undefined
 
     let cancelled = false
 
-    async function syncPool() {
+    async function linkSelectedBank() {
       setBusy(true)
       onError('')
       try {
-        for (const pool of staleLinks) {
-          await unlinkExamQuestionPool(examId, pool.pool_id)
-        }
-        if (!alreadyLinked) {
-          await linkExamQuestionPool(examId, { bank_id: numericBankId })
-        }
+        await linkExamQuestionPool(examId, { bank_id: numericBankId })
         if (!cancelled) await refreshPoolsAfterChange()
       } catch (error) {
         if (!cancelled) onError(getBackendErrorMessage(error, 'Unable to link the selected question bank.'))
@@ -286,10 +283,23 @@ export default function ExamAutoGenerationPanel({
       }
     }
 
-    syncPool()
+    linkSelectedBank()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBankId, loading])
+
+  async function handleUnlinkPool(poolId) {
+    setBusy(true)
+    onError('')
+    try {
+      await unlinkExamQuestionPool(examId, poolId)
+      await refreshPoolsAfterChange()
+    } catch (error) {
+      onError(getBackendErrorMessage(error, 'Unable to unlink the question bank.'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // A different bank's config has never been touched by the user, so the
   // premature-error suppression below should apply again after switching.
@@ -592,6 +602,28 @@ export default function ExamAutoGenerationPanel({
         Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
         {(busy || checkingAvailability) ? ' — syncing…' : ''}
       </p>
+
+      {linkedPools.length > 0 && (
+        <section className={styles.section} aria-labelledby="pools-heading">
+          <h3 id="pools-heading">Linked Question Banks</h3>
+          <p>Questions are pooled from every bank linked below.</p>
+          <div className={styles.poolList}>
+            {linkedPools.map((pool) => (
+              <div key={pool.pool_id} className={styles.poolRow}>
+                <span>{banksById.get(pool.bank_id)?.bank_name || `Bank #${pool.bank_id}`}</span>
+                <button
+                  type="button"
+                  className={styles.danger}
+                  onClick={() => handleUnlinkPool(pool.pool_id)}
+                  disabled={disabled || busy}
+                >
+                  Unlink
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {(availability || configErrors.length > 0) && (
         <section className={styles.section} aria-labelledby="availability-heading">
