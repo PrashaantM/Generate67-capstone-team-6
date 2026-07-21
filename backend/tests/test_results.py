@@ -1315,6 +1315,47 @@ class TestResultImportValidationSummary:
         assert summary["issues"][0]["row"] == 2
         assert "not on this offering roster" in summary["issues"][0]["message"]
 
+    def test_upload_results_hard_failure_reports_rejected_rows(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "variant_label" in detail_message(response)
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["error_count"] == 1
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] >= 1
+        assert summary["issues"][0]["code"] == "validation_failed"
+
+    def test_upload_results_sets_variant_mismatch_code_at_source(self):
+        self.pool.label_match_count = 2
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "variant_mismatch"
+        assert summary["issues"][0]["row"] == 2
+        assert "matches 2 generations" in summary["issues"][0]["message"]
+
 
 class TestResultUploadHistory:
     def setup_method(self):

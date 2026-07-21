@@ -57,6 +57,14 @@ def build_validation_summary(
         else (rows_total - rows_accepted if error_count else 0)
     )
 
+    # Hard / pre-parse failures often have rows_total=0 and no per-row ids.
+    # Still report at least one rejected unit so the summary does not show
+    # error_count > 0 with rows_rejected = 0.
+    if error_count > 0 and rows_accepted == 0 and rows_rejected == 0:
+        rows_rejected = 1
+        if rows_total == 0:
+            rows_total = 1
+
     return ResultImportValidationSummary(
         rows_total=rows_total,
         rows_accepted=rows_accepted,

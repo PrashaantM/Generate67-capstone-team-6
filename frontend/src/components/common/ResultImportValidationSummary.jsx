@@ -7,7 +7,7 @@ function toChecks (summary) {
 
   const checks = [
     {
-      ok: true,
+      status: summary.rows_accepted > 0 ? 'ok' : 'error',
       message: `Accepted ${summary.rows_accepted} of ${summary.rows_total} student row(s).`,
     },
   ]

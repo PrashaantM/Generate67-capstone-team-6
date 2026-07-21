@@ -62,8 +62,31 @@ describe('ResultImportValidationSummary', () => {
     })
 
     expect(checks[0]).toEqual({
-      ok: true,
+      status: 'ok',
       message: 'Accepted 1 of 1 student row(s).',
     })
+  })
+
+  it('does not mark zero accepted rows as a success check', () => {
+    const checks = toChecks({
+      rows_total: 10,
+      rows_accepted: 0,
+      rows_rejected: 1,
+      warning_count: 0,
+      error_count: 1,
+      issues: [
+        {
+          severity: 'error',
+          code: 'validation_failed',
+          message: 'CSV missing required columns: variant_label',
+        },
+      ],
+    })
+
+    expect(checks[0]).toEqual({
+      status: 'error',
+      message: 'Accepted 0 of 10 student row(s).',
+    })
+    expect(checks[1].status).toBe('error')
   })
 })

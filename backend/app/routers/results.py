@@ -65,6 +65,35 @@ def _raise_validation_failure(
     )
 
 
+def _import_error_detail(
+    message: str,
+    *,
+    code: str,
+    row: int | None = None,
+) -> dict[str, Any]:
+    """Structured import error so handlers do not guess codes from wording."""
+    detail: dict[str, Any] = {
+        "message": message,
+        "code": code,
+    }
+    if row is not None:
+        detail["row"] = row
+    return detail
+
+
+def _raise_import_error(
+    message: str,
+    *,
+    code: str,
+    row: int | None = None,
+    status_code: int = 400,
+) -> None:
+    raise HTTPException(
+        status_code=status_code,
+        detail=_import_error_detail(message, code=code, row=row),
+    )
+
+
 def _read_csv_rows(
     file_contents: bytes,
 ) -> tuple[list[dict[str, str]], list[str]]:
@@ -432,35 +461,38 @@ async def _find_variant(
             exam_id,
         )
         if variant is None:
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: "
                     f"Variant id {variant_id} does not exist for this exam."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
 
         if variant["variant_label"] != variant_label:
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: Variant id {variant_id} belongs to "
                     f"variant label {variant['variant_label']}, not "
                     f"{variant_label}."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
 
         if (
             generation_id is not None
             and variant["generation_id"] != generation_id
         ):
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: Variant id {variant_id} belongs to "
                     f"generation {variant['generation_id']}, not "
                     f"{generation_id}."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
 
         return variant
@@ -479,13 +511,14 @@ async def _find_variant(
             variant_label,
         )
         if variant is None:
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: "
                     f"Variant {variant_label} does not exist for generation "
                     f"{generation_id}."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
         return variant
 
@@ -501,22 +534,24 @@ async def _find_variant(
     )
 
     if match_count == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        _raise_import_error(
+            (
                 f"Row {row_number}: "
                 f"Variant {variant_label} does not exist for this exam."
             ),
+            code="variant_mismatch",
+            row=row_number,
         )
 
     if match_count > 1:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        _raise_import_error(
+            (
                 f"Row {row_number}: "
                 f"Variant label {variant_label} matches {match_count} "
                 "generations. Include generation_id or variant_id in the CSV."
             ),
+            code="variant_mismatch",
+            row=row_number,
         )
 
     return await db.fetchrow(
@@ -541,12 +576,13 @@ def _parse_optional_positive_int(
 
     stripped = value.strip()
     if not stripped.isdigit() or int(stripped) <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        _raise_import_error(
+            (
                 f"Row {row_number}: "
                 f"{field_name} must be a positive integer."
             ),
+            code="invalid_identifier",
+            row=row_number,
         )
 
     return int(stripped)
@@ -657,9 +693,12 @@ async def upload_exam_results(
                     )
                     raise HTTPException(
                         status_code=400,
-                        detail=(
-                            "CSV question columns do not match the exam. "
-                            f"Expected: {expected_columns}."
+                        detail=_import_error_detail(
+                            (
+                                "CSV question columns do not match the exam. "
+                                f"Expected: {expected_columns}."
+                            ),
+                            code="question_column_mismatch",
                         ),
                     )
 
@@ -679,12 +718,13 @@ async def upload_exam_results(
                     )
 
                     if not variant_label.isdigit():
-                        raise HTTPException(
-                            status_code=400,
-                            detail=(
+                        _raise_import_error(
+                            (
                                 f"Row {row_number}: "
                                 "Variant label must be a number."
                             ),
+                            code="invalid_variant_label",
+                            row=row_number,
                         )
 
                     variant = await _find_variant(
@@ -703,13 +743,14 @@ async def upload_exam_results(
                     )
 
                     if student is None:
-                        raise HTTPException(
-                            status_code=400,
-                            detail=(
+                        _raise_import_error(
+                            (
                                 f"Row {row_number}: Student "
                                 f"{row['student_number'].strip()} is not on this "
                                 "offering roster or the roster email does not match."
                             ),
+                            code="unrecognized_student",
+                            row=row_number,
                         )
 
                     existing_result = await _find_existing_student_result(
@@ -719,13 +760,15 @@ async def upload_exam_results(
                     )
 
                     if existing_result is not None:
-                        raise HTTPException(
-                            status_code=409,
-                            detail=(
+                        _raise_import_error(
+                            (
                                 f"Row {row_number}: Student "
                                 f"{row['student_number'].strip()} already has "
                                 "a result for this exam."
                             ),
+                            code="duplicate_result",
+                            row=row_number,
+                            status_code=409,
                         )
 
                     result = await db.fetchrow(
@@ -774,13 +817,14 @@ async def upload_exam_results(
                         )
 
                         if not selected_answer:
-                            raise HTTPException(
-                                status_code=400,
-                                detail=(
+                            _raise_import_error(
+                                (
                                     f"Row {row_number}: "
                                     f"Question {column} does not exist for "
                                     f"variant {variant_label}."
                                 ),
+                                code="invalid_answer",
+                                row=row_number,
                             )
 
                         if (
@@ -789,13 +833,14 @@ async def upload_exam_results(
                                 "variant_answer_option_id"
                             ] is None
                         ):
-                            raise HTTPException(
-                                status_code=400,
-                                detail=(
+                            _raise_import_error(
+                                (
                                     f"Row {row_number}: "
                                     f"Answer {selected_label} is not valid for "
                                     f"{column} in variant {variant_label}."
                                 ),
+                                code="invalid_answer",
+                                row=row_number,
                             )
 
                         is_correct = bool(
@@ -913,31 +958,33 @@ async def upload_exam_results(
 
     if processing_error is not None:
         detail = processing_error.detail
-        if isinstance(detail, str):
-            row_match = None
-            if detail.startswith("Row "):
-                try:
-                    row_match = int(detail.split(":", 1)[0].removeprefix("Row ").strip())
-                except ValueError:
-                    row_match = None
-
-            code = "import_error"
-            lowered = detail.lower()
-            if "roster" in lowered or "student" in lowered:
-                code = "unrecognized_student"
-            elif "variant" in lowered or "generation" in lowered:
-                code = "variant_mismatch"
-            elif "already has" in lowered:
-                code = "duplicate_result"
-
+        if isinstance(detail, dict) and "code" in detail and "message" in detail:
+            message = detail["message"]
             summary = build_validation_summary(
                 rows_total=len(rows),
                 rows_accepted=0,
                 issues=[
                     ResultImportIssue(
-                        row=row_match,
+                        row=detail.get("row"),
                         severity="error",
-                        code=code,
+                        code=detail["code"],
+                        message=message,
+                    )
+                ],
+            )
+            raise HTTPException(
+                status_code=processing_error.status_code,
+                detail=validation_failure_detail(message, summary),
+            )
+        if isinstance(detail, str):
+            # Legacy string-only errors (exam/marks setup) still wrap a summary.
+            summary = build_validation_summary(
+                rows_total=len(rows),
+                rows_accepted=0,
+                issues=[
+                    ResultImportIssue(
+                        severity="error",
+                        code="import_error",
                         message=detail,
                     )
                 ],
