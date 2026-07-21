@@ -556,9 +556,12 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: Variant id 42 belongs to variant label 1, not 2."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "variant_mismatch"
 
     def test_upload_results_rejects_variant_id_with_wrong_generation(self):
         csv_data = (
@@ -574,9 +577,12 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: Variant id 42 belongs to generation 2, not 3."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "variant_mismatch"
 
     def test_upload_results_accepts_generation_id_column(self):
         csv_data = (
@@ -656,6 +662,10 @@ class TestResultUpload:
 
         assert response.status_code == 400
         assert "generation_id must be a positive integer" in detail_message(response)
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_identifier"
+        assert summary["issues"][0]["row"] == 2
 
     def test_upload_results_marks_upload_failed_on_error(self):
         pool = FakePool()
@@ -1003,6 +1013,10 @@ class TestResultUpload:
         assert detail_message(response) == (
             "Row 2: Answer E is not valid for q1 in variant 2."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_answer"
+        assert summary["issues"][0]["row"] == 2
 
     def test_upload_results_rejects_stale_exam_total_marks(self):
         client = TestClient(
@@ -1108,6 +1122,9 @@ class TestResultUpload:
             "CSV question columns do not match the exam. "
             "Expected: q1, q2."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "question_column_mismatch"
 
     def test_upload_results_rejects_existing_student_exam_result(self):
         csv_data = (
@@ -1126,6 +1143,10 @@ class TestResultUpload:
         assert detail_message(response) == (
             "Row 2: Student 100999 already has a result for this exam."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "duplicate_result"
+        assert summary["issues"][0]["row"] == 2
 
     def test_upload_results_returns_404_when_exam_not_owned(self):
         csv_data = (
@@ -1239,6 +1260,10 @@ class TestResultUpload:
             detail_message(response)
             == "Row 2: Variant label must be a number."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_variant_label"
+        assert summary["issues"][0]["row"] == 2
 
 
 class TestResultImportValidationSummary:
