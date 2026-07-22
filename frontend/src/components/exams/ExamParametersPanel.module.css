@@ -213,8 +213,6 @@
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
 .warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
-.presetList { display: grid; gap: 6px; }
-.presetList > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 8px; }
 .history { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .history time { margin-right: 6px; }
 

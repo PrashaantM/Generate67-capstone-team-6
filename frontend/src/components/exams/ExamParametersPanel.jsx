@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  applyExamPreset,
   createExamPreset,
   deleteExamPreset,
   fetchExamConstructionConfig,
@@ -529,19 +528,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     URL.revokeObjectURL(url)
   }
 
-  async function applyPreset(presetId) {
-    if (finalized || !window.confirm('Apply this preset to the draft exam?')) return
-    try {
-      const response = await applyExamPreset(examId, presetId)
-      setConfig(response.data)
-      applyDraft(response.data)
-      await loadHistory()
-      setMessage('Preset applied.')
-    } catch (err) {
-      setError(getBackendErrorMessage(err, 'Unable to apply preset.'))
-    }
-  }
-
   async function removePreset(presetId) {
     if (!window.confirm('Delete this preset?')) return
     try {
@@ -754,17 +740,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         </div>
       )}
 
-      {!finalized && presets.length > 0 && (
-        <div className={styles.presetList}>
-          {presets.map((preset) => (
-            <div key={preset.preset_id}>
-              <span>{preset.name}</span>
-              <button type="button" onClick={() => applyPreset(preset.preset_id)} title="Apply this preset's values to the draft exam.">Apply</button>
-              <button type="button" onClick={() => removePreset(preset.preset_id)} title="Delete this saved preset.">Delete</button>
-            </div>
-          ))}
-        </div>
-      )}
       {showHistory && (
         <>
           <div className={styles.actions}>

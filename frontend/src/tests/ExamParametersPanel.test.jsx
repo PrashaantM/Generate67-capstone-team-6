@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
-  applyExamPreset: vi.fn(),
   createExamPreset: vi.fn(),
   deleteExamPreset: vi.fn(),
   fetchExamConstructionConfig: vi.fn(),
