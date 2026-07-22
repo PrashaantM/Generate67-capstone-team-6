@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
 import os
@@ -5,12 +6,13 @@ from unittest.mock import AsyncMock
 
 import asyncpg
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.database import get_db
-from app.routers.exams import router
+from app.routers.exams import router, update_exam
+from app.schemas.exams import ExamUpdate
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
@@ -66,6 +68,7 @@ def _sample_exam_list_row(user_id: int, offering_id: int = 2, exam_title: str = 
         "course_id": 10,
         "course_name": "Intro to CS",
         "course_code": "COSC 101",
+        "course_status": "active",
         "question_count": 3,
         "banks": '[{"bank_id": 4, "bank_name": "Midterm Bank"}]',
     }
@@ -772,6 +775,79 @@ def test_archived_exam_cannot_be_updated(client):
     assert response.json()["detail"] == "Archived exams cannot be modified"
 
 
+class _LockedExamDB:
+    """Fake DB modeling the `SELECT ... FOR UPDATE OF e` row lock that
+    `_require_owned_exam_locked` takes inside `db.transaction()`: acquiring
+    the transaction blocks a concurrent caller on a real `asyncio.Lock`
+    until the holder commits, so a second request's locked read genuinely
+    observes whatever the first request just wrote -- reproducing the
+    finalized -> archived / finalized -> completed race the lock closes."""
+
+    def __init__(self, exam_row):
+        self.exam = dict(exam_row)
+        self._lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def transaction(self):
+        async with self._lock:
+            yield
+
+    async def fetchrow(self, query, *args):
+        if "FOR UPDATE OF e" in query:
+            # Yield here (while still holding the transaction lock) so a
+            # concurrent second call actually contends on the lock instead
+            # of this request running to completion uncontested.
+            await asyncio.sleep(0)
+            return dict(self.exam)
+        if "LOWER(TRIM(exam_title))" in query:
+            return None
+        if "UPDATE exam" in query:
+            (
+                _title_set, _title, _date_set, _exam_date,
+                _marks_set, _marks, _instr_set, _instructions,
+                status_set, new_status, _exam_id, _user_id,
+                archiving, prev_status_value,
+            ) = args
+            if status_set:
+                self.exam["status"] = new_status
+            if archiving:
+                self.exam["previous_status"] = prev_status_value
+            return dict(self.exam)
+        raise AssertionError(f"unexpected fetchrow query: {query}")
+
+    async def execute(self, *args, **kwargs):
+        return None
+
+
+async def test_update_exam_concurrent_archive_and_complete_do_not_race():
+    """Regression test for the update_exam race the `FOR UPDATE OF e` lock
+    fixes: one request archives a finalized exam while another concurrently
+    tries to mark it completed. Without the lock, the completion request
+    could read the pre-archive "finalized" snapshot and overwrite the
+    archive; with it, the completion request's locked read must observe the
+    committed archive and reject instead."""
+    exam_row = _sample_exam_row(1)
+    exam_row["status"] = "finalized"
+    db = _LockedExamDB(exam_row)
+    current_user = {"sub": "1", "role": "instructor"}
+
+    archive_result, complete_result = await asyncio.gather(
+        update_exam(1, ExamUpdate(status="archived"), current_user, db),
+        update_exam(1, ExamUpdate(status="completed"), current_user, db),
+        return_exceptions=True,
+    )
+
+    assert not isinstance(archive_result, Exception)
+    assert archive_result["status"] == "archived"
+
+    assert isinstance(complete_result, HTTPException)
+    assert complete_result.status_code == 409
+    assert complete_result.detail == "Archived exams cannot be modified"
+
+    # The archive wins outright -- no stale completion overwrites it.
+    assert db.exam["status"] == "archived"
+
+
 def test_unarchive_restores_previous_status(client):
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
@@ -788,6 +864,25 @@ def test_unarchive_restores_previous_status(client):
 
     assert response.status_code == 200
     assert response.json()["status"] == "finalized"
+
+
+def test_unarchive_rejects_archived_course(client):
+    """An exam can be archived while its course was still active, then the
+    course gets archived afterwards -- unarchiving must still be blocked,
+    the same way every other management action on the exam already is."""
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "finalized"
+    archived["course_status"] = "archived"
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = archived
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
 def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):

@@ -616,8 +616,12 @@ export default function ExamListView () {
                               <>
                                 <IconButton
                                   icon="unarchive"
-                                  label="Unarchive"
-                                  disabled={saving}
+                                  label={
+                                    exam.course_status === 'archived'
+                                      ? 'Course is archived — unarchive the course first'
+                                      : 'Unarchive'
+                                  }
+                                  disabled={saving || exam.course_status === 'archived'}
                                   onClick={() => handleUnarchive(exam.exam_id)}
                                 />
                                 <IconButton

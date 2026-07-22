@@ -66,6 +66,7 @@ class ExamListItemResponse(ExamResponse):
     course_id: int
     course_name: str
     course_code: str
+    course_status: str
     question_count: int
     banks: list[ExamBankSummary] = Field(default_factory=list)
 

@@ -468,6 +468,7 @@ async def list_exams(
             c.course_id,
             c.course_name,
             c.course_code,
+            c.status AS course_status,
             COALESCE(qc.question_count, 0) AS question_count,
             COALESCE(bl.banks, '[]') AS banks
         FROM exam e
@@ -943,6 +944,7 @@ async def unarchive_exam(
     try:
         async with db.transaction():
             existing_exam = await _require_owned_exam_locked(db, exam_id, current_user)
+            _ensure_exam_course_is_active(existing_exam)
 
             if existing_exam["status"] != "archived":
                 raise HTTPException(
