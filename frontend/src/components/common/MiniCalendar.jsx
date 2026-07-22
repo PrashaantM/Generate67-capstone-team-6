@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import usePopoverDismiss from '../../hooks/usePopoverDismiss'
 import styles from './MiniCalendar.module.css'
 
+// How far past the current year the year picker offers by default.
+const YEAR_OPTIONS_FUTURE_SPAN = 50
+
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const MONTH_LABELS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -12,8 +15,16 @@ function parseDate (value) {
   if (!value) return null
   const [year, month, day] = value.split('-').map(Number)
   if (!year || !month || !day) return null
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
   const date = new Date(year, month - 1, day)
-  return Number.isNaN(date.getTime()) ? null : date
+  if (Number.isNaN(date.getTime())) return null
+  // JS silently rolls out-of-range components into the next month/year
+  // (e.g. Feb 30 -> Mar 2, month 13 -> next January) instead of erroring —
+  // reject those instead of quietly accepting a different date than typed.
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null
+  }
+  return date
 }
 
 function formatDate (date) {
@@ -79,12 +90,12 @@ export default function MiniCalendar ({ value, onChange, min, placeholder = 'YYY
   const yearOptions = useMemo(() => {
     const currentYear = new Date().getFullYear()
     const viewYear = viewDate.getFullYear()
-    // Extend the lower bound so the displayed year always has a matching
-    // <option>, even if the exam's date falls outside it. The upper bound
-    // goes as high as a 4-digit year allows — the <select> is natively
-    // scrollable, so a long list is fine.
+    // Extend either bound so the displayed year always has a matching
+    // <option>, even if the exam's date falls outside the normal window —
+    // but otherwise cap the range close to "now" instead of building
+    // thousands of <option>s up to year 9999.
     const startYear = Math.min(currentYear - 1, viewYear)
-    const endYear = 9999
+    const endYear = Math.max(currentYear + YEAR_OPTIONS_FUTURE_SPAN, viewYear)
     const years = []
     for (let year = startYear; year <= endYear; year += 1) years.push(year)
     return years
