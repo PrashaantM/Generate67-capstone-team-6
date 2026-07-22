@@ -223,6 +223,13 @@
   color: var(--green);
 }
 
+.structuralErrorMessage {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+}
+
 .csvPreviewSection {
   display: flex;
   flex-direction: column;

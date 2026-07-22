@@ -38,6 +38,14 @@ describe('buildRosterStructuralChecks', () => {
     expect(getDuplicateHeaders(['student_number', 'first_name', 'last_name', ' email', 'EMAIL '])).toEqual(['email'])
   })
 
+  it('does not flag two blank headers as duplicates, since that is already covered by the missing column check', () => {
+    expect(getDuplicateHeaders(['student_number', 'first_name', 'last_name', '', ''])).toEqual([])
+
+    const checks = buildRosterStructuralChecks(['student_number', 'first_name', 'last_name', '', ''], 1)
+    expect(checks.some((check) => check.message.startsWith('Duplicate'))).toBe(false)
+    expect(checks.some((check) => check.message === 'Missing required column(s): email.')).toBe(true)
+  })
+
   it('marks the structural checks as blocking when headers are duplicated', () => {
     const checks = buildRosterStructuralChecks(['student_number', 'first_name', 'last_name', 'email', 'EMAIL'], 1)
     const duplicateCheck = checks.find((check) => check.message.startsWith('Duplicate'))

@@ -37,4 +37,17 @@ describe('CsvPreviewTable', () => {
     expect(screen.getByText('Invalid email address')).toBeInTheDocument()
     expect(screen.getByText(/1 invalid/)).toBeInTheDocument()
   })
+
+  it('does not highlight header cells by default', () => {
+    render(<CsvPreviewTable headers={HEADERS} rows={ROWS} totalRowCount={2} />)
+
+    expect(screen.getByRole('columnheader', { name: 'student_number' }).className).toBe('')
+  })
+
+  it('highlights every header cell when headerHasError is true', () => {
+    render(<CsvPreviewTable headers={HEADERS} rows={ROWS} totalRowCount={2} headerHasError />)
+
+    expect(screen.getByRole('columnheader', { name: 'student_number' }).className).toMatch(/invalidHeaderCell/)
+    expect(screen.getByRole('columnheader', { name: 'email' }).className).toMatch(/invalidHeaderCell/)
+  })
 })

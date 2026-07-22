@@ -561,6 +561,30 @@ describe('csv import preview', () => {
     expect(importRosterCsv).not.toHaveBeenCalled()
   })
 
+  it('shows the duplicate header error where the ready message would go, and highlights the header row', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name,email,email\n55667788,Grace,Hopper,grace@example.com,ignored@example.com')
+
+    const message = await screen.findByText(/Duplicate column header\(s\): email\./)
+    expect(message).toHaveAttribute('role', 'alert')
+    expect(screen.queryByText(/is valid and ready to import/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader')[1].className).toMatch(/invalidHeaderCell/)
+  })
+
+  it('shows the missing column error where the ready message would go, and highlights the header row', async () => {
+    renderPage()
+    await screen.findByText('Ada')
+
+    selectRosterFile('student_number,first_name,last_name\n55667788,Grace,Hopper')
+
+    const message = await screen.findByText(/Missing required column\(s\): email\./)
+    expect(message).toHaveAttribute('role', 'alert')
+    expect(screen.getByRole('button', { name: 'Import 1 Student' })).toBeDisabled()
+    expect(screen.getAllByRole('columnheader')[0].className).toMatch(/invalidHeaderCell/)
+  })
+
   it('lets a user remove the selected file without submitting', async () => {
     renderPage()
     await screen.findByText('Ada')

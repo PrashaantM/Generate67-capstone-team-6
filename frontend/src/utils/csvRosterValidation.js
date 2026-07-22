@@ -52,11 +52,13 @@ export function getMissingRosterColumns (headers) {
 
 // Mirrors _parse_csv_rows()'s duplicate_headers check in roster.py: normalized
 // (trimmed, lowercased) header names that appear more than once in the raw
-// header row.
+// header row. Blank names are excluded — two blank headers aren't a
+// meaningful "duplicate" to report and are already covered by the missing
+// required column check.
 export function getDuplicateHeaders (headers) {
   const normalized = headers.map(normalizeHeaderName)
   const duplicates = new Set(
-    normalized.filter((name, index) => normalized.indexOf(name) !== index)
+    normalized.filter((name, index) => name !== '' && normalized.indexOf(name) !== index)
   )
   return Array.from(duplicates).sort()
 }

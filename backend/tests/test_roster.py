@@ -1410,6 +1410,33 @@ def test_import_rejects_duplicate_normalized_headers(client):
     assert "Duplicate column header" in errors[0]["message"]
 
 
+def test_import_reports_missing_column_not_duplicate_for_blank_headers(client):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.side_effect = _owner_side_effect(2)
+    blank_header_csv = _csv_bytes(
+        "student_number,first_name,last_name,,\n"
+        "12345678,Ada,Lovelace,ada@university.edu,other@university.edu\n"
+    )
+
+    with db_override(mock_db):
+        response = client.post(
+            "/api/v1/offerings/10/roster/import",
+            headers=INSTRUCTOR_HEADERS,
+            files={
+                "file": (
+                    "roster.csv",
+                    blank_header_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+    assert response.status_code == 400
+    errors = response.json()["detail"]["errors"]
+    assert "Missing required column(s): email" in errors[0]["message"]
+    assert not any("Duplicate" in error["message"] for error in errors)
+
+
 def test_import_rejects_row_with_extra_values(client):
     mock_db = AsyncMock()
     mock_db.fetchrow.side_effect = _owner_side_effect(2)

@@ -326,8 +326,9 @@ export default function OfferingRoster() {
     () => (csvPreview ? validateRosterRows(csvPreview.rows, csvPreview.headers, students) : []),
     [csvPreview, students]
   )
+  const failedStructuralChecks = csvStructuralChecks.filter((check) => !check.ok)
   const hasBlockingCsvErrors =
-    csvStructuralChecks.some((check) => !check.ok) ||
+    failedStructuralChecks.length > 0 ||
     csvRowResults.some((row) => row.errors.length > 0)
   const csvReadyToImport = Boolean(csvPreview) && !hasBlockingCsvErrors
 
@@ -393,10 +394,16 @@ export default function OfferingRoster() {
             </button>
           }
           headerCenter={
-            csvReadyToImport && (
-              <p className={styles.readyMessage}>
-                {`✓ All ${csvPreview.totalRowCount} row${csvPreview.totalRowCount === 1 ? '' : 's'} ${csvPreview.totalRowCount === 1 ? 'is' : 'are'} valid and ready to import!`}
+            failedStructuralChecks.length > 0 ? (
+              <p className={styles.structuralErrorMessage} role="alert">
+                {failedStructuralChecks.map((check) => `✕ ${check.message}`).join(' ')}
               </p>
+            ) : (
+              csvReadyToImport && (
+                <p className={styles.readyMessage}>
+                  {`✓ All ${csvPreview.totalRowCount} row${csvPreview.totalRowCount === 1 ? '' : 's'} ${csvPreview.totalRowCount === 1 ? 'is' : 'are'} valid and ready to import!`}
+                </p>
+              )
             )
           }
           collapsed={!csvPanelOpen}
@@ -428,6 +435,7 @@ export default function OfferingRoster() {
                 totalRowCount={csvPreview.totalRowCount}
                 maxRows={csvPreview.rows.length}
                 rowMeta={csvRowResults}
+                headerHasError={failedStructuralChecks.length > 0}
               />
             </div>
           )}

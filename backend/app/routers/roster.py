@@ -152,7 +152,7 @@ def _parse_csv_rows(
         {
             name
             for name in normalized_header_names
-            if normalized_header_names.count(name) > 1
+            if name and normalized_header_names.count(name) > 1
         }
     )
     if duplicate_headers:
