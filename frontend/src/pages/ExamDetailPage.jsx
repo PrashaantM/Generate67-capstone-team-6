@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
@@ -7,26 +7,19 @@ import {
   fetchAvailableExamQuestions,
   fetchExamById,
   fetchExamQuestions,
-  fetchQuestions,
   getBackendErrorMessage,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
-import { fetchOfferingBanks, fetchQuestionBank } from '../api/question_bank'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import IconButton from '../components/common/IconButton'
-import InfoTooltip from '../components/common/InfoTooltip'
-import MiniCalendar from '../components/common/MiniCalendar'
-import Modal from '../components/common/Modal'
-import PopoverCard from '../components/common/PopoverCard'
 import StatusBadge from '../components/common/StatusBadge'
-import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
+import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
+import ExamQuestionSelectionPanel from '../components/exams/ExamQuestionSelectionPanel'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
-import QuestionBankSelect from '../components/exams/QuestionBankSelect'
-import useDragReorder from '../hooks/useDragReorder'
-import useResizableColumns from '../hooks/useResizableColumns'
+import FinalizeExamModal from '../components/exams/FinalizeExamModal'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamDetailPage.module.css'
 
@@ -61,17 +54,6 @@ function sortByQuestionNumber (questions) {
   )
 }
 
-const DEFAULT_QUESTION_COLUMN_WIDTHS = {
-  order: 44,
-  question: 320,
-  difficulty: 110,
-  topic: 150,
-  options: 90,
-  marks: 90,
-  mandatory: 100,
-  actions: 110,
-}
-
 export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
@@ -86,37 +68,24 @@ export default function ExamDetailPage () {
   const [success, setSuccess] = useState('')
 
   // metadata form
-  const [form, setForm] = useState({ exam_title: '', exam_date: '', total_marks: '0', instructions: '' })
+  const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
+  const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
+  const [totalMarksSyncError, setTotalMarksSyncError] = useState('')
 
   // question selection
-  const [selectionMode, setSelectionMode] = useState('manual')
-  const [availableBanks, setAvailableBanks] = useState([])
-  const [selectedBankId, setSelectedBankId] = useState('')
-  const bankSelectionTouchedRef = useRef(false)
   const [availableQuestions, setAvailableQuestions] = useState([])
   const [attachedQuestions, setAttachedQuestions] = useState([])
   const [questionsLoading, setQuestionsLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [draftDirty, setDraftDirty] = useState(false)
-  const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [error, setError] = useState('')
-
-  const [previewBankId, setPreviewBankId] = useState(null)
-  const [previewBank, setPreviewBank] = useState(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
-  const [previewAnchor, setPreviewAnchor] = useState(null)
-
-  const [bankQuestionDetails, setBankQuestionDetails] = useState(new Map())
-  const [optionsPopover, setOptionsPopover] = useState({ question: null, anchor: null })
 
   const [showFinalizePreview, setShowFinalizePreview] = useState(false)
   const [finalizeAcknowledged, setFinalizeAcknowledged] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
-
-  const { resizeHandleProps, columnStyle } = useResizableColumns(DEFAULT_QUESTION_COLUMN_WIDTHS)
 
   const isDraft = exam?.status === 'draft'
   const tomorrowDate = getTomorrowDateString()
@@ -131,7 +100,6 @@ export default function ExamDetailPage () {
       setForm({
         exam_title: data.exam_title || '',
         exam_date: data.exam_date || '',
-        total_marks: String(data.total_marks ?? 0),
         instructions: data.instructions || '',
       })
       setMetadataDirty(false)
@@ -170,6 +138,22 @@ export default function ExamDetailPage () {
   useEffect(() => { loadExam() }, [loadExam])
   useEffect(() => { loadQuestionData() }, [loadQuestionData])
 
+  // ExamDetailPage stays mounted across /exams/:examId navigations (no route
+  // remount), so any UI-only state that isn't already re-derived by the two
+  // loaders above must be explicitly reset here or it leaks from one exam's
+  // session into the next (stale banners, a modal left open, etc). The
+  // question-selection panel below owns an equivalent reset for its own
+  // local UI state (bank selection, popovers, checkboxes).
+  useEffect(() => {
+    setSuccess('')
+    setError('')
+    setShowFinalizePreview(false)
+    setFinalizeAcknowledged(false)
+    setFinalizing(false)
+    setTotalMarksJustSynced(false)
+    setTotalMarksSyncError('')
+  }, [examId])
+
   useEffect(() => {
     if (!success) return undefined
     const timer = window.setTimeout(() => setSuccess(''), 4000)
@@ -177,59 +161,10 @@ export default function ExamDetailPage () {
   }, [success])
 
   useEffect(() => {
-    if (!exam?.offering_id) return
-    let cancelled = false
-    fetchOfferingBanks(exam.offering_id, { status: 'active' })
-      .then(banks => { if (!cancelled) setAvailableBanks(banks || []) })
-      .catch(() => { if (!cancelled) setAvailableBanks([]) })
-    return () => { cancelled = true }
-  }, [exam?.offering_id])
-
-  useEffect(() => {
-    if (!bankSelectionTouchedRef.current && !selectedBankId && availableBanks.length > 0) {
-      setSelectedBankId(String(availableBanks[0].bank_id))
-    }
-  }, [availableBanks, selectedBankId])
-
-  function handleBankSelectionChange (value) {
-    bankSelectionTouchedRef.current = true
-    setSelectedBankId(value)
-  }
-
-  useEffect(() => {
-    if (!selectedBankId) return undefined
-    let cancelled = false
-    fetchQuestions(selectedBankId)
-      .then(response => {
-        if (cancelled) return
-        setBankQuestionDetails(new Map(response.data.map(question => [question.question_id, question])))
-      })
-      .catch(() => { if (!cancelled) setBankQuestionDetails(new Map()) })
-    return () => { cancelled = true }
-  }, [selectedBankId])
-
-  function openOptionsPopover (question, anchorEl) {
-    setOptionsPopover({ question, anchor: anchorEl })
-  }
-
-  function closeOptionsPopover () {
-    setOptionsPopover({ question: null, anchor: null })
-  }
-
-  const selectedBank = useMemo(
-    () => availableBanks.find(bank => String(bank.bank_id) === String(selectedBankId)),
-    [availableBanks, selectedBankId]
-  )
-
-  const bankAttachedQuestions = useMemo(
-    () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
-    [attachedQuestions, selectedBankId]
-  )
-
-  const bankAvailableQuestions = useMemo(
-    () => availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
-    [availableQuestions, selectedBankId]
-  )
+    if (!totalMarksJustSynced) return undefined
+    const timer = window.setTimeout(() => setTotalMarksJustSynced(false), 2500)
+    return () => window.clearTimeout(timer)
+  }, [totalMarksJustSynced])
 
   const totalMarks = useMemo(
     () => attachedQuestions.reduce((total, question) => total + Number(question.marks || 0), 0),
@@ -237,6 +172,18 @@ export default function ExamDetailPage () {
   )
 
   const targetTotalMarks = Number(exam?.total_marks || 0)
+
+  // A prior sync failure can become stale on its own — e.g. the offending
+  // question gets removed and the totals happen to agree again — without
+  // another sync ever running (the add/remove path defers syncing while
+  // draftDirty is already true). Clear the error whenever reality already
+  // matches, rather than leaving a resolved mismatch flagged as failing.
+  useEffect(() => {
+    if (!totalMarksSyncError) return
+    if (Math.abs(totalMarks - targetTotalMarks) < 0.005) {
+      setTotalMarksSyncError('')
+    }
+  }, [totalMarks, targetTotalMarks, totalMarksSyncError])
 
   const finalizationRequirements = useMemo(() => {
     const hasQuestions = attachedQuestions.length > 0
@@ -279,14 +226,9 @@ export default function ExamDetailPage () {
     if (savingMetadata) return false
 
     const title = form.exam_title.trim()
-    const totalMarksValue = Number(form.total_marks || 0)
 
     if (!title) {
       setError('Exam title is required.')
-      return false
-    }
-    if (Number.isNaN(totalMarksValue) || totalMarksValue < 0) {
-      setError('Total marks cannot be negative.')
       return false
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {
@@ -302,7 +244,6 @@ export default function ExamDetailPage () {
       const response = await updateExam(examId, {
         exam_title: title,
         exam_date: form.exam_date || null,
-        total_marks: totalMarksValue,
         instructions: form.instructions || null,
       })
       setExam(response.data)
@@ -322,7 +263,6 @@ export default function ExamDetailPage () {
     setForm({
       exam_title: exam.exam_title || '',
       exam_date: exam.exam_date || '',
-      total_marks: String(exam.total_marks ?? 0),
       instructions: exam.instructions || '',
     })
     setMetadataDirty(false)
@@ -364,54 +304,44 @@ export default function ExamDetailPage () {
     }
   }
 
-  /* --------------------------- bank preview -------------------------- */
-
-  async function handlePreviewBank (bankId, anchorEl) {
-    setPreviewBankId(bankId)
-    setPreviewAnchor(anchorEl)
-    setPreviewLoading(true)
-    setPreviewBank(null)
-    try {
-      const response = await fetchQuestionBank(bankId)
-      setPreviewBank(response.data)
-    } catch (err) {
-      setError(getErrorMessage(err, 'Unable to load question bank preview.'))
-      setPreviewBankId(null)
-    } finally {
-      setPreviewLoading(false)
-    }
-  }
-
-  function closeBankPreview () {
-    setPreviewBankId(null)
-    setPreviewAnchor(null)
-  }
-
   /* ------------------------- question selection ----------------------- */
 
-  // Keeps the exam's total marks matching the sum of attached question
-  // marks automatically, so the instructor doesn't have to manually
-  // re-enter and save it every time a question is added, removed, or
-  // re-marked. The field stays editable — a later manual edit simply
-  // overrides this until the next question change re-syncs it.
+  // Total Marks is a fully autosaved, read-only field — it always mirrors
+  // the sum of attached question marks and is never hand-edited. A failed
+  // sync is surfaced (totalMarksSyncError) with a retry action, since the
+  // field is no longer editable and the user otherwise has no way to
+  // reconcile a stuck mismatch.
   async function syncTotalMarksToQuestions (nextQuestions) {
     if (!isDraft) return
     const nextTotal = nextQuestions.reduce((total, question) => total + Number(question.marks || 0), 0)
-    if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) return
+    if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) {
+      setTotalMarksSyncError('')
+      return
+    }
 
     try {
       const response = await updateExam(examId, { total_marks: nextTotal })
       setExam(response.data)
-      setForm(current => ({ ...current, total_marks: String(response.data.total_marks) }))
-    } catch {
-      // Non-critical: the question change itself already succeeded, and
-      // the finalization requirements will simply keep flagging the
-      // mismatch until the next successful sync or a manual save.
+      setTotalMarksJustSynced(true)
+      setTotalMarksSyncError('')
+    } catch (err) {
+      setTotalMarksSyncError(getErrorMessage(err, 'Unable to sync Total Marks with the attached questions.'))
     }
+  }
+
+  function handleRetryTotalMarksSync () {
+    syncTotalMarksToQuestions(attachedQuestions)
   }
 
   async function handleAddQuestion (question) {
     if (saving) return
+    // If another attached question has an unsaved local mark/mandatory edit
+    // (draftDirty), the sum of "current" marks includes a value that isn't
+    // actually persisted yet. Syncing total_marks against that would push a
+    // total to the server that the per-question marks don't back up, and it
+    // would stay wrong if the user never saves that edit. Defer the sync to
+    // the next successful Save Draft (or auto-generation) in that case.
+    const hadUnsavedEdits = draftDirty
     setSaving(true)
     setError('')
     setSuccess('')
@@ -429,9 +359,47 @@ export default function ExamDetailPage () {
       setAttachedQuestions(nextAttached)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
-      await syncTotalMarksToQuestions(nextAttached)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to add this question.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleAddSelectedQuestions (questionsToAdd) {
+    if (saving || questionsToAdd.length === 0) return false
+    const hadUnsavedEdits = draftDirty
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    let nextNumber = attachedQuestions.reduce(
+      (max, item) => Math.max(max, Number(item.question_number || 0)),
+      0
+    ) + 1
+    const payloadQuestions = questionsToAdd.map(question => {
+      const entry = { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
+      nextNumber += 1
+      return entry
+    })
+
+    try {
+      const response = await bulkAttachExamQuestions(examId, { questions: payloadQuestions })
+      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      setAttachedQuestions(nextAttached)
+      const addedIds = new Set(questionsToAdd.map(question => question.question_id))
+      setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
+      setSuccess(`${questionsToAdd.length} question${questionsToAdd.length === 1 ? '' : 's'} added to the exam.`)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
+      return true
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to add the selected questions.'))
+      return false
     } finally {
       setSaving(false)
     }
@@ -442,6 +410,11 @@ export default function ExamDetailPage () {
 
     if (!window.confirm('Remove this question from the exam draft?')) return
 
+    // Capture before this removal's own setDraftDirty(true) below — this
+    // reflects whether some OTHER attached question already had an unsaved
+    // local mark/mandatory edit, which would make a total-marks sync right
+    // now use figures that aren't actually persisted yet (see handleAddQuestion).
+    const hadUnsavedEdits = draftDirty
     setSaving(true)
     setError('')
     setSuccess('')
@@ -465,7 +438,9 @@ export default function ExamDetailPage () {
       setAttachedQuestions(nextAttached)
       setDraftDirty(true)
       setSuccess('Question removed.')
-      await syncTotalMarksToQuestions(nextAttached)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to remove this question.'))
     } finally {
@@ -489,12 +464,12 @@ export default function ExamDetailPage () {
     setSuccess('')
   }
 
-  function handleReorderWithinBank (nextIdsForBank) {
+  function handleReorderWithinBank (nextIdsForBank, bankId) {
     setAttachedQuestions(current => {
       const bankItemsById = new Map(current.map(question => [question.exam_question_id, question]))
       let cursor = 0
       const merged = current.map(question => {
-        if (String(question.bank_id) !== String(selectedBankId)) return question
+        if (String(question.bank_id) !== String(bankId)) return question
         const nextId = nextIdsForBank[cursor]
         cursor += 1
         return bankItemsById.get(nextId)
@@ -504,12 +479,6 @@ export default function ExamDetailPage () {
     setDraftDirty(true)
     setSuccess('')
   }
-
-  const { handleProps: dragHandleProps, dropProps: dragDropProps, draggedId } = useDragReorder(
-    bankAttachedQuestions,
-    'exam_question_id',
-    handleReorderWithinBank
-  )
 
   async function handleSaveDraft () {
     if (saving) return false
@@ -678,342 +647,54 @@ export default function ExamDetailPage () {
       {success && <p className={styles.success} role="status">{success}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <section className={styles.panel}>
-        <div className={styles.metadataRow}>
-          <label className={styles.metadataField}>
-            Exam Title
-            <input
-              className={styles.input}
-              value={form.exam_title}
-              disabled={!isDraft || savingMetadata}
-              onChange={event => updateField('exam_title', event.target.value)}
-            />
-          </label>
-
-          <label className={styles.metadataField}>
-            Course Offering
-            <InfoTooltip text="The course, section, and term this exam belongs to. Locked after the exam is created — duplicate the exam to build one for a different offering." />
-            <input className={styles.input} value={offeringLabel} disabled readOnly title={offeringLabel} />
-          </label>
-
-          <label className={styles.metadataField}>
-            Exam Date
-            <MiniCalendar
-              value={form.exam_date}
-              onChange={value => updateExamDate(value)}
-              min={tomorrowDate}
-            />
-          </label>
-
-          <label className={styles.metadataField}>
-            Total Marks
-            <input
-              className={styles.input}
-              type="number"
-              min="0"
-              step="0.5"
-              value={form.total_marks}
-              disabled={!isDraft || savingMetadata}
-              onChange={event => updateField('total_marks', event.target.value)}
-            />
-          </label>
-
-          <label className={`${styles.metadataField} ${styles.instructionsField}`}>
-            Instructions
-            <textarea
-              className={styles.input}
-              rows={3}
-              value={form.instructions}
-              disabled={!isDraft || savingMetadata}
-              onChange={event => updateField('instructions', event.target.value)}
-              placeholder="Shown to students on the exam cover page (optional)."
-            />
-          </label>
-
-          <div className={styles.metadataActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={handleCancelMetadata}
-              disabled={!isDraft || savingMetadata || !metadataDirty}
-            >
-              Discard Changes
-            </button>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={handleSaveMetadata}
-              disabled={!isDraft || savingMetadata || !metadataDirty}
-            >
-              {savingMetadata ? 'Saving...' : 'Save'}
-            </button>
-          </div>
-        </div>
-      </section>
+      <ExamMetadataForm
+        form={form}
+        isDraft={isDraft}
+        savingMetadata={savingMetadata}
+        metadataDirty={metadataDirty}
+        totalMarksJustSynced={totalMarksJustSynced}
+        totalMarksSyncError={totalMarksSyncError}
+        targetTotalMarks={targetTotalMarks}
+        tomorrowDate={tomorrowDate}
+        offeringLabel={offeringLabel}
+        onFieldChange={updateField}
+        onDateChange={updateExamDate}
+        onSave={handleSaveMetadata}
+        onCancel={handleCancelMetadata}
+        onRetryTotalMarksSync={handleRetryTotalMarksSync}
+      />
 
       <section className={styles.panel}>
         <ExamParametersPanel examId={examId} examStatus={exam.status} />
       </section>
 
-      {isDraft ? (
-        <section className={styles.panel}>
-          <div className={styles.selectHeaderRow}>
-            <button
-              type="button"
-              className={styles.sectionToggle}
-              onClick={() => setPanelCollapsed(current => !current)}
-              aria-expanded={!panelCollapsed}
-            >
-              <span className={styles.chevron} aria-hidden="true">{panelCollapsed ? '▸' : '▾'}</span>
-              Select Your Questions
-            </button>
-
-            <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectionMode === 'manual'}
-                className={selectionMode === 'manual' ? styles.modeActive : styles.modeButton}
-                onClick={() => setSelectionMode('manual')}
-              >
-                Manual Selection
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectionMode === 'auto'}
-                className={selectionMode === 'auto' ? styles.modeActive : styles.modeButton}
-                onClick={() => setSelectionMode('auto')}
-              >
-                Generate Variants
-              </button>
-            </div>
-
-            <div className={styles.bankPicker}>
-              {availableBanks.length === 0 ? (
-                <button
-                  type="button"
-                  className={styles.previewLink}
-                  onClick={() => navigate(`/courses/${exam.course_id}/banks?offeringId=${exam.offering_id}`)}
-                >
-                  No question banks assigned — manage banks
-                </button>
-              ) : (
-                <QuestionBankSelect
-                  banks={availableBanks}
-                  value={selectedBankId}
-                  onChange={handleBankSelectionChange}
-                  onPreview={handlePreviewBank}
-                />
-              )}
-            </div>
-          </div>
-
-          {!panelCollapsed && (selectionMode === 'manual' ? (
-            <>
-              <div className={styles.tableToolbar}>
-                <div className={styles.tableHeadingRow}>
-                  <h3 className={styles.tableHeading}>
-                    {selectedBank ? selectedBank.bank_name : 'Available Questions'}
-                  </h3>
-                  {selectedBank && (
-                    <>
-                      <IconButton
-                        icon="edit"
-                        label="Edit this question bank"
-                        onClick={() => navigate(`/banks/${selectedBank.bank_id}`)}
-                      />
-                      <span className={styles.muted}>Click to edit this bank</span>
-                    </>
-                  )}
-                </div>
-                <div className={styles.tableToolbarActions}>
-                  <span className={styles.tableMeta}>
-                    {attachedQuestions.length} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
-                    {draftDirty ? 'Unsaved changes' : 'Saved'}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={handleSaveDraft}
-                    disabled={saving || !draftDirty}
-                  >
-                    {saving ? 'Saving...' : 'Save Draft'}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.primary}
-                    onClick={handleOpenFinalizePreview}
-                    disabled={saving || finalizing || !canFinalize}
-                  >
-                    Finalize Exam
-                  </button>
-                </div>
-              </div>
-
-              {questionsLoading ? (
-                <p className={styles.muted}>Loading questions...</p>
-              ) : !selectedBankId ? (
-                <p className={styles.muted}>Choose a question bank above to see its questions.</p>
-              ) : (
-                  <div className={styles.tableWrap}>
-                    <table className={styles.questionTable}>
-                      <thead>
-                        <tr>
-                          {[
-                            ['order', ''],
-                            ['question', 'Question'],
-                            ['difficulty', 'Difficulty'],
-                            ['topic', 'Topic'],
-                            ['options', 'Options'],
-                            ['marks', 'Marks'],
-                            ['mandatory', 'Mandatory'],
-                            ['actions', ''],
-                          ].map(([key, label]) => (
-                            <th key={key} style={columnStyle(key)}>
-                              {label}
-                              <span
-                                className={styles.resizeHandle}
-                                {...resizeHandleProps(key, DEFAULT_QUESTION_COLUMN_WIDTHS[key])}
-                              />
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {bankAttachedQuestions.map(question => (
-                          <tr
-                            key={question.exam_question_id}
-                            className={draggedId === question.exam_question_id ? styles.dragging : ''}
-                            {...dragDropProps(question)}
-                          >
-                            <td style={columnStyle('order')}>
-                              <span className={styles.dragHandle} title="Drag to reorder" {...dragHandleProps(question)}>
-                                <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
-                                  <circle cx="2.5" cy="2.5" r="1.5" />
-                                  <circle cx="7.5" cy="2.5" r="1.5" />
-                                  <circle cx="2.5" cy="8" r="1.5" />
-                                  <circle cx="7.5" cy="8" r="1.5" />
-                                  <circle cx="2.5" cy="13.5" r="1.5" />
-                                  <circle cx="7.5" cy="13.5" r="1.5" />
-                                </svg>
-                                {question.question_number}
-                              </span>
-                            </td>
-                            <td style={columnStyle('question')}>{question.question_text}</td>
-                            <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>
-                            <td style={columnStyle('topic')}>{question.topic || '—'}</td>
-                            <td style={columnStyle('options')}>
-                              <button
-                                type="button"
-                                className={styles.optionsButton}
-                                onClick={event => openOptionsPopover(question, event.currentTarget)}
-                              >
-                                {question.answer_options?.length ?? '—'} options
-                              </button>
-                            </td>
-                            <td style={columnStyle('marks')}>
-                              <input
-                                type="number"
-                                min="0.5"
-                                step="0.5"
-                                className={styles.marksInput}
-                                value={question.marks}
-                                onChange={event => updateLocalMarks(question.exam_question_id, event.target.value)}
-                              />
-                            </td>
-                            <td style={columnStyle('mandatory')}>
-                              <input
-                                type="checkbox"
-                                checked={Boolean(question.is_mandatory)}
-                                onChange={event => updateLocalMandatory(question.exam_question_id, event.target.checked)}
-                              />
-                            </td>
-                            <td style={columnStyle('actions')}>
-                              <IconButton
-                                icon="edit"
-                                label="View in question bank"
-                                onClick={() => navigate(`/banks/${question.bank_id}?question=${question.question_id}`)}
-                              />
-                              <IconButton icon="remove" label="Remove" danger onClick={() => handleRemoveQuestion(question.exam_question_id)} />
-                            </td>
-                          </tr>
-                        ))}
-
-                        {bankAvailableQuestions.map(question => (
-                          <tr key={question.question_id} className={styles.availableRow}>
-                            <td style={columnStyle('order')}>
-                              <button
-                                type="button"
-                                className={styles.addButton}
-                                aria-label={`Add ${question.question_text}`}
-                                onClick={() => handleAddQuestion(question)}
-                                disabled={saving}
-                              >
-                                +
-                              </button>
-                            </td>
-                            <td style={columnStyle('question')}>{question.question_text}</td>
-                            <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>
-                            <td style={columnStyle('topic')}>{question.topic || '—'}</td>
-                            <td style={columnStyle('options')}>
-                              <button
-                                type="button"
-                                className={styles.optionsButton}
-                                onClick={event => openOptionsPopover(question, event.currentTarget)}
-                              >
-                                {question.option_count ?? '—'} options
-                              </button>
-                            </td>
-                            <td style={columnStyle('marks')}>—</td>
-                            <td style={columnStyle('mandatory')}>—</td>
-                            <td style={columnStyle('actions')} />
-                          </tr>
-                        ))}
-
-                        {bankAttachedQuestions.length === 0 && bankAvailableQuestions.length === 0 && (
-                          <tr>
-                            <td colSpan={8} className={styles.emptyCell}>No questions in this bank.</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-              )}
-
-              <div className={styles.finalizationRequirements} aria-labelledby="finalization-requirements-heading">
-                <div className={styles.requirementsHeader}>
-                  <h3 id="finalization-requirements-heading">Finalization requirements</h3>
-                </div>
-                <ul>
-                  {finalizationRequirements.map(requirement => (
-                    <li
-                      key={requirement.key}
-                      className={requirement.met ? styles.requirementMet : styles.requirementMissing}
-                    >
-                      <span aria-hidden="true">{requirement.met ? '✓' : '!'}</span>
-                      {requirement.label}
-                    </li>
-                  ))}
-                </ul>
-                {!canFinalize && <p>Complete requirements before finalizing.</p>}
-              </div>
-            </>
-          ) : (
-            <ExamAutoGenerationPanel
-              examId={examId}
-              offeringId={exam.offering_id}
-              selectedBankId={selectedBankId}
-              availableQuestions={availableQuestions}
-              attachedQuestions={attachedQuestions}
-              onGenerated={handleAutoGenerated}
-              onError={setError}
-              targetTotalMarks={targetTotalMarks}
-              disabled={saving}
-            />
-          ))}
-        </section>
-      ) : null}
+      {isDraft && (
+        <ExamQuestionSelectionPanel
+          examId={examId}
+          courseId={exam.course_id}
+          offeringId={exam.offering_id}
+          attachedQuestions={attachedQuestions}
+          availableQuestions={availableQuestions}
+          questionsLoading={questionsLoading}
+          saving={saving}
+          finalizing={finalizing}
+          draftDirty={draftDirty}
+          targetTotalMarks={targetTotalMarks}
+          totalMarks={totalMarks}
+          finalizationRequirements={finalizationRequirements}
+          canFinalize={canFinalize}
+          onAddQuestion={handleAddQuestion}
+          onAddSelectedQuestions={handleAddSelectedQuestions}
+          onRemoveQuestion={handleRemoveQuestion}
+          onUpdateMarks={updateLocalMarks}
+          onUpdateMandatory={updateLocalMandatory}
+          onReorderWithinBank={handleReorderWithinBank}
+          onSaveDraft={handleSaveDraft}
+          onOpenFinalizePreview={handleOpenFinalizePreview}
+          onAutoGenerated={handleAutoGenerated}
+          onError={setError}
+        />
+      )}
 
       {!isDraft && (
         <section className={styles.panel}>
@@ -1022,138 +703,18 @@ export default function ExamDetailPage () {
       )}
 
       {showFinalizePreview && (
-        <Modal
+        <FinalizeExamModal
           open={showFinalizePreview}
+          attachedQuestions={attachedQuestions}
+          totalMarks={totalMarks}
+          targetTotalMarks={targetTotalMarks}
+          finalizeAcknowledged={finalizeAcknowledged}
+          finalizing={finalizing}
           onClose={handleCloseFinalizePreview}
-          title="Finalize Exam"
-          footer={(
-            <>
-              <button type="button" className={styles.secondary} onClick={handleCloseFinalizePreview} disabled={finalizing}>
-                Back to Editing
-              </button>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={handleFinalizeExam}
-                disabled={finalizing || !finalizeAcknowledged}
-              >
-                {finalizing ? 'Finalizing...' : 'Finalize Exam'}
-              </button>
-            </>
-          )}
-        >
-          <p>
-            <strong>{attachedQuestions.length}</strong> questions, <strong>{totalMarks}</strong> / {targetTotalMarks} marks.
-          </p>
-
-          <ol className={styles.previewQuestionList}>
-            {attachedQuestions.map(question => (
-              <li key={question.exam_question_id}>
-                <div className={styles.previewQuestionHeading}>
-                  <strong>{question.question_number}. {question.question_text}</strong>
-                  <span>{Number(question.marks)} marks</span>
-                </div>
-                <p>
-                  {[question.difficulty, question.topic].filter(Boolean).join(' · ') || 'No question metadata'}
-                  {question.is_mandatory ? ' · Mandatory' : ''}
-                </p>
-                {question.answer_options?.length > 0 && (
-                  <ol className={styles.previewOptions}>
-                    {question.answer_options.map((option, index) => (
-                      <li key={`${question.exam_question_id}-${index}`}>
-                        <span>{String.fromCharCode(65 + index)}.</span> {option}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </li>
-            ))}
-          </ol>
-
-          <p>Finalizing is permanent: questions, order, and marks will be locked.</p>
-          <label className={styles.acknowledgement}>
-            <input
-              type="checkbox"
-              checked={finalizeAcknowledged}
-              onChange={event => setFinalizeAcknowledged(event.target.checked)}
-              disabled={finalizing}
-            />
-            I reviewed this exam and understand that structural editing will be locked.
-          </label>
-        </Modal>
+          onFinalize={handleFinalizeExam}
+          onAcknowledgeChange={setFinalizeAcknowledged}
+        />
       )}
-
-      <PopoverCard
-        open={previewBankId !== null}
-        onClose={closeBankPreview}
-        anchorEl={previewAnchor}
-      >
-        <div className={styles.bankPreview}>
-          <div className={styles.optionsPopoverHeader}>
-            <h3>{previewBank?.bank_name || 'Question Bank Preview'}</h3>
-            <button
-              type="button"
-              className={styles.optionsPopoverClose}
-              aria-label="Close"
-              onClick={closeBankPreview}
-            >
-              ×
-            </button>
-          </div>
-          {previewLoading ? (
-            <p className={styles.muted}>Loading preview...</p>
-          ) : previewBank ? (
-            <>
-              <p>{previewBank.description || 'No description provided.'}</p>
-              <p className={styles.muted}>{previewBank.question_count} questions</p>
-              {previewBank.topics?.length > 0 && <p>Topics: {previewBank.topics.join(', ')}</p>}
-              {previewBank.learning_outcomes?.length > 0 && (
-                <p>Learning outcomes: {previewBank.learning_outcomes.join(', ')}</p>
-              )}
-            </>
-          ) : null}
-        </div>
-      </PopoverCard>
-
-      <PopoverCard
-        open={Boolean(optionsPopover.question)}
-        onClose={closeOptionsPopover}
-        anchorEl={optionsPopover.anchor}
-      >
-        {optionsPopover.question && (() => {
-          const detail = bankQuestionDetails.get(optionsPopover.question.question_id)
-          return (
-            <div className={styles.optionsPopover}>
-              <div className={styles.optionsPopoverHeader}>
-                <h3>{optionsPopover.question.question_text}</h3>
-                <button
-                  type="button"
-                  className={styles.optionsPopoverClose}
-                  aria-label="Close"
-                  onClick={closeOptionsPopover}
-                >
-                  ×
-                </button>
-              </div>
-              {!detail ? (
-                <p className={styles.muted}>Loading answer choices...</p>
-              ) : (
-                <ol className={styles.optionsPopoverList}>
-                  {detail.answer_options.map(option => (
-                    <li
-                      key={option.answer_option_id}
-                      className={option.is_correct ? styles.optionCorrect : undefined}
-                    >
-                      <span className={styles.optionLabel}>{option.default_label}.</span> {option.option_text}
-                      {option.is_correct && <span className={styles.optionCorrectTag}>Correct</span>}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          )
-        })()}
-      </PopoverCard>
     </div>
   )
 }

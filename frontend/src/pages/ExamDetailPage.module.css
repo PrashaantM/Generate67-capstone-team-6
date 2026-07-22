@@ -144,6 +144,41 @@
   background: var(--surface-2);
 }
 
+.totalMarksDisplay {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.totalMarksSyncError {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.retryLink {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--red);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.autoSavedTag {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--green);
+  background: var(--green-light);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.5rem;
+}
+
 /* ---- metadata row ---- */
 
 .metadataRow {
@@ -461,8 +496,31 @@
   opacity: 0.5;
 }
 
+.dragOverBefore {
+  box-shadow: inset 0 2px 0 0 var(--primary);
+}
+
+.dragOverAfter {
+  box-shadow: inset 0 -2px 0 0 var(--primary);
+}
+
 .availableRow {
   background: var(--surface-2);
+}
+
+.availableSelectCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.selectAllLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .addButton {
