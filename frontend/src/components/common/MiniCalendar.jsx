@@ -15,7 +15,6 @@ function parseDate (value) {
   if (!value) return null
   const [year, month, day] = value.split('-').map(Number)
   if (!year || !month || !day) return null
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null
   const date = new Date(year, month - 1, day)
   if (Number.isNaN(date.getTime())) return null
   // JS silently rolls out-of-range components into the next month/year

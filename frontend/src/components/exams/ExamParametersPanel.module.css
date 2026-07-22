@@ -167,7 +167,7 @@
   flex: 0 0 auto;
 }
 
-.quadrantActions .btnWarning {
+.quadrantActions .actionWithInfo > button.btnWarning {
   border-color: var(--amber);
   background: var(--amber-light);
   color: var(--amber);

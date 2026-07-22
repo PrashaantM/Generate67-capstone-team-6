@@ -306,6 +306,16 @@ _ALLOWED_STATUS_ONLY_TRANSITIONS = {
     "analytics_available": {"archived"},
 }
 
+#: Audit-log action for a status a PATCH can move an exam to. Statuses not
+#: listed here (draft, analytics_available — the latter only ever reached
+#: automatically via a results upload, never through this endpoint) log no
+#: status-specific entry.
+_STATUS_AUDIT_ACTIONS = {
+    "archived": "exam.archive",
+    "finalized": "exam.finalize",
+    "completed": "exam.complete",
+}
+
 
 def _validate_exam_update_lifecycle(
     existing_exam: dict,
@@ -832,30 +842,11 @@ async def update_exam(
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
 
-    if "status" in fields_set and exam_update.status == "archived":
+    status_audit_action = _STATUS_AUDIT_ACTIONS.get(exam_update.status) if "status" in fields_set else None
+    if status_audit_action:
         await write_audit_log(
             db,
-            action="exam.archive",
-            success=True,
-            actor_user_id=user_id,
-            target_type="exam",
-            target_id=row["exam_id"],
-            target_label=row["exam_title"],
-        )
-    elif "status" in fields_set and exam_update.status == "finalized":
-        await write_audit_log(
-            db,
-            action="exam.finalize",
-            success=True,
-            actor_user_id=user_id,
-            target_type="exam",
-            target_id=row["exam_id"],
-            target_label=row["exam_title"],
-        )
-    elif "status" in fields_set and exam_update.status == "completed":
-        await write_audit_log(
-            db,
-            action="exam.complete",
+            action=status_audit_action,
             success=True,
             actor_user_id=user_id,
             target_type="exam",
