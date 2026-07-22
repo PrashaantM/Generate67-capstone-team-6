@@ -88,8 +88,11 @@ export default function ExamListView () {
 
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [contextMenu, setContextMenu] = useState(null)
-  const dragRef = useRef({ dragging: false, anchorIndex: null, moved: false })
-  const lastClickIndexRef = useRef(null)
+  const dragRef = useRef({ dragging: false, moved: false })
+  // Shared anchor for range selection -- kept in sync across drag-select,
+  // Ctrl/Cmd-click, and Shift-click so they don't disagree about where a
+  // range starts.
+  const anchorIndexRef = useRef(null)
 
   const courseOptions = useMemo(() => {
     const byCourse = new Map()
@@ -182,6 +185,7 @@ export default function ExamListView () {
       setLoading(false)
     }
     setSelectedIds(new Set())
+    anchorIndexRef.current = null
   }
 
   useEffect(() => {
@@ -198,6 +202,7 @@ export default function ExamListView () {
   // Selection is scoped to the current filter view -- re-scoping invalidates it.
   useEffect(() => {
     setSelectedIds(new Set())
+    anchorIndexRef.current = null
   }, [statusFilter, courseFilter, searchTerm, pinnedStatus])
 
   useEffect(() => {
@@ -205,7 +210,10 @@ export default function ExamListView () {
       dragRef.current.dragging = false
     }
     function handleKeyDown (event) {
-      if (event.key === 'Escape') setSelectedIds(new Set())
+      if (event.key === 'Escape') {
+        setSelectedIds(new Set())
+        anchorIndexRef.current = null
+      }
     }
     document.addEventListener('mouseup', handleMouseUp)
     document.addEventListener('keydown', handleKeyDown)
@@ -217,13 +225,14 @@ export default function ExamListView () {
 
   function handleRowMouseDown (event, index) {
     if (event.button !== 0) return
-    dragRef.current = { dragging: true, anchorIndex: index, moved: false }
+    dragRef.current = { dragging: true, moved: false }
+    anchorIndexRef.current = index
   }
 
   function handleRowMouseEnter (index) {
     if (!dragRef.current.dragging) return
     dragRef.current.moved = true
-    const [start, end] = [dragRef.current.anchorIndex, index].sort((a, b) => a - b)
+    const [start, end] = [anchorIndexRef.current, index].sort((a, b) => a - b)
     setSelectedIds(new Set(sortedExams.slice(start, end + 1).map(exam => exam.exam_id)))
   }
 
@@ -233,9 +242,14 @@ export default function ExamListView () {
       return
     }
 
-    if (event.shiftKey && lastClickIndexRef.current != null) {
-      const [start, end] = [lastClickIndexRef.current, index].sort((a, b) => a - b)
+    if (event.shiftKey) {
+      // No prior anchor (e.g. a cold-start Shift-click) selects just this
+      // row and plants the anchor here, instead of falling through to
+      // navigation.
+      const anchor = anchorIndexRef.current ?? index
+      const [start, end] = [anchor, index].sort((a, b) => a - b)
       setSelectedIds(new Set(sortedExams.slice(start, end + 1).map(item => item.exam_id)))
+      anchorIndexRef.current = anchor
       return
     }
 
@@ -246,7 +260,7 @@ export default function ExamListView () {
         else next.add(exam.exam_id)
         return next
       })
-      lastClickIndexRef.current = index
+      anchorIndexRef.current = index
       return
     }
 
@@ -255,7 +269,7 @@ export default function ExamListView () {
       // of navigating -- click-and-drag (or Ctrl/Shift-click) to select,
       // then use the selection toolbar or right-click menu to act on it.
       setSelectedIds(new Set())
-      lastClickIndexRef.current = null
+      anchorIndexRef.current = null
       return
     }
 
@@ -265,7 +279,7 @@ export default function ExamListView () {
   function handleRowContextMenu (event, exam, index) {
     event.preventDefault()
     setSelectedIds(current => (current.has(exam.exam_id) ? current : new Set([exam.exam_id])))
-    lastClickIndexRef.current = index
+    anchorIndexRef.current = index
     setContextMenu({ x: event.clientX, y: event.clientY })
   }
 
@@ -278,22 +292,26 @@ export default function ExamListView () {
     setSuccess('')
     setContextMenu(null)
 
-    let failureCount = 0
+    const failedExams = []
     for (const exam of targets) {
       try {
         // eslint-disable-next-line no-await-in-loop
         await actionFn(exam)
       } catch {
-        failureCount += 1
+        failedExams.push(exam)
       }
     }
 
-    const succeeded = targets.length - failureCount
+    const succeeded = targets.length - failedExams.length
     setSaving(false)
     await loadExams()
 
-    if (failureCount > 0) {
-      setError(`${successVerb} ${succeeded} of ${targets.length} exam(s); ${failureCount} failed.`)
+    if (failedExams.length > 0) {
+      // Keep the failed exams selected (loadExams clears the selection) so
+      // the user can see exactly which ones need a retry.
+      setSelectedIds(new Set(failedExams.map(exam => exam.exam_id)))
+      const names = failedExams.map(exam => exam.exam_title).join(', ')
+      setError(`${successVerb} ${succeeded} of ${targets.length} exam(s); failed: ${names}.`)
     } else {
       setSuccess(`${successVerb} ${succeeded} exam(s).`)
     }
@@ -329,6 +347,7 @@ export default function ExamListView () {
   function clearSelection () {
     setSelectedIds(new Set())
     setContextMenu(null)
+    anchorIndexRef.current = null
   }
 
   function handleUploadResults (exam) {

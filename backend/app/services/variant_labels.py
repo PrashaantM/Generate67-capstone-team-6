@@ -40,3 +40,19 @@ def format_variant_display_label(
     if version_number is not None:
         return f"V{version_number}"
     return f"Variant {variant_label}"
+
+
+_VARIANT_ROWS_SQL = """
+    SELECT variant_id, variant_label, generated_at
+    FROM exam_variant
+    WHERE exam_id = $1
+"""
+
+
+async def fetch_variant_version_map(db: Any, exam_id: int) -> dict[int, int | None]:
+    """Map variant_id -> sequential version_number (V2, V3, ...) for an exam."""
+    rows = await db.fetch(_VARIANT_ROWS_SQL, exam_id)
+    return {
+        row["variant_id"]: row["version_number"]
+        for row in attach_sequential_version_numbers(rows)
+    }

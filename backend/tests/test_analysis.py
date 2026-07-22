@@ -123,12 +123,23 @@ def get_similarity(
     client,
     rows=None,
     exam_row={"exam_id": 1},
+    version_rows=None,
     role: str = "instructor",
 ):
-    mock_db = make_mock_db(
-        fetchrow_return=exam_row,
-        fetch_return=rows if rows is not None else [],
-    )
+    rows = rows if rows is not None else []
+    version_rows = version_rows if version_rows is not None else []
+
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        # The variant-version-map query selects generated_at; the
+        # similarity query doesn't, so this distinguishes the two calls.
+        if "generated_at" in query:
+            return version_rows
+        return rows
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = exam_row
 
     with db_override(mock_db):
         response = client.get(

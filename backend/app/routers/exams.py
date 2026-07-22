@@ -31,7 +31,7 @@ from app.services.variant_generation import (
     VariantRegenerationBlockedError,
     generate_variants_for_exam,
 )
-from app.services.variant_labels import attach_sequential_version_numbers
+from app.services.variant_labels import attach_sequential_version_numbers, fetch_variant_version_map
 from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/exams", tags=["exams"])
@@ -944,13 +944,14 @@ async def unarchive_exam(
     try:
         async with db.transaction():
             existing_exam = await _require_owned_exam_locked(db, exam_id, current_user)
-            _ensure_exam_course_is_active(existing_exam)
 
             if existing_exam["status"] != "archived":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Only archived exams can be unarchived",
                 )
+
+            _ensure_exam_course_is_active(existing_exam)
 
             restored_status = existing_exam["previous_status"] or "draft"
 
@@ -1315,14 +1316,6 @@ async def list_exam_variants(
     return attach_sequential_version_numbers(rows)
 
 
-async def _fetch_variant_version_map(db, exam_id: int) -> dict[int, int | None]:
-    rows = await db.fetch(_VARIANT_SELECT, exam_id)
-    return {
-        row["variant_id"]: row["version_number"]
-        for row in attach_sequential_version_numbers(rows)
-    }
-
-
 @router.get(
     "/{exam_id}/variants/{variant_id}",
     response_model=VariantDetailResponse,
@@ -1350,7 +1343,7 @@ async def get_exam_variant_detail(
         )
 
     rows = await db.fetch(_VARIANT_DETAIL_ROWS_SELECT, variant_id)
-    version_by_id = await _fetch_variant_version_map(db, exam_id)
+    version_by_id = await fetch_variant_version_map(db, exam_id)
 
     questions: list[dict] = []
     by_number: dict[int, dict] = {}
@@ -1418,7 +1411,7 @@ async def get_variant_answer_key(
                 detail="Variant has no questions",
             )
 
-        version_by_id = await _fetch_variant_version_map(db, exam_id)
+        version_by_id = await fetch_variant_version_map(db, exam_id)
 
     questions_by_number: dict[int, dict] = {}
     issues: list[dict] = []

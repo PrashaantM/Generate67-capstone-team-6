@@ -32,7 +32,7 @@ from reportlab.lib import colors
 
 from app.auth_utils import get_current_user
 from app.database import get_db
-from app.services.variant_labels import attach_sequential_version_numbers, format_variant_display_label
+from app.services.variant_labels import fetch_variant_version_map, format_variant_display_label
 
 router = APIRouter(prefix="/exports", tags=["exports"])
 
@@ -55,12 +55,6 @@ _VARIANT_META_SQL = """
     WHERE ev.variant_id = $1
       AND e.exam_id     = $2
       AND e.created_by_user_id = $3
-"""
-
-_EXAM_VARIANT_LABELS_SQL = """
-    SELECT variant_id, variant_label, generated_at
-    FROM exam_variant
-    WHERE exam_id = $1
 """
 
 _VARIANT_QUESTIONS_SQL = """
@@ -97,11 +91,7 @@ async def _load_variant_data(
     # The raw variant_label (e.g. a strategy-generated code) doesn't match
     # the sequential V2/V3 labeling the UI shows for the same variant, so
     # the export re-derives the same display label the UI uses.
-    variant_label_rows = await db.fetch(_EXAM_VARIANT_LABELS_SQL, exam_id)
-    version_by_id = {
-        row["variant_id"]: row["version_number"]
-        for row in attach_sequential_version_numbers(variant_label_rows)
-    }
+    version_by_id = await fetch_variant_version_map(db, exam_id)
 
     meta = dict(meta_row)
     meta["display_label"] = format_variant_display_label(
