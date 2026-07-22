@@ -54,6 +54,19 @@ async function openEditing () {
 async function loadPreset (name) {
   fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name}`) }))
+  fireEvent.click(screen.getByRole('button', { name: 'Load this preset' }))
+}
+
+const BLANK_PRESET = {
+  preset_id: 7,
+  name: 'My Preset',
+  configuration: {
+    number_of_versions: '',
+    questions_per_exam: '',
+    shuffle_strategy: 'both',
+    randomization_seed: null,
+    difficulty_distribution: { easy: '', medium: '', hard: '' },
+  },
 }
 
 describe('ExamParametersPanel difficulty distribution', () => {
@@ -221,35 +234,45 @@ describe('ExamParametersPanel Versions / Questions per exam', () => {
     expect(questionsInput).toHaveValue(null)
   })
 
-  it('disables Confirm and Save while Versions or Questions per exam is blank', async () => {
+  it('disables Save Preset while Versions or Questions per exam is blank', async () => {
     await openEditing()
     const versionsInput = screen.getByLabelText('Versions')
 
     fireEvent.change(versionsInput, { target: { value: '' } })
 
     expect(screen.getByText('Versions and Questions per exam are required.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Confirm and Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
   })
 })
 
 describe('ExamParametersPanel presets', () => {
-  it('lists built-in presets by plain name with no question count', async () => {
+  it('lists saved presets by name with a values summary', async () => {
+    fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
     await openEditing()
     fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
 
     const options = await screen.findAllByRole('option')
     const labels = options.map((option) => option.textContent)
 
-    expect(labels.some((label) => label.startsWith('Quiz'))).toBe(true)
-    expect(labels.some((label) => label.startsWith('Midterm'))).toBe(true)
-    expect(labels.some((label) => label.startsWith('Final'))).toBe(true)
-    expect(labels.some((label) => /\d/.test(label))).toBe(false)
+    expect(labels.some((label) => label.startsWith('My Preset'))).toBe(true)
   })
 
-  it('loads a built-in preset with every field blank', async () => {
+  it("previews a preset's values before loading it into the draft", async () => {
+    fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
+    await openEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(await screen.findByRole('option', { name: /My Preset/ }))
+
+    expect(screen.getByRole('button', { name: 'Load this preset' })).toBeInTheDocument()
+    // Selecting a preset for preview must not touch the draft form yet.
+    expect(screen.getByLabelText('Versions')).toHaveValue(BASE_CONFIG.number_of_versions)
+  })
+
+  it('loads a preset into the draft once "Load this preset" is confirmed', async () => {
+    fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
     await openEditing()
 
-    await loadPreset('Quiz')
+    await loadPreset('My Preset')
 
     expect(screen.getByLabelText('Versions')).toHaveValue(null)
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
@@ -269,9 +292,10 @@ describe('ExamParametersPanel presets', () => {
   })
 
   it('reverts fields to the saved config when Cancel is clicked after loading a preset', async () => {
+    fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
     await openEditing()
 
-    await loadPreset('Quiz')
+    await loadPreset('My Preset')
     expect(screen.getByLabelText('Versions')).toHaveValue(null)
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -292,14 +316,6 @@ describe('ExamParametersPanel presets', () => {
 
     expect(deleteExamPreset).toHaveBeenCalledWith(7)
   })
-
-  it('does not offer a delete affordance for built-in presets', async () => {
-    await openEditing()
-    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
-    await screen.findByRole('option', { name: /Quiz/ })
-
-    expect(screen.queryByRole('button', { name: 'Delete Quiz' })).not.toBeInTheDocument()
-  })
 })
 
 describe('ExamParametersPanel View Presets popup', () => {
@@ -311,7 +327,7 @@ describe('ExamParametersPanel View Presets popup', () => {
     expect(screen.getByRole('button', { name: 'View Presets' })).toBeInTheDocument()
   })
 
-  it('lists every built-in and saved preset with a summary when opened', async () => {
+  it('lists every saved preset with a summary when opened', async () => {
     fetchExamPresets.mockResolvedValue({
       data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }],
     })
@@ -321,9 +337,6 @@ describe('ExamParametersPanel View Presets popup', () => {
 
     await screen.findByRole('heading', { name: 'All Presets' })
     const popover = within(screen.getByRole('dialog'))
-    expect(popover.getByText('Quiz')).toBeInTheDocument()
-    expect(popover.getByText('Midterm')).toBeInTheDocument()
-    expect(popover.getByText('Final')).toBeInTheDocument()
     expect(popover.getByText('My Preset')).toBeInTheDocument()
     expect(popover.getByText('1 version · 10 questions · easy 3 · medium 5 · hard 2')).toBeInTheDocument()
   })
@@ -345,24 +358,46 @@ describe('ExamParametersPanel action feedback', () => {
     patchExamConstructionConfig.mockRejectedValueOnce(new Error('boom'))
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm and Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to save exam parameters.')
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument(), { timeout: 2000 })
   })
 })
 
-describe('ExamParametersPanel preset saving', () => {
-  it('shows a success message even if the follow-up preset list refresh fails', async () => {
+describe('ExamParametersPanel Save Preset', () => {
+  it('saves exam parameters and creates a preset from the same values in one click', async () => {
     createExamPreset.mockResolvedValue({ data: { preset_id: 1, name: 'My Preset', configuration: BASE_CONFIG } })
-    fetchExamPresets.mockResolvedValueOnce({ data: [] }).mockRejectedValueOnce(new Error('network blip'))
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
 
-    await waitFor(() => expect(createExamPreset).toHaveBeenCalled())
-    expect(await screen.findByText('Preset saved.')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
+    await waitFor(() => expect(createExamPreset).toHaveBeenCalledWith({
+      name: 'My Preset',
+      configuration: BASE_CONFIG,
+    }))
+    expect(await screen.findByText('Parameters saved and preset created.')).toBeInTheDocument()
+  })
+
+  it('still reports the exam save as successful if creating the preset fails', async () => {
+    createExamPreset.mockRejectedValue(new Error('boom'))
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
+    expect(await screen.findByText('Parameters saved, but the preset could not be created.')).toBeInTheDocument()
+  })
+
+  it('skips preset creation when the preset name prompt is left blank', async () => {
+    vi.stubGlobal('prompt', vi.fn(() => ''))
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
+    expect(createExamPreset).not.toHaveBeenCalled()
   })
 })
 

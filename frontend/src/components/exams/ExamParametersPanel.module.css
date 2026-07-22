@@ -39,31 +39,6 @@
 .form { display: grid; gap: 12px; }
 .form label, .form fieldset { display: flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 13px; }
 
-.formRow {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.formRow label {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.formRow input,
-.formRow select {
-  width: 100%;
-  max-width: none;
-}
-
-@media (max-width: 900px) {
-  .formRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 520px) {
-  .formRow { grid-template-columns: 1fr; }
-}
 .form legend { display: flex; align-items: center; }
 .form input[type='number'], .form input:not([type]) { max-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .form fieldset { flex-wrap: wrap; border: 1px solid var(--border); padding: 10px; }
@@ -103,6 +78,91 @@
   font-size: 11px;
   font-weight: 700;
 }
+
+/* Four consistently-styled boxes: Versions/Questions, Difficulty
+   distribution, Shuffle/Seed, and the save/cancel actions, so the editable
+   form reads as one balanced 2x2 layout instead of a long vertical stack. */
+.paramGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.quadrant {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 12px 14px;
+  height: 100%;
+}
+
+.quadrantTitle {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.quadrant label {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.paramGrid .quadrant input,
+.paramGrid .quadrant select {
+  width: 100%;
+  max-width: none;
+}
+
+.form .quadrantFieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  flex-wrap: nowrap;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quadrantFieldset legend {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.quadrantActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quadrantActions .actionWithInfo {
+  display: flex;
+  width: 100%;
+}
+
+.quadrantActions .actionWithInfo > button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.quadrantActions .actionWithInfo > span {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 720px) {
+  .paramGrid { grid-template-columns: 1fr; }
+}
+
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions button, .actions select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 .actionWithInfo { display: inline-flex; align-items: center; gap: 2px; }
@@ -226,7 +286,8 @@
   font-size: 12px;
 }
 
-.presetsPopoverRow {
+.presetsPopoverRowMain {
+  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -243,7 +304,7 @@
   border: none;
   background: transparent;
   padding: 4px 6px;
-  margin: -4px -6px;
+  margin: -4px 0 -4px -6px;
   text-align: left;
   cursor: pointer;
   border-radius: 4px;
@@ -254,6 +315,8 @@
   background: var(--surface-hover);
 }
 
+/* Trash icon only appears while hovering (or keyboard-focusing) this
+   preset's row, so the list reads cleanly at rest. */
 .presetsPopoverDelete {
   flex: 0 0 auto;
   border: 1px solid var(--border);
@@ -263,9 +326,66 @@
   cursor: pointer;
   font-size: 13px;
   line-height: 1;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.presetsPopoverRowMain:hover .presetsPopoverDelete,
+.presetsPopoverRowMain:focus-within .presetsPopoverDelete {
+  opacity: 1;
 }
 
 .presetsPopoverDelete:hover {
   background: var(--red-light);
   border-color: var(--red);
+}
+
+/* Expanded detail view shown after selecting a preset, before it's
+   actually loaded into the draft — lets the instructor confirm the values
+   before overwriting the form. */
+.presetPreview {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.presetPreviewList {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.presetPreviewList div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.presetPreviewList dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.presetPreviewList dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.presetPreviewLoad {
+  align-self: flex-start;
+  border: 1px solid var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
 }
