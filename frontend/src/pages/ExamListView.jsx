@@ -88,6 +88,11 @@ export default function ExamListView () {
 
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [contextMenu, setContextMenu] = useState(null)
+  // Mirrors `saving` for a synchronous reentrancy check -- `saving` is React
+  // state, so a second bulk action triggered in the same tick (before the
+  // re-render that disables the toolbar/menu lands) would still read the
+  // stale `false` from closure. The ref is updated immediately instead.
+  const savingRef = useRef(false)
   const dragRef = useRef({ dragging: false, moved: false })
   // Shared anchor for range selection -- kept in sync across drag-select,
   // Ctrl/Cmd-click, and Shift-click so they don't disagree about where a
@@ -164,7 +169,9 @@ export default function ExamListView () {
     [selectedExams]
   )
   const unarchivableSelected = useMemo(
-    () => selectedExams.filter(exam => exam.status === 'archived' && exam.course_status !== 'archived'),
+    () => selectedExams.filter(exam =>
+      exam.status === 'archived' && exam.course_status !== 'archived' && exam.offering_status !== 'archived'
+    ),
     [selectedExams]
   )
   const deletableSelected = useMemo(
@@ -225,6 +232,14 @@ export default function ExamListView () {
 
   function handleRowMouseDown (event, index) {
     if (event.button !== 0) return
+    if (event.shiftKey) {
+      // A Shift-click's mousedown fires before its click handler runs --
+      // don't clobber the anchor the click handler needs to read, and don't
+      // start a drag-select from here (Shift-click is a discrete range
+      // selection, not a drag).
+      dragRef.current = { dragging: false, moved: false }
+      return
+    }
     dragRef.current = { dragging: true, moved: false }
     anchorIndexRef.current = index
   }
@@ -278,6 +293,7 @@ export default function ExamListView () {
 
   function handleRowContextMenu (event, exam, index) {
     event.preventDefault()
+    if (savingRef.current) return
     setSelectedIds(current => (current.has(exam.exam_id) ? current : new Set([exam.exam_id])))
     anchorIndexRef.current = index
     setContextMenu({ x: event.clientX, y: event.clientY })
@@ -285,8 +301,10 @@ export default function ExamListView () {
 
   async function runBulkAction (targets, actionFn, { confirmMessage, successVerb }) {
     if (targets.length === 0) return
+    if (savingRef.current) return
     if (confirmMessage && !window.confirm(confirmMessage)) return
 
+    savingRef.current = true
     setSaving(true)
     setError('')
     setSuccess('')
@@ -303,6 +321,7 @@ export default function ExamListView () {
     }
 
     const succeeded = targets.length - failedExams.length
+    savingRef.current = false
     setSaving(false)
     await loadExams()
 
@@ -751,7 +770,7 @@ export default function ExamListView () {
                     Delete Permanently
                   </button>
                 )}
-                <button type="button" className={styles.secondary} onClick={clearSelection}>
+                <button type="button" className={styles.secondary} disabled={saving} onClick={clearSelection}>
                   Clear Selection
                 </button>
               </div>
@@ -844,9 +863,11 @@ export default function ExamListView () {
                                   label={
                                     exam.course_status === 'archived'
                                       ? 'Course is archived — unarchive the course first'
-                                      : 'Unarchive'
+                                      : exam.offering_status === 'archived'
+                                        ? 'Course offering is archived — unarchive the offering first'
+                                        : 'Unarchive'
                                   }
-                                  disabled={saving || exam.course_status === 'archived'}
+                                  disabled={saving || exam.course_status === 'archived' || exam.offering_status === 'archived'}
                                   onClick={() => handleUnarchive(exam.exam_id)}
                                 />
                                 <IconButton
@@ -1016,17 +1037,20 @@ export default function ExamListView () {
           archivableSelected.length > 0 && {
             label: `Archive ${archivableSelected.length}`,
             onClick: handleBulkArchive,
+            disabled: saving,
           },
           unarchivableSelected.length > 0 && {
             label: `Unarchive ${unarchivableSelected.length}`,
             onClick: handleBulkUnarchive,
+            disabled: saving,
           },
           deletableSelected.length > 0 && {
             label: `Delete ${deletableSelected.length} Permanently`,
             onClick: handleBulkDeletePermanently,
             danger: true,
+            disabled: saving,
           },
-          { label: 'Clear Selection', onClick: clearSelection },
+          { label: 'Clear Selection', onClick: clearSelection, disabled: saving },
         ].filter(Boolean)}
       />
     </div>

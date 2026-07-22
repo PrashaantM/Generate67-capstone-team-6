@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.database import get_db
-from app.routers.exams import router, update_exam
+from app.routers.exams import delete_exam, router, unarchive_exam, update_exam
 from app.schemas.exams import ExamUpdate
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
@@ -51,6 +51,7 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
         "previous_status": None,
         "created_at": datetime(2026, 6, 8, 12, 0, 0),
         "course_status": "active",
+        "offering_status": "active",
     }
 
 
@@ -69,6 +70,7 @@ def _sample_exam_list_row(user_id: int, offering_id: int = 2, exam_title: str = 
         "course_name": "Intro to CS",
         "course_code": "COSC 101",
         "course_status": "active",
+        "offering_status": "active",
         "question_count": 3,
         "banks": '[{"bank_id": 4, "bank_name": "Midterm Bank"}]',
     }
@@ -848,6 +850,79 @@ async def test_update_exam_concurrent_archive_and_complete_do_not_race():
     assert db.exam["status"] == "archived"
 
 
+class _LockedDeleteDB:
+    """Fake DB for a delete_exam vs. unarchive_exam race. Like
+    `_LockedExamDB`, `db.transaction()` is backed by a real `asyncio.Lock` so
+    a concurrent request's locked read genuinely observes whatever the lock
+    holder just committed, instead of a stale pre-transaction snapshot."""
+
+    def __init__(self, exam_row):
+        self.exam = dict(exam_row)
+        self.assignment_count = 0
+        self._lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def transaction(self):
+        async with self._lock:
+            yield
+
+    async def fetchrow(self, query, *args):
+        if "FOR UPDATE OF e" in query:
+            await asyncio.sleep(0)
+            return dict(self.exam) if self.exam is not None else None
+        if "LOWER(TRIM(exam_title))" in query:
+            return None
+        if "UPDATE exam" in query:
+            restored_status, _exam_id, _user_id = args
+            self.exam["status"] = restored_status
+            self.exam["previous_status"] = None
+            return dict(self.exam)
+        raise AssertionError(f"unexpected fetchrow query: {query}")
+
+    async def fetchval(self, query, *args):
+        if "student_variant_assignment" in query:
+            return self.assignment_count
+        raise AssertionError(f"unexpected fetchval query: {query}")
+
+    async def execute(self, query, *args, **kwargs):
+        if "DELETE FROM exam" in query:
+            self.exam = None
+        return None
+
+
+async def test_delete_exam_concurrent_with_unarchive_does_not_delete_restored_exam():
+    """Regression test for the delete_exam race the transaction + row lock
+    fixes: one request unarchives an exam (restoring it to "finalized")
+    while another concurrently tries to permanently delete it. Without the
+    lock, delete's status check and its DELETE statement are two independent
+    unlocked reads/writes, so the delete could still fire after the
+    unarchive commits, silently removing the now-active exam. With the
+    lock, delete's read must observe the committed restore and reject
+    instead."""
+    exam_row = _sample_exam_row(1)
+    exam_row["status"] = "archived"
+    exam_row["previous_status"] = "finalized"
+    db = _LockedDeleteDB(exam_row)
+    current_user = {"sub": "1", "role": "instructor"}
+
+    unarchive_result, delete_result = await asyncio.gather(
+        unarchive_exam(1, current_user, db),
+        delete_exam(1, current_user, db),
+        return_exceptions=True,
+    )
+
+    assert not isinstance(unarchive_result, Exception)
+    assert unarchive_result["status"] == "finalized"
+
+    assert isinstance(delete_result, HTTPException)
+    assert delete_result.status_code == 409
+    assert delete_result.detail == "Only draft or archived exams can be deleted"
+
+    # The restored exam survives -- no stale delete removes it.
+    assert db.exam is not None
+    assert db.exam["status"] == "finalized"
+
+
 def test_unarchive_restores_previous_status(client):
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
@@ -883,6 +958,25 @@ def test_unarchive_rejects_archived_course(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Archived courses cannot be modified"
+
+
+def test_unarchive_rejects_archived_offering(client):
+    """An exam can be archived while its offering was still active, then the
+    offering (but not its course) gets archived afterwards -- unarchiving
+    must still be blocked, mirroring the archived-course check."""
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "finalized"
+    archived["offering_status"] = "archived"
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.return_value = archived
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Archived course offerings cannot be modified"
 
 
 def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):
@@ -1304,6 +1398,7 @@ class _VariantCopyFakeDb:
                 "previous_status": None,
                 "created_at": datetime(2026, 6, 8, 12, 0, 0),
                 "course_status": "active",
+                "offering_status": "active",
             }
         if "LOWER(TRIM(exam_title))" in query:
             return None

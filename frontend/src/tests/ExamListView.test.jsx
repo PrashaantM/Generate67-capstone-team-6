@@ -537,6 +537,48 @@ describe('ExamListView Component', () => {
       expect(mockNavigate).not.toHaveBeenCalled()
     })
 
+    it('Shift-click selects a range from the existing anchor, not the clicked row', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      // Establish the anchor on Alpha via Ctrl-click.
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+      // Shift-click's mousedown fires before its click handler -- it must
+      // not clobber the anchor Ctrl-click just planted on Alpha.
+      fireEvent.mouseDown(rowFor('Charlie Exam'), { shiftKey: true })
+      fireEvent.click(rowFor('Charlie Exam'), { shiftKey: true })
+
+      expect(screen.getByText('3 selected')).toBeInTheDocument()
+    })
+
+    it('a cold-start Shift-click with no prior anchor selects just that row', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.mouseDown(rowFor('Bravo Exam'), { shiftKey: true })
+      fireEvent.click(rowFor('Bravo Exam'), { shiftKey: true })
+
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+    })
+
+    it('Shift-click after a drag-select ranges from the drag anchor', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.mouseDown(rowFor('Alpha Exam'))
+      fireEvent.mouseEnter(rowFor('Bravo Exam'))
+      fireEvent.mouseUp(rowFor('Bravo Exam'))
+      fireEvent.click(rowFor('Bravo Exam'))
+      expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+      fireEvent.mouseDown(rowFor('Charlie Exam'), { shiftKey: true })
+      fireEvent.click(rowFor('Charlie Exam'), { shiftKey: true })
+
+      expect(screen.getByText('3 selected')).toBeInTheDocument()
+    })
+
     it('a plain click while a selection is active clears it instead of navigating', async () => {
       renderWithRouter(<ExamListView />)
       await screen.findByText('Alpha Exam')
@@ -672,6 +714,51 @@ describe('ExamListView Component', () => {
       const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
       expect(within(toolbar).queryByRole('button', { name: 'Unarchive' })).not.toBeInTheDocument()
       expect(within(toolbar).getByRole('button', { name: 'Delete Permanently' })).toBeInTheDocument()
+    })
+
+    it('excludes archived exams whose offering is archived from bulk-unarchive', async () => {
+      const blockedArchived = {
+        ...ARCHIVED_EXAM,
+        exam_id: 302,
+        exam_title: 'Offering Blocked',
+        offering_status: 'archived',
+      }
+      api.fetchExams.mockResolvedValue({ data: [blockedArchived] })
+
+      renderWithRouter(<ExamListView />)
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Filter by status' }), {
+        target: { value: 'archived' },
+      })
+      await screen.findByText('Offering Blocked')
+
+      fireEvent.click(rowFor('Offering Blocked'), { ctrlKey: true })
+
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      expect(within(toolbar).queryByRole('button', { name: 'Unarchive' })).not.toBeInTheDocument()
+      expect(within(toolbar).getByRole('button', { name: 'Delete Permanently' })).toBeInTheDocument()
+    })
+
+    it('disables bulk-action controls and suppresses the context menu while a bulk action is pending', async () => {
+      let resolveUpdate
+      api.updateExam.mockImplementation(() => new Promise(resolve => { resolveUpdate = resolve }))
+
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'Archive' }))
+
+      expect(within(toolbar).getByRole('button', { name: 'Archive' })).toBeDisabled()
+      expect(within(toolbar).getByRole('button', { name: 'Clear Selection' })).toBeDisabled()
+
+      // Right-clicking while the action is in flight must not open a new
+      // context menu that could kick off an overlapping bulk action.
+      fireEvent.contextMenu(rowFor('Alpha Exam'))
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      resolveUpdate({ data: { ...EXAM_A, status: 'archived' } })
+      await waitFor(() => expect(api.updateExam).toHaveBeenCalledTimes(1))
     })
 
     it('changing the status filter clears the selection', async () => {

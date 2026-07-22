@@ -48,6 +48,7 @@ _EXAM_OWNER_SELECT = """
         e.status,
         e.previous_status,
         e.created_at,
+        co.status AS offering_status,
         c.status AS course_status
     FROM exam e
     JOIN course_offering co ON co.offering_id = e.offering_id
@@ -204,11 +205,18 @@ async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> di
 
 
 def _ensure_exam_course_is_active(exam_row: dict) -> None:
-    """Blocks management actions on an exam whose parent course is archived."""
+    """Blocks management actions on an exam whose parent course or offering
+    is archived."""
     if exam_row["course_status"] == "archived":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Archived courses cannot be modified",
+        )
+
+    if exam_row["offering_status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived course offerings cannot be modified",
         )
 
 
@@ -469,6 +477,7 @@ async def list_exams(
             c.course_name,
             c.course_code,
             c.status AS course_status,
+            co.status AS offering_status,
             COALESCE(qc.question_count, 0) AS question_count,
             COALESCE(bl.banks, '[]') AS banks
         FROM exam e
@@ -884,50 +893,52 @@ async def delete_exam(
     anymore isn't stuck cluttering the list forever.
     """
     user_id = int(current_user["sub"])
-    existing_exam = await _require_owned_exam(db, exam_id, current_user)
 
-    if existing_exam["status"] not in ("draft", "archived"):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only draft or archived exams can be deleted",
+    async with db.transaction():
+        existing_exam = await _require_owned_exam_locked(db, exam_id, current_user)
+
+        if existing_exam["status"] not in ("draft", "archived"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only draft or archived exams can be deleted",
+            )
+
+        # `student_variant_assignment` cascades on exam deletion (see
+        # 07_student_variant_assignment.sql). An archived exam that once reached
+        # "completed"/"analytics_available" may have real student-to-variant
+        # assignments (UR2.13/UR2.16) — deleting it would silently and
+        # irreversibly erase the scoring-alignment record. Draft exams can never
+        # have assignments (they precede variant generation), so this only ever
+        # blocks the archived case.
+        assignment_count = await db.fetchval(
+            "SELECT COUNT(*) FROM student_variant_assignment WHERE exam_id = $1",
+            exam_id,
+        )
+        if assignment_count:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This exam has student variant assignments on record and cannot "
+                    "be permanently deleted; leave it archived to preserve the "
+                    "scoring-alignment history."
+                ),
+            )
+
+        await db.execute(
+            "DELETE FROM exam WHERE exam_id = $1 AND created_by_user_id = $2",
+            exam_id,
+            user_id,
         )
 
-    # `student_variant_assignment` cascades on exam deletion (see
-    # 07_student_variant_assignment.sql). An archived exam that once reached
-    # "completed"/"analytics_available" may have real student-to-variant
-    # assignments (UR2.13/UR2.16) — deleting it would silently and
-    # irreversibly erase the scoring-alignment record. Draft exams can never
-    # have assignments (they precede variant generation), so this only ever
-    # blocks the archived case.
-    assignment_count = await db.fetchval(
-        "SELECT COUNT(*) FROM student_variant_assignment WHERE exam_id = $1",
-        exam_id,
-    )
-    if assignment_count:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "This exam has student variant assignments on record and cannot "
-                "be permanently deleted; leave it archived to preserve the "
-                "scoring-alignment history."
-            ),
+        await write_audit_log(
+            db,
+            action="exam.delete",
+            success=True,
+            actor_user_id=user_id,
+            target_type="exam",
+            target_id=exam_id,
+            target_label=existing_exam["exam_title"],
         )
-
-    await db.execute(
-        "DELETE FROM exam WHERE exam_id = $1 AND created_by_user_id = $2",
-        exam_id,
-        user_id,
-    )
-
-    await write_audit_log(
-        db,
-        action="exam.delete",
-        success=True,
-        actor_user_id=user_id,
-        target_type="exam",
-        target_id=exam_id,
-        target_label=existing_exam["exam_title"],
-    )
 
 
 @router.post("/{exam_id}/unarchive", response_model=ExamResponse)
