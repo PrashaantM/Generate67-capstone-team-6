@@ -199,7 +199,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   const [presetsPopoverOpen, setPresetsPopoverOpen] = useState(false)
   const [loadPresetOpen, setLoadPresetOpen] = useState(false)
   const [previewPresetId, setPreviewPresetId] = useState(null)
-  const [selectedPresetId, setSelectedPresetId] = useState('')
   const fileRef = useRef(null)
   const viewPresetsButtonRef = useRef(null)
   const loadPresetButtonRef = useRef(null)
@@ -446,7 +445,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       setConfig(response.data)
       applyDraft(response.data)
       setEditing(false)
-      setSelectedPresetId('')
       setMessage('Parameters saved and audit history updated.')
       await loadHistory()
     } catch (err) {
@@ -465,6 +463,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       await loadPresets()
       setMessage('Parameters saved and preset created.')
     } catch (err) {
+      setMessage('')
       setError(getBackendErrorMessage(err, 'Parameters saved, but the preset could not be created.'))
     }
   }
@@ -483,7 +482,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   function openBlankEditing() {
-    setSelectedPresetId('')
     setEditing(true)
   }
 
@@ -500,7 +498,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   }
 
   function selectPreset(preset) {
-    setSelectedPresetId(String(preset.preset_id))
     applyDraft({ ...DEFAULTS, ...preset.configuration })
     setEditing(true)
     setLoadPresetOpen(false)
@@ -510,7 +507,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   function clearAll() {
     if (window.confirm('Reset the draft configuration to blank?')) {
       applyDraft({ ...BLANK_DRAFT, difficulty_distribution: { ...BLANK_DRAFT.difficulty_distribution } })
-      setSelectedPresetId('')
       setEditing(true)
     }
   }
@@ -533,6 +529,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     try {
       await deleteExamPreset(presetId)
       await loadPresets()
+      setPreviewPresetId((current) => (current === presetId ? null : current))
       setMessage('Preset deleted.')
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to delete preset.'))
@@ -727,11 +724,11 @@ export default function ExamParametersPanel({ examId, examStatus }) {
                   <InfoTooltip text="Save these parameter changes to the exam, optionally also saving them as a reusable preset." />
                 </span>
                 <span className={styles.actionWithInfo}>
-                  <button type="button" onClick={() => { applyDraft(config); setEditing(false); setSelectedPresetId('') }}>Cancel</button>
+                  <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
                   <InfoTooltip text="Discard changes and go back to the saved values." />
                 </span>
                 <span className={styles.actionWithInfo}>
-                  <button type="button" onClick={clearAll}>Clear All</button>
+                  <button type="button" className={styles.btnWarning} onClick={clearAll}>Clear All</button>
                   <InfoTooltip text="Clear the fields above back to blank." />
                 </span>
               </div>
@@ -796,7 +793,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
                         type="button"
                         role="option"
                         aria-selected={isPreviewing}
-                        aria-expanded={isPreviewing}
                         className={styles.presetsPopoverLoad}
                         onClick={() => togglePresetPreview(preset.preset_id)}
                       >
