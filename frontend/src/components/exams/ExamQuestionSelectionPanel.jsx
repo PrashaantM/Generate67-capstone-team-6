@@ -69,6 +69,10 @@ export default function ExamQuestionSelectionPanel ({
 
   // This panel stays mounted across /exams/:examId navigations along with
   // its parent, so its own local UI state needs the same examId-keyed reset.
+  // availableBanks/bankQuestionDetails must be cleared here too (not just
+  // selectedBankId) — otherwise the auto-select effect below can pick the
+  // previous exam's offering's first bank before this exam's own
+  // fetchOfferingBanks request (keyed on the new offeringId) resolves.
   useEffect(() => {
     setSelectionMode('manual')
     setPanelCollapsed(false)
@@ -76,6 +80,8 @@ export default function ExamQuestionSelectionPanel ({
     lastClickedAvailableIndexRef.current = null
     bankSelectionTouchedRef.current = false
     setSelectedBankId('')
+    setAvailableBanks([])
+    setBankQuestionDetails(new Map())
     setOptionsPopover({ question: null, anchor: null })
     setPreviewBankId(null)
     setPreviewAnchor(null)
@@ -148,6 +154,28 @@ export default function ExamQuestionSelectionPanel ({
     [availableQuestions, selectedBankId]
   )
 
+  // A question can leave the available list without going through the
+  // batch "Add Selected" flow (e.g. the per-row + button, or someone else's
+  // change reloading availableQuestions), which would otherwise leave its
+  // id stuck in selectedAvailableIds — inflating the "Add Selected" count
+  // and the select-all checkbox state for an id that's no longer there.
+  useEffect(() => {
+    setSelectedAvailableIds(current => {
+      if (current.size === 0) return current
+      const availableIds = new Set(bankAvailableQuestions.map(question => question.question_id))
+      let changed = false
+      const next = new Set()
+      current.forEach(id => {
+        if (availableIds.has(id)) {
+          next.add(id)
+        } else {
+          changed = true
+        }
+      })
+      return changed ? next : current
+    })
+  }, [bankAvailableQuestions])
+
   function toggleAvailableSelection (question, index, event) {
     const id = question.question_id
     setSelectedAvailableIds(current => {
@@ -184,16 +212,21 @@ export default function ExamQuestionSelectionPanel ({
   async function handleAddSelectedQuestions () {
     if (saving || selectedAvailableIds.size === 0) return
     const questionsToAdd = bankAvailableQuestions.filter(question => selectedAvailableIds.has(question.question_id))
-    await onAddSelectedQuestions(questionsToAdd)
-    setSelectedAvailableIds(new Set())
-    lastClickedAvailableIndexRef.current = null
+    const succeeded = await onAddSelectedQuestions(questionsToAdd)
+    // Only clear the selection once the add is confirmed to have gone
+    // through — otherwise a failed batch (network error, etc.) would force
+    // the instructor to re-select the same questions from scratch.
+    if (succeeded) {
+      setSelectedAvailableIds(new Set())
+      lastClickedAvailableIndexRef.current = null
+    }
   }
 
   function handleReorderWithinBank (nextIdsForBank) {
     onReorderWithinBank(nextIdsForBank, selectedBankId)
   }
 
-  const { handleProps: dragHandleProps, dropProps: dragDropProps, draggedId, dragOverId } = useDragReorder(
+  const { handleProps: dragHandleProps, dropProps: dragDropProps, draggedId, dragOverId, dragOverPosition } = useDragReorder(
     bankAttachedQuestions,
     'exam_question_id',
     handleReorderWithinBank
@@ -350,7 +383,9 @@ export default function ExamQuestionSelectionPanel ({
                         key={question.exam_question_id}
                         className={[
                           draggedId === question.exam_question_id ? styles.dragging : '',
-                          dragOverId === question.exam_question_id ? styles.dragOver : '',
+                          dragOverId === question.exam_question_id
+                            ? (dragOverPosition === 'after' ? styles.dragOverAfter : styles.dragOverBefore)
+                            : '',
                         ].filter(Boolean).join(' ')}
                         {...dragHandleProps(question)}
                         {...dragDropProps(question)}

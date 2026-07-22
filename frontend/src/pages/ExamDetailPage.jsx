@@ -73,6 +73,7 @@ export default function ExamDetailPage () {
   const [savingMetadata, setSavingMetadata] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
+  const [totalMarksSyncError, setTotalMarksSyncError] = useState('')
 
   // question selection
   const [availableQuestions, setAvailableQuestions] = useState([])
@@ -149,6 +150,8 @@ export default function ExamDetailPage () {
     setShowFinalizePreview(false)
     setFinalizeAcknowledged(false)
     setFinalizing(false)
+    setTotalMarksJustSynced(false)
+    setTotalMarksSyncError('')
   }, [examId])
 
   useEffect(() => {
@@ -292,26 +295,41 @@ export default function ExamDetailPage () {
   /* ------------------------- question selection ----------------------- */
 
   // Total Marks is a fully autosaved, read-only field — it always mirrors
-  // the sum of attached question marks and is never hand-edited, so there
-  // is no manual value for this sync to ever clobber.
+  // the sum of attached question marks and is never hand-edited. A failed
+  // sync is surfaced (totalMarksSyncError) with a retry action, since the
+  // field is no longer editable and the user otherwise has no way to
+  // reconcile a stuck mismatch.
   async function syncTotalMarksToQuestions (nextQuestions) {
     if (!isDraft) return
     const nextTotal = nextQuestions.reduce((total, question) => total + Number(question.marks || 0), 0)
-    if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) return
+    if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) {
+      setTotalMarksSyncError('')
+      return
+    }
 
     try {
       const response = await updateExam(examId, { total_marks: nextTotal })
       setExam(response.data)
       setTotalMarksJustSynced(true)
-    } catch {
-      // Non-critical: the question change itself already succeeded, and
-      // the finalization requirements will simply keep flagging the
-      // mismatch until the next successful sync.
+      setTotalMarksSyncError('')
+    } catch (err) {
+      setTotalMarksSyncError(getErrorMessage(err, 'Unable to sync Total Marks with the attached questions.'))
     }
+  }
+
+  function handleRetryTotalMarksSync () {
+    syncTotalMarksToQuestions(attachedQuestions)
   }
 
   async function handleAddQuestion (question) {
     if (saving) return
+    // If another attached question has an unsaved local mark/mandatory edit
+    // (draftDirty), the sum of "current" marks includes a value that isn't
+    // actually persisted yet. Syncing total_marks against that would push a
+    // total to the server that the per-question marks don't back up, and it
+    // would stay wrong if the user never saves that edit. Defer the sync to
+    // the next successful Save Draft (or auto-generation) in that case.
+    const hadUnsavedEdits = draftDirty
     setSaving(true)
     setError('')
     setSuccess('')
@@ -329,7 +347,9 @@ export default function ExamDetailPage () {
       setAttachedQuestions(nextAttached)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
-      await syncTotalMarksToQuestions(nextAttached)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to add this question.'))
     } finally {
@@ -338,7 +358,8 @@ export default function ExamDetailPage () {
   }
 
   async function handleAddSelectedQuestions (questionsToAdd) {
-    if (saving || questionsToAdd.length === 0) return
+    if (saving || questionsToAdd.length === 0) return false
+    const hadUnsavedEdits = draftDirty
     setSaving(true)
     setError('')
     setSuccess('')
@@ -360,9 +381,13 @@ export default function ExamDetailPage () {
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
       setSuccess(`${questionsToAdd.length} question${questionsToAdd.length === 1 ? '' : 's'} added to the exam.`)
-      await syncTotalMarksToQuestions(nextAttached)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
+      return true
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to add the selected questions.'))
+      return false
     } finally {
       setSaving(false)
     }
@@ -373,6 +398,11 @@ export default function ExamDetailPage () {
 
     if (!window.confirm('Remove this question from the exam draft?')) return
 
+    // Capture before this removal's own setDraftDirty(true) below — this
+    // reflects whether some OTHER attached question already had an unsaved
+    // local mark/mandatory edit, which would make a total-marks sync right
+    // now use figures that aren't actually persisted yet (see handleAddQuestion).
+    const hadUnsavedEdits = draftDirty
     setSaving(true)
     setError('')
     setSuccess('')
@@ -396,7 +426,9 @@ export default function ExamDetailPage () {
       setAttachedQuestions(nextAttached)
       setDraftDirty(true)
       setSuccess('Question removed.')
-      await syncTotalMarksToQuestions(nextAttached)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to remove this question.'))
     } finally {
@@ -609,6 +641,7 @@ export default function ExamDetailPage () {
         savingMetadata={savingMetadata}
         metadataDirty={metadataDirty}
         totalMarksJustSynced={totalMarksJustSynced}
+        totalMarksSyncError={totalMarksSyncError}
         targetTotalMarks={targetTotalMarks}
         tomorrowDate={tomorrowDate}
         offeringLabel={offeringLabel}
@@ -616,6 +649,7 @@ export default function ExamDetailPage () {
         onDateChange={updateExamDate}
         onSave={handleSaveMetadata}
         onCancel={handleCancelMetadata}
+        onRetryTotalMarksSync={handleRetryTotalMarksSync}
       />
 
       <section className={styles.panel}>

@@ -399,6 +399,53 @@ describe('ExamDetailPage', () => {
     })
   })
 
+  it('drops an individually-added question from the pending selection so the Add Selected count stays accurate', async () => {
+    const secondAvailable = { ...AVAILABLE_QUESTION, question_id: 21, question_text: 'Second available question' }
+    fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION, secondAvailable] })
+
+    renderPage()
+
+    await screen.findByText('Second available question')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Available question' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Second available question' }))
+    expect(screen.getByRole('button', { name: 'Add Selected (2)' })).toBeInTheDocument()
+
+    // Add the first one individually via its own + button, bypassing the
+    // batch flow entirely. (Its text still appears afterward — it's now an
+    // attached row rather than an available one — so wait on its
+    // available-row checkbox disappearing instead.)
+    fireEvent.click(screen.getByRole('button', { name: 'Add Available question' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox', { name: 'Select Available question' })).not.toBeInTheDocument()
+    })
+
+    // The now-attached question's id must no longer inflate the pending
+    // selection count, and the still-available one remains selected.
+    expect(screen.getByRole('button', { name: 'Add Selected (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Second available question' })).toBeChecked()
+  })
+
+  it('keeps the pending selection after a failed batch add instead of clearing it', async () => {
+    const secondAvailable = { ...AVAILABLE_QUESTION, question_id: 21, question_text: 'Second available question' }
+    fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION, secondAvailable] })
+    bulkAttachExamQuestions.mockRejectedValue({ response: { data: { detail: 'Add failed' } } })
+
+    renderPage()
+
+    await screen.findByText('Second available question')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all available' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add Selected (2)' }))
+
+    expect(await screen.findByText('Add failed')).toBeInTheDocument()
+
+    // The failed attempt must not have silently discarded the selection —
+    // the instructor shouldn't have to re-select the same questions.
+    expect(screen.getByRole('button', { name: 'Add Selected (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Available question' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Select Second available question' })).toBeChecked()
+  })
+
   it('auto-syncs total marks to the exam when a question is added, with no manual edit path', async () => {
     renderPage()
 
@@ -418,6 +465,52 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Auto-saved')).toBeInTheDocument()
   })
 
+  it('surfaces a Total Marks sync failure with a retry action, and recovers once retried', async () => {
+    updateExam.mockImplementation((_id, payload) => {
+      if (Object.prototype.hasOwnProperty.call(payload, 'total_marks')) {
+        return Promise.reject({ response: { data: { detail: 'Sync failed' } } })
+      }
+      return Promise.resolve({ data: DRAFT_EXAM })
+    })
+
+    renderPage()
+
+    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
+    fireEvent.click(addButton)
+
+    expect(await screen.findByText('Sync failed')).toBeInTheDocument()
+    expect(screen.queryByText('Auto-saved')).not.toBeInTheDocument()
+
+    updateExam.mockResolvedValue({ data: { ...DRAFT_EXAM, total_marks: 2 } })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('Sync failed')).not.toBeInTheDocument()
+    })
+    expect(await screen.findByText('Auto-saved')).toBeInTheDocument()
+  })
+
+  it('defers the Total Marks sync when another question already has an unsaved mark edit', async () => {
+    fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION] })
+    renderPage()
+
+    const secondRow = await screen.findByText('Second attached question').then(el => el.closest('tr'))
+    const marksInput = within(secondRow).getByDisplayValue('1')
+    fireEvent.change(marksInput, { target: { value: '9' } })
+
+    updateExam.mockClear()
+    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
+    fireEvent.click(addButton)
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalled()
+    })
+    // Syncing now would persist a total computed from the second question's
+    // unsaved "9", while its actually-saved marks value is still 1 — so the
+    // sync must be deferred until a Save Draft persists that edit first.
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
   it('resets transient UI state (success banner) when navigating to a different exam', async () => {
     fetchExamById.mockImplementation(examId => Promise.resolve({
       data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam' } : DRAFT_EXAM,
@@ -433,6 +526,36 @@ describe('ExamDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Second Exam Details' })).toBeInTheDocument()
     expect(screen.queryByText('Question added to the exam.')).not.toBeInTheDocument()
+  })
+
+  it('does not leak the previous offering\'s selected bank when navigating to an exam in a different offering', async () => {
+    const OTHER_BANK = { bank_id: 99, bank_name: 'Other Offering Bank' }
+    fetchExamById.mockImplementation(examId => Promise.resolve({
+      data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam', offering_id: 2 } : DRAFT_EXAM,
+    }))
+    fetchOfferingBanks.mockImplementation(offeringId =>
+      Promise.resolve(offeringId === 2 ? [OTHER_BANK] : [BANK])
+    )
+    fetchExamQuestions.mockImplementation(examId =>
+      Promise.resolve({ data: examId === '6' ? [] : [ATTACHED_QUESTION] })
+    )
+    fetchAvailableExamQuestions.mockImplementation(examId =>
+      Promise.resolve({ data: examId === '6' ? [] : [AVAILABLE_QUESTION] })
+    )
+
+    renderWithExamSwitcher()
+
+    await screen.findByText('Attached question')
+    expect(await screen.findByRole('heading', { level: 3, name: 'Question1' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Go to exam 6' }))
+
+    await screen.findByRole('heading', { name: 'Second Exam Details' })
+
+    // The new exam's own offering's bank must end up selected — not a
+    // leaked reference to the previous exam's offering/bank.
+    expect(await screen.findByRole('heading', { level: 3, name: 'Other Offering Bank' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Question1' })).not.toBeInTheDocument()
   })
 
   it('navigates to the specific question in its bank when "View in question bank" is clicked', async () => {

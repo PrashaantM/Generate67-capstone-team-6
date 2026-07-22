@@ -9,6 +9,7 @@ export default function ExamMetadataForm ({
   savingMetadata,
   metadataDirty,
   totalMarksJustSynced,
+  totalMarksSyncError,
   targetTotalMarks,
   tomorrowDate,
   offeringLabel,
@@ -16,6 +17,7 @@ export default function ExamMetadataForm ({
   onDateChange,
   onSave,
   onCancel,
+  onRetryTotalMarksSync,
 }) {
   return (
     <section className={styles.panel}>
@@ -45,20 +47,34 @@ export default function ExamMetadataForm ({
           />
         </label>
 
-        <label className={styles.metadataField}>
-          Total Marks
-          <div className={styles.totalMarksDisplay}>
-            <input
-              className={styles.input}
-              type="number"
-              value={targetTotalMarks}
-              disabled
-              readOnly
-              title="Auto-calculated from the marks of attached questions. Adjust individual question marks below to change this."
-            />
-            {totalMarksJustSynced && <span className={styles.autoSavedTag}>Auto-saved</span>}
-          </div>
-        </label>
+        {/* A plain wrapper (not <label>) — nesting the error/retry button
+            inside the label corrupts the accessible name computed for the
+            Total Marks input (and for the button itself), since a label's
+            name absorbs all of its descendants' text. */}
+        <div className={styles.metadataField}>
+          <label>
+            Total Marks
+            <div className={styles.totalMarksDisplay}>
+              <input
+                className={styles.input}
+                type="number"
+                value={targetTotalMarks}
+                disabled
+                readOnly
+                title="Auto-calculated from the marks of attached questions. Adjust individual question marks below to change this."
+              />
+              {totalMarksJustSynced && <span className={styles.autoSavedTag}>Auto-saved</span>}
+            </div>
+          </label>
+          {totalMarksSyncError && (
+            <p className={styles.totalMarksSyncError} role="alert">
+              {totalMarksSyncError}{' '}
+              <button type="button" className={styles.retryLink} onClick={onRetryTotalMarksSync}>
+                Retry
+              </button>
+            </p>
+          )}
+        </div>
 
         <label className={`${styles.metadataField} ${styles.instructionsField}`}>
           Instructions
