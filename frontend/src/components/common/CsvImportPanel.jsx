@@ -6,6 +6,7 @@ export default function CsvImportPanel ({
   fileInputLabel,
   accept = '.csv,text/csv',
   heading,
+  headerCenter,
   collapsed = false,
   file,
   onFileSelect,
@@ -17,6 +18,7 @@ export default function CsvImportPanel ({
   submitLabel,
   submittingLabel = 'Importing…',
   canSubmit = true,
+  submitEmphasized = false,
   disabled = false,
   chooseFileLabel = 'Choose File',
   replaceFileLabel = 'Replace File',
@@ -52,7 +54,7 @@ export default function CsvImportPanel ({
   const submitButton = (
     <button
       type="submit"
-      className={styles.submitButton}
+      className={`${styles.submitButton} ${submitEmphasized ? styles.submitButtonEmphasized : ''}`}
       disabled={disabled || submitting || !file || !canSubmit}
     >
       {submitting ? submittingLabel : submitLabel}
@@ -102,6 +104,7 @@ export default function CsvImportPanel ({
       <form className={styles.panel} onSubmit={onSubmit} noValidate>
         <div className={styles.headingRow}>
           <div className={styles.heading}>{heading}</div>
+          {headerCenter && <div className={styles.headerCenter}>{headerCenter}</div>}
           <div className={styles.submitControls}>
             {submitButton}
             {cancelButton}

@@ -58,3 +58,8 @@
   font-weight: 600;
   white-space: normal;
 }
+
+.table th.invalidHeaderCell {
+  background: color-mix(in srgb, var(--red) 22%, var(--surface-2));
+  color: var(--red);
+}

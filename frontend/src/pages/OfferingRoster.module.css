@@ -146,6 +146,25 @@
   color: var(--red);
 }
 
+.invalidInput {
+  border-color: var(--red);
+}
+
+.fieldError {
+  margin: 4px 0 0;
+  min-height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--red);
+}
+
+.addRowErrorText {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
+}
+
 .btn {
   padding: 10px 16px;
   border: none;
@@ -181,6 +200,36 @@
   cursor: not-allowed;
 }
 
+.btnDanger {
+  background: var(--red);
+  color: #fff;
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: var(--red-h);
+}
+
+.previewTitle {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.readyMessage {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.structuralErrorMessage {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+}
+
 .csvPreviewSection {
   display: flex;
   flex-direction: column;
@@ -188,6 +237,7 @@
   min-width: 0;
   max-width: 100%;
 }
+
 
 .hint {
   font-size: 12px;
@@ -217,6 +267,81 @@
   margin: 8px 0 0 18px;
 }
 
+.actionBarSlot {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin-bottom: 10px;
+}
+
+.actionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  animation: actionBarIn 160ms ease-out;
+  overflow: hidden;
+}
+
+@keyframes actionBarIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.actionBarCount {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.actionBarError {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.actionBarButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.checkboxCell {
+  width: 36px;
+  text-align: center;
+}
+
+.checkboxHeaderCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  white-space: nowrap;
+}
+
+.checkboxHeaderLabel {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: rgba(179, 38, 30, 0.45);
+}
+
+.checkboxHeaderLabelActive {
+  color: var(--red);
+}
+
 .rosterLayout {
   display: flex;
   align-items: flex-start;
@@ -244,73 +369,6 @@
 
 .enrolledCell {
   color: var(--text-2);
-}
-
-.removeColumn {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-
-.removeColumnHeader {
-  height: 44px;
-}
-
-.removeColumnRow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 44px;
-  box-sizing: border-box;
-}
-
-.removeIconButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--red-light);
-  border-radius: 50%;
-  background: var(--red-light);
-  color: var(--red);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  position: relative;
-  transition: background-color 60ms ease, color 60ms ease;
-}
-
-.removeIconButton:hover {
-  background: var(--red);
-  color: #fff;
-}
-
-.removeIconButton[data-tooltip]::before {
-  content: attr(data-tooltip);
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  transform: translate(-50%, -6px);
-  background: var(--text);
-  color: var(--surface);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 7px;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 100ms ease, visibility 0ms linear 100ms;
-  z-index: 20;
-}
-
-.removeIconButton[data-tooltip]:hover::before {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 100ms ease 120ms, visibility 0ms linear 120ms;
 }
 
 .emptyState {

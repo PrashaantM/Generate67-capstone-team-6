@@ -13,9 +13,14 @@ import { getBackendErrorMessage } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
-import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import EditableText from '../components/common/EditableText'
-import { buildCsvRowFromValues, buildRosterStructuralChecks, validateRosterRows } from '../utils/csvRosterValidation'
+import {
+  buildCsvRowFromValues,
+  buildRosterStructuralChecks,
+  getRosterFieldErrors,
+  mapRosterFieldErrorsFromResponse,
+  validateRosterRows,
+} from '../utils/csvRosterValidation'
 import previewTableStyles from '../components/common/CsvPreviewTable.module.css'
 import styles from './OfferingRoster.module.css'
 
@@ -45,7 +50,6 @@ export default function OfferingRoster() {
   const [isOfferingArchived, setIsOfferingArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-  const [actionError, setActionError] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
 
   const [csvPanelOpen, setCsvPanelOpen] = useState(true)
@@ -60,6 +64,12 @@ export default function OfferingRoster() {
   const [addForm, setAddForm] = useState(EMPTY_FORM)
   const [addTouched, setAddTouched] = useState(false)
   const [addingStudent, setAddingStudent] = useState(false)
+  const [addServerFieldErrors, setAddServerFieldErrors] = useState({})
+  const [addRowError, setAddRowError] = useState(null)
+
+  const [selectedStudentIds, setSelectedStudentIds] = useState(() => new Set())
+  const [bulkRemoving, setBulkRemoving] = useState(false)
+  const [bulkRemoveError, setBulkRemoveError] = useState(null)
 
   const loadRoster = useCallback(async () => {
     setLoading(true)
@@ -67,6 +77,11 @@ export default function OfferingRoster() {
     try {
       const data = await fetchRoster(offeringId)
       setStudents(data)
+      const stillPresent = new Set(data.map((student) => student.student_id))
+      setSelectedStudentIds((prev) => {
+        const next = new Set([...prev].filter((id) => stillPresent.has(id)))
+        return next.size === prev.size ? prev : next
+      })
 
       if (courseId) {
         const [courseResponse, offeringsResponse] = await Promise.all([
@@ -101,7 +116,13 @@ export default function OfferingRoster() {
     return (e) => {
       setAddForm((prev) => ({ ...prev, [field]: e.target.value }))
       setAddTouched(true)
-      setActionError(null)
+      setAddRowError(null)
+      setAddServerFieldErrors((prev) => {
+        if (!prev[field]) return prev
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
     }
   }
 
@@ -109,7 +130,8 @@ export default function OfferingRoster() {
     setShowAddRow(true)
     setAddForm(EMPTY_FORM)
     setAddTouched(false)
-    setActionError(null)
+    setAddServerFieldErrors({})
+    setAddRowError(null)
     setSuccessMessage(null)
   }
 
@@ -117,6 +139,8 @@ export default function OfferingRoster() {
     setShowAddRow(false)
     setAddForm(EMPTY_FORM)
     setAddTouched(false)
+    setAddServerFieldErrors({})
+    setAddRowError(null)
   }
 
   const addRowIssues = useMemo(
@@ -125,15 +149,21 @@ export default function OfferingRoster() {
   )
   const addRowHasIssues = addTouched && addRowIssues.length > 0
 
+  const addClientFieldErrors = useMemo(
+    () => (addTouched ? getRosterFieldErrors(addForm) : {}),
+    [addForm, addTouched]
+  )
+  const addFieldErrors = { ...addClientFieldErrors, ...addServerFieldErrors }
+
   async function handleAddStudent() {
     if (addRowIssues.length) {
       setAddTouched(true)
-      setActionError(addRowIssues.join('; '))
       return
     }
 
     setAddingStudent(true)
-    setActionError(null)
+    setAddRowError(null)
+    setAddServerFieldErrors({})
     setSuccessMessage(null)
     try {
       await addRosterStudent(offeringId, {
@@ -146,14 +176,18 @@ export default function OfferingRoster() {
       setSuccessMessage('Student added to roster.')
       await loadRoster()
     } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to add student.'))
+      const fieldErrors = mapRosterFieldErrorsFromResponse(err)
+      if (fieldErrors) {
+        setAddServerFieldErrors(fieldErrors)
+      } else {
+        setAddRowError(getBackendErrorMessage(err, 'Failed to add student.'))
+      }
     } finally {
       setAddingStudent(false)
     }
   }
 
   async function handleFieldSave(student, field, value) {
-    setActionError(null)
     try {
       const updated = await updateRosterStudent(offeringId, student.student_id, { [field]: value })
       setStudents((prev) =>
@@ -161,32 +195,71 @@ export default function OfferingRoster() {
       )
       setSuccessMessage('Student updated.')
     } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to update student.'))
-      throw err
+      throw new Error(getBackendErrorMessage(err, 'Failed to update student.'))
     }
   }
 
-  async function handleRemove(student) {
+  function toggleSelectStudent(studentId) {
+    setBulkRemoveError(null)
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(studentId)) {
+        next.delete(studentId)
+      } else {
+        next.add(studentId)
+      }
+      return next
+    })
+  }
+
+  function toggleSelectAllStudents() {
+    setBulkRemoveError(null)
+    setSelectedStudentIds((prev) =>
+      prev.size === students.length ? new Set() : new Set(students.map((student) => student.student_id))
+    )
+  }
+
+  function clearSelection() {
+    setBulkRemoveError(null)
+    setSelectedStudentIds(new Set())
+  }
+
+  async function handleBulkRemove() {
+    const selectedStudents = students.filter((student) => selectedStudentIds.has(student.student_id))
+    if (selectedStudents.length === 0) return
+
     const confirmed = window.confirm(
-      `Are you sure you want to remove ${student.first_name} ${student.last_name} from the roster?`
+      selectedStudents.length === 1
+        ? `Are you sure you want to remove ${selectedStudents[0].first_name} ${selectedStudents[0].last_name} from the roster?`
+        : `Are you sure you want to remove ${selectedStudents.length} students from the roster? This action cannot be undone.`
     )
     if (!confirmed) return
 
-    setActionError(null)
+    setBulkRemoving(true)
+    setBulkRemoveError(null)
     setSuccessMessage(null)
-    try {
-      await removeRosterStudent(offeringId, student.student_id)
-      setSuccessMessage('Student removed from roster.')
-      await loadRoster()
-    } catch (err) {
-      setActionError(getBackendErrorMessage(err, 'Failed to remove student.'))
+    const results = await Promise.allSettled(
+      selectedStudents.map((student) => removeRosterStudent(offeringId, student.student_id))
+    )
+    const failedCount = results.filter((result) => result.status === 'rejected').length
+    const removedCount = results.length - failedCount
+
+    setSelectedStudentIds(new Set())
+    await loadRoster()
+    setBulkRemoving(false)
+
+    if (failedCount === 0) {
+      setSuccessMessage(`${removedCount} student${removedCount === 1 ? '' : 's'} removed from roster.`)
+    } else {
+      setBulkRemoveError(
+        `Removed ${removedCount} student(s). ${failedCount} could not be removed.`
+      )
     }
   }
 
   function handleCsvFileSelect(file) {
     setCsvFile(file)
     setImportErrors([])
-    setActionError(null)
     setSuccessMessage(null)
     Papa.parse(file, {
       header: false,
@@ -215,7 +288,6 @@ export default function OfferingRoster() {
     setCsvFile(null)
     setCsvPreview(null)
     setImportErrors([])
-    setActionError(null)
   }
 
   async function handleImportCsv(e) {
@@ -224,7 +296,6 @@ export default function OfferingRoster() {
 
     setImporting(true)
     setImportErrors([])
-    setActionError(null)
     setSuccessMessage(null)
     try {
       const result = await importRosterCsv(offeringId, csvFile)
@@ -252,12 +323,14 @@ export default function OfferingRoster() {
     [csvPreview]
   )
   const csvRowResults = useMemo(
-    () => (csvPreview ? validateRosterRows(csvPreview.rows, csvPreview.headers) : []),
-    [csvPreview]
+    () => (csvPreview ? validateRosterRows(csvPreview.rows, csvPreview.headers, students) : []),
+    [csvPreview, students]
   )
+  const failedStructuralChecks = csvStructuralChecks.filter((check) => !check.ok)
   const hasBlockingCsvErrors =
-    csvStructuralChecks.some((check) => !check.ok) ||
+    failedStructuralChecks.length > 0 ||
     csvRowResults.some((row) => row.errors.length > 0)
+  const csvReadyToImport = Boolean(csvPreview) && !hasBlockingCsvErrors
 
   const isArchived = isCourseArchived || isOfferingArchived
   const archivedMessage = isCourseArchived
@@ -300,7 +373,6 @@ export default function OfferingRoster() {
       </div>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{loadError}</div>}
-      {actionError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{actionError}</div>}
       {successMessage && (
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
@@ -318,7 +390,21 @@ export default function OfferingRoster() {
             >
               <span className={styles.chevron} aria-hidden="true">{csvPanelOpen ? '▾' : '▸'}</span>
               Import students CSV File
+              {csvPreview && <span className={styles.previewTitle}> [ PREVIEW ]</span>}
             </button>
+          }
+          headerCenter={
+            failedStructuralChecks.length > 0 ? (
+              <p className={styles.structuralErrorMessage} role="alert">
+                {failedStructuralChecks.map((check) => `✕ ${check.message}`).join(' ')}
+              </p>
+            ) : (
+              csvReadyToImport && (
+                <p className={styles.readyMessage}>
+                  {`✓ All ${csvPreview.totalRowCount} row${csvPreview.totalRowCount === 1 ? '' : 's'} ${csvPreview.totalRowCount === 1 ? 'is' : 'are'} valid and ready to import!`}
+                </p>
+              )
+            )
           }
           collapsed={!csvPanelOpen}
           file={csvFile}
@@ -327,10 +413,15 @@ export default function OfferingRoster() {
           onCancel={csvFile ? handleCsvCancel : undefined}
           onSubmit={handleImportCsv}
           submitting={importing}
-          submitLabel="Import Students"
+          submitLabel={
+            csvPreview
+              ? `Import ${csvPreview.totalRowCount} Student${csvPreview.totalRowCount === 1 ? '' : 's'}`
+              : 'Import Students'
+          }
           canSubmit={!hasBlockingCsvErrors}
+          submitEmphasized={csvReadyToImport}
           disabled={isArchived}
-          chooseFileLabel="Import CSV File"
+          chooseFileLabel="Choose CSV File"
         >
           <p className={styles.hint}>
             Required columns: student_number, first_name, last_name, email
@@ -344,8 +435,8 @@ export default function OfferingRoster() {
                 totalRowCount={csvPreview.totalRowCount}
                 maxRows={csvPreview.rows.length}
                 rowMeta={csvRowResults}
+                headerHasError={failedStructuralChecks.length > 0}
               />
-              <CsvValidationSummary checks={csvStructuralChecks} />
             </div>
           )}
 
@@ -363,7 +454,7 @@ export default function OfferingRoster() {
             </div>
           )}
 
-          {showAddRow ? (
+          {!csvPreview && (showAddRow ? (
             <div className={styles.addRowWrapper}>
               <div className={styles.addRowContent}>
                 <div className={`${previewTableStyles.wrapper} ${styles.addRowTableWrapper}`}>
@@ -388,39 +479,43 @@ export default function OfferingRoster() {
                           <td>
                             <input
                               aria-label="New student number"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.student_number ? styles.invalidInput : ''}`}
                               value={addForm.student_number}
                               onChange={updateAddField('student_number')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.student_number}</p>
                           </td>
                           <td>
                             <input
                               aria-label="New student first name"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.first_name ? styles.invalidInput : ''}`}
                               value={addForm.first_name}
                               onChange={updateAddField('first_name')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.first_name}</p>
                           </td>
                           <td>
                             <input
                               aria-label="New student last name"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.last_name ? styles.invalidInput : ''}`}
                               value={addForm.last_name}
                               onChange={updateAddField('last_name')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.last_name}</p>
                           </td>
                           <td>
                             <input
                               aria-label="New student email"
                               type="email"
-                              className={styles.addRowInput}
+                              className={`${styles.addRowInput} ${addFieldErrors.email ? styles.invalidInput : ''}`}
                               value={addForm.email}
                               onChange={updateAddField('email')}
                               disabled={addingStudent}
                             />
+                            <p className={styles.fieldError}>{addFieldErrors.email}</p>
                           </td>
                         </tr>
                       </tbody>
@@ -445,6 +540,9 @@ export default function OfferingRoster() {
                     Cancel
                   </button>
                 </div>
+                {addRowError && (
+                  <p className={styles.addRowErrorText} role="alert">{addRowError}</p>
+                )}
               </div>
             </div>
           ) : (
@@ -456,7 +554,7 @@ export default function OfferingRoster() {
             >
               + Add a Student
             </button>
-          )}
+          ))}
         </CsvImportPanel>
       </section>
 
@@ -483,12 +581,66 @@ export default function OfferingRoster() {
               </div>
             ) : null}
             {!loading && students.length > 0 && (
+              <div className={styles.actionBarSlot}>
+                {(selectedStudentIds.size > 0 || bulkRemoveError) && (
+                  <div className={styles.actionBar}>
+                    {selectedStudentIds.size > 0 && (
+                      <span className={styles.actionBarCount}>
+                        {selectedStudentIds.size} selected
+                      </span>
+                    )}
+                    {bulkRemoveError && (
+                      <span className={styles.actionBarError} role="alert">{bulkRemoveError}</span>
+                    )}
+                    <div className={styles.actionBarButtons}>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnSecondary}`}
+                        onClick={clearSelection}
+                        disabled={bulkRemoving}
+                      >
+                        Clear selection
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnDanger}`}
+                        onClick={handleBulkRemove}
+                        disabled={bulkRemoving || isArchived}
+                      >
+                        {bulkRemoving ? 'Removing…' : 'Remove selected'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            {!loading && students.length > 0 && (
               <div className={styles.rosterLayout}>
                 <div className={`${previewTableStyles.wrapper} ${styles.rosterTableWrapper}`}>
                   <div className={previewTableStyles.tableScroll}>
                     <table className={`${previewTableStyles.table} ${styles.rosterTable}`}>
                       <thead>
                         <tr>
+                          <th className={styles.checkboxHeaderCell}>
+                            <input
+                              type="checkbox"
+                              aria-label="Select all students"
+                              checked={students.length > 0 && selectedStudentIds.size === students.length}
+                              ref={(el) => {
+                                if (el) {
+                                  el.indeterminate =
+                                    selectedStudentIds.size > 0 && selectedStudentIds.size < students.length
+                                }
+                              }}
+                              onChange={toggleSelectAllStudents}
+                              disabled={bulkRemoving}
+                            />
+                            <span
+                              className={`${styles.checkboxHeaderLabel} ${selectedStudentIds.size > 0 ? styles.checkboxHeaderLabelActive : ''}`}
+                            >
+                              {selectedStudentIds.size > 0 ? `Delete (${selectedStudentIds.size})` : 'Delete'}
+                            </span>
+                          </th>
                           <th>Student #</th>
                           <th>First Name</th>
                           <th>Last Name</th>
@@ -499,6 +651,15 @@ export default function OfferingRoster() {
                       <tbody>
                         {students.map((student) => (
                           <tr key={student.offering_roster_id}>
+                            <td className={styles.checkboxCell}>
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${student.first_name} ${student.last_name}`}
+                                checked={selectedStudentIds.has(student.student_id)}
+                                onChange={() => toggleSelectStudent(student.student_id)}
+                                disabled={bulkRemoving}
+                              />
+                            </td>
                             <EditableText
                               as="td"
                               value={student.student_number}
@@ -534,22 +695,6 @@ export default function OfferingRoster() {
                       </tbody>
                     </table>
                   </div>
-                </div>
-                <div className={styles.removeColumn}>
-                  <div className={styles.removeColumnHeader} aria-hidden="true" />
-                  {students.map((student) => (
-                    <div key={student.offering_roster_id} className={styles.removeColumnRow}>
-                      <button
-                        type="button"
-                        className={styles.removeIconButton}
-                        onClick={() => handleRemove(student)}
-                        data-tooltip="Remove Student"
-                        aria-label={`Remove ${student.first_name} ${student.last_name}`}
-                      >
-                        −
-                      </button>
-                    </div>
-                  ))}
                 </div>
               </div>
             )}

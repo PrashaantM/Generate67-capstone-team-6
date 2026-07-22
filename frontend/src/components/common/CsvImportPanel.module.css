@@ -26,6 +26,12 @@
   color: var(--text);
 }
 
+.headerCenter {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+}
+
 .fileStatusRow {
   display: flex;
   align-items: center;
@@ -169,4 +175,18 @@
 .submitButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.submitButtonEmphasized {
+  box-shadow: 0 0 0 3px var(--green-light), var(--shadow);
+  animation: submitButtonPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes submitButtonPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px var(--green-light), var(--shadow);
+  }
+  50% {
+    box-shadow: 0 0 0 6px var(--green-light), var(--shadow);
+  }
 }

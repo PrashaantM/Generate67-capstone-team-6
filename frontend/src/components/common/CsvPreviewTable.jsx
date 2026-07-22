@@ -1,7 +1,7 @@
 import React from 'react'
 import styles from './CsvPreviewTable.module.css'
 
-export default function CsvPreviewTable ({ headers, rows, totalRowCount, maxRows = 5, rowMeta }) {
+export default function CsvPreviewTable ({ headers, rows, totalRowCount, maxRows = 5, rowMeta, headerHasError = false }) {
   const previewRows = rows.slice(0, maxRows)
   const previewMeta = rowMeta ? rowMeta.slice(0, maxRows) : null
   const remaining = totalRowCount - previewRows.length
@@ -13,11 +13,16 @@ export default function CsvPreviewTable ({ headers, rows, totalRowCount, maxRows
         <table className={styles.table}>
           <thead>
             <tr>
-              {previewMeta && <th>Row</th>}
+              {previewMeta && <th className={headerHasError ? styles.invalidHeaderCell : undefined}>Row</th>}
               {headers.map((header, headerIndex) => (
-                <th key={`${header}-${headerIndex}`}>{header}</th>
+                <th
+                  key={`${header}-${headerIndex}`}
+                  className={headerHasError ? styles.invalidHeaderCell : undefined}
+                >
+                  {header}
+                </th>
               ))}
-              {previewMeta && <th>Issues</th>}
+              {previewMeta && <th className={headerHasError ? styles.invalidHeaderCell : undefined}>Issues</th>}
             </tr>
           </thead>
           <tbody>
