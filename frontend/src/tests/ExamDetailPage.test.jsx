@@ -357,6 +357,17 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
   })
 
+  it('surfaces the backend error detail when a bank preview fails to load', async () => {
+    fetchQuestionBank.mockRejectedValue({ response: { data: { detail: 'Bank preview unavailable' } } })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Question1' }))
+
+    expect(await screen.findByText('Bank preview unavailable')).toBeInTheDocument()
+  })
+
   it('adds an available question to the exam', async () => {
     renderPage()
 

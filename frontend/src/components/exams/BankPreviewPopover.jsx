@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { getBackendErrorMessage } from '../../api/client'
 import { fetchQuestionBank } from '../../api/question_bank'
 import PopoverCard from '../common/PopoverCard'
 import styles from '../../pages/ExamDetailPage.module.css'
@@ -17,9 +18,9 @@ export default function BankPreviewPopover ({ bankId, anchorEl, onClose, onError
     setBank(null)
     fetchQuestionBank(bankId)
       .then(response => { if (!cancelled) setBank(response.data) })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return
-        onError?.('Unable to load question bank preview.')
+        onError?.(getBackendErrorMessage(err, 'Unable to load question bank preview.'))
         onClose?.()
       })
       .finally(() => { if (!cancelled) setLoading(false) })

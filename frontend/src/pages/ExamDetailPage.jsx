@@ -173,6 +173,18 @@ export default function ExamDetailPage () {
 
   const targetTotalMarks = Number(exam?.total_marks || 0)
 
+  // A prior sync failure can become stale on its own — e.g. the offending
+  // question gets removed and the totals happen to agree again — without
+  // another sync ever running (the add/remove path defers syncing while
+  // draftDirty is already true). Clear the error whenever reality already
+  // matches, rather than leaving a resolved mismatch flagged as failing.
+  useEffect(() => {
+    if (!totalMarksSyncError) return
+    if (Math.abs(totalMarks - targetTotalMarks) < 0.005) {
+      setTotalMarksSyncError('')
+    }
+  }, [totalMarks, targetTotalMarks, totalMarksSyncError])
+
   const finalizationRequirements = useMemo(() => {
     const hasQuestions = attachedQuestions.length > 0
     const hasValidQuestions = hasQuestions && attachedQuestions.every(
