@@ -1314,11 +1314,35 @@ class TestResultImportValidationSummary:
         assert summary is not None
         assert summary["rows_total"] == 2
         assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 2
         assert summary["error_count"] >= 3
         messages = [issue["message"] for issue in summary["issues"]]
         assert any("Missing required field: first_name" in msg for msg in messages)
         assert any("Invalid email address" in msg for msg in messages)
         assert any("Duplicate student_number" in msg for msg in messages)
+
+    def test_upload_results_rejects_all_rows_when_one_student_invalid(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+            "99999999,Noah,Lee,noah@example.com,2,A,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["rows_total"] == 2
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 2
+        assert summary["error_count"] == 1
+        assert summary["issues"][0]["code"] == "unrecognized_student"
+        assert summary["issues"][0]["row"] == 3
 
     def test_upload_results_includes_summary_for_unrecognized_student(self):
         csv_data = (
@@ -1335,12 +1359,15 @@ class TestResultImportValidationSummary:
         assert response.status_code == 400
         summary = detail_summary(response)
         assert summary is not None
+        assert summary["rows_total"] == 1
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 1
         assert summary["error_count"] == 1
         assert summary["issues"][0]["code"] == "unrecognized_student"
         assert summary["issues"][0]["row"] == 2
         assert "not on this offering roster" in summary["issues"][0]["message"]
 
-    def test_upload_results_hard_failure_reports_rejected_rows(self):
+    def test_upload_results_file_level_failure_does_not_fabricate_row_counts(self):
         csv_data = (
             "student_number,first_name,last_name,email,q1,q2\n"
             "100001,Asha,Patel,asha@example.com,A,B\n"
@@ -1357,9 +1384,11 @@ class TestResultImportValidationSummary:
         summary = detail_summary(response)
         assert summary is not None
         assert summary["error_count"] == 1
+        assert summary["rows_total"] == 0
         assert summary["rows_accepted"] == 0
-        assert summary["rows_rejected"] >= 1
+        assert summary["rows_rejected"] == 0
         assert summary["issues"][0]["code"] == "validation_failed"
+        assert summary["issues"][0]["row"] is None
 
     def test_upload_results_sets_variant_mismatch_code_at_source(self):
         self.pool.label_match_count = 2

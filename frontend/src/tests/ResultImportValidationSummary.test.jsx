@@ -71,7 +71,52 @@ describe('ResultImportValidationSummary', () => {
     const checks = toChecks({
       rows_total: 10,
       rows_accepted: 0,
-      rows_rejected: 1,
+      rows_rejected: 10,
+      warning_count: 0,
+      error_count: 1,
+      issues: [
+        {
+          row: 4,
+          severity: 'error',
+          code: 'unrecognized_student',
+          message: 'Row 4: Student 999 is not on this offering roster.',
+        },
+      ],
+    })
+
+    expect(checks[0]).toEqual({
+      status: 'error',
+      message: 'Accepted 0 of 10 student row(s).',
+    })
+    expect(checks[1]).toEqual({
+      status: 'error',
+      message: 'Rejected 10 student row(s).',
+    })
+  })
+
+  it('keeps accepted + rejected equal to parsed row total', () => {
+    const summary = {
+      rows_total: 10,
+      rows_accepted: 0,
+      rows_rejected: 10,
+      warning_count: 0,
+      error_count: 1,
+      issues: [],
+    }
+
+    expect(summary.rows_accepted + summary.rows_rejected).toBe(summary.rows_total)
+
+    render(<ResultImportValidationSummary summary={summary} />)
+    expect(screen.getByText(/0 accepted · 10 rejected · 0 warning/i)).toBeInTheDocument()
+    expect(screen.getByText(/Accepted 0 of 10 student row\(s\)\./i)).toBeInTheDocument()
+    expect(screen.getByText(/Rejected 10 student row\(s\)\./i)).toBeInTheDocument()
+  })
+
+  it('shows file-level rejection without inventing student-row counts', () => {
+    const summary = {
+      rows_total: 0,
+      rows_accepted: 0,
+      rows_rejected: 0,
       warning_count: 0,
       error_count: 1,
       issues: [
@@ -81,12 +126,19 @@ describe('ResultImportValidationSummary', () => {
           message: 'CSV missing required columns: variant_label',
         },
       ],
-    })
+    }
 
+    const checks = toChecks(summary)
     expect(checks[0]).toEqual({
       status: 'error',
-      message: 'Accepted 0 of 10 student row(s).',
+      message: 'Upload rejected before any student rows were parsed.',
     })
-    expect(checks[1].status).toBe('error')
+    expect(checks[1].message).toMatch(/variant_label/i)
+
+    render(<ResultImportValidationSummary summary={summary} />)
+    expect(screen.getByText(/File rejected · 1 error\(s\) · 0 warning/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Upload rejected before any student rows were parsed/i)
+    ).toBeInTheDocument()
   })
 })

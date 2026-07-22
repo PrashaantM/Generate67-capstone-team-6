@@ -44,26 +44,27 @@ def build_validation_summary(
     rows_accepted: int,
     issues: list[ResultImportIssue],
 ) -> ResultImportValidationSummary:
+    """Build upload outcome totals for results CSV import.
+
+    Uploads are transactional (all-or-nothing). When any error fails the
+    upload and no rows were accepted:
+
+    - Parsed student rows: ``rows_rejected`` equals ``rows_total`` so the
+      summary reflects the full rollback, while ``issues`` still lists the
+      specific invalid rows.
+    - Pre-parse / file-level failures: leave ``rows_total`` and
+      ``rows_rejected`` at 0 (do not invent a student-row count); callers
+      rely on ``error_count`` / ``issues`` for the file rejection.
+    """
     warning_count = sum(1 for issue in issues if issue.severity == "warning")
     error_count = sum(1 for issue in issues if issue.severity == "error")
-    rejected_rows = {
-        issue.row
-        for issue in issues
-        if issue.severity == "error" and issue.row is not None
-    }
-    rows_rejected = (
-        len(rejected_rows)
-        if rejected_rows
-        else (rows_total - rows_accepted if error_count else 0)
-    )
 
-    # Hard / pre-parse failures often have rows_total=0 and no per-row ids.
-    # Still report at least one rejected unit so the summary does not show
-    # error_count > 0 with rows_rejected = 0.
-    if error_count > 0 and rows_accepted == 0 and rows_rejected == 0:
-        rows_rejected = 1
-        if rows_total == 0:
-            rows_total = 1
+    if error_count > 0 and rows_accepted == 0:
+        # Failed upload outcome: reject every parsed student row, or none
+        # when the failure happened before any student rows were parsed.
+        rows_rejected = rows_total
+    else:
+        rows_rejected = max(rows_total - rows_accepted, 0)
 
     return ResultImportValidationSummary(
         rows_total=rows_total,
