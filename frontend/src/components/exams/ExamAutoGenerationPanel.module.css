@@ -148,19 +148,67 @@
   font: inherit;
 }
 
-.configurationFieldGrid .field label,
-.configurationRows > .field label,
-.configurationGroup > .field label {
+.configurationFieldGrid .fieldRow,
+.configurationRows > .field .fieldRow,
+.configurationGroup > .field .fieldRow {
   display: grid;
   gap: 0.5rem;
   grid-template-columns: 7rem minmax(0, 1fr);
   align-items: center;
 }
 
-.configurationFieldGrid .field input,
-.configurationRows > .field input,
-.configurationGroup > .field input {
+.configurationFieldGrid .fieldRow input,
+.configurationRows > .field .fieldRow input,
+.configurationGroup > .field .fieldRow input {
   width: 100%;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.stepperButton {
+  flex: 0 0 auto;
+  border: none;
+  background: #f3f4f6;
+  color: #111827;
+  font: inherit;
+  font-weight: 700;
+  width: 2rem;
+  cursor: pointer;
+}
+
+.stepperButton:hover:not(:disabled) {
+  background: #e5e7eb;
+}
+
+.stepperButton:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.stepper .stepperInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  border-left: 1px solid #d1d5db;
+  border-right: 1px solid #d1d5db;
+  border-radius: 0;
+  padding: 0.5rem 0.4rem;
+  text-align: center;
+  font: inherit;
+  -moz-appearance: textfield;
+}
+
+.stepper .stepperInput::-webkit-outer-spin-button,
+.stepper .stepperInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .errorText {
