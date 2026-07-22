@@ -476,8 +476,8 @@ class TestResultUpload:
         assert response.status_code == 409
         assert response.json()["detail"] == "Results cannot be uploaded for an archived exam."
 
-    def test_upload_results_rejects_ongoing_exam(self):
-        client = TestClient(get_test_app(FakePool(exam_status="ongoing")))
+    def test_upload_results_rejects_finalized_exam(self):
+        client = TestClient(get_test_app(FakePool(exam_status="finalized")))
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1,q2\n"
             "100001,Asha,Patel,asha@example.com,1,A,B\n"

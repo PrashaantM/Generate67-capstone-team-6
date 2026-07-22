@@ -112,7 +112,7 @@ describe('ExamVariantPanel', () => {
     expect(fetchVariants).not.toHaveBeenCalled()
   })
 
-  it.each(['ongoing', 'completed', 'analytics_available', 'archived'])(
+  it.each(['completed', 'analytics_available', 'archived'])(
     'still shows existing variants once %s, but hides the generate button',
     async (examStatus) => {
       fetchVariants.mockResolvedValueOnce([VARIANT_A])

@@ -289,21 +289,6 @@ def test_update_exam_rejects_bundled_edits_smuggled_in_with_archiving(client):
     assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
-def test_draft_exam_cannot_skip_to_ongoing(client):
-    mock_db = _make_mock_db()
-    mock_db.fetchrow.return_value = _sample_exam_row(1)
-
-    with db_override(mock_db):
-        response = client.patch(
-            "/api/v1/exams/1",
-            headers=auth_headers(),
-            json={"status": "ongoing"},
-        )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == "Draft exams can only move to finalized or archived"
-
-
 def test_draft_exam_cannot_skip_to_completed(client):
     mock_db = _make_mock_db()
     mock_db.fetchrow.return_value = _sample_exam_row(1)
@@ -726,6 +711,48 @@ def test_finalized_exam_can_be_archived(client):
 
     assert response.status_code == 200
     assert response.json()["status"] == "archived"
+
+
+def test_finalized_exam_can_be_marked_completed_with_at_least_one_variant(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+
+    completed = _sample_exam_row(1)
+    completed["status"] = "completed"
+
+    mock_db.fetchrow.side_effect = [finalized, completed]
+    mock_db.fetchval.return_value = 1
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "completed"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+
+
+def test_finalized_exam_cannot_be_marked_completed_without_variants(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "finalized"
+    mock_db.fetchrow.return_value = finalized
+    mock_db.fetchval.return_value = 0
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"status": "completed"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Exam cannot be marked complete: generate at least one variant first."
+    )
 
 
 def test_archived_exam_cannot_be_updated(client):

@@ -40,8 +40,8 @@ function mergeUniqueVariants(...variantGroups) {
 export default function ExamVariantPanel({ examId, examStatus }) {
   const isFinalized = examStatus === 'finalized'
   // Variants generated at finalize time stay viewable through the rest of
-  // the lifecycle (ongoing, completed, analytics available, archived) —
-  // only a still-editable draft has none to show yet.
+  // the lifecycle (completed, analytics available, archived) — only a
+  // still-editable draft has none to show yet.
   const canViewVariants = examStatus !== 'draft'
   const [variants, setVariants] = useState([])
   const [loading, setLoading] = useState(true)
