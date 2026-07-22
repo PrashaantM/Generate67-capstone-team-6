@@ -26,6 +26,7 @@ vi.mock('../api/client', () => ({
   updateExam: vi.fn(),
   duplicateExam: vi.fn(),
   unarchiveExam: vi.fn(),
+  deleteExam: vi.fn(),
   createBlankExam: vi.fn(),
 }))
 
@@ -76,6 +77,7 @@ describe('ExamListView Component', () => {
       data: { ...EXAM, exam_id: 202, exam_title: 'Math Final (Copy)' },
     })
     api.unarchiveExam.mockResolvedValue({ data: { ...ARCHIVED_EXAM, status: 'draft' } })
+    api.deleteExam.mockResolvedValue({})
     api.createBlankExam.mockResolvedValue({ data: { exam_id: 909 } })
     coursesApi.fetchCourses.mockResolvedValue({
       data: [{ course_id: 5, course_code: 'MATH 101', course_name: 'Calculus' }],
@@ -495,5 +497,195 @@ describe('ExamListView Component', () => {
 
     const errorMsg = await screen.findByText('Unable to load exams. Refresh the page and try again.')
     expect(errorMsg).toBeInTheDocument()
+  })
+
+  describe('bulk selection and context menu', () => {
+    const EXAM_A = { ...EXAM, exam_id: 101, exam_title: 'Alpha Exam' }
+    const EXAM_B = { ...EXAM, exam_id: 102, exam_title: 'Bravo Exam' }
+    const EXAM_C = { ...EXAM, exam_id: 103, exam_title: 'Charlie Exam' }
+
+    beforeEach(() => {
+      api.fetchExams.mockResolvedValue({ data: [EXAM_A, EXAM_B, EXAM_C] })
+    })
+
+    function rowFor (title) {
+      return screen.getByText(title).closest('tr')
+    }
+
+    it('Ctrl-click selects multiple rows without navigating', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      fireEvent.click(rowFor('Bravo Exam'), { ctrlKey: true })
+
+      expect(screen.getByText('2 selected')).toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('click-and-drag selects a contiguous range of rows without navigating', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.mouseDown(rowFor('Alpha Exam'))
+      fireEvent.mouseEnter(rowFor('Bravo Exam'))
+      fireEvent.mouseEnter(rowFor('Charlie Exam'))
+      fireEvent.mouseUp(rowFor('Charlie Exam'))
+      fireEvent.click(rowFor('Charlie Exam'))
+
+      expect(screen.getByText('3 selected')).toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('a plain click while a selection is active clears it instead of navigating', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+      fireEvent.click(rowFor('Bravo Exam'))
+
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('a plain click with no active selection still navigates as before', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'))
+
+      expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
+    })
+
+    it('Escape clears the selection', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+    })
+
+    it('bulk-archives the selected exams from the selection toolbar', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      fireEvent.click(rowFor('Bravo Exam'), { ctrlKey: true })
+
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'Archive' }))
+
+      await waitFor(() => {
+        expect(api.updateExam).toHaveBeenCalledWith(101, { status: 'archived' })
+        expect(api.updateExam).toHaveBeenCalledWith(102, { status: 'archived' })
+      })
+      expect(await screen.findByText('Archived 2 exam(s).')).toBeInTheDocument()
+      expect(api.fetchExams).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+    })
+
+    it('right-clicking an unselected row selects only it and opens a context menu', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.contextMenu(rowFor('Alpha Exam'))
+
+      const menu = await screen.findByRole('menu')
+      expect(within(menu).getByText('1 selected')).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'Archive 1' })).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'Delete 1 Permanently' })).toBeInTheDocument()
+      expect(within(menu).queryByRole('menuitem', { name: /Unarchive/ })).not.toBeInTheDocument()
+    })
+
+    it('right-clicking an already-selected row keeps the full multi-selection', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      fireEvent.click(rowFor('Bravo Exam'), { ctrlKey: true })
+      fireEvent.contextMenu(rowFor('Bravo Exam'))
+
+      const menu = await screen.findByRole('menu')
+      expect(within(menu).getByText('2 selected')).toBeInTheDocument()
+    })
+
+    it('performs a bulk action from the context menu and closes it', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.contextMenu(rowFor('Alpha Exam'))
+      const menu = await screen.findByRole('menu')
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Archive 1' }))
+
+      await waitFor(() => {
+        expect(api.updateExam).toHaveBeenCalledWith(101, { status: 'archived' })
+      })
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('bulk-unarchives and bulk-deletes selected archived exams', async () => {
+      const ARCHIVED_A = { ...ARCHIVED_EXAM, exam_id: 201, exam_title: 'Archived A' }
+      const ARCHIVED_B = { ...ARCHIVED_EXAM, exam_id: 202, exam_title: 'Archived B' }
+      api.fetchExams.mockResolvedValue({ data: [ARCHIVED_A, ARCHIVED_B] })
+
+      renderWithRouter(<ExamListView />)
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Filter by status' }), {
+        target: { value: 'archived' },
+      })
+      await screen.findByText('Archived A')
+
+      fireEvent.click(rowFor('Archived A'), { ctrlKey: true })
+      fireEvent.click(rowFor('Archived B'), { ctrlKey: true })
+
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'Delete Permanently' }))
+
+      await waitFor(() => {
+        expect(api.deleteExam).toHaveBeenCalledWith(201)
+        expect(api.deleteExam).toHaveBeenCalledWith(202)
+      })
+    })
+
+    it('excludes archived exams whose course is archived from bulk-unarchive', async () => {
+      const blockedArchived = {
+        ...ARCHIVED_EXAM,
+        exam_id: 301,
+        exam_title: 'Blocked Archived',
+        course_status: 'archived',
+      }
+      api.fetchExams.mockResolvedValue({ data: [blockedArchived] })
+
+      renderWithRouter(<ExamListView />)
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Filter by status' }), {
+        target: { value: 'archived' },
+      })
+      await screen.findByText('Blocked Archived')
+
+      fireEvent.click(rowFor('Blocked Archived'), { ctrlKey: true })
+
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      expect(within(toolbar).queryByRole('button', { name: 'Unarchive' })).not.toBeInTheDocument()
+      expect(within(toolbar).getByRole('button', { name: 'Delete Permanently' })).toBeInTheDocument()
+    })
+
+    it('changing the status filter clears the selection', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+      fireEvent.change(screen.getByRole('combobox', { name: 'Filter by status' }), {
+        target: { value: 'draft' },
+      })
+
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+    })
   })
 })

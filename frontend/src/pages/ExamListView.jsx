@@ -15,6 +15,7 @@ import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
 import PopoverCard from '../components/common/PopoverCard'
+import ContextMenu from '../components/common/ContextMenu'
 
 function formatOfferingLabel (offering) {
   const courseLabel = offering.course_code || offering.course_name || `Course #${offering.course_id}`
@@ -85,6 +86,11 @@ export default function ExamListView () {
 
   const [duplicateDialogExam, setDuplicateDialogExam] = useState(null)
 
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [contextMenu, setContextMenu] = useState(null)
+  const dragRef = useRef({ dragging: false, anchorIndex: null, moved: false })
+  const lastClickIndexRef = useRef(null)
+
   const courseOptions = useMemo(() => {
     const byCourse = new Map()
     exams.forEach(exam => {
@@ -146,6 +152,23 @@ export default function ExamListView () {
     )
   }, [exams])
 
+  const selectedExams = useMemo(
+    () => exams.filter(exam => selectedIds.has(exam.exam_id)),
+    [exams, selectedIds]
+  )
+  const archivableSelected = useMemo(
+    () => selectedExams.filter(exam => exam.status !== 'archived'),
+    [selectedExams]
+  )
+  const unarchivableSelected = useMemo(
+    () => selectedExams.filter(exam => exam.status === 'archived' && exam.course_status !== 'archived'),
+    [selectedExams]
+  )
+  const deletableSelected = useMemo(
+    () => selectedExams.filter(exam => exam.status === 'draft' || exam.status === 'archived'),
+    [selectedExams]
+  )
+
   async function loadExams () {
     setLoading(true)
     setError('')
@@ -158,6 +181,7 @@ export default function ExamListView () {
     } finally {
       setLoading(false)
     }
+    setSelectedIds(new Set())
   }
 
   useEffect(() => {
@@ -170,6 +194,142 @@ export default function ExamListView () {
     const timer = window.setTimeout(() => setSuccess(''), 4000)
     return () => window.clearTimeout(timer)
   }, [success])
+
+  // Selection is scoped to the current filter view -- re-scoping invalidates it.
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [statusFilter, courseFilter, searchTerm, pinnedStatus])
+
+  useEffect(() => {
+    function handleMouseUp () {
+      dragRef.current.dragging = false
+    }
+    function handleKeyDown (event) {
+      if (event.key === 'Escape') setSelectedIds(new Set())
+    }
+    document.addEventListener('mouseup', handleMouseUp)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mouseup', handleMouseUp)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
+
+  function handleRowMouseDown (event, index) {
+    if (event.button !== 0) return
+    dragRef.current = { dragging: true, anchorIndex: index, moved: false }
+  }
+
+  function handleRowMouseEnter (index) {
+    if (!dragRef.current.dragging) return
+    dragRef.current.moved = true
+    const [start, end] = [dragRef.current.anchorIndex, index].sort((a, b) => a - b)
+    setSelectedIds(new Set(sortedExams.slice(start, end + 1).map(exam => exam.exam_id)))
+  }
+
+  function handleRowClick (event, exam, index) {
+    if (dragRef.current.moved) {
+      dragRef.current.moved = false
+      return
+    }
+
+    if (event.shiftKey && lastClickIndexRef.current != null) {
+      const [start, end] = [lastClickIndexRef.current, index].sort((a, b) => a - b)
+      setSelectedIds(new Set(sortedExams.slice(start, end + 1).map(item => item.exam_id)))
+      return
+    }
+
+    if (event.metaKey || event.ctrlKey) {
+      setSelectedIds(current => {
+        const next = new Set(current)
+        if (next.has(exam.exam_id)) next.delete(exam.exam_id)
+        else next.add(exam.exam_id)
+        return next
+      })
+      lastClickIndexRef.current = index
+      return
+    }
+
+    if (selectedIds.size > 0) {
+      // A click while a selection is active cancels the selection instead
+      // of navigating -- click-and-drag (or Ctrl/Shift-click) to select,
+      // then use the selection toolbar or right-click menu to act on it.
+      setSelectedIds(new Set())
+      lastClickIndexRef.current = null
+      return
+    }
+
+    navigate(`/exams/${exam.exam_id}`)
+  }
+
+  function handleRowContextMenu (event, exam, index) {
+    event.preventDefault()
+    setSelectedIds(current => (current.has(exam.exam_id) ? current : new Set([exam.exam_id])))
+    lastClickIndexRef.current = index
+    setContextMenu({ x: event.clientX, y: event.clientY })
+  }
+
+  async function runBulkAction (targets, actionFn, { confirmMessage, successVerb }) {
+    if (targets.length === 0) return
+    if (confirmMessage && !window.confirm(confirmMessage)) return
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+    setContextMenu(null)
+
+    let failureCount = 0
+    for (const exam of targets) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await actionFn(exam)
+      } catch {
+        failureCount += 1
+      }
+    }
+
+    const succeeded = targets.length - failureCount
+    setSaving(false)
+    await loadExams()
+
+    if (failureCount > 0) {
+      setError(`${successVerb} ${succeeded} of ${targets.length} exam(s); ${failureCount} failed.`)
+    } else {
+      setSuccess(`${successVerb} ${succeeded} exam(s).`)
+    }
+  }
+
+  function handleBulkArchive () {
+    return runBulkAction(
+      archivableSelected,
+      exam => updateExam(exam.exam_id, { status: 'archived' }),
+      { confirmMessage: `Archive ${archivableSelected.length} exam(s)?`, successVerb: 'Archived' }
+    )
+  }
+
+  function handleBulkUnarchive () {
+    return runBulkAction(
+      unarchivableSelected,
+      exam => unarchiveExam(exam.exam_id),
+      { confirmMessage: null, successVerb: 'Unarchived' }
+    )
+  }
+
+  function handleBulkDeletePermanently () {
+    return runBulkAction(
+      deletableSelected,
+      exam => deleteExam(exam.exam_id),
+      {
+        confirmMessage: `Permanently delete ${deletableSelected.length} exam(s)? This cannot be undone.`,
+        successVerb: 'Deleted',
+      }
+    )
+  }
+
+  function clearSelection () {
+    setSelectedIds(new Set())
+    setContextMenu(null)
+  }
 
   function handleUploadResults (exam) {
     navigate(`/exams/${exam.exam_id}/results/upload`, {
@@ -539,6 +699,45 @@ export default function ExamListView () {
               </div>
             </div>
 
+            {selectedIds.size > 0 && (
+              <div className={styles.selectionToolbar} role="toolbar" aria-label="Bulk exam actions">
+                <span className={styles.selectionCount}>{selectedIds.size} selected</span>
+                {archivableSelected.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.smallButton}
+                    disabled={saving}
+                    onClick={handleBulkArchive}
+                  >
+                    Archive
+                  </button>
+                )}
+                {unarchivableSelected.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.smallButton}
+                    disabled={saving}
+                    onClick={handleBulkUnarchive}
+                  >
+                    Unarchive
+                  </button>
+                )}
+                {deletableSelected.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.danger}
+                    disabled={saving}
+                    onClick={handleBulkDeletePermanently}
+                  >
+                    Delete Permanently
+                  </button>
+                )}
+                <button type="button" className={styles.secondary} onClick={clearSelection}>
+                  Clear Selection
+                </button>
+              </div>
+            )}
+
             {loading ? (
               <p className={styles.muted}>Loading exams...</p>
             ) : filteredExams.length === 0 ? (
@@ -573,9 +772,16 @@ export default function ExamListView () {
                     {sortedExams.map((exam, index) => (
                       <tr
                         key={exam.exam_id}
-                        className={styles.clickableRow}
+                        className={
+                          selectedIds.has(exam.exam_id)
+                            ? `${styles.clickableRow} ${styles.selectedRow}`
+                            : styles.clickableRow
+                        }
                         tabIndex={0}
-                        onClick={() => navigate(`/exams/${exam.exam_id}`)}
+                        onMouseDown={(event) => handleRowMouseDown(event, index)}
+                        onMouseEnter={() => handleRowMouseEnter(index)}
+                        onClick={(event) => handleRowClick(event, exam, index)}
+                        onContextMenu={(event) => handleRowContextMenu(event, exam, index)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter') navigate(`/exams/${exam.exam_id}`)
                         }}
@@ -780,6 +986,30 @@ export default function ExamListView () {
           </p>
         )}
       </Modal>
+
+      <ContextMenu
+        open={Boolean(contextMenu)}
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        onClose={() => setContextMenu(null)}
+        header={`${selectedIds.size} selected`}
+        items={[
+          archivableSelected.length > 0 && {
+            label: `Archive ${archivableSelected.length}`,
+            onClick: handleBulkArchive,
+          },
+          unarchivableSelected.length > 0 && {
+            label: `Unarchive ${unarchivableSelected.length}`,
+            onClick: handleBulkUnarchive,
+          },
+          deletableSelected.length > 0 && {
+            label: `Delete ${deletableSelected.length} Permanently`,
+            onClick: handleBulkDeletePermanently,
+            danger: true,
+          },
+          { label: 'Clear Selection', onClick: clearSelection },
+        ].filter(Boolean)}
+      />
     </div>
   )
 }
