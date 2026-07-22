@@ -16,6 +16,7 @@ vi.mock('../api/client', () => ({
 
 import {
   createExamPreset,
+  deleteExamPreset,
   fetchExamConstructionConfig,
   fetchExamParameterHistory,
   fetchExamPresets,
@@ -47,7 +48,12 @@ beforeEach(() => {
 
 async function openEditing () {
   renderPanel()
-  fireEvent.change(await screen.findByLabelText('Edit Parameters'), { target: { value: '' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+}
+
+async function loadPreset (name) {
+  fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name}`) }))
 }
 
 describe('ExamParametersPanel difficulty distribution', () => {
@@ -229,20 +235,21 @@ describe('ExamParametersPanel Versions / Questions per exam', () => {
 describe('ExamParametersPanel presets', () => {
   it('lists built-in presets by plain name with no question count', async () => {
     await openEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
 
-    const options = screen.getByLabelText('Edit Parameters').querySelectorAll('option')
-    const labels = Array.from(options).map((option) => option.textContent)
+    const options = await screen.findAllByRole('option')
+    const labels = options.map((option) => option.textContent)
 
-    expect(labels).toContain('Quiz')
-    expect(labels).toContain('Midterm')
-    expect(labels).toContain('Final')
+    expect(labels.some((label) => label.startsWith('Quiz'))).toBe(true)
+    expect(labels.some((label) => label.startsWith('Midterm'))).toBe(true)
+    expect(labels.some((label) => label.startsWith('Final'))).toBe(true)
     expect(labels.some((label) => /\d/.test(label))).toBe(false)
   })
 
   it('loads a built-in preset with every field blank', async () => {
     await openEditing()
 
-    fireEvent.change(screen.getByLabelText('Edit Parameters'), { target: { value: 'builtin-quiz' } })
+    await loadPreset('Quiz')
 
     expect(screen.getByLabelText('Versions')).toHaveValue(null)
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
@@ -261,15 +268,37 @@ describe('ExamParametersPanel presets', () => {
     expect(screen.getByLabelText('easy')).toHaveValue(null)
   })
 
-  it('resets the preset dropdown back to "Edit Parameters" when Cancel is clicked', async () => {
+  it('reverts fields to the saved config when Cancel is clicked after loading a preset', async () => {
     await openEditing()
 
-    fireEvent.change(screen.getByLabelText('Edit Parameters'), { target: { value: 'builtin-quiz' } })
-    expect(screen.getByLabelText('Edit Parameters')).toHaveValue('builtin-quiz')
+    await loadPreset('Quiz')
+    expect(screen.getByLabelText('Versions')).toHaveValue(null)
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
 
-    expect(await screen.findByLabelText('Edit Parameters')).toHaveValue('')
+    expect(screen.getByLabelText('Versions')).toHaveValue(BASE_CONFIG.number_of_versions)
+  })
+
+  it('deletes a saved preset directly from the Load Preset dropdown', async () => {
+    fetchExamPresets.mockResolvedValue({
+      data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }],
+    })
+    await openEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    await screen.findByRole('option', { name: /My Preset/ })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete My Preset' }))
+
+    expect(deleteExamPreset).toHaveBeenCalledWith(7)
+  })
+
+  it('does not offer a delete affordance for built-in presets', async () => {
+    await openEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    await screen.findByRole('option', { name: /Quiz/ })
+
+    expect(screen.queryByRole('button', { name: 'Delete Quiz' })).not.toBeInTheDocument()
   })
 })
 
@@ -340,7 +369,7 @@ describe('ExamParametersPanel preset saving', () => {
 describe('ExamParametersPanel stale draft handling', () => {
   it('does not restore edit mode from a stale sessionStorage draft once the exam is no longer a draft', async () => {
     const { unmount } = renderPanel({ examStatus: 'draft' })
-    fireEvent.change(await screen.findByLabelText('Edit Parameters'), { target: { value: '' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
     expect(screen.getByLabelText('easy')).toBeInTheDocument()
     unmount()
 
