@@ -58,6 +58,14 @@ export function getBackendErrorMessage(error, fallback = 'Something went wrong.'
   return fallback
 }
 
+export function getBackendValidationSummary(error) {
+  const detail = error?.response?.data?.detail
+  if (detail && typeof detail === 'object' && detail.validation_summary) {
+    return detail.validation_summary
+  }
+  return null
+}
+
 client.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('token')
   if (token) {

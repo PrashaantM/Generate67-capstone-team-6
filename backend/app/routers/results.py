@@ -8,7 +8,13 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.schemas.results import ResultImportResponse, ResultUploadHistoryItem
+from app.schemas.results import (
+    ResultImportIssue,
+    ResultImportResponse,
+    ResultUploadHistoryItem,
+    build_validation_summary,
+    validation_failure_detail,
+)
 from app.services.audit_log import write_audit_log
 from app.services.exam_history_lock import lock_exam_history
 
@@ -36,24 +42,70 @@ def _question_number(column_name: str) -> int:
     return int(column_name.lower().replace("q", ""))
 
 
+def _raise_validation_failure(
+    message: str,
+    *,
+    rows_total: int = 0,
+    issues: list[ResultImportIssue] | None = None,
+) -> None:
+    summary = build_validation_summary(
+        rows_total=rows_total,
+        rows_accepted=0,
+        issues=issues or [
+            ResultImportIssue(
+                severity="error",
+                code="validation_failed",
+                message=message,
+            )
+        ],
+    )
+    raise HTTPException(
+        status_code=400,
+        detail=validation_failure_detail(message, summary),
+    )
+
+
+def _import_error_detail(
+    message: str,
+    *,
+    code: str,
+    row: int | None = None,
+) -> dict[str, Any]:
+    """Structured import error so handlers do not guess codes from wording."""
+    detail: dict[str, Any] = {
+        "message": message,
+        "code": code,
+    }
+    if row is not None:
+        detail["row"] = row
+    return detail
+
+
+def _raise_import_error(
+    message: str,
+    *,
+    code: str,
+    row: int | None = None,
+    status_code: int = 400,
+) -> None:
+    raise HTTPException(
+        status_code=status_code,
+        detail=_import_error_detail(message, code=code, row=row),
+    )
+
+
 def _read_csv_rows(
     file_contents: bytes,
 ) -> tuple[list[dict[str, str]], list[str]]:
     try:
         decoded = file_contents.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV file is not valid UTF-8.",
-        )
+        _raise_validation_failure("CSV file is not valid UTF-8.")
 
     reader = csv.DictReader(StringIO(decoded))
 
     if not reader.fieldnames:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV is missing headers.",
-        )
+        _raise_validation_failure("CSV is missing headers.")
 
     normalized_headers = [
         (header or "").strip().lower()
@@ -61,10 +113,7 @@ def _read_csv_rows(
     ]
 
     if any(not header for header in normalized_headers):
-        raise HTTPException(
-            status_code=400,
-            detail="CSV contains a blank column header.",
-        )
+        _raise_validation_failure("CSV contains a blank column header.")
 
     duplicate_headers = sorted(
         {
@@ -74,21 +123,17 @@ def _read_csv_rows(
         }
     )
     if duplicate_headers:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "CSV contains duplicate columns: "
-                f"{', '.join(duplicate_headers)}"
-            ),
+        _raise_validation_failure(
+            "CSV contains duplicate columns: "
+            f"{', '.join(duplicate_headers)}"
         )
 
     reader.fieldnames = normalized_headers
 
     missing = REQUIRED_COLUMNS - set(normalized_headers)
     if missing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"CSV missing required columns: {', '.join(sorted(missing))}",
+        _raise_validation_failure(
+            f"CSV missing required columns: {', '.join(sorted(missing))}"
         )
 
     question_columns = [
@@ -98,9 +143,8 @@ def _read_csv_rows(
     ]
 
     if not question_columns:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV must include question columns such as q1, q2, q3.",
+        _raise_validation_failure(
+            "CSV must include question columns such as q1, q2, q3."
         )
 
     unexpected_columns = sorted(
@@ -111,12 +155,9 @@ def _read_csv_rows(
         and column not in question_columns
     )
     if unexpected_columns:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "CSV contains unexpected columns: "
-                f"{', '.join(unexpected_columns)}"
-            ),
+        _raise_validation_failure(
+            "CSV contains unexpected columns: "
+            f"{', '.join(unexpected_columns)}"
         )
 
     question_columns.sort(key=_question_number)
@@ -127,59 +168,90 @@ def _read_csv_rows(
     expected_numbers = list(range(1, max(question_numbers) + 1))
 
     if question_numbers != expected_numbers:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Question columns must be contiguous and start at q1. "
-                f"Received: {', '.join(question_columns)}."
-            ),
+        _raise_validation_failure(
+            "Question columns must be contiguous and start at q1. "
+            f"Received: {', '.join(question_columns)}."
         )
 
     rows = list(reader)
 
     if not rows:
-        raise HTTPException(
-            status_code=400,
-            detail="CSV file has no student rows.",
-        )
+        _raise_validation_failure("CSV file has no student rows.")
 
     seen_student_numbers: set[str] = set()
+    issues: list[ResultImportIssue] = []
 
     for row_number, row in enumerate(rows, start=2):
         if None in row:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Row {row_number}: CSV row contains more values "
-                    "than the header defines."
-                ),
+            issues.append(
+                ResultImportIssue(
+                    row=row_number,
+                    severity="error",
+                    code="malformed_row",
+                    message=(
+                        f"Row {row_number}: CSV row contains more values "
+                        "than the header defines."
+                    ),
+                )
             )
+            continue
 
         for column in REQUIRED_COLUMNS:
             if not (row.get(column) or "").strip():
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Row {row_number}: Missing required field: {column}.",
+                issues.append(
+                    ResultImportIssue(
+                        row=row_number,
+                        severity="error",
+                        code="missing_required_field",
+                        message=(
+                            f"Row {row_number}: Missing required field: "
+                            f"{column}."
+                        ),
+                    )
                 )
 
-        student_number = row["student_number"].strip()
-        if student_number in seen_student_numbers:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Row {row_number}: Duplicate student_number "
-                    f"{student_number} in this upload."
-                ),
-            )
-        seen_student_numbers.add(student_number)
+        student_number = (row.get("student_number") or "").strip()
+        if student_number:
+            if student_number in seen_student_numbers:
+                issues.append(
+                    ResultImportIssue(
+                        row=row_number,
+                        severity="error",
+                        code="duplicate_student_number",
+                        message=(
+                            f"Row {row_number}: Duplicate student_number "
+                            f"{student_number} in this upload."
+                        ),
+                    )
+                )
+            else:
+                seen_student_numbers.add(student_number)
 
-        try:
-            _EMAIL_VALIDATOR.validate_python(row["email"].strip())
-        except ValidationError:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Row {row_number}: Invalid email address.",
-            )
+        email = (row.get("email") or "").strip()
+        if email:
+            try:
+                _EMAIL_VALIDATOR.validate_python(email)
+            except ValidationError:
+                issues.append(
+                    ResultImportIssue(
+                        row=row_number,
+                        severity="error",
+                        code="invalid_email",
+                        message=f"Row {row_number}: Invalid email address.",
+                    )
+                )
+
+    if issues:
+        message = (
+            issues[0].message
+            if len(issues) == 1
+            else "Results CSV validation failed."
+        )
+        _raise_validation_failure(
+            message,
+            rows_total=len(rows),
+            issues=issues,
+        )
 
     return rows, question_columns
 
@@ -389,35 +461,38 @@ async def _find_variant(
             exam_id,
         )
         if variant is None:
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: "
                     f"Variant id {variant_id} does not exist for this exam."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
 
         if variant["variant_label"] != variant_label:
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: Variant id {variant_id} belongs to "
                     f"variant label {variant['variant_label']}, not "
                     f"{variant_label}."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
 
         if (
             generation_id is not None
             and variant["generation_id"] != generation_id
         ):
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: Variant id {variant_id} belongs to "
                     f"generation {variant['generation_id']}, not "
                     f"{generation_id}."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
 
         return variant
@@ -436,13 +511,14 @@ async def _find_variant(
             variant_label,
         )
         if variant is None:
-            raise HTTPException(
-                status_code=400,
-                detail=(
+            _raise_import_error(
+                (
                     f"Row {row_number}: "
                     f"Variant {variant_label} does not exist for generation "
                     f"{generation_id}."
                 ),
+                code="variant_mismatch",
+                row=row_number,
             )
         return variant
 
@@ -458,22 +534,24 @@ async def _find_variant(
     )
 
     if match_count == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        _raise_import_error(
+            (
                 f"Row {row_number}: "
                 f"Variant {variant_label} does not exist for this exam."
             ),
+            code="variant_mismatch",
+            row=row_number,
         )
 
     if match_count > 1:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        _raise_import_error(
+            (
                 f"Row {row_number}: "
                 f"Variant label {variant_label} matches {match_count} "
                 "generations. Include generation_id or variant_id in the CSV."
             ),
+            code="variant_mismatch",
+            row=row_number,
         )
 
     return await db.fetchrow(
@@ -498,12 +576,13 @@ def _parse_optional_positive_int(
 
     stripped = value.strip()
     if not stripped.isdigit() or int(stripped) <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        _raise_import_error(
+            (
                 f"Row {row_number}: "
                 f"{field_name} must be a positive integer."
             ),
+            code="invalid_identifier",
+            row=row_number,
         )
 
     return int(stripped)
@@ -550,10 +629,7 @@ async def upload_exam_results(
     db: Any = Depends(get_db),
 ):
     if not file.filename or not file.filename.endswith(".csv"):
-        raise HTTPException(
-            status_code=400,
-            detail="Only CSV files are supported.",
-        )
+        _raise_validation_failure("Only CSV files are supported.")
 
     instructor_id = int(current_user["sub"])
 
@@ -569,6 +645,7 @@ async def upload_exam_results(
 
     students_imported = 0
     responses_imported = 0
+    issues: list[ResultImportIssue] = []
 
     upload = None
     processed_upload = None
@@ -616,9 +693,12 @@ async def upload_exam_results(
                     )
                     raise HTTPException(
                         status_code=400,
-                        detail=(
-                            "CSV question columns do not match the exam. "
-                            f"Expected: {expected_columns}."
+                        detail=_import_error_detail(
+                            (
+                                "CSV question columns do not match the exam. "
+                                f"Expected: {expected_columns}."
+                            ),
+                            code="question_column_mismatch",
                         ),
                     )
 
@@ -638,12 +718,13 @@ async def upload_exam_results(
                     )
 
                     if not variant_label.isdigit():
-                        raise HTTPException(
-                            status_code=400,
-                            detail=(
+                        _raise_import_error(
+                            (
                                 f"Row {row_number}: "
                                 "Variant label must be a number."
                             ),
+                            code="invalid_variant_label",
+                            row=row_number,
                         )
 
                     variant = await _find_variant(
@@ -662,13 +743,14 @@ async def upload_exam_results(
                     )
 
                     if student is None:
-                        raise HTTPException(
-                            status_code=400,
-                            detail=(
+                        _raise_import_error(
+                            (
                                 f"Row {row_number}: Student "
                                 f"{row['student_number'].strip()} is not on this "
                                 "offering roster or the roster email does not match."
                             ),
+                            code="unrecognized_student",
+                            row=row_number,
                         )
 
                     existing_result = await _find_existing_student_result(
@@ -678,13 +760,15 @@ async def upload_exam_results(
                     )
 
                     if existing_result is not None:
-                        raise HTTPException(
-                            status_code=409,
-                            detail=(
+                        _raise_import_error(
+                            (
                                 f"Row {row_number}: Student "
                                 f"{row['student_number'].strip()} already has "
                                 "a result for this exam."
                             ),
+                            code="duplicate_result",
+                            row=row_number,
+                            status_code=409,
                         )
 
                     result = await db.fetchrow(
@@ -712,6 +796,19 @@ async def upload_exam_results(
                         )
                         question_number = _question_number(column)
 
+                        if not selected_label:
+                            issues.append(
+                                ResultImportIssue(
+                                    row=row_number,
+                                    severity="warning",
+                                    code="incomplete_scan",
+                                    message=(
+                                        f"Row {row_number}: Incomplete scan — "
+                                        f"{column} has no selected answer."
+                                    ),
+                                )
+                            )
+
                         selected_answer = await _find_selected_answer(
                             db,
                             variant["variant_id"],
@@ -720,13 +817,14 @@ async def upload_exam_results(
                         )
 
                         if not selected_answer:
-                            raise HTTPException(
-                                status_code=400,
-                                detail=(
+                            _raise_import_error(
+                                (
                                     f"Row {row_number}: "
                                     f"Question {column} does not exist for "
                                     f"variant {variant_label}."
                                 ),
+                                code="invalid_answer",
+                                row=row_number,
                             )
 
                         if (
@@ -735,13 +833,14 @@ async def upload_exam_results(
                                 "variant_answer_option_id"
                             ] is None
                         ):
-                            raise HTTPException(
-                                status_code=400,
-                                detail=(
+                            _raise_import_error(
+                                (
                                     f"Row {row_number}: "
                                     f"Answer {selected_label} is not valid for "
                                     f"{column} in variant {variant_label}."
                                 ),
+                                code="invalid_answer",
+                                row=row_number,
                             )
 
                         is_correct = bool(
@@ -858,6 +957,42 @@ async def upload_exam_results(
                 )
 
     if processing_error is not None:
+        detail = processing_error.detail
+        if isinstance(detail, dict) and "code" in detail and "message" in detail:
+            message = detail["message"]
+            summary = build_validation_summary(
+                rows_total=len(rows),
+                rows_accepted=0,
+                issues=[
+                    ResultImportIssue(
+                        row=detail.get("row"),
+                        severity="error",
+                        code=detail["code"],
+                        message=message,
+                    )
+                ],
+            )
+            raise HTTPException(
+                status_code=processing_error.status_code,
+                detail=validation_failure_detail(message, summary),
+            )
+        if isinstance(detail, str):
+            # Legacy string-only errors (exam/marks setup) still wrap a summary.
+            summary = build_validation_summary(
+                rows_total=len(rows),
+                rows_accepted=0,
+                issues=[
+                    ResultImportIssue(
+                        severity="error",
+                        code="import_error",
+                        message=detail,
+                    )
+                ],
+            )
+            raise HTTPException(
+                status_code=processing_error.status_code,
+                detail=validation_failure_detail(detail, summary),
+            )
         raise processing_error
 
     if upload is None or processed_upload is None:
@@ -871,6 +1006,11 @@ async def upload_exam_results(
         students_imported=students_imported,
         responses_imported=responses_imported,
         analyze_url=f"/exams/{exam_id}/analysis",
+        validation_summary=build_validation_summary(
+            rows_total=len(rows),
+            rows_accepted=students_imported,
+            issues=issues,
+        ),
     )
 
 

@@ -1,6 +1,23 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class ResultImportIssue(BaseModel):
+    row: int | None = None
+    severity: Literal["error", "warning"] = "error"
+    code: str
+    message: str
+
+
+class ResultImportValidationSummary(BaseModel):
+    rows_total: int = 0
+    rows_accepted: int = 0
+    rows_rejected: int = 0
+    warning_count: int = 0
+    error_count: int = 0
+    issues: list[ResultImportIssue] = Field(default_factory=list)
 
 
 class ResultImportResponse(BaseModel):
@@ -11,6 +28,7 @@ class ResultImportResponse(BaseModel):
     students_imported: int
     responses_imported: int
     analyze_url: str
+    validation_summary: ResultImportValidationSummary
 
 
 class ResultUploadHistoryItem(BaseModel):
@@ -18,3 +36,51 @@ class ResultUploadHistoryItem(BaseModel):
     file_name: str
     status: str
     upload_date: datetime
+
+
+def build_validation_summary(
+    *,
+    rows_total: int,
+    rows_accepted: int,
+    issues: list[ResultImportIssue],
+) -> ResultImportValidationSummary:
+    """Build upload outcome totals for results CSV import.
+
+    Uploads are transactional (all-or-nothing). When any error fails the
+    upload and no rows were accepted:
+
+    - Parsed student rows: ``rows_rejected`` equals ``rows_total`` so the
+      summary reflects the full rollback, while ``issues`` still lists the
+      specific invalid rows.
+    - Pre-parse / file-level failures: leave ``rows_total`` and
+      ``rows_rejected`` at 0 (do not invent a student-row count); callers
+      rely on ``error_count`` / ``issues`` for the file rejection.
+    """
+    warning_count = sum(1 for issue in issues if issue.severity == "warning")
+    error_count = sum(1 for issue in issues if issue.severity == "error")
+
+    if error_count > 0 and rows_accepted == 0:
+        # Failed upload outcome: reject every parsed student row, or none
+        # when the failure happened before any student rows were parsed.
+        rows_rejected = rows_total
+    else:
+        rows_rejected = max(rows_total - rows_accepted, 0)
+
+    return ResultImportValidationSummary(
+        rows_total=rows_total,
+        rows_accepted=rows_accepted,
+        rows_rejected=rows_rejected,
+        warning_count=warning_count,
+        error_count=error_count,
+        issues=list(issues),
+    )
+
+
+def validation_failure_detail(
+    message: str,
+    summary: ResultImportValidationSummary,
+) -> dict:
+    return {
+        "message": message,
+        "validation_summary": summary.model_dump(),
+    }

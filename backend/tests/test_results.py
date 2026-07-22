@@ -15,6 +15,20 @@ from app.routers.results import router
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
 
+def detail_message(response):
+    detail = response.json()["detail"]
+    if isinstance(detail, dict):
+        return detail.get("message", "")
+    return detail
+
+
+def detail_summary(response):
+    detail = response.json()["detail"]
+    if isinstance(detail, dict):
+        return detail.get("validation_summary")
+    return None
+
+
 @asynccontextmanager
 async def fake_transaction():
     yield
@@ -372,6 +386,12 @@ class TestResultUpload:
         assert body["students_imported"] == 2
         assert body["responses_imported"] == 4
         assert body["analyze_url"] == "/exams/1/analysis"
+        assert body["validation_summary"]["rows_total"] == 2
+        assert body["validation_summary"]["rows_accepted"] == 2
+        assert body["validation_summary"]["rows_rejected"] == 0
+        assert body["validation_summary"]["warning_count"] == 0
+        assert body["validation_summary"]["error_count"] == 0
+        assert body["validation_summary"]["issues"] == []
 
         queries = [query for query, _args in self.pool.calls]
         lock_index = next(
@@ -536,9 +556,12 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: Variant id 42 belongs to variant label 1, not 2."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "variant_mismatch"
 
     def test_upload_results_rejects_variant_id_with_wrong_generation(self):
         csv_data = (
@@ -554,9 +577,12 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: Variant id 42 belongs to generation 2, not 3."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "variant_mismatch"
 
     def test_upload_results_accepts_generation_id_column(self):
         csv_data = (
@@ -587,9 +613,10 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"].startswith("Row 2:")
-        assert "matches 2 generations" in response.json()["detail"]
-        assert "generation_id or variant_id" in response.json()["detail"]
+        message = detail_message(response)
+        assert message.startswith("Row 2:")
+        assert "matches 2 generations" in message
+        assert "generation_id or variant_id" in message
 
     def test_upload_results_rejects_unknown_generation(self):
         csv_data = (
@@ -604,7 +631,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert "does not exist for generation 99" in response.json()["detail"]
+        assert "does not exist for generation 99" in detail_message(response)
 
     def test_upload_results_rejects_unknown_variant_id(self):
         csv_data = (
@@ -619,7 +646,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert "Variant id 999 does not exist" in response.json()["detail"]
+        assert "Variant id 999 does not exist" in detail_message(response)
 
     def test_upload_results_rejects_invalid_generation_id(self):
         csv_data = (
@@ -634,7 +661,11 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert "generation_id must be a positive integer" in response.json()["detail"]
+        assert "generation_id must be a positive integer" in detail_message(response)
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_identifier"
+        assert summary["issues"][0]["row"] == 2
 
     def test_upload_results_marks_upload_failed_on_error(self):
         pool = FakePool()
@@ -665,7 +696,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Only CSV files are supported."
+        assert detail_message(response) == "Only CSV files are supported."
 
     def test_upload_results_rejects_missing_required_columns(self):
         csv_data = (
@@ -682,9 +713,13 @@ class TestResultUpload:
         assert response.status_code == 400
         body = response.json()
         assert set(body) == {"detail"}
-        assert isinstance(body["detail"], str)
-        assert body["detail"].startswith("CSV missing required columns:")
-        assert "variant_label" in body["detail"]
+        assert isinstance(body["detail"], dict)
+        assert detail_message(response).startswith("CSV missing required columns:")
+        assert "variant_label" in detail_message(response)
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["error_count"] >= 1
+        assert summary["rows_accepted"] == 0
 
     def test_upload_results_rejects_invalid_utf8(self):
         response = self.client.post(
@@ -694,7 +729,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "CSV file is not valid UTF-8."
+        assert detail_message(response) == "CSV file is not valid UTF-8."
 
     def test_upload_results_rejects_empty_csv(self):
         response = self.client.post(
@@ -704,7 +739,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "CSV is missing headers."
+        assert detail_message(response) == "CSV is missing headers."
 
     def test_upload_results_rejects_no_student_rows(self):
         csv_data = "student_number,first_name,last_name,email,variant_label,q1\n"
@@ -716,7 +751,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "CSV file has no student rows."
+        assert detail_message(response) == "CSV file has no student rows."
 
     def test_upload_results_rejects_blank_required_row_value(self):
         csv_data = (
@@ -731,7 +766,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Row 2: Missing required field: first_name."
+        assert detail_message(response) == "Row 2: Missing required field: first_name."
 
     def test_upload_results_rejects_invalid_email(self):
         csv_data = (
@@ -746,7 +781,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Row 2: Invalid email address."
+        assert detail_message(response) == "Row 2: Invalid email address."
 
     def test_upload_results_accepts_blank_answer_as_zero_marks(self):
         csv_data = (
@@ -779,7 +814,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "CSV contains duplicate columns: student_number"
         )
 
@@ -797,7 +832,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "CSV contains unexpected columns: notes"
         )
 
@@ -815,7 +850,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Question columns must be contiguous and start at q1. "
             "Received: q1, q3."
         )
@@ -834,7 +869,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 3: Duplicate student_number 100001 in this upload."
         )
 
@@ -851,7 +886,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: CSV row contains more values than the header defines."
         )
 
@@ -975,9 +1010,13 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: Answer E is not valid for q1 in variant 2."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_answer"
+        assert summary["issues"][0]["row"] == 2
 
     def test_upload_results_rejects_stale_exam_total_marks(self):
         client = TestClient(
@@ -1003,7 +1042,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 409
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Exam total_marks does not match the sum of "
             "exam question marks."
         )
@@ -1032,7 +1071,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 409
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Results cannot be uploaded because the exam has no questions."
         )
 
@@ -1060,7 +1099,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 409
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Results cannot be uploaded because exam marks "
             "must be greater than zero."
         )
@@ -1079,10 +1118,13 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "CSV question columns do not match the exam. "
             "Expected: q1, q2."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "question_column_mismatch"
 
     def test_upload_results_rejects_existing_student_exam_result(self):
         csv_data = (
@@ -1098,9 +1140,13 @@ class TestResultUpload:
         )
 
         assert response.status_code == 409
-        assert response.json()["detail"] == (
+        assert detail_message(response) == (
             "Row 2: Student 100999 already has a result for this exam."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "duplicate_result"
+        assert summary["issues"][0]["row"] == 2
 
     def test_upload_results_returns_404_when_exam_not_owned(self):
         csv_data = (
@@ -1115,7 +1161,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 404
-        assert response.json()["detail"] == "Exam not found."
+        assert detail_message(response) == "Exam not found."
 
     def test_upload_results_rejects_admin_user(self):
         csv_data = (
@@ -1145,7 +1191,7 @@ class TestResultUpload:
 
         assert response.status_code == 400
         assert (
-            response.json()["detail"]
+            detail_message(response)
             == "Row 2: Variant 999 does not exist for this exam."
         )
 
@@ -1162,7 +1208,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 400
-        assert "not on this offering roster" in response.json()["detail"]
+        assert "not on this offering roster" in detail_message(response)
 
     def test_upload_results_uses_csv_variant_as_source_of_truth(self):
         csv_data = (
@@ -1211,10 +1257,158 @@ class TestResultUpload:
 
         assert response.status_code == 400
         assert (
-            response.json()["detail"]
+            detail_message(response)
             == "Row 2: Variant label must be a number."
         )
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_variant_label"
+        assert summary["issues"][0]["row"] == 2
 
+
+class TestResultImportValidationSummary:
+    def setup_method(self):
+        self.pool = FakePool()
+        self.client = TestClient(get_test_app(self.pool))
+
+    def test_upload_results_warns_on_incomplete_scan_answers(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        summary = body["validation_summary"]
+
+        assert body["students_imported"] == 1
+        assert summary["rows_total"] == 1
+        assert summary["rows_accepted"] == 1
+        assert summary["warning_count"] == 1
+        assert summary["error_count"] == 0
+        assert summary["issues"][0]["code"] == "incomplete_scan"
+        assert "q2 has no selected answer" in summary["issues"][0]["message"]
+
+    def test_upload_results_collects_multiple_csv_row_errors(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,,Patel,not-an-email,1,A,B\n"
+            "100001,Noah,Lee,noah@example.com,2,A,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert detail_message(response) == "Results CSV validation failed."
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["rows_total"] == 2
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 2
+        assert summary["error_count"] >= 3
+        messages = [issue["message"] for issue in summary["issues"]]
+        assert any("Missing required field: first_name" in msg for msg in messages)
+        assert any("Invalid email address" in msg for msg in messages)
+        assert any("Duplicate student_number" in msg for msg in messages)
+
+    def test_upload_results_rejects_all_rows_when_one_student_invalid(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+            "99999999,Noah,Lee,noah@example.com,2,A,A\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["rows_total"] == 2
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 2
+        assert summary["error_count"] == 1
+        assert summary["issues"][0]["code"] == "unrecognized_student"
+        assert summary["issues"][0]["row"] == 3
+
+    def test_upload_results_includes_summary_for_unrecognized_student(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "99999999,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["rows_total"] == 1
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 1
+        assert summary["error_count"] == 1
+        assert summary["issues"][0]["code"] == "unrecognized_student"
+        assert summary["issues"][0]["row"] == 2
+        assert "not on this offering roster" in summary["issues"][0]["message"]
+
+    def test_upload_results_file_level_failure_does_not_fabricate_row_counts(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert "variant_label" in detail_message(response)
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["error_count"] == 1
+        assert summary["rows_total"] == 0
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 0
+        assert summary["issues"][0]["code"] == "validation_failed"
+        assert summary["issues"][0]["row"] is None
+
+    def test_upload_results_sets_variant_mismatch_code_at_source(self):
+        self.pool.label_match_count = 2
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "variant_mismatch"
+        assert summary["issues"][0]["row"] == 2
+        assert "matches 2 generations" in summary["issues"][0]["message"]
 
 
 class TestResultUploadHistory:
@@ -1241,7 +1435,7 @@ class TestResultUploadHistory:
         )
 
         assert response.status_code == 404
-        assert response.json()["detail"] == "Exam not found."
+        assert detail_message(response) == "Exam not found."
 
     def test_list_result_uploads_rejects_admin_user(self):
         response = self.client.get(

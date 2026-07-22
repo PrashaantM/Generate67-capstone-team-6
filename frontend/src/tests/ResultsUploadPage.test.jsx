@@ -11,7 +11,15 @@ import { useSetPageMeta } from "../components/Layout"
 
 vi.mock("../api/exams", () => ({ fetchExam: vi.fn() }))
 vi.mock("../api/results", () => ({ uploadExamResults: vi.fn(), getResultUploadHistory: vi.fn() }))
-vi.mock("../api/client", () => ({ getBackendErrorMessage: vi.fn((error, fallback) => typeof error?.response?.data?.detail === "string" ? error.response.data.detail : fallback) }))
+vi.mock("../api/client", () => ({
+  getBackendErrorMessage: vi.fn((error, fallback) => {
+    const detail = error?.response?.data?.detail
+    if (typeof detail === "string") return detail
+    if (typeof detail?.message === "string") return detail.message
+    return fallback
+  }),
+  getBackendValidationSummary: vi.fn((error) => error?.response?.data?.detail?.validation_summary || null),
+}))
 vi.mock("../components/Layout", () => ({ useSetPageMeta: vi.fn() }))
 
 const EXAM = {
@@ -111,10 +119,162 @@ describe("ResultsUploadPage selected exam context", () => {
   it("rejects a non-completed selected exam", async () => { fetchExam.mockResolvedValueOnce({ ...EXAM, status: "draft" }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Results can only be uploaded for a completed exam.") })
   it("shows a clear load error", async () => { fetchExam.mockRejectedValueOnce({ response: { data: { detail: "Exam not found" } } }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Exam not found") })
   it("requires only a CSV file", async () => { const user=userEvent.setup(); renderPage(); await screen.findByText("Midterm"); await user.click(screen.getByRole("button", { name: /upload and process/i })); expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV file for the selected exam.") })
-  it("uploads against the selected exam", async () => { const user=userEvent.setup(); uploadExamResults.mockResolvedValueOnce({ file_name:"results.csv", status:"imported", students_imported:2, responses_imported:4, analyze_url:"/exams/1/analysis" }); renderPage(); await screen.findByText("Midterm"); const file=new File(["student_number,first_name"],"results.csv",{type:"text/csv"}); await user.upload(screen.getByLabelText(/drop csv file/i),file); await user.click(screen.getByRole("button",{name:/upload and process/i})); await waitFor(()=>expect(uploadExamResults).toHaveBeenCalledWith(1,file)); const section=screen.getByRole("heading",{name:/results processed successfully/i}).closest("section"); expect(within(section).getByText("results.csv")).toBeInTheDocument() })
-  it("preserves backend validation messages", async () => { const user=userEvent.setup(); uploadExamResults.mockRejectedValueOnce({response:{data:{detail:"Row 2: invalid answer label."}}}); renderPage(); await screen.findByText("Midterm"); const file=new File(["bad"],"bad.csv",{type:"text/csv"}); await user.upload(screen.getByLabelText(/drop csv file/i),file); await user.click(screen.getByRole("button",{name:/upload and process/i})); expect(await screen.findByRole("alert")).toHaveTextContent("Row 2: invalid answer label.") })
-  it("navigates to analysis after upload", async () => { const user=userEvent.setup(); uploadExamResults.mockResolvedValueOnce({ file_name:"results.csv", status:"imported", students_imported:2, responses_imported:4, analyze_url:"/exams/1/analysis" }); renderPage(); await screen.findByText("Midterm"); const file=new File(["x"],"results.csv",{type:"text/csv"}); await user.upload(screen.getByLabelText(/drop csv file/i),file); await user.click(screen.getByRole("button",{name:/upload and process/i})); await user.click(await screen.findByRole("button",{name:/analyze results/i})); expect(screen.getByRole("heading",{name:"Analysis Page"})).toBeInTheDocument() })
-  it("shows CSV preview", async () => { const user=userEvent.setup(); renderPage(); await screen.findByText("Midterm"); const file=new File(["student_number,first_name,last_name,email,variant_label,q1\n1,A,B,a@x.com,1,A"],"results.csv",{type:"text/csv"}); await user.upload(screen.getByLabelText(/drop csv file/i),file); expect(await screen.findByText(/1 row.* detected/i)).toBeInTheDocument() })
-  it("accepts drag and drop", async () => { renderPage(); await screen.findByText("Midterm"); const file=new File(["x"],"dropped.csv",{type:"text/csv"}); fireEvent.drop(screen.getByText(/drop csv file here or click to browse/i).closest("label"),{dataTransfer:{files:[file]}}); expect(await screen.findByText("Selected: dropped.csv")).toBeInTheDocument() })
-  it("refreshes history after upload", async () => { const user=userEvent.setup(); uploadExamResults.mockResolvedValueOnce({file_name:"results.csv",status:"processed",students_imported:2,responses_imported:4,analyze_url:"/exams/1/analysis"}); renderPage(); await screen.findByText("Midterm"); await waitFor(()=>expect(getResultUploadHistory).toHaveBeenCalledTimes(1)); const file=new File(["x"],"results.csv",{type:"text/csv"}); await user.upload(screen.getByLabelText(/drop csv file/i),file); await user.click(screen.getByRole("button",{name:/upload and process/i})); await waitFor(()=>expect(getResultUploadHistory).toHaveBeenCalledTimes(2)) })
+  it("uploads against the selected exam", async () => {
+    const user = userEvent.setup()
+    uploadExamResults.mockResolvedValueOnce({
+      file_name: "results.csv",
+      status: "imported",
+      students_imported: 2,
+      responses_imported: 4,
+      analyze_url: "/exams/1/analysis",
+      validation_summary: {
+        rows_total: 2,
+        rows_accepted: 2,
+        rows_rejected: 0,
+        warning_count: 0,
+        error_count: 0,
+        issues: [],
+      },
+    })
+    renderPage()
+    await screen.findByText("Midterm")
+    const file = new File(["student_number,first_name"], "results.csv", { type: "text/csv" })
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+    await waitFor(() => expect(uploadExamResults).toHaveBeenCalledWith(1, file))
+    const section = screen.getByRole("heading", { name: /results processed successfully/i }).closest("section")
+    expect(within(section).getByText("results.csv")).toBeInTheDocument()
+    expect(within(section).getByRole("heading", { name: /import validation summary/i })).toBeInTheDocument()
+    expect(within(section).getByText(/2 accepted · 0 rejected · 0 warning/i)).toBeInTheDocument()
+  })
+
+  it("shows validation summary when upload fails with structured detail", async () => {
+    const user = userEvent.setup()
+    uploadExamResults.mockRejectedValueOnce({
+      response: {
+        data: {
+          detail: {
+            message: "Results CSV validation failed.",
+            validation_summary: {
+              rows_total: 2,
+              rows_accepted: 0,
+              rows_rejected: 2,
+              warning_count: 0,
+              error_count: 2,
+              issues: [
+                {
+                  row: 2,
+                  severity: "error",
+                  code: "invalid_email",
+                  message: "Row 2: Invalid email address.",
+                },
+              ],
+            },
+          },
+        },
+      },
+    })
+    renderPage()
+    await screen.findByText("Midterm")
+    const file = new File(["bad"], "bad.csv", { type: "text/csv" })
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Results CSV validation failed.")
+    expect(screen.getByRole("heading", { name: /import validation summary/i })).toBeInTheDocument()
+    expect(screen.getByText(/Row 2: Invalid email address/i)).toBeInTheDocument()
+  })
+
+  it("preserves backend validation messages", async () => {
+    const user = userEvent.setup()
+    uploadExamResults.mockRejectedValueOnce({ response: { data: { detail: "Row 2: invalid answer label." } } })
+    renderPage()
+    await screen.findByText("Midterm")
+    const file = new File(["bad"], "bad.csv", { type: "text/csv" })
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Row 2: invalid answer label.")
+  })
+
+  it("navigates to analysis after upload", async () => {
+    const user = userEvent.setup()
+    uploadExamResults.mockResolvedValueOnce({
+      file_name: "results.csv",
+      status: "imported",
+      students_imported: 2,
+      responses_imported: 4,
+      analyze_url: "/exams/1/analysis",
+      validation_summary: {
+        rows_total: 2,
+        rows_accepted: 2,
+        rows_rejected: 0,
+        warning_count: 0,
+        error_count: 0,
+        issues: [],
+      },
+    })
+    renderPage()
+    await screen.findByText("Midterm")
+    const file = new File(["x"], "results.csv", { type: "text/csv" })
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+    await user.click(await screen.findByRole("button", { name: /analyze results/i }))
+    expect(screen.getByRole("heading", { name: "Analysis Page" })).toBeInTheDocument()
+  })
+
+  it("shows CSV preview", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText("Midterm")
+    const file = new File(
+      ["student_number,first_name,last_name,email,variant_label,q1\n1,A,B,a@x.com,1,A"],
+      "results.csv",
+      { type: "text/csv" }
+    )
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    expect(await screen.findByText(/1 row.* detected/i)).toBeInTheDocument()
+  })
+
+  it("accepts drag and drop", async () => {
+    renderPage()
+    await screen.findByText("Midterm")
+    const file = new File(["x"], "dropped.csv", { type: "text/csv" })
+    fireEvent.drop(screen.getByText(/drop csv file here or click to browse/i).closest("label"), {
+      dataTransfer: { files: [file] },
+    })
+    expect(await screen.findByText("Selected: dropped.csv")).toBeInTheDocument()
+  })
+
+  it("refreshes history after upload", async () => {
+    const user = userEvent.setup()
+    uploadExamResults.mockResolvedValueOnce({
+      file_name: "results.csv",
+      status: "processed",
+      students_imported: 2,
+      responses_imported: 4,
+      analyze_url: "/exams/1/analysis",
+      validation_summary: {
+        rows_total: 2,
+        rows_accepted: 2,
+        rows_rejected: 0,
+        warning_count: 0,
+        error_count: 0,
+        issues: [],
+      },
+    })
+    renderPage()
+    await screen.findByText("Midterm")
+    await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledTimes(1))
+    const file = new File(["x"], "results.csv", { type: "text/csv" })
+    await user.upload(screen.getByLabelText(/drop csv file/i), file)
+    await user.click(screen.getByRole("button", { name: /upload and process/i }))
+    await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledTimes(2))
+  })
+
+  it("documents that the validation summary explains accepted and rejected rows", async () => {
+    renderPage()
+    await screen.findByText("Midterm")
+    expect(
+      screen.getByText(/validation summary lists accepted rows, rejected rows, and warnings/i)
+    ).toBeInTheDocument()
+  })
 })

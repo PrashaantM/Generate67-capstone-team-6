@@ -171,7 +171,9 @@ def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
     response = _upload_results(api_client, headers, exam_id, csv_data)
 
     assert response.status_code == 400
-    assert "matches 2 generations" in response.json()["detail"]
+    detail = response.json()["detail"]
+    detail_text = detail["message"] if isinstance(detail, dict) else detail
+    assert "matches 2 generations" in detail_text
 
 
 def test_result_import_resolves_older_generation_via_generation_id(
