@@ -10,7 +10,6 @@ describe('StatusBadge', () => {
   it.each([
     ['draft', 'Draft', styles.draft],
     ['finalized', 'Finalized', styles.finalized],
-    ['ongoing', 'Ongoing', styles.ongoing],
     ['completed', 'Completed', styles.completed],
     ['analytics_available', 'Analytics Available', styles.results],
     ['archived', 'Archived', styles.archived],

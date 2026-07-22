@@ -56,15 +56,8 @@ def _finalize_exam(api_client, headers, exam_id: int):
 
 def _advance_exam_to_completed(api_client, headers, exam_id: int):
   """Results uploads are only accepted for completed/analytics_available
-  exams, so tests that upload results after generating variants need to walk
-  the exam through finalized -> ongoing -> completed first."""
-  ongoing_response = api_client.patch(
-    f"/api/v1/exams/{exam_id}",
-    headers=headers,
-    json={"status": "ongoing"},
-  )
-  assert ongoing_response.status_code == 200, ongoing_response.text
-
+  exams, so tests that upload results after generating variants need to mark
+  the (already finalized, already variant-generated) exam completed first."""
   completed_response = api_client.patch(
     f"/api/v1/exams/{exam_id}",
     headers=headers,

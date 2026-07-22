@@ -139,7 +139,6 @@ export default function ExamListView () {
         total: 0,
         draft: 0,
         finalized: 0,
-        ongoing: 0,
         completed: 0,
         analytics_available: 0,
         archived: 0,
@@ -284,25 +283,6 @@ export default function ExamListView () {
           'Unable to finalize this exam. Open Exam Details to check its questions, marks, and order first.'
         )
       )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function handleSetOngoing (examId) {
-    if (saving) return
-    if (!window.confirm('Set this exam to Ongoing?')) return
-
-    setSaving(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      await updateExam(examId, { status: 'ongoing' })
-      setSuccess('Exam set to Ongoing.')
-      await loadExams()
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Unable to set this exam to Ongoing. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -499,7 +479,6 @@ export default function ExamListView () {
                 {[
                   ['draft', 'draft'],
                   ['finalized', 'finalized'],
-                  ['ongoing', 'ongoing'],
                   ['completed', 'completed'],
                   ['analytics_available', 'analytics available'],
                 ].map(([statusKey, label]) => (
@@ -541,7 +520,6 @@ export default function ExamListView () {
                   <option value="all">All</option>
                   <option value="draft">Draft</option>
                   <option value="finalized">Finalized</option>
-                  <option value="ongoing">Ongoing</option>
                   <option value="completed">Completed</option>
                   <option value="analytics_available">Analytics Available</option>
                   <option value="archived">Archived</option>
@@ -651,14 +629,6 @@ export default function ExamListView () {
                                 />
                               </>
                             )}
-                            {exam.status === 'ongoing' && (
-                              <IconButton
-                                icon="finalize"
-                                label="Exam Complete"
-                                disabled={saving}
-                                onClick={() => handleExamComplete(exam.exam_id)}
-                              />
-                            )}
                             {exam.status === 'draft' && (
                               <>
                                 <IconButton
@@ -691,10 +661,10 @@ export default function ExamListView () {
                                   onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
                                 />
                                 <IconButton
-                                  icon="ongoing"
-                                  label="Set Ongoing"
+                                  icon="finalize"
+                                  label="Exam Complete"
                                   disabled={saving}
-                                  onClick={() => handleSetOngoing(exam.exam_id)}
+                                  onClick={() => handleExamComplete(exam.exam_id)}
                                 />
                                 <IconButton
                                   icon="duplicate"

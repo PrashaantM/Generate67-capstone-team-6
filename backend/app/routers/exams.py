@@ -189,7 +189,7 @@ async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> di
     Without the lock, a status/metadata update is validated against a
     snapshot that a concurrent request can invalidate before the write
     lands — e.g. two requests both read "finalized", one archives it, then
-    the other's now-stale "finalized -> ongoing" write overwrites that
+    the other's now-stale "finalized -> completed" write overwrites that
     archive. See `lock_exam_history` for the same pattern applied to
     variant history mutations.
     """
@@ -299,12 +299,21 @@ def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
 #: Once an exam leaves "draft", it's locked to status-only updates. Each key
 #: lists the statuses it may move to via a plain `{"status": ...}` PATCH;
 #: anything else for that status (structural edits, or a disallowed status)
-#: is rejected. "ongoing" is intentionally its own branch below, since it
-#: allows exactly one transition and nothing else — not even archiving.
+#: is rejected.
 _ALLOWED_STATUS_ONLY_TRANSITIONS = {
-    "finalized": {"ongoing", "archived"},
+    "finalized": {"completed", "archived"},
     "completed": {"archived"},
     "analytics_available": {"archived"},
+}
+
+#: Audit-log action for a status a PATCH can move an exam to. Statuses not
+#: listed here (draft, analytics_available — the latter only ever reached
+#: automatically via a results upload, never through this endpoint) log no
+#: status-specific entry.
+_STATUS_AUDIT_ACTIONS = {
+    "archived": "exam.archive",
+    "finalized": "exam.finalize",
+    "completed": "exam.complete",
 }
 
 
@@ -319,14 +328,6 @@ def _validate_exam_update_lifecycle(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Archived exams cannot be modified",
-        )
-
-    if current_status == "ongoing":
-        if fields_set == {"status"} and exam_update.status == "completed":
-            return
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Ongoing exams can only be marked complete",
         )
 
     if current_status in _ALLOWED_STATUS_ONLY_TRANSITIONS:
@@ -418,9 +419,21 @@ async def _validate_exam_ready_for_finalization(
         )
 
 
+async def _validate_exam_ready_for_completion(db, exam_id: int) -> None:
+    variant_count = await db.fetchval(
+        "SELECT COUNT(*) FROM exam_variant WHERE exam_id = $1",
+        exam_id,
+    )
+    if not variant_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Exam cannot be marked complete: generate at least one variant first.",
+        )
+
+
 @router.get("", response_model=list[ExamListItemResponse])
 async def list_exams(
-    status: Optional[Literal["draft", "finalized", "ongoing", "completed", "analytics_available", "archived"]] = None,
+    status: Optional[Literal["draft", "finalized", "completed", "analytics_available", "archived"]] = None,
     course_id: int | None = Query(default=None, ge=1),
     offering_id: int | None = Query(default=None, ge=1),
     limit: int | None = Query(default=None, ge=1, le=200),
@@ -747,6 +760,13 @@ async def update_exam(
                     effective_total_marks,
                 )
 
+            if (
+                "status" in fields_set
+                and exam_update.status == "completed"
+                and existing_exam["status"] == "finalized"
+            ):
+                await _validate_exam_ready_for_completion(db, exam_id)
+
             if "exam_title" in fields_set:
                 await _ensure_exam_title_is_unique(
                     db,
@@ -822,47 +842,17 @@ async def update_exam(
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found or you do not have permission")
 
-    if "status" in fields_set and exam_update.status == "archived":
+    status_audit_action = _STATUS_AUDIT_ACTIONS.get(exam_update.status) if "status" in fields_set else None
+    if status_audit_action:
         await write_audit_log(
             db,
-            action="exam.archive",
+            action=status_audit_action,
             success=True,
             actor_user_id=user_id,
             target_type="exam",
             target_id=row["exam_id"],
             target_label=row["exam_title"],
         )
-    elif "status" in fields_set and exam_update.status == "finalized":
-        await write_audit_log(
-            db,
-            action="exam.finalize",
-            success=True,
-            actor_user_id=user_id,
-            target_type="exam",
-            target_id=row["exam_id"],
-            target_label=row["exam_title"],
-        )
-    elif "status" in fields_set and exam_update.status == "completed":
-        await write_audit_log(
-            db,
-            action="exam.complete",
-            success=True,
-            actor_user_id=user_id,
-            target_type="exam",
-            target_id=row["exam_id"],
-            target_label=row["exam_title"],
-        )
-    elif "status" in fields_set and exam_update.status == "ongoing":
-        await write_audit_log(
-            db,
-            action="exam.start_ongoing",
-            success=True,
-            actor_user_id=user_id,
-            target_type="exam",
-            target_id=row["exam_id"],
-            target_label=row["exam_title"],
-        )
-
     if fields_set & {"exam_title", "exam_date", "total_marks", "instructions"}:
         await write_audit_log(
             db,
@@ -887,8 +877,8 @@ async def delete_exam(
     Permanently delete a draft or archived exam.
 
     Only drafts and archived exams can be deleted — anything still active in
-    the exam's lifecycle (finalized, ongoing, completed, analytics_available)
-    should be archived instead. This exists so a blank draft created by
+    the exam's lifecycle (finalized, completed, analytics_available) should
+    be archived instead. This exists so a blank draft created by
     mistake (e.g. via "Create a New Exam") or an archived exam nobody needs
     anymore isn't stuck cluttering the list forever.
     """

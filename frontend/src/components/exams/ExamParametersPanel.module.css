@@ -38,6 +38,7 @@
 
 .form { display: grid; gap: 12px; }
 .form label, .form fieldset { display: flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 13px; }
+
 .form legend { display: flex; align-items: center; }
 .form input[type='number'], .form input:not([type]) { max-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .form fieldset { flex-wrap: wrap; border: 1px solid var(--border); padding: 10px; }
@@ -77,6 +78,106 @@
   font-size: 11px;
   font-weight: 700;
 }
+
+/* Four consistently-styled boxes: Versions/Questions, Difficulty
+   distribution, Shuffle/Seed, and the save/cancel actions, so the editable
+   form reads as one balanced 2x2 layout instead of a long vertical stack. */
+.paramGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.quadrant {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 12px 14px;
+  height: 100%;
+}
+
+.quadrantTitle {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.quadrant label {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.form .paramGrid .quadrant input,
+.form .paramGrid .quadrant select {
+  width: 100%;
+  max-width: none;
+}
+
+.form .quadrantFieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.quadrantFieldset legend {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.quadrantActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quadrantActions .actionWithInfo {
+  display: flex;
+  width: 100%;
+}
+
+.quadrantActions .actionWithInfo > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.quadrantActions .actionWithInfo > span {
+  flex: 0 0 auto;
+}
+
+.quadrantActions .actionWithInfo > button.btnWarning {
+  border-color: var(--amber);
+  background: var(--amber-light);
+  color: var(--amber);
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .paramGrid { grid-template-columns: 1fr; }
+}
+
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions button, .actions select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 .actionWithInfo { display: inline-flex; align-items: center; gap: 2px; }
@@ -89,13 +190,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px 12px;
-}
-
-.presetToolbar .presetSelect {
-  border: 1px solid var(--primary);
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-weight: 700;
 }
 
 .presetToolbar .presetBtnPrimary {
@@ -134,8 +228,6 @@
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
 .warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
-.presetList { display: grid; gap: 6px; }
-.presetList > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 8px; }
 .history { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .history time { margin-right: 6px; }
 
@@ -205,4 +297,115 @@
 .presetsPopoverSummary {
   color: var(--text-2);
   font-size: 12px;
+}
+
+.presetsPopoverRowMain {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.presetsPopoverLoad {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  margin: -4px 0 -4px -6px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.presetsPopoverLoad:hover,
+.presetsPopoverLoad[aria-selected='true'] {
+  background: var(--surface-hover);
+}
+
+.presetsPopoverDelete {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* Trash icon only appears while hovering (or keyboard-focusing) this
+   preset's row — but only on devices that actually support hover (mouse/
+   trackpad). Touch has no hover state, so hiding it there would make
+   deleting a preset undiscoverable; it stays visible by default instead. */
+@media (hover: hover) and (pointer: fine) {
+  .presetsPopoverDelete {
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  .presetsPopoverRowMain:hover .presetsPopoverDelete,
+  .presetsPopoverRowMain:focus-within .presetsPopoverDelete {
+    opacity: 1;
+  }
+}
+
+.presetsPopoverDelete:hover {
+  background: var(--red-light);
+  border-color: var(--red);
+}
+
+/* Expanded detail view shown after selecting a preset, before it's
+   actually loaded into the draft — lets the instructor confirm the values
+   before overwriting the form. */
+.presetPreview {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.presetPreviewList {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.presetPreviewList div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.presetPreviewList dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.presetPreviewList dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.presetPreviewLoad {
+  align-self: flex-start;
+  border: 1px solid var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
 }

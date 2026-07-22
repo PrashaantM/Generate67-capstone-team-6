@@ -235,12 +235,6 @@ async def test_concurrent_result_uploads_are_serialized(
         offering_id,
     )
     headers = auth_headers(instructor_user)
-    ongoing_response = api_client.patch(
-        f"/api/v1/exams/{exam_id}",
-        headers=headers,
-        json={"status": "ongoing"},
-    )
-    assert ongoing_response.status_code == 200, ongoing_response.text
     completed_response = api_client.patch(
         f"/api/v1/exams/{exam_id}",
         headers=headers,
@@ -486,21 +480,28 @@ async def test_concurrent_archive_and_status_update_are_serialized(
     `unarchive_exam` read-then-write without a lock).
 
     Both PATCHes below read the same "finalized" snapshot and validate
-    against it: one archiving, one moving to "ongoing" — both individually
+    against it: one archiving, one moving to "completed" — both individually
     legal from "finalized". Without a row lock, whichever write lands last
     would silently overwrite the other's committed status instead of
     re-validating against it, e.g. an archived exam getting quietly flipped
-    back to "ongoing".
+    back to "completed".
     """
-    _, exam_id = _seed_finalized_exam_with_questions(
+    headers, exam_id = _seed_finalized_exam_with_questions(
         api_client,
         db_connection,
         instructor_user,
         offering_id,
         question_count=1,
     )
+    # Marking an exam "completed" now requires at least one variant.
+    variant_response = api_client.post(
+        f"/api/v1/exams/{exam_id}/generate-variants",
+        headers=headers,
+        json={"count": 1, "strategy": "answers"},
+    )
+    assert variant_response.status_code == 201, variant_response.text
 
-    blocker, archive_db, ongoing_db, observer = await _connect_many(4)
+    blocker, archive_db, completed_db, observer = await _connect_many(4)
     blocker_transaction = blocker.transaction()
     tasks = []
     released = False
@@ -521,25 +522,25 @@ async def test_concurrent_archive_and_status_update_are_serialized(
         tasks.append(archive_task)
         await _wait_until_lock_wait(observer, archive_db.get_server_pid())
 
-        ongoing_task = asyncio.create_task(
+        completed_task = asyncio.create_task(
             update_exam(
                 exam_id=exam_id,
-                exam_update=ExamUpdate(status="ongoing"),
+                exam_update=ExamUpdate(status="completed"),
                 current_user=current_user,
-                db=ongoing_db,
+                db=completed_db,
             )
         )
-        tasks.append(ongoing_task)
-        await _wait_until_lock_wait(observer, ongoing_db.get_server_pid())
+        tasks.append(completed_task)
+        await _wait_until_lock_wait(observer, completed_db.get_server_pid())
 
         assert not archive_task.done()
-        assert not ongoing_task.done()
+        assert not completed_task.done()
 
         await blocker_transaction.commit()
         released = True
 
-        archive_result, ongoing_result = await asyncio.wait_for(
-            asyncio.gather(archive_task, ongoing_task, return_exceptions=True),
+        archive_result, completed_result = await asyncio.wait_for(
+            asyncio.gather(archive_task, completed_task, return_exceptions=True),
             timeout=5.0,
         )
 
@@ -549,19 +550,19 @@ async def test_concurrent_archive_and_status_update_are_serialized(
         )
 
         archive_failed = isinstance(archive_result, BaseException)
-        ongoing_failed = isinstance(ongoing_result, BaseException)
+        completed_failed = isinstance(completed_result, BaseException)
 
         # Exactly one racer wins; the other must be rejected against the
         # winner's committed state rather than silently overwriting it.
-        assert archive_failed != ongoing_failed
+        assert archive_failed != completed_failed
 
         if archive_failed:
             assert isinstance(archive_result, HTTPException)
             assert archive_result.status_code == 409
-            assert final_status == "ongoing"
+            assert final_status == "completed"
         else:
-            assert isinstance(ongoing_result, HTTPException)
-            assert ongoing_result.status_code == 409
+            assert isinstance(completed_result, HTTPException)
+            assert completed_result.status_code == 409
             assert final_status == "archived"
     finally:
         if not released:
@@ -571,7 +572,7 @@ async def test_concurrent_archive_and_status_update_are_serialized(
                 task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
-        await _close_many((blocker, archive_db, ongoing_db, observer))
+        await _close_many((blocker, archive_db, completed_db, observer))
 
 
 @pytest.mark.asyncio

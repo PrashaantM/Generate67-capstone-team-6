@@ -33,7 +33,6 @@
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
   --status-archived-bg:   #eaeaec; --status-archived-text:   #55585f;
   --status-results-bg:    #dff3f3; --status-results-text:    #0e6e71;
-  --status-ongoing-bg:    var(--amber-light); --status-ongoing-text: var(--amber);
   --status-completed-bg:  #efe6fb; --status-completed-text:  #5b3a94;
 
   /* Interaction feedback — hover is neutral grey, selection is the one blue fill */
