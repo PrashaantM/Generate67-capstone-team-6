@@ -32,6 +32,7 @@ from reportlab.lib import colors
 
 from app.auth_utils import get_current_user
 from app.database import get_db
+from app.services.variant_labels import attach_sequential_version_numbers, format_variant_display_label
 
 router = APIRouter(prefix="/exports", tags=["exports"])
 
@@ -54,6 +55,12 @@ _VARIANT_META_SQL = """
     WHERE ev.variant_id = $1
       AND e.exam_id     = $2
       AND e.created_by_user_id = $3
+"""
+
+_EXAM_VARIANT_LABELS_SQL = """
+    SELECT variant_id, variant_label, generated_at
+    FROM exam_variant
+    WHERE exam_id = $1
 """
 
 _VARIANT_QUESTIONS_SQL = """
@@ -87,6 +94,20 @@ async def _load_variant_data(
             detail="Variant not found or access denied",
         )
 
+    # The raw variant_label (e.g. a strategy-generated code) doesn't match
+    # the sequential V2/V3 labeling the UI shows for the same variant, so
+    # the export re-derives the same display label the UI uses.
+    variant_label_rows = await db.fetch(_EXAM_VARIANT_LABELS_SQL, exam_id)
+    version_by_id = {
+        row["variant_id"]: row["version_number"]
+        for row in attach_sequential_version_numbers(variant_label_rows)
+    }
+
+    meta = dict(meta_row)
+    meta["display_label"] = format_variant_display_label(
+        version_by_id.get(meta["variant_id"]), meta["variant_label"]
+    )
+
     rows = await db.fetch(_VARIANT_QUESTIONS_SQL, variant_id)
     if not rows:
         raise HTTPException(
@@ -111,7 +132,7 @@ async def _load_variant_data(
         if row["is_correct"]:
             current_q["correct_labels"].append(row["option_label"])
 
-    return dict(meta_row), questions
+    return meta, questions
 
 
 # ---------------------------------------------------------------------------
@@ -180,7 +201,7 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
 
     # --- Header ---
     story.append(Paragraph(meta["exam_title"], title_style))
-    story.append(Paragraph(f"Variant {meta['variant_label']}", subtitle_style))
+    story.append(Paragraph(meta["display_label"], subtitle_style))
     if meta.get("variant_id") is not None:
         story.append(Paragraph(f"Variant ID: {meta['variant_id']}", subtitle_style))
     if meta.get("generation_id") is not None:
@@ -254,7 +275,7 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     title_para = doc.add_heading(meta["exam_title"], level=1)
     title_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    sub_parts = [f"Variant {meta['variant_label']}"]
+    sub_parts = [meta["display_label"]]
     if meta.get("variant_id") is not None:
         sub_parts.append(f"Variant ID: {meta['variant_id']}")
     if meta.get("generation_id") is not None:
@@ -332,7 +353,7 @@ async def export_variant_pdf(
     meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
 
     pdf_bytes = _build_pdf(meta, questions)
-    filename = f"exam_{exam_id}_variant_{meta['variant_label']}_instructor_key.pdf"
+    filename = f"exam_{exam_id}_variant_{meta['display_label']}_instructor_key.pdf"
 
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
@@ -353,7 +374,7 @@ async def export_variant_docx(
     meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
 
     docx_bytes = _build_docx(meta, questions)
-    filename = f"exam_{exam_id}_variant_{meta['variant_label']}_instructor_key.docx"
+    filename = f"exam_{exam_id}_variant_{meta['display_label']}_instructor_key.docx"
 
     return StreamingResponse(
         io.BytesIO(docx_bytes),
