@@ -171,7 +171,7 @@ export default function QuestionForm ({
 
   return (
     <div
-      className={styles.form}
+      className={`${styles.form}${step === 3 ? ` ${styles.formWide}` : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="question-form-title"
@@ -399,161 +399,161 @@ export default function QuestionForm ({
       {/* Step 3: metadata and preview */}
       {step === 3 && (
         <>
-          <div className={styles.preview}>
-            <div className={styles.previewHeader}>
-              <span className={styles.previewHeading}>
-                PREVIEW
-              </span>
-
-              <div className={styles.difficultyControls}>
-                <span className={styles.difficultyLabel}>
+          <div className={styles.stepThreeGrid}>
+            <div className={styles.stepThreeLeft}>
+              <div className={styles.card}>
+                <label className={styles.label}>
                   DIFFICULTY
-                </span>
+                </label>
 
-                {['easy', 'medium', 'hard'].map(value => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`${styles.difficultyButton}${
-                      difficulty === value
-                        ? ` ${styles.difficultyActive}`
-                        : ''
-                    }`}
-                    onClick={() =>
-                      setDifficulty(current =>
-                        current === value ? '' : value
-                      )
-                    }
+                <div className={styles.difficultySegments}>
+                  {['easy', 'medium', 'hard'].map(value => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`${styles.difficultySegment}${
+                        difficulty === value
+                          ? ` ${styles.difficultySegmentActive}`
+                          : ''
+                      }`}
+                      onClick={() =>
+                        setDifficulty(current =>
+                          current === value ? '' : value
+                        )
+                      }
+                    >
+                      {value[0].toUpperCase() + value.slice(1)}
+                    </button>
+                  ))}
+                </div>
+
+                <div className={styles.errorSlot}>
+                  {!difficultyOK && (
+                    <p className={styles.error} role="alert">
+                      Select a difficulty.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className={styles.cardRow}>
+                <div className={styles.card}>
+                  <label className={styles.label} htmlFor="topic">
+                    TOPIC (OPTIONAL)
+                  </label>
+
+                  <input
+                    id="topic"
+                    className={styles.input}
+                    value={topic}
+                    maxLength={100}
+                    onChange={event => setTopic(event.target.value)}
+                  />
+
+                  <div className={styles.errorSlot} />
+                </div>
+
+                <div className={styles.card}>
+                  <label className={styles.label} htmlFor="status">
+                    STATUS
+                  </label>
+
+                  <select
+                    id="status"
+                    className={styles.select}
+                    value={status}
+                    onChange={event => setStatus(event.target.value)}
                   >
-                    {value.toUpperCase()}
-                  </button>
-                ))}
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                  </select>
+
+                  <div className={styles.errorSlot} />
+                </div>
+              </div>
+
+              <div className={styles.card}>
+                <label className={styles.label} htmlFor="outcome">
+                  LEARNING OUTCOME (OPTIONAL)
+                </label>
+
+                <textarea
+                  id="outcome"
+                  rows={5}
+                  maxLength={255}
+                  className={styles.textarea}
+                  value={outcome}
+                  onChange={event =>
+                    setOutcome(event.target.value)
+                  }
+                />
+
+                <div className={styles.errorSlot} />
               </div>
             </div>
 
-            {!difficultyOK && (
-              <p className={styles.error} role="alert">
-                Select a difficulty.
-              </p>
-            )}
+            <div className={styles.stepThreeRight}>
+              <div className={`${styles.card} ${styles.previewCard}`}>
+                <h3 className={styles.previewCardTitle}>
+                  PREVIEW
+                </h3>
 
-            <div className={styles.previewBody}>
-              <p className={styles.previewQuestion}>
-                {normalizedPrompt}
-              </p>
+                <div className={styles.previewRecap}>
+                  <span>
+                    Difficulty: <strong>{difficulty ? difficulty.toUpperCase() : 'NONE'}</strong>
+                  </span>
+                  <span>
+                    Status: <strong>{status.toUpperCase()}</strong>
+                  </span>
+                </div>
 
-              <p
-                className={`${styles.correctAnswerLabel} ${styles.previewCorrectAnswerLabel}${
-                  hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
-                }`}
-                role="status"
-              >
-                {correctAnswerLabel}
-              </p>
+                <div className={styles.previewRecap}>
+                  <span>
+                    Topic: <strong>{topic.trim() || 'NONE'}</strong>
+                  </span>
+                </div>
 
-              <div className={styles.previewOptions}>
-                {previewOptions.map(({ text, index }) => (
-                  <div
-                    key={index}
-                    className={`${styles.previewOption}${
-                      correct.includes(index)
-                        ? ` ${styles.correctOption}`
-                        : ''
+                <div className={styles.previewBody}>
+                  <p className={styles.previewQuestion}>
+                    {normalizedPrompt}
+                  </p>
+
+                  <p
+                    className={`${styles.correctAnswerLabel} ${styles.previewCorrectAnswerLabel}${
+                      hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
                     }`}
+                    role="status"
                   >
-                    <span className={styles.previewLetter}>
-                      {String.fromCharCode(65 + index)}.
-                    </span>
+                    {correctAnswerLabel}
+                  </p>
 
-                    <span>{text}</span>
+                  <div className={styles.previewOptions}>
+                    {previewOptions.map(({ text, index }) => (
+                      <div
+                        key={index}
+                        className={`${styles.previewOption}${
+                          correct.includes(index)
+                            ? ` ${styles.correctOption}`
+                            : ''
+                        }`}
+                      >
+                        <span className={styles.previewLetter}>
+                          {String.fromCharCode(65 + index)}.
+                        </span>
 
-                    {correct.includes(index) && (
-                      <span className={styles.correctMark}>
-                        ✓
-                      </span>
-                    )}
+                        <span>{text}</span>
+
+                        {correct.includes(index) && (
+                          <span className={styles.correctMark}>
+                            ✓
+                          </span>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
               </div>
             </div>
-
-            <div className={styles.previewMetadata}>
-              <div className={styles.metadataItem}>
-                <span className={styles.metadataLabel}>
-                  DIFFICULTY
-                </span>
-                <span className={styles.metadataValue}>
-                  {difficulty
-                    ? difficulty.toUpperCase()
-                    : 'NONE'}
-                </span>
-              </div>
-
-              <div className={styles.metadataItem}>
-                <span className={styles.metadataLabel}>
-                  TOPIC
-                </span>
-                <span className={styles.metadataValue}>
-                  {topic.trim() || 'NONE'}
-                </span>
-              </div>
-
-              <div className={styles.metadataItem}>
-                <span className={styles.metadataLabel}>
-                  STATUS
-                </span>
-                <span className={styles.metadataValue}>
-                  {status.toUpperCase()}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="topic">
-              TOPIC
-            </label>
-
-            <input
-              id="topic"
-              className={styles.input}
-              value={topic}
-              maxLength={100}
-              onChange={event => setTopic(event.target.value)}
-            />
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="outcome">
-              LEARNING OUTCOME (OPTIONAL)
-            </label>
-
-            <textarea
-              id="outcome"
-              rows={3}
-              maxLength={255}
-              className={styles.textarea}
-              value={outcome}
-              onChange={event =>
-                setOutcome(event.target.value)
-              }
-            />
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="status">
-              STATUS
-            </label>
-
-            <select
-              id="status"
-              className={styles.select}
-              value={status}
-              onChange={event => setStatus(event.target.value)}
-            >
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
-            </select>
           </div>
 
           <div className={styles.footer}>

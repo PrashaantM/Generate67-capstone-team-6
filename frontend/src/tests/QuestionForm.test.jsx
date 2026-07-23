@@ -179,7 +179,7 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: ['B'] })
     continueToMetadata()
-    fireEvent.click(screen.getByRole('button', { name: 'EASY' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
@@ -193,7 +193,7 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
     continueToMetadata()
-    fireEvent.click(screen.getByRole('button', { name: 'EASY' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
@@ -279,7 +279,7 @@ describe('QuestionForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     fireEvent.click(screen.getByLabelText('Delete option A'))
     continueToMetadata()
-    fireEvent.click(screen.getByRole('button', { name: 'EASY' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
     expect(onSave).toHaveBeenCalledWith(
@@ -299,7 +299,7 @@ describe('QuestionForm', () => {
     expect(screen.getByText('Select a difficulty.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save to Bank' })).toBeDisabled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'HARD' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hard' }))
 
     expect(screen.queryByText('Select a difficulty.')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save to Bank' })).not.toBeDisabled()
@@ -314,9 +314,9 @@ describe('QuestionForm', () => {
     })
     continueToMetadata()
 
-    fireEvent.click(screen.getByRole('button', { name: 'MEDIUM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
 
-    fireEvent.change(screen.getByLabelText(/^topic$/i), {
+    fireEvent.change(screen.getByLabelText(/^topic/i), {
       target: { value: '  Arithmetic  ' },
     })
     fireEvent.change(screen.getByLabelText(/learning outcome/i), {
@@ -386,10 +386,10 @@ describe('QuestionForm', () => {
 
     continueToMetadata()
 
-    expect(screen.getByRole('button', { name: 'HARD' })).toHaveClass(
-      /difficultyActive/
+    expect(screen.getByRole('button', { name: 'Hard' })).toHaveClass(
+      /difficultySegmentActive/
     )
-    expect(screen.getByLabelText(/^topic$/i)).toHaveValue(
+    expect(screen.getByLabelText(/^topic/i)).toHaveValue(
       'Existing topic'
     )
     expect(screen.getByLabelText(/learning outcome/i)).toHaveValue(

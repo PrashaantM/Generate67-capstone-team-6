@@ -9,6 +9,10 @@
   box-shadow: var(--shadow-lg);
 }
 
+.formWide {
+  width: 1024px;
+}
+
 .title {
   margin: 0 0 1.5rem;
   color: var(--text);
@@ -189,7 +193,7 @@
 }
 
 .previewCorrectAnswerLabel {
-  margin: 0 0.8rem 0.65rem;
+  margin: 0 0 0.65rem;
 }
 
 .trashButton {
@@ -216,78 +220,121 @@
   margin-top: 0.4rem;
 }
 
-/* Step 3 preview */
+/* Step 3: two-column layout — editable fields on the left, live preview on
+   the right. Each field card reserves a fixed-height error slot below it
+   (shown or not) so a validation message appearing/disappearing never
+   shifts the cards around it. */
 
-.preview {
+.stepThreeGrid {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  align-items: start;
+  gap: 1.5rem;
   margin-bottom: 1.5rem;
-  overflow: hidden;
+}
+
+.stepThreeLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.stepThreeRight {
+  min-width: 0;
+}
+
+.cardRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+
+.card {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.errorSlot {
+  min-height: 1.3rem;
+  margin-top: 0.35rem;
+}
+
+.errorSlot .error {
+  margin: 0;
+}
+
+.difficultySegments {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.difficultySegment {
+  flex: 1;
+  padding: 0.55rem 0.7rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
-}
-
-.previewHeader {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) auto;
-  align-items: stretch;
-  border-bottom: 1px solid var(--border-strong);
-}
-
-.previewHeading {
-  display: flex;
-  align-items: center;
-  padding: 0.55rem 0.7rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.difficultyControls {
-  display: flex;
-  align-items: stretch;
-  border-left: 1px solid var(--border-strong);
-}
-
-.difficultyLabel {
-  display: flex;
-  align-items: center;
-  padding: 0 0.65rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.difficultyButton {
-  padding: 0.45rem 0.6rem;
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--surface);
   color: var(--text-2);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.difficultyButton:hover {
+.difficultySegment:hover {
   background: var(--primary-light);
 }
 
-.difficultyActive {
+.difficultySegmentActive {
+  border-color: var(--primary);
   background: var(--primary);
   color: #ffffff;
 }
 
-.difficultyActive:hover {
+.difficultySegmentActive:hover {
   background: var(--primary-h);
 }
 
+.previewCard {
+  position: sticky;
+  top: 0;
+}
+
+.previewCardTitle {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.previewRecap {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.previewRecap strong {
+  color: var(--text);
+}
+
 .previewBody {
-  padding: 0.8rem 0;
+  margin-top: 1rem;
+  padding: 0.8rem 0 0;
+  border-top: 1px solid var(--border-strong);
 }
 
 .previewQuestion {
   margin: 0;
-  padding: 0 0.8rem 0.65rem;
+  padding: 0 0 0.65rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -317,34 +364,6 @@
 .correctMark {
   color: var(--green);
   font-weight: 700;
-}
-
-.previewMetadata {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--border-strong);
-}
-
-.metadataItem {
-  min-width: 0;
-  padding: 0.55rem 0.7rem;
-}
-
-.metadataItem + .metadataItem {
-  border-left: 1px solid var(--border-strong);
-}
-
-.metadataLabel {
-  display: block;
-  margin-bottom: 0.25rem;
-  color: var(--text-2);
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.metadataValue {
-  color: var(--text-2);
-  font-size: 0.8rem;
 }
 
 .previewTopics,
@@ -427,6 +446,24 @@
   opacity: 0.5;
 }
 
+@media (max-width: 900px) {
+  .formWide {
+    width: 100%;
+  }
+
+  .stepThreeGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .cardRow {
+    grid-template-columns: 1fr;
+  }
+
+  .previewCard {
+    position: static;
+  }
+}
+
 @media (max-width: 640px) {
   .form {
     width: 100%;
@@ -436,23 +473,8 @@
     border-radius: 0;
   }
 
-  .previewHeader {
-    grid-template-columns: 1fr;
-  }
-
-  .difficultyControls {
+  .difficultySegments {
     flex-wrap: wrap;
-    border-top: 1px solid var(--border-strong);
-    border-left: 0;
-  }
-
-  .previewMetadata {
-    grid-template-columns: 1fr;
-  }
-
-  .metadataItem + .metadataItem {
-    border-top: 1px solid var(--border-strong);
-    border-left: 0;
   }
 
   .optionRow {
