@@ -523,7 +523,7 @@ export default function ExamDetailPage () {
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
             is_mandatory: Boolean(question.is_mandatory),
-            ...(question.is_excluded ? { is_excluded: true } : {}),
+            is_excluded: Boolean(question.is_excluded),
           })
         )
       )
@@ -687,7 +687,7 @@ export default function ExamDetailPage () {
           examId={examId}
           courseId={exam.course_id}
           offeringId={exam.offering_id}
-          attachedQuestions={attachedQuestions.filter(question => !question.is_excluded)}
+          attachedQuestions={attachedQuestions}
           availableQuestions={availableQuestions}
           questionsLoading={questionsLoading}
           saving={saving}
