@@ -295,9 +295,17 @@ export default function QuestionBanksOverview() {
     }
     setImportOfferingId('')
     setImportOfferingsError('')
+    let stale = false
     fetchCourseOfferings(importCourseId)
-      .then((res) => setImportOfferingOptions(res.data.filter(o => o.status === 'active')))
-      .catch((err) => setImportOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.')))
+      .then((res) => {
+        if (stale) return // a later course selection superseded this request
+        setImportOfferingOptions(res.data.filter(o => o.status === 'active'))
+      })
+      .catch((err) => {
+        if (stale) return
+        setImportOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.'))
+      })
+    return () => { stale = true }
   }, [importCourseId])
 
   useEffect(() => {
@@ -308,9 +316,17 @@ export default function QuestionBanksOverview() {
     }
     setCreateOfferingId('')
     setCreateOfferingsError('')
+    let stale = false
     fetchCourseOfferings(createCourseId)
-      .then((res) => setCreateOfferingOptions(res.data.filter(o => o.status === 'active')))
-      .catch((err) => setCreateOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.')))
+      .then((res) => {
+        if (stale) return // a later course selection superseded this request
+        setCreateOfferingOptions(res.data.filter(o => o.status === 'active'))
+      })
+      .catch((err) => {
+        if (stale) return
+        setCreateOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.'))
+      })
+    return () => { stale = true }
   }, [createCourseId])
 
   function handleBankImported () {

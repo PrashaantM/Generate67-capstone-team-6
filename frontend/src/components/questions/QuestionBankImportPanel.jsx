@@ -318,7 +318,7 @@ export default function QuestionBankImportPanel ({
                               {question.options.length === 0
                                 ? '—'
                                 : question.options.map((option, index) => (
-                                  <React.Fragment key={option.label}>
+                                  <React.Fragment key={`${index}-${option.label}`}>
                                     {index > 0 && ' / '}
                                     <span
                                       className={

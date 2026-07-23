@@ -141,6 +141,46 @@ describe('QuestionBanks page', () => {
     })
   })
 
+  it('ignores a stale offering-assignment response when the offering changes quickly', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    const resolvers = {}
+    fetchOfferingBanks.mockImplementation((offeringId) => new Promise((resolve) => {
+      resolvers[offeringId] = () => resolve(offeringId === '10' ? [BANK] : [])
+    }))
+
+    render(
+      <MemoryRouter initialEntries={['/courses/1/banks?offeringId=10']}>
+        <Routes>
+          <Route
+            path="/courses/:courseId/banks"
+            element={(
+              <>
+                <Link to="/courses/1/banks?offeringId=20">Switch offering</Link>
+                <QuestionBanks />
+              </>
+            )}
+          />
+        </Routes>
+      </MemoryRouter>
+    )
+    await screen.findByText('Midterm Bank')
+
+    // Navigate away from offering 10 before its fetchOfferingBanks(10) call
+    // (which will resolve as "assigned") has resolved.
+    fireEvent.click(screen.getByText('Switch offering'))
+
+    // Offering 20's response ("not assigned") arrives first; offering 10's
+    // stale "assigned" response arrives after.
+    resolvers['20']()
+    await waitFor(() => expect(screen.getByText('Not assigned')).toBeInTheDocument())
+    resolvers['10']()
+
+    // Give the stale response's state update a chance to land before
+    // asserting it never took effect.
+    await waitFor(() => expect(screen.getByText('Not assigned')).toBeInTheDocument())
+    expect(screen.queryByText('Assigned to this offering')).not.toBeInTheDocument()
+  })
+
   it('shows a backend error message when loading fails', async () => {
     fetchQuestionBanks.mockRejectedValue({
       response: { data: { detail: 'Course not found' } },

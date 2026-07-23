@@ -86,14 +86,20 @@ export default function QuestionBanks() {
       setSelectedOffering(null)
       return
     }
+    let stale = false
     fetchCourseOfferings(courseId)
       .then((res) => {
+        if (stale) return // a later course/offering change superseded this request
         const match = res.data.find(
           (offering) => String(offering.offering_id) === String(offeringId)
         )
         setSelectedOffering(match ?? null)
       })
-      .catch(() => setSelectedOffering(null))
+      .catch(() => {
+        if (stale) return
+        setSelectedOffering(null)
+      })
+    return () => { stale = true }
   }, [courseId, offeringId])
 
   useEffect(() => {
@@ -101,9 +107,17 @@ export default function QuestionBanks() {
       setAssignedBankIds(new Set())
       return
     }
+    let stale = false
     fetchOfferingBanks(offeringId)
-      .then((data) => setAssignedBankIds(new Set(data.map((bank) => bank.bank_id))))
-      .catch(() => setAssignedBankIds(new Set()))
+      .then((data) => {
+        if (stale) return // a later offering change superseded this request
+        setAssignedBankIds(new Set(data.map((bank) => bank.bank_id)))
+      })
+      .catch(() => {
+        if (stale) return
+        setAssignedBankIds(new Set())
+      })
+    return () => { stale = true }
   }, [courseId, offeringId])
 
   function handleAssignToggle(bank) {

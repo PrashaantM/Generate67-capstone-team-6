@@ -9,7 +9,11 @@ from fastapi.testclient import TestClient
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.parsers.question_aiken import parse_question_aiken
-from app.routers.question_banks import router
+from app.routers.question_banks import (
+    MAX_IMPORT_FILE_SIZE_BYTES,
+    MAX_IMPORT_QUESTION_BLOCKS,
+    router,
+)
 
 """
 Tests for Question Bank Import (AIKEN).
@@ -389,3 +393,50 @@ class TestImportQuestionBankEndpoint:
         response = _upload(client, course_id=1, bank_name="   ")
 
         assert response.status_code == 400
+
+    def test_file_over_the_max_size_is_rejected_without_writing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        oversized_content = "A" * (MAX_IMPORT_FILE_SIZE_BYTES + 1)
+
+        response = _upload(client, content=oversized_content, course_id=1, bank_name="Huge Bank")
+
+        assert response.status_code == 413
+        assert pool.execute_calls == []
+
+    def test_file_at_exactly_the_max_size_is_not_rejected_for_size(self):
+        # Boundary check: exactly at the limit must not trip the size guard
+        # (it may still fail parsing, but never with a 413).
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        # Pad a valid file out to exactly the byte limit with a trailing
+        # comment-free filler line that keeps the two real blocks intact.
+        padding = "A" * (MAX_IMPORT_FILE_SIZE_BYTES - len(VALID_AIKEN.encode("utf-8")))
+        content = VALID_AIKEN + padding
+
+        response = _upload(client, content=content, course_id=1, bank_name="Exact Size Bank")
+
+        assert response.status_code != 413
+
+    def test_file_with_too_many_question_blocks_is_rejected_without_writing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        block = "Question?\nA. x\nB. y\nANSWER: A\n"
+        content = "\n".join([block] * (MAX_IMPORT_QUESTION_BLOCKS + 1))
+
+        response = _upload(client, content=content, course_id=1, bank_name="Too Many Bank")
+
+        assert response.status_code == 400
+        assert str(MAX_IMPORT_QUESTION_BLOCKS) in response.json()["detail"]
+        assert pool.execute_calls == []
+
+    def test_file_at_exactly_the_max_question_blocks_is_not_rejected_for_count(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        block = "Question?\nA. x\nB. y\nANSWER: A\n"
+        content = "\n".join([block] * MAX_IMPORT_QUESTION_BLOCKS)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Exact Count Bank")
+
+        assert response.status_code == 201
+        assert response.json()["question_count"] == MAX_IMPORT_QUESTION_BLOCKS

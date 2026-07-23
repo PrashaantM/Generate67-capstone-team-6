@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import { importQuestionBank } from '../api/question_bank'
-import { MAX_IMPORT_FILE_SIZE_BYTES } from '../utils/aikenParser'
+import { MAX_IMPORT_FILE_SIZE_BYTES, MAX_IMPORT_QUESTION_BLOCKS } from '../utils/aikenParser'
 
 vi.mock('../api/question_bank', () => ({
   importQuestionBank: vi.fn(),
@@ -217,5 +217,50 @@ describe('QuestionBankImportPanel', () => {
     await screen.findByText(/maximum import file size/)
     expect(readSpy).not.toHaveBeenCalled()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('rejects a file with more question blocks than the import limit', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const block = 'Question?\nA. x\nB. y\nANSWER: A'
+    const content = Array(MAX_IMPORT_QUESTION_BLOCKS + 1).fill(block).join('\n\n')
+
+    const input = screen.getByLabelText('Question bank AIKEN file')
+    fireEvent.change(input, { target: { files: [makeAikenFile(content, 'too-many.txt')] } })
+
+    await screen.findByText(new RegExp(`exceeds the ${MAX_IMPORT_QUESTION_BLOCKS} limit per import`))
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Bank name')).not.toBeInTheDocument()
+  })
+
+  it('accepts a file with exactly the maximum number of question blocks', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const block = 'Question?\nA. x\nB. y\nANSWER: A'
+    const content = Array(MAX_IMPORT_QUESTION_BLOCKS).fill(block).join('\n\n')
+
+    await selectFile(content, 'exactly-max.txt')
+
+    expect(screen.getByText(`${MAX_IMPORT_QUESTION_BLOCKS} questions detected · 0 invalid`)).toBeInTheDocument()
+  })
+
+  it('renders every duplicate-labeled option without a React duplicate-key warning', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+    await selectFile('Question?\nA. Yes\nA. No\nANSWER: A', 'dup-labels.txt')
+
+    // Both duplicate-labeled options still render distinctly...
+    expect(screen.getByText(/A\. Yes/)).toBeInTheDocument()
+    expect(screen.getByText(/A\. No/)).toBeInTheDocument()
+    expect(screen.getByText(/Duplicate answer option label/)).toBeInTheDocument()
+
+    // ...and React never logs a duplicate/missing "key" warning for the options list.
+    const keyWarnings = errorSpy.mock.calls.filter(([message]) =>
+      typeof message === 'string' && message.includes('key')
+    )
+    expect(keyWarnings).toHaveLength(0)
+
+    errorSpy.mockRestore()
   })
 })
