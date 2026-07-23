@@ -444,13 +444,14 @@ async def get_course_performance(
     section: str | None = Query(default=None, min_length=1),
     term: str | None = Query(default=None, min_length=1),
     year: int | None = Query(default=None, ge=1900, le=9999),
+    exam_title: str | None = Query(default=None, min_length=1),
     current_user: dict[str, Any] = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
     Compare exam performance across course offerings and years.
 
-    Results can be filtered by section, term, or year.
+    Results can be filtered by section, term, year, or exam title.
     """
 
     user_id = int(current_user["sub"])
@@ -487,6 +488,10 @@ async def get_course_performance(
             $4::integer IS NULL
             OR co.year = $4
         )
+        AND (
+            $5::text IS NULL
+            OR e.exam_title = $5
+        )
         ORDER BY
             co.year,
             co.term,
@@ -498,6 +503,7 @@ async def get_course_performance(
         section,
         term,
         year,
+        exam_title,
     )
 
     exam_results = {}
