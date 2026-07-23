@@ -98,16 +98,9 @@
 
 .fileStatusRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.9rem;
-}
-
-.fileControlsColumn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.6rem;
 }
 
 .hiddenInput {
@@ -300,10 +293,20 @@
 
 .table {
   width: 100%;
-  min-width: max-content;
+  min-width: 48rem;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.85rem;
 }
+
+/* Sane defaults so the Issues column always has real estate visible without
+   scrolling; each can still be dragged wider/narrower via the resize handle
+   on its header. */
+.colQuestionNumber { width: 6%; }
+.colQuestion { width: 24%; }
+.colOptions { width: 24%; }
+.colAnswer { width: 8%; }
+.colIssues { width: 38%; }
 
 .table th,
 .table td {
@@ -311,6 +314,7 @@
   text-align: left;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  overflow-wrap: break-word;
 }
 
 .table th {
@@ -321,6 +325,15 @@
   letter-spacing: 0.04em;
   position: sticky;
   top: 0;
+  padding: 0;
+}
+
+.thResizer {
+  padding: 0.6rem 0.85rem;
+  resize: horizontal;
+  overflow: auto;
+  min-width: 2.5rem;
+  max-width: 100%;
 }
 
 .table tr:last-child td {
@@ -330,7 +343,6 @@
 .questionCell,
 .optionsCell {
   white-space: normal;
-  min-width: 14rem;
 }
 
 .correctOption {
