@@ -1,5 +1,6 @@
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -121,37 +122,87 @@ class TestParseQuestionAiken:
         assert blocks[2].payload is None
         assert any("Missing ANSWER line" in issue for issue in blocks[2].issues)
 
-    def test_stray_text_after_options_is_reported_without_losing_the_next_question(self):
+    def test_blocks_are_delimited_by_blank_lines_only_not_by_answer_lines(self):
+        # A block spans until the next BLANK line. Text that appears after
+        # the ANSWER line (with no blank line in between) still belongs to
+        # the same block — it must not start a second question.
         content = (
             "First question?\n"
             "A. Yes\n"
             "B. No\n"
-            "stray line here\n"
             "ANSWER: A\n"
+            "stray line here\n"
         )
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
-
-        assert file_errors == []
-        # The boundary is genuinely ambiguous once stray text interrupts the
-        # options/ANSWER sequence, so neither resulting block is expected to
-        # be valid here — but both must still get their own row: the first
-        # closed out at the stray line with the boundary issue recorded, and
-        # the stray line itself carried into a second block rather than
-        # silently discarded.
-        assert len(blocks) == 2
-        assert blocks[0].payload is None
-        assert "Unexpected text after answer options" in blocks[0].issues[0]
-        assert blocks[1].row > blocks[0].row
-
-    def test_multiple_issues_can_be_reported_for_one_block(self):
-        content = "\nA. Yes\nANSWER: A\n"
         blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
 
         assert file_errors == []
         assert len(blocks) == 1
         assert blocks[0].payload is None
-        assert "Missing question text" in blocks[0].issues
-        assert "At least two answer options are required" in blocks[0].issues
+        assert blocks[0].issues == ["Unexpected text after ANSWER line (line 5)"]
+
+    def test_a_block_with_two_answer_lines_is_one_question_not_two(self):
+        content = "Question?\nA. Yes\nB. No\nANSWER: A\nANSWER: B\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Multiple ANSWER lines"]
+
+    def test_missing_answer_line_reports_only_that_issue(self):
+        # No ANSWER line at all, and nothing else wrong — must not also
+        # invent an "unexpected text" complaint.
+        content = "Question?\nA. Yes\nB. No\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Missing ANSWER line"]
+
+    def test_answer_with_no_colon_or_letter_is_malformed_not_unexpected_text(self):
+        content = "Question?\nA. Yes\nB. No\nANSWER\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Malformed ANSWER line"]
+
+    def test_unrecognized_option_prefix_is_reported_and_not_merged_into_question_text(self):
+        content = "Question?\n1. Yes\n2. No\nANSWER: A\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        block = blocks[0]
+        assert block.payload is None
+        assert "Unrecognized option format (line 2)" in block.issues
+        assert "Unrecognized option format (line 3)" in block.issues
+
+    def test_stray_content_mid_block_makes_the_question_invalid_even_if_options_and_answer_look_fine(self):
+        # Nothing may be dropped silently: a question that ignores any line
+        # in its block must be invalid, not valid.
+        content = "Question?\nsome unexpected note\nA. Yes\nB. No\nANSWER: A\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "Unexpected content in question block (line 2)" in blocks[0].issues
+
+    def test_sample_bank_aiken_broken_matches_the_specified_acceptance_result(self):
+        fixture_path = Path(__file__).parent / "fixtures" / "sample_bank_aiken_broken.txt"
+        blocks, file_errors = parse_question_aiken(fixture_path.read_bytes())
+
+        assert file_errors == []
+        assert len(blocks) == 10
+
+        valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
+        assert valid_indices == [0, 9]
+
+        invalid_count = sum(1 for block in blocks if block.payload is None)
+        assert invalid_count == 8
 
 
 @asynccontextmanager

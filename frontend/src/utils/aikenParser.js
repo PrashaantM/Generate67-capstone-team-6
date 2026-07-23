@@ -4,22 +4,76 @@
 // confirming matches what the server will actually create. Nothing is sent
 // to the backend until the user confirms the import.
 //
+// Blocks are delimited by BLANK LINES ONLY:
+// - A question block starts after a blank line and ends at the next blank
+//   line (or the end of the file).
+// - The first line of a block is always the question text. It is never
+//   joined with any other line, and never crosses a blank line.
+// - An ANSWER line never ends a block — everything up to the next blank line
+//   still belongs to the same question, whether that's a legitimate second
+//   ANSWER line or stray text, and is reported as an issue on that question
+//   rather than starting a new one.
+//
 // Parsing is lenient: every question block that can be located is returned,
 // valid or not, so a full preview can always be rendered and only the
 // invalid blocks are skipped at import time. The only case with no blocks at
-// all is a file with no question block whatsoever (effectively: blank input).
+// all is a file with no question block whatsoever.
 
 const OPTION_RE = /^([A-Z])[.)]\s+(.+)$/
 const ANSWER_RE = /^ANSWER:\s*([A-Z])\s*$/i
+const MALFORMED_ANSWER_RE = /^ANSWER\b/i
+const UNRECOGNIZED_OPTION_RE = /^(?:[0-9]+|[a-z])[.)]\s+(.+)$/
 
-function finalizeBlock (questionTextParts, options, answerLabel, noAnswerMessage, row) {
+function finalizeBlock (blockLines) {
+  const [firstRow, questionText] = blockLines[0]
   const issues = []
-  const questionText = questionTextParts.join(' ').trim()
+  const options = []
+  let correctLabel = null
+  let seenAnswer = false
+  let malformedAnswerSeen = false
 
-  if (!questionText) issues.push('Missing question text')
+  for (let i = 1; i < blockLines.length; i += 1) {
+    const [row, line] = blockLines[i]
+    const optionMatch = line.match(OPTION_RE)
+    const answerMatch = line.match(ANSWER_RE)
+
+    if (!seenAnswer) {
+      if (optionMatch) {
+        options.push({ label: optionMatch[1].toUpperCase(), text: optionMatch[2].trim() })
+        continue
+      }
+      if (answerMatch) {
+        correctLabel = answerMatch[1].toUpperCase()
+        seenAnswer = true
+        continue
+      }
+      if (MALFORMED_ANSWER_RE.test(line)) {
+        issues.push('Malformed ANSWER line')
+        malformedAnswerSeen = true
+        seenAnswer = true
+        continue
+      }
+      if (UNRECOGNIZED_OPTION_RE.test(line)) {
+        issues.push(`Unrecognized option format (line ${row})`)
+        continue
+      }
+      issues.push(`Unexpected content in question block (line ${row})`)
+      continue
+    }
+
+    // An ANSWER line was already found (well-formed or malformed) —
+    // everything from here on is content after that answer, never the
+    // start of a new question.
+    if (answerMatch) {
+      issues.push('Multiple ANSWER lines')
+    } else {
+      issues.push(`Unexpected text after ANSWER line (line ${row})`)
+    }
+  }
+
+  const labels = options.map((option) => option.label)
+
   if (options.length < 2) issues.push('At least two answer options are required')
-
-  const labels = options.map(([label]) => label)
   if (new Set(labels).size !== labels.length) issues.push('Duplicate answer option label')
 
   if (options.length > 0) {
@@ -29,19 +83,13 @@ function finalizeBlock (questionTextParts, options, answerLabel, noAnswerMessage
     }
   }
 
-  if (answerLabel === null) {
-    issues.push(noAnswerMessage || 'Missing ANSWER line')
-  } else if (!labels.includes(answerLabel)) {
-    issues.push(`Correct answer ${answerLabel} does not match any option`)
+  if (correctLabel === null) {
+    if (!malformedAnswerSeen) issues.push('Missing ANSWER line')
+  } else if (!labels.includes(correctLabel)) {
+    issues.push(`Correct answer ${correctLabel} does not match any option`)
   }
 
-  return {
-    row,
-    questionText,
-    options: options.map(([label, text]) => ({ label, text })),
-    correctLabel: answerLabel,
-    issues,
-  }
+  return { row: firstRow, questionText, options, correctLabel, issues }
 }
 
 // Returns { questions, noQuestionsFound }. `questions` includes every located
@@ -52,63 +100,24 @@ export function parseAikenText (text) {
   }
 
   const lines = text.split(/\r\n|\r|\n/)
-  const questions = []
+  const rawBlocks = []
+  let current = []
 
-  let questionTextParts = []
-  let options = []
-  let startRow = 1
-
-  const iterableLines = [...lines, '']
-
-  for (let index = 0; index < iterableLines.length; index += 1) {
-    const rowNumber = index + 1
-    const line = iterableLines[index].trim()
-    if (!line) continue
-
-    const optionMatch = line.match(OPTION_RE)
-    const answerMatch = line.match(ANSWER_RE)
-
-    if (answerMatch) {
-      const answerLabel = answerMatch[1].toUpperCase()
-      questions.push(finalizeBlock(questionTextParts, options, answerLabel, null, startRow))
-      questionTextParts = []
-      options = []
-      startRow = rowNumber + 1
-      continue
+  lines.forEach((rawLine, index) => {
+    const row = index + 1
+    const line = rawLine.trim()
+    if (!line) {
+      if (current.length > 0) {
+        rawBlocks.push(current)
+        current = []
+      }
+      return
     }
+    current.push([row, line])
+  })
+  if (current.length > 0) rawBlocks.push(current)
 
-    if (optionMatch) {
-      options.push([optionMatch[1].toUpperCase(), optionMatch[2].trim()])
-      continue
-    }
-
-    if (options.length > 0) {
-      // Stray text after options were already captured — a boundary
-      // problem. Close out this block with that issue, then treat the
-      // stray line as the start of the next block instead of losing it.
-      questions.push(finalizeBlock(
-        questionTextParts, options, null,
-        'Unexpected text after answer options. Missing ANSWER line?',
-        startRow
-      ))
-      questionTextParts = [line]
-      options = []
-      startRow = rowNumber
-      continue
-    }
-
-    if (questionTextParts.length === 0) startRow = rowNumber
-    questionTextParts.push(line)
-  }
-
-  if (questionTextParts.length > 0 || options.length > 0) {
-    questions.push(finalizeBlock(
-      questionTextParts, options, null,
-      'Incomplete AIKEN question. Missing ANSWER line?',
-      startRow
-    ))
-  }
-
+  const questions = rawBlocks.map(finalizeBlock)
   return { questions, noQuestionsFound: questions.length === 0 }
 }
 
