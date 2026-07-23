@@ -229,43 +229,6 @@ export default function QuestionBanks() {
     saveOrder(orderKey, nextIds)
   })
 
-  const newBankBlock = (
-    <div className={styles.newBankBlock}>
-      <button
-        type="button"
-        className={styles.secondary}
-        onClick={() => setShowForm(prev => !prev)}
-        disabled={courseArchived}
-      >
-        + New Question Bank
-      </button>
-      {showForm && (
-        <div className={styles.form}>
-          <form onSubmit={handleSubmit}>
-            <input
-              placeholder="Bank Name"
-              value={form.bank_name}
-              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
-              required
-            />
-            <input
-              placeholder="Description (optional)"
-              value={form.description}
-              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
-            />
-            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
-            <div className={styles.formActions}>
-              <button type="submit" className={styles.primary} disabled={creating}>
-                {creating ? 'Creating...' : 'Create'}
-              </button>
-              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-  )
-
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -294,11 +257,20 @@ export default function QuestionBanks() {
             drag a card's handle to reorder it, and click a bank to add or edit its questions.
           </p>
         </div>
-        {courseArchived && (
-          <p className={styles.error} role="alert" style={{ margin: 0 }}>
-            Archived course cannot be edited
-          </p>
-        )}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+          {courseArchived && (
+            <p className={styles.error} role="alert" style={{ margin: 0 }}>
+              Archived course cannot be edited
+            </p>
+          )}
+          <button
+            className={styles.primary}
+            onClick={() => setShowForm(prev => !prev)}
+            disabled={courseArchived}
+          >
+            + New Question Bank
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -313,18 +285,40 @@ export default function QuestionBanks() {
         </p>
       )}
 
-      <div className={styles.importWrapper}>
-        {!courseArchived ? (
+      {!loading && showForm && (
+        <div className={styles.form}>
+          <form onSubmit={handleSubmit}>
+            <input
+              placeholder="Bank Name"
+              value={form.bank_name}
+              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
+              required
+            />
+            <input
+              placeholder="Description (optional)"
+              value={form.description}
+              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
+            />
+            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
+            <div className={styles.formActions}>
+              <button type="submit" className={styles.primary} disabled={creating}>
+                {creating ? 'Creating...' : 'Create'}
+              </button>
+              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {!courseArchived && (
+        <div className={styles.importWrapper}>
           <QuestionBankImportPanel
             courseId={Number(courseId)}
             offeringId={offeringId ? Number(offeringId) : null}
             onImported={handleBankImported}
-            fileButtonExtra={newBankBlock}
           />
-        ) : (
-          newBankBlock
-        )}
-      </div>
+        </div>
+      )}
 
       {loading && (
         <p className={styles.message}>Loading...</p>

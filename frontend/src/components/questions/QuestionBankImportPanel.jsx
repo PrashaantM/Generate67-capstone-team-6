@@ -23,7 +23,6 @@ export default function QuestionBankImportPanel ({
   courseId,
   offeringId,
   selectorsSlot,
-  fileButtonExtra,
   defaultCollapsed = false,
   onImported,
 }) {
@@ -168,12 +167,9 @@ export default function QuestionBankImportPanel ({
           </p>
 
           <div className={styles.fileStatusRow}>
-            <div className={styles.fileControlsColumn}>
-              <label htmlFor="bank-import-file" className={styles.chooseButton}>
-                {file ? 'Replace File' : 'Choose File'}
-              </label>
-              {fileButtonExtra}
-            </div>
+            <label htmlFor="bank-import-file" className={styles.chooseButton}>
+              {file ? 'Replace File' : 'Choose File'}
+            </label>
             <input
               id="bank-import-file"
               type="file"
@@ -245,21 +241,28 @@ export default function QuestionBankImportPanel ({
               <div className={styles.tableWrapper}>
                 <div className={styles.tableScroll}>
                   <table className={styles.table}>
+                    <colgroup>
+                      <col className={styles.colQuestionNumber} />
+                      <col className={styles.colQuestion} />
+                      <col className={styles.colOptions} />
+                      <col className={styles.colAnswer} />
+                      <col className={styles.colIssues} />
+                    </colgroup>
                     <thead>
                       <tr>
-                        <th>Line</th>
-                        <th>Question</th>
-                        <th>Options</th>
-                        <th>Answer</th>
-                        <th>Issues</th>
+                        <th><div className={styles.thResizer}>Q#</div></th>
+                        <th><div className={styles.thResizer}>Question</div></th>
+                        <th><div className={styles.thResizer}>Options</div></th>
+                        <th><div className={styles.thResizer}>Answer</div></th>
+                        <th><div className={styles.thResizer}>Issues</div></th>
                       </tr>
                     </thead>
                     <tbody>
-                      {preview.questions.map((question) => {
+                      {preview.questions.map((question, questionIndex) => {
                         const isInvalid = question.issues.length > 0
                         return (
                           <tr key={question.row} className={isInvalid ? styles.invalidRow : undefined}>
-                            <td>{question.row}</td>
+                            <td>{questionIndex + 1}</td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
                               {question.options.length === 0
@@ -281,7 +284,7 @@ export default function QuestionBankImportPanel ({
                             </td>
                             <td>{question.correctLabel || '—'}</td>
                             <td className={isInvalid ? styles.issueCell : undefined}>
-                              {isInvalid ? question.issues.join('; ') : '—'}
+                              {isInvalid ? `Line ${question.row}: ${question.issues.join('; ')}` : '—'}
                             </td>
                           </tr>
                         )
