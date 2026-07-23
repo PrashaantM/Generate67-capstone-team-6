@@ -314,6 +314,7 @@ describe('ExamDetailPage', () => {
       expect(updateExamQuestion).toHaveBeenCalledWith('5', 900, {
         marks: 5,
         is_mandatory: false,
+        is_excluded: false,
       })
     })
     expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
