@@ -2,10 +2,16 @@ import React, { useMemo, useState } from 'react'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import { parseAikenText, suggestBankNameFromFilename } from '../../utils/aikenParser'
+import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
 
 // Shared AIKEN question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
+//
+// Parsing is lenient: the preview always shows every question block that could be
+// located in the file (valid or not) as a table row, and invalid questions are
+// skipped rather than blocking the whole import. The only case with no preview at
+// all is a file with no question block whatsoever.
 //
 // Used from two entry points:
 //   - a course offering page, where `courseId`/`offeringId` are already known and
@@ -28,8 +34,8 @@ export default function QuestionBankImportPanel ({
   const [bankNameTouched, setBankNameTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
-  const [rowErrors, setRowErrors] = useState([])
-  const [successMessage, setSuccessMessage] = useState('')
+  const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
+  const [importResult, setImportResult] = useState(null)
 
   function resetImportState () {
     setFile(null)
@@ -37,7 +43,6 @@ export default function QuestionBankImportPanel ({
     setBankName('')
     setBankNameTouched(false)
     setSubmitError('')
-    setRowErrors([])
   }
 
   function handleFileSelect (event) {
@@ -45,9 +50,8 @@ export default function QuestionBankImportPanel ({
     event.target.value = ''
     if (!selected) return
 
-    setSuccessMessage('')
+    setImportResult(null)
     setSubmitError('')
-    setRowErrors([])
     setFile(selected)
 
     if (!bankNameTouched) {
@@ -55,8 +59,7 @@ export default function QuestionBankImportPanel ({
     }
 
     selected.text().then((text) => {
-      const { questions, errors } = parseAikenText(text)
-      setPreview({ questions, errors })
+      setPreview(parseAikenText(text))
     })
   }
 
@@ -70,23 +73,23 @@ export default function QuestionBankImportPanel ({
   }
 
   const trimmedBankName = bankName.trim()
-  const hasParseErrors = Boolean(preview?.errors?.length)
-  const hasQuestions = Boolean(preview?.questions?.length)
+  const totalCount = preview?.questions.length ?? 0
+  const validQuestions = useMemo(
+    () => preview?.questions.filter((question) => question.issues.length === 0) ?? [],
+    [preview]
+  )
+  const invalidCount = totalCount - validQuestions.length
+  const hasPreview = Boolean(preview) && !preview.noQuestionsFound
   const canSubmit =
     Boolean(file) &&
-    hasQuestions &&
-    !hasParseErrors &&
+    hasPreview &&
+    validQuestions.length > 0 &&
     Boolean(trimmedBankName) &&
     Boolean(courseId)
 
-  async function handleSubmit (event) {
-    event.preventDefault()
-    if (!canSubmit || submitting) return
-
+  async function performImport () {
     setSubmitting(true)
     setSubmitError('')
-    setRowErrors([])
-    setSuccessMessage('')
 
     try {
       const result = await importQuestionBank(file, {
@@ -94,26 +97,40 @@ export default function QuestionBankImportPanel ({
         bankName: trimmedBankName,
         offeringId: offeringId || undefined,
       })
-      setSuccessMessage(`Created "${result.bank_name}" with ${result.question_count} question(s).`)
+      setImportResult({
+        bankName: result.bank_name,
+        questionCount: result.question_count,
+        skipped: result.skipped || [],
+      })
       resetImportState()
       onImported?.(result)
     } catch (requestError) {
-      const data = requestError.response?.data
-      if (Array.isArray(data?.errors)) {
-        setRowErrors(data.errors)
-      } else {
-        setSubmitError(getBackendErrorMessage(requestError, 'Question bank import failed.'))
-      }
+      setSubmitError(getBackendErrorMessage(requestError, 'Question bank import failed.'))
     } finally {
       setSubmitting(false)
     }
   }
 
-  const questionCountLabel = useMemo(() => {
-    if (!preview) return null
-    const count = preview.questions.length
-    return `${count} question${count === 1 ? '' : 's'} parsed`
-  }, [preview])
+  function handleSubmit (event) {
+    event.preventDefault()
+    if (!canSubmit || submitting) return
+
+    if (invalidCount > 0) {
+      setConfirmSkipOpen(true)
+      return
+    }
+
+    performImport()
+  }
+
+  function handleConfirmSkip () {
+    setConfirmSkipOpen(false)
+    performImport()
+  }
+
+  const submitLabel = invalidCount > 0
+    ? `Import ${validQuestions.length} of ${totalCount} Questions`
+    : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
 
   return (
     <div className={styles.panel}>
@@ -127,13 +144,13 @@ export default function QuestionBankImportPanel ({
           <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
           Create Question Bank
         </button>
-        {!collapsed && preview && !hasParseErrors && hasQuestions && (
-          <p className={styles.readyMessage}>{'✓ ' + questionCountLabel}</p>
-        )}
-        {!collapsed && preview && hasParseErrors && (
-          <p className={styles.structuralErrorMessage} role="alert">
-            {`✕ ${preview.errors.length} issue(s) found in the file`}
+        {!collapsed && preview && !preview.noQuestionsFound && (
+          <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+            {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid'}
           </p>
+        )}
+        {!collapsed && preview?.noQuestionsFound && (
+          <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
         )}
       </div>
 
@@ -188,28 +205,17 @@ export default function QuestionBankImportPanel ({
               className={styles.submitButton}
               disabled={submitting || !canSubmit}
             >
-              {submitting ? 'Importing…' : 'Confirm & Import'}
+              {submitting ? 'Importing…' : submitLabel}
             </button>
           </div>
 
-          {successMessage && (
-            <p className={styles.successMessage} role="status">{successMessage}</p>
-          )}
-
-          {rowErrors.length > 0 && (
+          {preview?.noQuestionsFound && (
             <div className={styles.errorBox} role="alert">
-              <strong>Import failed. Nothing was created:</strong>
-              <ul className={styles.errorList}>
-                {rowErrors.map((rowError) => (
-                  <li key={`${rowError.row}-${rowError.message}`}>
-                    {rowError.row > 0 ? `Line ${rowError.row}: ` : ''}{rowError.message}
-                  </li>
-                ))}
-              </ul>
+              No question blocks were found in this file.
             </div>
           )}
 
-          {preview && (
+          {hasPreview && (
             <div className={styles.previewSection}>
               <div className={styles.bankNameGroup}>
                 <label className={styles.bankNameField}>
@@ -230,53 +236,115 @@ export default function QuestionBankImportPanel ({
                 </div>
               </div>
 
-              {hasParseErrors && (
-                <div className={styles.errorBox} role="alert">
-                  <strong>This file could not be fully parsed. Nothing will be imported:</strong>
-                  <ul className={styles.errorList}>
-                    {preview.errors.map((parseError) => (
-                      <li key={`${parseError.row}-${parseError.message}`}>
-                        Line {parseError.row}: {parseError.message}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {!hasParseErrors && hasQuestions && !courseId && (
+              {!courseId && (
                 <p className={styles.hint}>Choose a course below to finish the import.</p>
               )}
 
-              {!hasParseErrors && hasQuestions && selectorsSlot}
+              {selectorsSlot}
 
-              {!hasParseErrors && hasQuestions && (
-                <ol className={styles.questionList}>
-                  {preview.questions.map((question, index) => (
-                    <li key={question.row} className={styles.questionItem}>
-                      <p className={styles.questionText}>
-                        <span className={styles.questionNumber}>Q{index + 1}</span>
-                        <span>{question.questionText}</span>
-                      </p>
-                      <ul className={styles.optionList}>
-                        {question.options.map((option) => (
-                          <li
-                            key={option.label}
-                            className={
-                              option.label === question.correctLabel ? styles.correctOption : undefined
-                            }
-                          >
-                            {option.label}. {option.text}
-                            {option.label === question.correctLabel && ' (correct)'}
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ol>
-              )}
+              <div className={styles.tableWrapper}>
+                <div className={styles.tableScroll}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Line</th>
+                        <th>Question</th>
+                        <th>Options</th>
+                        <th>Answer</th>
+                        <th>Issues</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.questions.map((question) => {
+                        const isInvalid = question.issues.length > 0
+                        return (
+                          <tr key={question.row} className={isInvalid ? styles.invalidRow : undefined}>
+                            <td>{question.row}</td>
+                            <td className={styles.questionCell}>{question.questionText || '—'}</td>
+                            <td className={styles.optionsCell}>
+                              {question.options.length === 0
+                                ? '—'
+                                : question.options.map((option, index) => (
+                                  <React.Fragment key={option.label}>
+                                    {index > 0 && ' / '}
+                                    <span
+                                      className={
+                                        option.label === question.correctLabel
+                                          ? styles.correctOption
+                                          : undefined
+                                      }
+                                    >
+                                      {option.label}. {option.text}
+                                    </span>
+                                  </React.Fragment>
+                                ))}
+                            </td>
+                            <td>{question.correctLabel || '—'}</td>
+                            <td className={isInvalid ? styles.issueCell : undefined}>
+                              {isInvalid ? question.issues.join('; ') : '—'}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={styles.tableMeta}>
+                  {totalCount} question{totalCount === 1 ? '' : 's'} detected · {invalidCount} invalid
+                </p>
+              </div>
             </div>
           )}
         </form>
+      )}
+
+      <Modal
+        open={confirmSkipOpen}
+        onClose={() => setConfirmSkipOpen(false)}
+        title="Skip invalid questions?"
+        footer={(
+          <>
+            <button type="button" className={styles.cancelButton} onClick={() => setConfirmSkipOpen(false)}>
+              Cancel
+            </button>
+            <button type="button" className={styles.submitButton} onClick={handleConfirmSkip}>
+              Import {validQuestions.length} Question{validQuestions.length === 1 ? '' : 's'}
+            </button>
+          </>
+        )}
+      >
+        <p>
+          {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
+          because of parsing issues. The remaining {validQuestions.length} will be imported.
+        </p>
+      </Modal>
+
+      {importResult && (
+        <div className={styles.resultBox} role="status">
+          <div className={styles.resultHeader}>
+            <p className={styles.successMessage}>
+              Created "{importResult.bankName}" with {importResult.questionCount} question(s).
+            </p>
+            <button
+              type="button"
+              className={styles.removeButton}
+              aria-label="Dismiss import result"
+              onClick={() => setImportResult(null)}
+            >
+              ×
+            </button>
+          </div>
+          {importResult.skipped.length > 0 && (
+            <div className={styles.errorBox} role="alert">
+              <strong>{importResult.skipped.length} question(s) skipped:</strong>
+              <ul className={styles.errorList}>
+                {importResult.skipped.map((skip) => (
+                  <li key={`${skip.row}-${skip.message}`}>Line {skip.row}: {skip.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       )}
     </div>
   )

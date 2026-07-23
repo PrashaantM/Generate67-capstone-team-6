@@ -12,6 +12,7 @@ from app.schemas.question_banks import (
     QuestionBankCreate,
     QuestionBankDetailResponse,
     QuestionBankImportResponse,
+    QuestionBankImportSkipped,
     QuestionBankResponse,
     QuestionBankQuestionCreate,
     QuestionBankQuestionResponse,
@@ -486,17 +487,30 @@ async def import_question_bank(
     filename = (file.filename or "").lower()
 
     if filename.endswith(".txt") or filename.endswith(".aiken"):
-        rows, errors = parse_question_aiken(content)
+        blocks, file_errors = parse_question_aiken(content)
     else:
-        rows = []
-        errors = [
+        blocks = []
+        file_errors = [
             QuestionImportRowError(
                 row=1,
                 message="Unsupported import format. Upload an AIKEN (.txt) file.",
             )
         ]
 
-    if errors:
+    if file_errors:
+        return JSONResponse(
+            status_code=400,
+            content=QuestionImportResponse(added=0, errors=file_errors).model_dump(),
+        )
+
+    valid_blocks = [block for block in blocks if block.payload is not None]
+    skipped_blocks = [block for block in blocks if block.payload is None]
+
+    if not valid_blocks:
+        errors = [
+            QuestionImportRowError(row=block.row, message="; ".join(block.issues))
+            for block in skipped_blocks
+        ]
         return JSONResponse(
             status_code=400,
             content=QuestionImportResponse(added=0, errors=errors).model_dump(),
@@ -515,8 +529,8 @@ async def import_question_bank(
         )
         bank_id = bank_row["bank_id"]
 
-        for _, payload, source_meta in rows:
-            await _persist_question(db, bank_id, payload, source_meta=source_meta)
+        for block in valid_blocks:
+            await _persist_question(db, bank_id, block.payload, source_meta=block.source_meta)
 
         if offering_id is not None:
             await db.execute(
@@ -535,5 +549,9 @@ async def import_question_bank(
         course_id=course_id,
         offering_id=offering_id,
         bank_name=trimmed_name,
-        question_count=len(rows),
+        question_count=len(valid_blocks),
+        skipped=[
+            QuestionBankImportSkipped(row=block.row, message="; ".join(block.issues))
+            for block in skipped_blocks
+        ],
     )

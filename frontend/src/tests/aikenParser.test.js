@@ -15,39 +15,60 @@ const VALID = [
 ].join('\n')
 
 describe('parseAikenText', () => {
-  it('parses a valid file into questions with no errors', () => {
-    const { questions, errors } = parseAikenText(VALID)
+  it('parses a valid file into questions with no issues', () => {
+    const { questions, noQuestionsFound } = parseAikenText(VALID)
 
-    expect(errors).toEqual([])
+    expect(noQuestionsFound).toBe(false)
     expect(questions).toHaveLength(2)
+    expect(questions.every((q) => q.issues.length === 0)).toBe(true)
     expect(questions[0].questionText).toBe('What is 2+2?')
     expect(questions[0].correctLabel).toBe('B')
     expect(questions[1].options.map((o) => o.text)).toEqual(['London', 'Paris', 'Berlin'])
   })
 
-  it('flags an empty file', () => {
-    const { questions, errors } = parseAikenText('')
+  it('flags a blank file as having no question blocks at all', () => {
+    const { questions, noQuestionsFound } = parseAikenText('')
     expect(questions).toEqual([])
-    expect(errors[0].message).toBe('AIKEN file is empty')
+    expect(noQuestionsFound).toBe(true)
   })
 
-  it('flags an answer letter that does not match any option', () => {
-    const { errors } = parseAikenText('Question?\nA. Yes\nB. No\nANSWER: C\n')
-    expect(errors[0].message).toContain('does not match')
+  it('still renders a row for prose with no AIKEN structure, rather than refusing any preview', () => {
+    const { questions, noQuestionsFound } = parseAikenText('just some prose\nwith no options\n')
+    expect(noQuestionsFound).toBe(false)
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues.length).toBeGreaterThan(0)
   })
 
-  it('flags non-sequential option labels', () => {
-    const { errors } = parseAikenText('Question?\nA. Yes\nC. No\nANSWER: A\n')
-    expect(errors[0].message).toContain('sequential')
+  it('flags an answer letter that does not match any option as an invalid row, not a blocked file', () => {
+    const { questions } = parseAikenText('Question?\nA. Yes\nB. No\nANSWER: C\n')
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues.some((issue) => issue.includes('does not match'))).toBe(true)
   })
 
-  it('reports a partially invalid file instead of silently dropping the bad question', () => {
+  it('flags non-sequential option labels as an invalid row', () => {
+    const { questions } = parseAikenText('Question?\nA. Yes\nC. No\nANSWER: A\n')
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues.some((issue) => issue.includes('sequential'))).toBe(true)
+  })
+
+  it('keeps valid questions and reports a partially invalid file instead of silently dropping the bad question', () => {
     const content = `${VALID}\n\nBroken question with no answer line\nA. only one option\n`
-    const { questions, errors } = parseAikenText(content)
+    const { questions } = parseAikenText(content)
+
+    expect(questions).toHaveLength(3)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[1].issues).toEqual([])
+    expect(questions[2].issues.length).toBeGreaterThan(0)
+    expect(questions[2].issues.some((issue) => issue.includes('Missing ANSWER line'))).toBe(true)
+  })
+
+  it('reports a boundary problem without losing the next question block', () => {
+    const content = 'First question?\nA. Yes\nB. No\nstray line here\nANSWER: A\n'
+    const { questions } = parseAikenText(content)
 
     expect(questions).toHaveLength(2)
-    expect(errors).toHaveLength(1)
-    expect(errors[0].message).toContain('Missing ANSWER line')
+    expect(questions[0].issues.some((issue) => issue.includes('Unexpected text after answer options'))).toBe(true)
+    expect(questions[1].row).toBeGreaterThan(questions[0].row)
   })
 })
 
