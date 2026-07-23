@@ -3,53 +3,56 @@
 // Mirrors backend/app/parsers/question_aiken.py so the preview shown before
 // confirming matches what the server will actually create. Nothing is sent
 // to the backend until the user confirms the import.
+//
+// Parsing is lenient: every question block that can be located is returned,
+// valid or not, so a full preview can always be rendered and only the
+// invalid blocks are skipped at import time. The only case with no blocks at
+// all is a file with no question block whatsoever (effectively: blank input).
 
 const OPTION_RE = /^([A-Z])[.)]\s+(.+)$/
 const ANSWER_RE = /^ANSWER:\s*([A-Z])\s*$/i
 
-function buildQuestion (questionTextParts, options, answerLabel, startRow) {
+function finalizeBlock (questionTextParts, options, answerLabel, noAnswerMessage, row) {
+  const issues = []
   const questionText = questionTextParts.join(' ').trim()
 
-  if (!questionText) {
-    return { error: 'Missing question text' }
-  }
-  if (options.length < 2) {
-    return { error: 'At least two answer options are required' }
-  }
+  if (!questionText) issues.push('Missing question text')
+  if (options.length < 2) issues.push('At least two answer options are required')
 
   const labels = options.map(([label]) => label)
-  if (new Set(labels).size !== labels.length) {
-    return { error: 'Duplicate answer option label' }
+  if (new Set(labels).size !== labels.length) issues.push('Duplicate answer option label')
+
+  if (options.length > 0) {
+    const expectedLabels = options.map((_, index) => String.fromCharCode('A'.charCodeAt(0) + index))
+    if (labels.join('') !== expectedLabels.join('')) {
+      issues.push('AIKEN options must use sequential labels starting at A')
+    }
   }
 
-  const expectedLabels = options.map((_, index) => String.fromCharCode('A'.charCodeAt(0) + index))
-  if (labels.join('') !== expectedLabels.join('')) {
-    return { error: 'AIKEN options must use sequential labels starting at A' }
-  }
-
-  if (!labels.includes(answerLabel)) {
-    return { error: `Correct answer ${answerLabel} does not match any option` }
+  if (answerLabel === null) {
+    issues.push(noAnswerMessage || 'Missing ANSWER line')
+  } else if (!labels.includes(answerLabel)) {
+    issues.push(`Correct answer ${answerLabel} does not match any option`)
   }
 
   return {
-    question: {
-      row: startRow,
-      questionText,
-      options: options.map(([label, text]) => ({ label, text })),
-      correctLabel: answerLabel,
-    },
+    row,
+    questionText,
+    options: options.map(([label, text]) => ({ label, text })),
+    correctLabel: answerLabel,
+    issues,
   }
 }
 
-// Returns { questions: [{ row, questionText, options: [{label, text}], correctLabel }], errors: [{ row, message }] }
+// Returns { questions, noQuestionsFound }. `questions` includes every located
+// block, valid or not — check `issues.length === 0` per question for validity.
 export function parseAikenText (text) {
   if (!text.trim()) {
-    return { questions: [], errors: [{ row: 1, message: 'AIKEN file is empty' }] }
+    return { questions: [], noQuestionsFound: true }
   }
 
   const lines = text.split(/\r\n|\r|\n/)
   const questions = []
-  const errors = []
 
   let questionTextParts = []
   let options = []
@@ -67,21 +70,7 @@ export function parseAikenText (text) {
 
     if (answerMatch) {
       const answerLabel = answerMatch[1].toUpperCase()
-      if (options.length === 0) {
-        errors.push({ row: rowNumber, message: 'ANSWER line found without any answer options' })
-        questionTextParts = []
-        options = []
-        startRow = rowNumber + 1
-        continue
-      }
-
-      const result = buildQuestion(questionTextParts, options, answerLabel, startRow)
-      if (result.error) {
-        errors.push({ row: startRow, message: result.error })
-      } else {
-        questions.push(result.question)
-      }
-
+      questions.push(finalizeBlock(questionTextParts, options, answerLabel, null, startRow))
       questionTextParts = []
       options = []
       startRow = rowNumber + 1
@@ -94,28 +83,33 @@ export function parseAikenText (text) {
     }
 
     if (options.length > 0) {
-      errors.push({ row: rowNumber, message: 'Unexpected text after answer options. Missing ANSWER line?' })
-      questionTextParts = []
+      // Stray text after options were already captured — a boundary
+      // problem. Close out this block with that issue, then treat the
+      // stray line as the start of the next block instead of losing it.
+      questions.push(finalizeBlock(
+        questionTextParts, options, null,
+        'Unexpected text after answer options. Missing ANSWER line?',
+        startRow
+      ))
+      questionTextParts = [line]
       options = []
-      startRow = rowNumber + 1
+      startRow = rowNumber
       continue
     }
 
-    if (questionTextParts.length === 0) {
-      startRow = rowNumber
-    }
+    if (questionTextParts.length === 0) startRow = rowNumber
     questionTextParts.push(line)
   }
 
   if (questionTextParts.length > 0 || options.length > 0) {
-    errors.push({ row: startRow, message: 'Incomplete AIKEN question. Missing ANSWER line?' })
+    questions.push(finalizeBlock(
+      questionTextParts, options, null,
+      'Incomplete AIKEN question. Missing ANSWER line?',
+      startRow
+    ))
   }
 
-  if (questions.length === 0 && errors.length === 0) {
-    errors.push({ row: 1, message: 'AIKEN file has no question rows' })
-  }
-
-  return { questions, errors }
+  return { questions, noQuestionsFound: questions.length === 0 }
 }
 
 export function suggestBankNameFromFilename (filename) {

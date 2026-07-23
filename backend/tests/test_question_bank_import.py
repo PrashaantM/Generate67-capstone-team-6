@@ -15,6 +15,11 @@ Tests for Question Bank Import (AIKEN).
 
 Endpoint under test:
     POST /api/v1/banks/import
+
+Parsing is lenient: every question block that can be located is returned
+(valid or not) so a full preview can be rendered, and only invalid blocks are
+skipped at import time. The only case where nothing is returned at all is a
+file with no question block whatsoever.
 """
 
 if not os.environ.get("DATABASE_URL"):
@@ -40,57 +45,113 @@ def _aiken_bytes(content: str) -> bytes:
 
 
 class TestParseQuestionAiken:
-    def test_parses_valid_file(self):
-        rows, errors = parse_question_aiken(_aiken_bytes(VALID_AIKEN))
+    def test_parses_valid_file_with_no_invalid_blocks(self):
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(VALID_AIKEN))
 
-        assert errors == []
-        assert len(rows) == 2
-        assert rows[0][1].question_text == "What is 2+2?"
-        assert rows[0][1].correct_option_indices == [1]
-        assert rows[1][1].question_text == "What is the capital of France?"
-        assert rows[1][1].correct_option_indices == [1]
+        assert file_errors == []
+        assert len(blocks) == 2
+        assert all(block.payload is not None for block in blocks)
+        assert blocks[0].payload.question_text == "What is 2+2?"
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[1].payload.question_text == "What is the capital of France?"
+        assert blocks[1].payload.correct_option_indices == [1]
 
     def test_records_source_metadata(self):
-        rows, _ = parse_question_aiken(_aiken_bytes(VALID_AIKEN))
-        _, _, source_meta = rows[0]
+        blocks, _ = parse_question_aiken(_aiken_bytes(VALID_AIKEN))
 
-        assert source_meta["source_label"] == "AIKEN"
-        assert "line 1" in source_meta["notes"]
+        assert blocks[0].source_meta["source_label"] == "AIKEN"
+        assert "line 1" in blocks[0].source_meta["notes"]
 
     def test_rejects_empty_file(self):
-        rows, errors = parse_question_aiken(b"")
+        blocks, file_errors = parse_question_aiken(b"")
 
-        assert rows == []
-        assert errors[0].message == "AIKEN file is empty"
+        assert blocks == []
+        assert file_errors[0].message == "AIKEN file is empty"
 
     def test_rejects_invalid_utf8(self):
-        rows, errors = parse_question_aiken(b"\xff\xfebad")
+        blocks, file_errors = parse_question_aiken(b"\xff\xfebad")
 
-        assert rows == []
-        assert "UTF-8" in errors[0].message
+        assert blocks == []
+        assert "UTF-8" in file_errors[0].message
 
-    def test_rejects_answer_not_matching_any_option(self):
+    def test_prose_with_no_structure_still_becomes_an_invalid_block_not_a_file_error(self):
+        # Leniency means even content with no options/ANSWER line at all still
+        # gets a row (so the user can see something was wrong with it),
+        # rather than refusing to render any preview.
+        blocks, file_errors = parse_question_aiken(_aiken_bytes("just some prose\nwith no options\n"))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+
+    def test_whitespace_only_file_is_the_true_no_blocks_case(self):
+        blocks, file_errors = parse_question_aiken(_aiken_bytes("   \n\n  \n"))
+
+        assert blocks == []
+        assert file_errors[0].message == "AIKEN file is empty"
+
+    def test_answer_not_matching_any_option_is_an_invalid_block_not_a_file_error(self):
         content = "Question?\nA. Yes\nB. No\nANSWER: C\n"
-        rows, errors = parse_question_aiken(_aiken_bytes(content))
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
 
-        assert rows == []
-        assert "does not match" in errors[0].message
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "does not match" in blocks[0].issues[0]
 
-    def test_rejects_non_sequential_labels(self):
+    def test_non_sequential_labels_is_an_invalid_block(self):
         content = "Question?\nA. Yes\nC. No\nANSWER: A\n"
-        rows, errors = parse_question_aiken(_aiken_bytes(content))
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
 
-        assert rows == []
-        assert "sequential" in errors[0].message
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "sequential" in blocks[0].issues[0]
 
-    def test_partial_file_reports_error_without_dropping_valid_questions_silently(self):
-        # Second block is broken; the parser must report it rather than
-        # silently importing only the first question.
+    def test_partial_file_keeps_valid_questions_and_reports_the_broken_one(self):
+        # Second block is broken; the parser must still surface it as its
+        # own row instead of silently dropping it or failing the whole file.
         content = VALID_AIKEN + "\nBroken question with no answer line\nA. only one option\n"
-        rows, errors = parse_question_aiken(_aiken_bytes(content))
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
 
-        assert len(errors) == 1
-        assert "Missing ANSWER line" in errors[0].message
+        assert file_errors == []
+        assert len(blocks) == 3
+        assert blocks[0].payload is not None
+        assert blocks[1].payload is not None
+        assert blocks[2].payload is None
+        assert any("Missing ANSWER line" in issue for issue in blocks[2].issues)
+
+    def test_stray_text_after_options_is_reported_without_losing_the_next_question(self):
+        content = (
+            "First question?\n"
+            "A. Yes\n"
+            "B. No\n"
+            "stray line here\n"
+            "ANSWER: A\n"
+        )
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        # The boundary is genuinely ambiguous once stray text interrupts the
+        # options/ANSWER sequence, so neither resulting block is expected to
+        # be valid here — but both must still get their own row: the first
+        # closed out at the stray line with the boundary issue recorded, and
+        # the stray line itself carried into a second block rather than
+        # silently discarded.
+        assert len(blocks) == 2
+        assert blocks[0].payload is None
+        assert "Unexpected text after answer options" in blocks[0].issues[0]
+        assert blocks[1].row > blocks[0].row
+
+    def test_multiple_issues_can_be_reported_for_one_block(self):
+        content = "\nA. Yes\nANSWER: A\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "Missing question text" in blocks[0].issues
+        assert "At least two answer options are required" in blocks[0].issues
 
 
 @asynccontextmanager
@@ -156,7 +217,7 @@ def _upload(client, *, content=VALID_AIKEN, filename="my bank.txt", **fields):
 
 
 class TestImportQuestionBankEndpoint:
-    def test_creates_a_new_bank_from_a_valid_file(self):
+    def test_creates_a_new_bank_from_a_fully_valid_file(self):
         pool = ImportFakePool()
         client = _build_app(pool)
 
@@ -166,7 +227,25 @@ class TestImportQuestionBankEndpoint:
         body = response.json()
         assert body["bank_id"] == 1
         assert body["question_count"] == 2
+        assert body["skipped"] == []
         assert body["offering_id"] is None
+
+    def test_partial_file_creates_bank_with_only_the_valid_questions(self):
+        content = VALID_AIKEN + "\nBroken question with no answer line\nA. only one option\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Partial Bank")
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 2
+        assert len(body["skipped"]) == 1
+        assert body["skipped"][0]["row"] > 0
+        assert "Missing ANSWER line" in body["skipped"][0]["message"]
+
+        # Only the two valid questions were actually persisted.
+        assert pool._next_question_id == 102
 
     def test_assigns_to_offering_when_offering_id_given(self):
         pool = ImportFakePool()
@@ -190,17 +269,30 @@ class TestImportQuestionBankEndpoint:
         assert response.json()["added"] == 0
         assert pool.execute_calls == []
 
-    def test_invalid_aiken_content_imports_nothing(self):
+    def test_file_with_no_question_blocks_imports_nothing(self):
         pool = ImportFakePool()
         client = _build_app(pool)
 
         response = _upload(
-            client, content="Not a real question\nno options here\n",
+            client, content="just some prose\nwith no options\n",
             course_id=1, bank_name="Bank",
         )
 
         assert response.status_code == 400
         assert response.json()["added"] == 0
+        assert pool.execute_calls == []
+
+    def test_file_where_every_block_is_invalid_imports_nothing(self):
+        content = "Question?\nA. only one option\nANSWER: A\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Bank")
+
+        assert response.status_code == 400
+        body = response.json()
+        assert body["added"] == 0
+        assert "At least two answer options" in body["errors"][0]["message"]
         assert pool.execute_calls == []
 
     def test_duplicate_bank_name_is_rejected(self):
