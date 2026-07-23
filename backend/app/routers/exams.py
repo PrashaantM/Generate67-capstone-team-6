@@ -96,6 +96,7 @@ _VARIANT_DETAIL_ROWS_SELECT = """
     JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
     JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
     WHERE vq.variant_id = $1
+      AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
 """
 
@@ -115,6 +116,7 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
     LEFT JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
     LEFT JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
     WHERE vq.variant_id = $1
+      AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
 """
 
@@ -394,6 +396,7 @@ async def _validate_exam_ready_for_finalization(
         FROM exam_question eq
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
+          AND eq.is_excluded = FALSE
         """,
         exam_id,
     )

@@ -167,7 +167,9 @@ export default function ExamDetailPage () {
   }, [totalMarksJustSynced])
 
   const totalMarks = useMemo(
-    () => attachedQuestions.reduce((total, question) => total + Number(question.marks || 0), 0),
+    () => attachedQuestions
+      .filter(question => !question.is_excluded)
+      .reduce((total, question) => total + Number(question.marks || 0), 0),
     [attachedQuestions]
   )
 
@@ -682,7 +684,7 @@ export default function ExamDetailPage () {
           examId={examId}
           courseId={exam.course_id}
           offeringId={exam.offering_id}
-          attachedQuestions={attachedQuestions}
+          attachedQuestions={attachedQuestions.filter(question => !question.is_excluded)}
           availableQuestions={availableQuestions}
           questionsLoading={questionsLoading}
           saving={saving}
