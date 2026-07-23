@@ -17,6 +17,7 @@ export default function QuestionBankImportPanel ({
   courseId,
   offeringId,
   selectorsSlot,
+  fileButtonExtra,
   defaultCollapsed = false,
   onImported,
 }) {
@@ -124,7 +125,7 @@ export default function QuestionBankImportPanel ({
           aria-expanded={!collapsed}
         >
           <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-          Import Question Bank
+          Create Question Bank
         </button>
         {!collapsed && preview && !hasParseErrors && hasQuestions && (
           <p className={styles.readyMessage}>{'✓ ' + questionCountLabel}</p>
@@ -139,14 +140,23 @@ export default function QuestionBankImportPanel ({
       {!collapsed && (
         <form onSubmit={handleSubmit} noValidate>
           <p className={styles.hint}>
-            AIKEN format (.txt). One question per block: the question text, options
-            labelled A./B./C…, and a final "ANSWER: X" line.
+            <span className={styles.glossaryTerm} tabIndex={0}>
+              AIKEN format
+              <span className={styles.glossaryTooltip} role="tooltip">
+                Plain text (.txt). One question per block: the question text on its
+                own line, options labelled "A.", "B.", … and a final "ANSWER: X" line
+                naming the correct option. Blocks are separated by a blank line.
+              </span>
+            </span>
           </p>
 
           <div className={styles.fileStatusRow}>
-            <label htmlFor="bank-import-file" className={styles.chooseButton}>
-              {file ? 'Replace File' : 'Choose File'}
-            </label>
+            <div className={styles.fileControlsColumn}>
+              <label htmlFor="bank-import-file" className={styles.chooseButton}>
+                {file ? 'Replace File' : 'Choose File'}
+              </label>
+              {fileButtonExtra}
+            </div>
             <input
               id="bank-import-file"
               type="file"
@@ -186,10 +196,6 @@ export default function QuestionBankImportPanel ({
             <p className={styles.successMessage} role="status">{successMessage}</p>
           )}
 
-          {submitError && (
-            <p className={styles.error} role="alert">{submitError}</p>
-          )}
-
           {rowErrors.length > 0 && (
             <div className={styles.errorBox} role="alert">
               <strong>Import failed. Nothing was created:</strong>
@@ -205,17 +211,24 @@ export default function QuestionBankImportPanel ({
 
           {preview && (
             <div className={styles.previewSection}>
-              <label className={styles.bankNameField}>
-                Bank name
-                <input
-                  type="text"
-                  value={bankName}
-                  onChange={handleBankNameChange}
-                  maxLength={200}
-                  required
-                  disabled={submitting}
-                />
-              </label>
+              <div className={styles.bankNameGroup}>
+                <label className={styles.bankNameField}>
+                  Bank name
+                  <input
+                    type="text"
+                    value={bankName}
+                    onChange={handleBankNameChange}
+                    maxLength={200}
+                    required
+                    disabled={submitting}
+                  />
+                </label>
+                <div className={styles.fieldErrorSlot} aria-live="polite">
+                  {submitError && (
+                    <p className={styles.error} role="alert">{submitError}</p>
+                  )}
+                </div>
+              </div>
 
               {hasParseErrors && (
                 <div className={styles.errorBox} role="alert">
@@ -238,9 +251,12 @@ export default function QuestionBankImportPanel ({
 
               {!hasParseErrors && hasQuestions && (
                 <ol className={styles.questionList}>
-                  {preview.questions.map((question) => (
+                  {preview.questions.map((question, index) => (
                     <li key={question.row} className={styles.questionItem}>
-                      <p className={styles.questionText}>{question.questionText}</p>
+                      <p className={styles.questionText}>
+                        <span className={styles.questionNumber}>Q{index + 1}</span>
+                        <span>{question.questionText}</span>
+                      </p>
                       <ul className={styles.optionList}>
                         {question.options.map((option) => (
                           <li

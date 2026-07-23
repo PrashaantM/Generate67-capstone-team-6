@@ -52,6 +52,7 @@ export default function QuestionBanks() {
   const [assignedBankIds, setAssignedBankIds] = useState(new Set())
   const [assigningBankId, setAssigningBankId] = useState(null)
   const [assignError, setAssignError] = useState('')
+  const [listOpen, setListOpen] = useState(true)
 
   const orderKey = `course-${courseId}`
 
@@ -228,6 +229,43 @@ export default function QuestionBanks() {
     saveOrder(orderKey, nextIds)
   })
 
+  const newBankBlock = (
+    <div className={styles.newBankBlock}>
+      <button
+        type="button"
+        className={styles.secondary}
+        onClick={() => setShowForm(prev => !prev)}
+        disabled={courseArchived}
+      >
+        + New Question Bank
+      </button>
+      {showForm && (
+        <div className={styles.form}>
+          <form onSubmit={handleSubmit}>
+            <input
+              placeholder="Bank Name"
+              value={form.bank_name}
+              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
+              required
+            />
+            <input
+              placeholder="Description (optional)"
+              value={form.description}
+              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
+            />
+            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
+            <div className={styles.formActions}>
+              <button type="submit" className={styles.primary} disabled={creating}>
+                {creating ? 'Creating...' : 'Create'}
+              </button>
+              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -256,20 +294,11 @@ export default function QuestionBanks() {
             drag a card's handle to reorder it, and click a bank to add or edit its questions.
           </p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
-          {courseArchived && (
-            <p className={styles.error} role="alert" style={{ margin: 0 }}>
-              Archived course cannot be edited
-            </p>
-          )}
-          <button
-            className={styles.primary}
-            onClick={() => setShowForm(prev => !prev)}
-            disabled={courseArchived}
-          >
-            + New Question Bank
-          </button>
-        </div>
+        {courseArchived && (
+          <p className={styles.error} role="alert" style={{ margin: 0 }}>
+            Archived course cannot be edited
+          </p>
+        )}
       </div>
 
       {error && (
@@ -284,46 +313,39 @@ export default function QuestionBanks() {
         </p>
       )}
 
-      {!courseArchived && (
-        <QuestionBankImportPanel
-          courseId={Number(courseId)}
-          offeringId={offeringId ? Number(offeringId) : null}
-          defaultCollapsed
-          onImported={handleBankImported}
-        />
-      )}
+      <div className={styles.importWrapper}>
+        {!courseArchived ? (
+          <QuestionBankImportPanel
+            courseId={Number(courseId)}
+            offeringId={offeringId ? Number(offeringId) : null}
+            onImported={handleBankImported}
+            fileButtonExtra={newBankBlock}
+          />
+        ) : (
+          newBankBlock
+        )}
+      </div>
 
       {loading && (
         <p className={styles.message}>Loading...</p>
       )}
 
-      {!loading && showForm && (
-        <div className={styles.form}>
-          <form onSubmit={handleSubmit}>
-            <input
-              placeholder="Bank Name"
-              value={form.bank_name}
-              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
-              required
-            />
-            <input
-              placeholder="Description (optional)"
-              value={form.description}
-              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
-            />
-            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
-            <div className={styles.formActions}>
-              <button type="submit" className={styles.primary} disabled={creating}>
-                {creating ? 'Creating...' : 'Create'}
-              </button>
-              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {!loading && (
         <div className={styles.listCard}>
+      <div className={styles.headingRow}>
+        <button
+          type="button"
+          className={styles.sectionToggle}
+          onClick={() => setListOpen(prev => !prev)}
+          aria-expanded={listOpen}
+        >
+          <span className={styles.chevron}>{listOpen ? '▾' : '▸'}</span>
+          Question banks
+        </button>
+      </div>
+
+      {listOpen && (
+        <>
       <div className={styles.filters}>
         {['all', 'active', 'archived'].map(f => (
           <button
@@ -496,6 +518,8 @@ export default function QuestionBanks() {
           </div>
         ))}
       </div>
+        </>
+      )}
         </div>
       )}
 
