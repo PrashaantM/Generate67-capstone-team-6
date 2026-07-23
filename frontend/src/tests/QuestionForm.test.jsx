@@ -179,6 +179,7 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: ['B'] })
     continueToMetadata()
+    fireEvent.click(screen.getByRole('button', { name: 'EASY' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
@@ -192,6 +193,7 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
     continueToMetadata()
+    fireEvent.click(screen.getByRole('button', { name: 'EASY' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
@@ -277,6 +279,7 @@ describe('QuestionForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     fireEvent.click(screen.getByLabelText('Delete option A'))
     continueToMetadata()
+    fireEvent.click(screen.getByRole('button', { name: 'EASY' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 
     expect(onSave).toHaveBeenCalledWith(
@@ -285,6 +288,21 @@ describe('QuestionForm', () => {
         correct: [0, 2],
       })
     )
+  })
+
+  it('requires a difficulty before saving', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+    continueToMetadata()
+
+    expect(screen.getByText('Select a difficulty.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save to Bank' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'HARD' }))
+
+    expect(screen.queryByText('Select a difficulty.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save to Bank' })).not.toBeDisabled()
   })
 
   it('captures difficulty, topic, learning outcome, and status', () => {

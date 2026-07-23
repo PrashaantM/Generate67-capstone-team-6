@@ -73,7 +73,9 @@ export default function QuestionForm ({
       Boolean(trimmedOptions[index])
     )
 
-  const canSave = promptOK && optionsOK && correctOK
+  const difficultyOK = difficulty !== ''
+
+  const canSave = promptOK && optionsOK && correctOK && difficultyOK
 
   /* Navigation */
   function continueToOptions () {
@@ -428,6 +430,12 @@ export default function QuestionForm ({
                 ))}
               </div>
             </div>
+
+            {!difficultyOK && (
+              <p className={styles.error} role="alert">
+                Select a difficulty.
+              </p>
+            )}
 
             <div className={styles.previewBody}>
               <p className={styles.previewQuestion}>
