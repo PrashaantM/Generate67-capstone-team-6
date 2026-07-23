@@ -46,6 +46,9 @@ def get_current_user(
         ) from exc
 
 
+from app.database import get_db
+
+
 def require_admin(
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -55,6 +58,30 @@ def require_admin(
             detail="Invalid role",
         )
 
+    return current_user
+
+
+async def require_god_admin(
+    current_user: dict[str, Any] = Depends(require_admin),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """
+    Platform owner only. Identity is GOD_ADMIN_EMAIL (see god_admin service),
+    not a separate DB role, so ownership can be reassigned via env.
+    """
+    from app.services.god_admin import is_god_admin_email
+
+    user_id = _get_current_user_id(current_user)
+    email = await db.fetchval(
+        'SELECT email FROM "user" WHERE user_id = $1 AND role = $2',
+        user_id,
+        "admin",
+    )
+    if not is_god_admin_email(email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="God admin privileges required",
+        )
     return current_user
 
 

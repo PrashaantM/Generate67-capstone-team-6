@@ -18,6 +18,7 @@ class LoginUserResponse(BaseModel):
     first_name: str
     last_name: str
     role: Literal["admin", "instructor"]
+    is_god_admin: bool = False
 
 
 class LoginResponse(BaseModel):
