@@ -298,6 +298,20 @@ describe('QuestionBanksOverview offering grouping', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  it('shows an inline error under the button (no modal) when a course has no offerings to assign to', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Quiz Bank') // course 2 has zero offerings mocked
+
+    const quizCard = screen.getAllByText('Quiz Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(quizCard).getByRole('button', { name: 'Assign to Offering' }))
+
+    expect(
+      await within(quizCard).findByText('No active offerings for this course yet.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('updates the Course > Offering > Bank index tree to match the grouping', async () => {
     renderPage()
     await screen.findAllByText('Midterm Bank')

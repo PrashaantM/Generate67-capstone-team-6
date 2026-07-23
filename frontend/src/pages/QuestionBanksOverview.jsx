@@ -42,6 +42,108 @@ function groupBanksByOffering (banks, offerings, bankOfferingMap) {
   return { unassigned, groups }
 }
 
+function BankCard({
+  bank,
+  course,
+  offerings,
+  assignedOfferingId,
+  courseId,
+  navigate,
+  dragEnabled,
+  draggedId,
+  dropProps,
+  handleProps,
+  busyBankId,
+  onToggleStatus,
+  onOpenAssignModal,
+}) {
+  const [inlineError, setInlineError] = useState('')
+  const archived = bank.status === 'archived'
+  const mode = assignedOfferingId == null ? 'assign' : 'switch'
+
+  function handleAssignClick(e) {
+    e.stopPropagation()
+    const availableOfferings = offerings.filter((offering) => offering.offering_id !== assignedOfferingId)
+    if (availableOfferings.length === 0) {
+      setInlineError(
+        mode === 'switch'
+          ? 'No other active offerings for this course.'
+          : 'No active offerings for this course yet.'
+      )
+      return
+    }
+    setInlineError('')
+    onOpenAssignModal(course, offerings, bank, mode, assignedOfferingId)
+  }
+
+  return (
+    <div
+      key={bank.bank_id}
+      id={`bank-card-${bank.bank_id}`}
+      className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
+      onClick={() =>
+        navigate(`/banks/${bank.bank_id}?courseId=${courseId}`, {
+          state: { bankName: bank.bank_name },
+        })
+      }
+      {...(dragEnabled ? dropProps(bank) : {})}
+    >
+      {dragEnabled && (
+        <span
+          className={styles.dragHandle}
+          title="Drag to reorder"
+          aria-label="Drag to reorder"
+          onClick={e => e.stopPropagation()}
+          {...handleProps(bank)}
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+            <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+            <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+          </svg>
+        </span>
+      )}
+      <div className={styles.cardTitle}>{bank.bank_name}</div>
+      {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+      {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+      <div className={styles.cardMeta}>
+        {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+      </div>
+      <div className={styles.cardFooter}>
+        <StatusBadge status={bank.status} />
+        <div className={styles.cardFooterActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busyBankId === bank.bank_id || archived}
+            title={archived ? 'Archived banks cannot be assigned' : undefined}
+            onClick={handleAssignClick}
+          >
+            {mode === 'assign' ? 'Assign to Offering' : 'Switch Offering'}
+          </button>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busyBankId === bank.bank_id}
+            onClick={e => {
+              e.stopPropagation()
+              onToggleStatus(courseId, bank)
+            }}
+          >
+            {busyBankId === bank.bank_id
+              ? 'Updating...'
+              : bank.status === 'active' ? 'Archive' : 'Activate'}
+          </button>
+        </div>
+      </div>
+      {/* Space is always reserved here so an inline error never shifts the card's height. */}
+      <p className={styles.cardInlineErrorSlot} role={inlineError ? 'alert' : undefined}>
+        {inlineError}
+      </p>
+    </div>
+  )
+}
+
 function CourseBankRow({
   course,
   banks,
@@ -70,79 +172,23 @@ function CourseBankRow({
   const { unassigned, groups } = groupBanksByOffering(visibleBanks, offerings, bankOfferingMap)
 
   function renderCard(bank) {
-    const assignedOfferingId = bankOfferingMap[bank.bank_id] ?? null
-    const archived = bank.status === 'archived'
-
     return (
-      <div
+      <BankCard
         key={bank.bank_id}
-        id={`bank-card-${bank.bank_id}`}
-        className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
-        onClick={() =>
-          navigate(`/banks/${bank.bank_id}?courseId=${course.course_id}`, {
-            state: { bankName: bank.bank_name },
-          })
-        }
-        {...(dragEnabled ? dropProps(bank) : {})}
-      >
-        {dragEnabled && (
-          <span
-            className={styles.dragHandle}
-            title="Drag to reorder"
-            aria-label="Drag to reorder"
-            onClick={e => e.stopPropagation()}
-            {...handleProps(bank)}
-          >
-            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-              <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-              <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-            </svg>
-          </span>
-        )}
-        <div className={styles.cardTitle}>{bank.bank_name}</div>
-        {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-        {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-        <div className={styles.cardMeta}>
-          {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
-        </div>
-        <div className={styles.cardFooter}>
-          <StatusBadge status={bank.status} />
-          <div className={styles.cardFooterActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={busyBankId === bank.bank_id || archived}
-              title={archived ? 'Archived banks cannot be assigned' : undefined}
-              onClick={e => {
-                e.stopPropagation()
-                onOpenAssignModal(
-                  course,
-                  offerings,
-                  bank,
-                  assignedOfferingId == null ? 'assign' : 'switch',
-                  assignedOfferingId
-                )
-              }}
-            >
-              {assignedOfferingId == null ? 'Assign to Offering' : 'Switch Offering'}
-            </button>
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={busyBankId === bank.bank_id}
-              onClick={e => {
-                e.stopPropagation()
-                onToggleStatus(course.course_id, bank)
-              }}
-            >
-              {busyBankId === bank.bank_id
-                ? 'Updating...'
-                : bank.status === 'active' ? 'Archive' : 'Activate'}
-            </button>
-          </div>
-        </div>
-      </div>
+        bank={bank}
+        course={course}
+        offerings={offerings}
+        assignedOfferingId={bankOfferingMap[bank.bank_id] ?? null}
+        courseId={course.course_id}
+        navigate={navigate}
+        dragEnabled={dragEnabled}
+        draggedId={draggedId}
+        dropProps={dropProps}
+        handleProps={handleProps}
+        busyBankId={busyBankId}
+        onToggleStatus={onToggleStatus}
+        onOpenAssignModal={onOpenAssignModal}
+      />
     )
   }
 

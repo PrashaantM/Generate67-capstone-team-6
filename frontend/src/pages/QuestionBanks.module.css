@@ -301,10 +301,35 @@
   font-weight: 400;
 }
 
+/*
+ * Mobile-first: cards wrap/stack to fit the available width, no horizontal
+ * scrolling. From the md breakpoint up, the row locks to a single line and
+ * scrolls horizontally instead of wrapping (mirrors Tailwind's
+ * flex-wrap/md:flex-nowrap/md:overflow-x-auto pattern with plain CSS, since
+ * this project uses CSS Modules rather than Tailwind).
+ */
 .bankGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
+}
+
+.bankGrid > .bankCard {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .bankGrid {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+
+  .bankGrid > .bankCard {
+    flex: 0 0 300px;
+  }
 }
 
 .offeringGroup {
@@ -326,11 +351,33 @@
   border-left: 3px solid var(--border-strong);
 }
 
+/* Assign/Switch + Archive must always sit side-by-side, never stack. */
 .cardFooterActions {
   display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
   justify-content: flex-end;
+  min-width: 0;
+}
+
+.cardFooterActions .secondary {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fixed-height slot below the card footer so an inline assignment error
+   never shifts the card's height when it appears/disappears. */
+.cardInlineErrorSlot {
+  min-height: 1rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1rem;
+  color: var(--red);
 }
 
 .createPanel {
