@@ -5,10 +5,13 @@ import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth_utils import require_admin
+from app.auth_utils import require_admin, require_god_admin
 from app.database import get_db
 from app.schemas.admin import (
+    AdminAccountResponse,
     AdminStatsResponse,
+    CreateAdminRequest,
+    CreateAdminResponse,
     CreateInstructorRequest,
     CreateInstructorResponse,
     InstructorResponse,
@@ -24,6 +27,7 @@ from app.services.account_activation import (
 )
 from app.services.audit_log import write_audit_log
 from app.services.email_service import send_account_activation_email
+from app.services.god_admin import get_god_admin_email, is_god_admin_email
 from app.services.otp import generate_otp_code, hash_otp_code
 
 logger = logging.getLogger(__name__)
@@ -174,6 +178,156 @@ async def resend_activation(
     await write_audit_log(
         db,
         action="admin.instructor.resend_activation",
+        success=activation_email_sent,
+        actor_user_id=int(current_user["sub"]),
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=row["email"],
+    )
+
+    return {"activation_email_sent": activation_email_sent}
+
+
+def _admin_account_payload(row) -> dict:
+    data = dict(row)
+    data["is_god_admin"] = is_god_admin_email(data.get("email"))
+    return data
+
+
+@router.post(
+    "/admins",
+    response_model=CreateAdminResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_admin(
+    payload: CreateAdminRequest,
+    current_user: dict = Depends(require_god_admin),
+    db=Depends(get_db),
+):
+    """
+    God-admin only: invite another admin. They set their own password via
+    the same activation email flow instructors use.
+    """
+    if is_god_admin_email(str(payload.email)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "That email is reserved for the god admin "
+                f"({get_god_admin_email()}). Change GOD_ADMIN_EMAIL to transfer ownership."
+            ),
+        )
+
+    existing = await db.fetchrow(
+        'SELECT user_id FROM "user" WHERE email = $1',
+        payload.email,
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists",
+        )
+
+    actor_id = int(current_user["sub"])
+    placeholder_password_hash = hash_password(secrets.token_urlsafe(32))
+
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            INSERT INTO "user"
+                (first_name, last_name, email, password_hash, role,
+                 is_active, department, created_by_user_id, activated_at)
+            VALUES ($1, $2, $3, $4, 'admin', $5, $6, $7, NULL)
+            RETURNING
+                user_id, first_name, last_name, email, role,
+                is_active, department, last_login, created_at, activated_at
+            """,
+            payload.first_name,
+            payload.last_name,
+            payload.email,
+            placeholder_password_hash,
+            payload.is_active,
+            payload.department,
+            actor_id,
+        )
+        otp_code = await _write_activation_code(db, row["user_id"])
+
+    activation_email_sent = _email_activation_code(row["email"], otp_code)
+    if not activation_email_sent:
+        logger.error(
+            "Activation email delivery failed for admin user_id=%s",
+            row["user_id"],
+        )
+
+    await write_audit_log(
+        db,
+        action="admin.admin.create",
+        success=True,
+        actor_user_id=actor_id,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=row["email"],
+    )
+
+    return {
+        **_admin_account_payload(row),
+        "activation_email_sent": activation_email_sent,
+    }
+
+
+@router.get("/admins", response_model=list[AdminAccountResponse])
+async def list_admins(
+    current_user: dict = Depends(require_god_admin),
+    db=Depends(get_db),
+):
+    rows = await db.fetch(
+        """
+        SELECT
+            user_id, first_name, last_name, email, role,
+            is_active, department, last_login, created_at, activated_at
+        FROM "user"
+        WHERE role = 'admin'
+        ORDER BY created_at DESC
+        """
+    )
+    return [_admin_account_payload(row) for row in rows]
+
+
+@router.post(
+    "/admins/{user_id}/resend-activation",
+    response_model=ResendActivationResponse,
+)
+async def resend_admin_activation(
+    user_id: int,
+    current_user: dict = Depends(require_god_admin),
+    db=Depends(get_db),
+):
+    row = await db.fetchrow(
+        """
+        SELECT user_id, email
+        FROM "user"
+        WHERE user_id = $1
+          AND role = 'admin'
+          AND activated_at IS NULL
+        """,
+        user_id,
+    )
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pending admin account not found",
+        )
+    if is_god_admin_email(row["email"]):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot resend activation for the god admin account",
+        )
+
+    otp_code = await _write_activation_code(db, row["user_id"])
+    activation_email_sent = _email_activation_code(row["email"], otp_code)
+
+    await write_audit_log(
+        db,
+        action="admin.admin.resend_activation",
         success=activation_email_sent,
         actor_user_id=int(current_user["sub"]),
         target_type="user",

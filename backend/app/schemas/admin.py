@@ -72,6 +72,46 @@ class UpdateInstructorRequest(BaseModel):
         return v.strip() if v is not None else v
 
 
+class CreateAdminRequest(BaseModel):
+    first_name: str
+    last_name: str
+    email: EmailStr
+    department: Optional[str] = None
+    is_active: bool = True
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("must not be blank")
+        return v.strip()
+
+    @field_validator("department")
+    @classmethod
+    def clean_department(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.strip():
+            return None
+        return v.strip() if v is not None else v
+
+
+class AdminAccountResponse(BaseModel):
+    user_id: int
+    first_name: str
+    last_name: str
+    email: EmailStr
+    role: str
+    is_active: bool
+    department: Optional[str]
+    last_login: Optional[datetime]
+    created_at: datetime
+    activated_at: Optional[datetime]
+    is_god_admin: bool = False
+
+
+class CreateAdminResponse(AdminAccountResponse):
+    activation_email_sent: bool
+
+
 class AdminStatsResponse(BaseModel):
     instructor_count: int
     pending_count: int
