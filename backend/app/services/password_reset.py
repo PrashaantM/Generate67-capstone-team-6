@@ -24,7 +24,14 @@ def reset_token_expires_at(now: datetime | None = None) -> datetime:
 
 
 def is_development_environment() -> bool:
-    return os.getenv("ENVIRONMENT", "development").lower() == "development"
+    """
+    True for local and CI test runs.
+
+    CI sets ENVIRONMENT=testing. Strict god-admin / SMTP requirements apply
+    only outside these non-production values.
+    """
+    env = os.getenv("ENVIRONMENT", "development").strip().lower()
+    return env in {"development", "testing", "test"}
 
 
 def build_password_reset_url(email: str) -> str:

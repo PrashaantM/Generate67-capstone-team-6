@@ -202,6 +202,10 @@ def test_get_god_admin_email_falls_back_only_in_development(monkeypatch):
     monkeypatch.delenv("GOD_ADMIN_EMAIL", raising=False)
     assert get_god_admin_email() == "admin@example.com"
 
+    monkeypatch.setenv("ENVIRONMENT", "testing")
+    monkeypatch.delenv("GOD_ADMIN_EMAIL", raising=False)
+    assert get_god_admin_email() == "admin@example.com"
+
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.delenv("GOD_ADMIN_EMAIL", raising=False)
     with pytest.raises(RuntimeError, match="GOD_ADMIN_EMAIL"):

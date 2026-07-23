@@ -5,7 +5,7 @@ Configured via GOD_ADMIN_EMAIL so the platform owner can be switched for a
 client handoff or when a teammate leaves — change the env var (and ensure that
 user exists as an activated admin), then restart. No code change required.
 
-Outside development/test, GOD_ADMIN_EMAIL is required and must not be blank.
+Outside development/testing, GOD_ADMIN_EMAIL is required and must not be blank.
 """
 
 import os
