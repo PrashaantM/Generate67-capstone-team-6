@@ -373,6 +373,143 @@ async def test_regeneration_closes_numbering_gaps_before_adding_questions(
 
 
 @pytest.mark.asyncio
+async def test_regeneration_pushes_excluded_question_after_included_ones(
+    async_db, db_connection, instructor_user, offering_id
+):
+    """
+    An excluded question is preserved (not deleted) by clear_existing_non_mandatory,
+    so it must be renumbered to sit after every included question rather than
+    leaving a gap in the included set's 1..N numbering that finalization requires.
+    """
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(
+        db_connection,
+        instructor_user,
+        offering_id,
+        questions_per_exam=4,
+        distribution={"easy": 2, "medium": 1, "hard": 1},
+    )
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT q.question_id
+            FROM question q
+            JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+            WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+            ORDER BY q.question_id
+            LIMIT 1
+            """,
+            (bank_id,),
+        )
+        excluded_question_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO exam_question
+                (exam_id, question_id, question_number, marks, is_mandatory, is_excluded)
+            VALUES (%s, %s, 1, 1, FALSE, TRUE)
+            """,
+            (exam_id, excluded_question_id),
+        )
+    db_connection.commit()
+
+    await auto_generate_exam_questions(
+        async_db,
+        exam_id,
+        seed=99,
+        clear_existing_non_mandatory=True,
+    )
+
+    rows = await async_db.fetch(
+        """
+        SELECT question_number, is_excluded
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY question_number
+        """,
+        exam_id,
+    )
+    included_numbers = [row["question_number"] for row in rows if not row["is_excluded"]]
+    excluded_numbers = [row["question_number"] for row in rows if row["is_excluded"]]
+
+    assert included_numbers == list(range(1, len(included_numbers) + 1))
+    assert excluded_numbers and min(excluded_numbers) > max(included_numbers)
+
+
+@pytest.mark.asyncio
+async def test_auto_generate_total_marks_excludes_excluded_questions(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(
+        db_connection,
+        instructor_user,
+        offering_id,
+        questions_per_exam=4,
+        distribution={"easy": 2, "medium": 1, "hard": 1},
+    )
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT q.question_id
+            FROM question q
+            JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+            WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+            ORDER BY q.question_id
+            LIMIT 1
+            """,
+            (bank_id,),
+        )
+        excluded_question_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO exam_question
+                (exam_id, question_id, question_number, marks, is_mandatory, is_excluded)
+            VALUES (%s, %s, 1, 7, FALSE, TRUE)
+            """,
+            (exam_id, excluded_question_id),
+        )
+    db_connection.commit()
+
+    result = await auto_generate_exam_questions(
+        async_db,
+        exam_id,
+        seed=99,
+        clear_existing_non_mandatory=True,
+    )
+
+    expected_total = await async_db.fetchval(
+        """
+        SELECT COALESCE(SUM(marks), 0)
+        FROM exam_question
+        WHERE exam_id = $1 AND is_excluded = FALSE
+        """,
+        exam_id,
+    )
+    assert result["total_marks"] == expected_total
+    assert await async_db.fetchval(
+        "SELECT total_marks FROM exam WHERE exam_id = $1", exam_id
+    ) == expected_total
+
+
+@pytest.mark.asyncio
 async def test_auto_generate_raises_when_insufficient_questions(
     async_db, db_connection, instructor_user, offering_id
 ):

@@ -493,6 +493,7 @@ async def list_exams(
             SELECT COUNT(*)::int AS question_count
             FROM exam_question eq
             WHERE eq.exam_id = e.exam_id
+              AND eq.is_excluded = FALSE
         ) qc ON TRUE
         LEFT JOIN LATERAL (
             SELECT COUNT(*)::int AS variant_count

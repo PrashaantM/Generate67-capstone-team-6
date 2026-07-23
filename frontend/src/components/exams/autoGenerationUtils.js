@@ -1,5 +1,9 @@
 export const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
 
+export function isIncludedQuestion(question) {
+  return !question.is_excluded
+}
+
 export const DEFAULT_MARKS_BY_DIFFICULTY = {
   easy: 1,
   medium: 2,
