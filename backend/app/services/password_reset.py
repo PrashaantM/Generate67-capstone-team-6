@@ -4,6 +4,7 @@ Password reset OTP helpers.
 
 import os
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 
 DEFAULT_EXPIRY_MINUTES = 15
@@ -24,3 +25,9 @@ def reset_token_expires_at(now: datetime | None = None) -> datetime:
 
 def is_development_environment() -> bool:
     return os.getenv("ENVIRONMENT", "development").lower() == "development"
+
+
+def build_password_reset_url(email: str) -> str:
+    """Convenience link to the forgot-password page. OTP is never in the URL."""
+    frontend_base = os.getenv("APP_FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    return f"{frontend_base}/forgot-password?email={quote(email)}"

@@ -5,7 +5,9 @@ Two backends are supported, selected via EMAIL_BACKEND:
   - "console": logs the message instead of sending it. Used by default in
     development so local/dev/test runs never need a real SMTP server.
   - "smtp": sends via SMTP using SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD.
-    Used by default outside development.
+    Used by default outside development. For free local testing, point SMTP at
+    the compose Mailpit service (host mailpit, port 1025, TLS off) and read
+    messages at http://localhost:8025.
 """
 
 import logging
@@ -81,12 +83,23 @@ def send_email(to_email: str, subject: str, text_body: str) -> bool:
         return False
 
 
-def send_password_reset_email(to_email: str, otp_code: str, expiry_minutes: int) -> bool:
+def send_password_reset_email(
+    to_email: str,
+    otp_code: str,
+    expiry_minutes: int,
+    reset_url: str | None = None,
+) -> bool:
     subject = "Reset your ExamForge password"
+    link_line = (
+        f"Open {reset_url} and enter the code above with your new password.\n\n"
+        if reset_url
+        else ""
+    )
     body = (
         "We received a request to reset your ExamForge password.\n\n"
         f"Your verification code is: {otp_code}\n\n"
         f"This code expires in {expiry_minutes} minutes.\n\n"
+        f"{link_line}"
         "If you did not request a password reset, you can safely ignore this email."
     )
     return send_email(to_email, subject, body)
