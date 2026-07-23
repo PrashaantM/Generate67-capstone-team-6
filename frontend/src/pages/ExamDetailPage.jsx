@@ -188,11 +188,12 @@ export default function ExamDetailPage () {
   }, [totalMarks, targetTotalMarks, totalMarksSyncError])
 
   const finalizationRequirements = useMemo(() => {
-    const hasQuestions = attachedQuestions.length > 0
-    const hasValidQuestions = hasQuestions && attachedQuestions.every(
+    const includedQuestions = attachedQuestions.filter(question => !question.is_excluded)
+    const hasQuestions = includedQuestions.length > 0
+    const hasValidQuestions = hasQuestions && includedQuestions.every(
       question => question.status === 'active' && Number(question.marks) > 0
     )
-    const hasCompleteOrder = hasQuestions && attachedQuestions.every(
+    const hasCompleteOrder = hasQuestions && includedQuestions.every(
       (question, index) => Number(question.question_number) === index + 1
     )
     const hasMatchingTotalMarks = hasQuestions && Math.abs(totalMarks - targetTotalMarks) < 0.005
@@ -315,7 +316,9 @@ export default function ExamDetailPage () {
   // reconcile a stuck mismatch.
   async function syncTotalMarksToQuestions (nextQuestions) {
     if (!isDraft) return
-    const nextTotal = nextQuestions.reduce((total, question) => total + Number(question.marks || 0), 0)
+    const nextTotal = nextQuestions
+      .filter(question => !question.is_excluded)
+      .reduce((total, question) => total + Number(question.marks || 0), 0)
     if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) {
       setTotalMarksSyncError('')
       return
