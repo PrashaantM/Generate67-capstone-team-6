@@ -7,7 +7,18 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 20px;
+}
+
+.importWrapper {
+  margin-bottom: 20px;
+}
+
+.newBankBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
 }
 
 .eyebrow {
@@ -143,10 +154,36 @@
 
 .listCard {
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: var(--surface);
-  padding: 1rem 1.25rem 1.25rem;
-  margin-top: 1.25rem;
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.sectionToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.chevron {
+  color: var(--text-2);
 }
 
 .filters {
