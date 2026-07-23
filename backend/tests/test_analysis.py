@@ -782,7 +782,9 @@ def test_course_performance_passes_filters_to_query(client):
     response, mock_db = get_course_performance(
         client,
         rows=[],
-        query_string="section=001&term=Fall&year=2024",
+        query_string=(
+            "section=001&term=Fall&year=2024&exam_title=Midterm"
+        ),
     )
 
     assert response.status_code == 200
@@ -794,6 +796,7 @@ def test_course_performance_passes_filters_to_query(client):
         "001",
         "Fall",
         2024,
+        "Midterm",
     )
 
 
