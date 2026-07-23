@@ -141,6 +141,14 @@
   color: var(--text-2);
 }
 
+.listCard {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 1rem 1.25rem 1.25rem;
+  margin-top: 1.25rem;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
