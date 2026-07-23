@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
@@ -41,15 +41,22 @@ async function selectFile (content, name) {
   await screen.findByText(/questions? detected/)
 }
 
+function capitalize (value) {
+  return value[0].toUpperCase() + value.slice(1)
+}
+
 function selectBulkDifficulty (value) {
   fireEvent.change(screen.getByLabelText(/Difficulty \(bulk/i), { target: { value } })
 }
 
 function selectRowDifficulty (questionNumber, value) {
-  fireEvent.change(
-    screen.getByLabelText(`Difficulty for question ${questionNumber}`),
-    { target: { value } }
-  )
+  const group = screen.getByRole('group', { name: `Difficulty for question ${questionNumber}` })
+  fireEvent.click(within(group).getByRole('button', { name: capitalize(value) }))
+}
+
+function activeRowDifficultyLabel (questionNumber) {
+  const group = screen.getByRole('group', { name: `Difficulty for question ${questionNumber}` })
+  return within(group).getByRole('button', { pressed: true }).textContent
 }
 
 beforeEach(() => {
@@ -249,13 +256,13 @@ describe('QuestionBankImportPanel', () => {
       await screen.findByText('Overwrite individual difficulties?')
     ).toBeInTheDocument()
     // Not applied yet — question 2 still shows its own override, not the pending bulk value.
-    expect(screen.getByLabelText('Difficulty for question 2')).toHaveValue('easy')
+    expect(activeRowDifficultyLabel(2)).toBe('Easy')
 
     fireEvent.click(screen.getByRole('button', { name: 'Overwrite All' }))
 
     expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Difficulty for question 1')).toHaveValue('hard')
-    expect(screen.getByLabelText('Difficulty for question 2')).toHaveValue('hard')
+    expect(activeRowDifficultyLabel(1)).toBe('Hard')
+    expect(activeRowDifficultyLabel(2)).toBe('Hard')
   })
 
   it('keeps the individual override and discards the bulk change when the overwrite confirmation is cancelled', async () => {
@@ -270,8 +277,24 @@ describe('QuestionBankImportPanel', () => {
 
     expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/Difficulty \(bulk/i)).toHaveValue('medium')
-    expect(screen.getByLabelText('Difficulty for question 1')).toHaveValue('medium')
-    expect(screen.getByLabelText('Difficulty for question 2')).toHaveValue('easy')
+    expect(activeRowDifficultyLabel(1)).toBe('Medium')
+    expect(activeRowDifficultyLabel(2)).toBe('Easy')
+  })
+
+  it('disables the difficulty buttons for a row that failed to parse', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(ONE_VALID_ONE_INVALID)
+
+    const validGroup = screen.getByRole('group', { name: 'Difficulty for question 1' })
+    const invalidGroup = screen.getByRole('group', { name: 'Difficulty for question 2' })
+
+    within(validGroup).getAllByRole('button').forEach((button) => {
+      expect(button).not.toBeDisabled()
+    })
+    within(invalidGroup).getAllByRole('button').forEach((button) => {
+      expect(button).toBeDisabled()
+    })
   })
 
   it('never silently drops a question: valid + invalid + skipped counts always add up to the total parsed', async () => {

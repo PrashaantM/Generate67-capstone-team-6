@@ -313,20 +313,51 @@
    scrolling; each can still be dragged wider/narrower via the resize handle
    on its header. */
 .colQuestionNumber { width: 6%; }
-.colQuestion { width: 24%; }
-.colOptions { width: 24%; }
+.colQuestion { width: 22%; }
+.colOptions { width: 22%; }
 .colAnswer { width: 8%; }
-.colDifficulty { width: 12%; }
-.colIssues { width: 26%; }
+.colDifficulty { width: 18%; }
+.colIssues { width: 24%; }
 
-.rowDifficultySelect {
-  width: 100%;
+.difficultyButtonGroup {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.difficultyButton {
+  padding: 0.45rem 0.7rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.3rem 0.4rem;
-  font-size: 0.85rem;
-  color: var(--text);
   background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background-color 140ms ease;
+}
+
+.difficultyButton:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.difficultyButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.difficultyButtonActive {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.difficultyButtonActive:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.difficultyButtonGroupCompact .difficultyButton {
+  padding: 0.3rem 0.45rem;
+  font-size: 0.72rem;
 }
 
 .table th,

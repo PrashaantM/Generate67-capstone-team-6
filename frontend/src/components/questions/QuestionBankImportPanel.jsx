@@ -6,6 +6,30 @@ import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
+const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
+
+function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact = false }) {
+  return (
+    <div
+      className={`${styles.difficultyButtonGroup}${compact ? ` ${styles.difficultyButtonGroupCompact}` : ''}`}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {DIFFICULTY_LEVELS.map((level) => (
+        <button
+          key={level}
+          type="button"
+          className={`${styles.difficultyButton}${value === level ? ` ${styles.difficultyButtonActive}` : ''}`}
+          aria-pressed={value === level}
+          onClick={() => onChange(level)}
+          disabled={disabled}
+        >
+          {level[0].toUpperCase() + level.slice(1)}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 // Shared AIKEN question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
@@ -190,7 +214,7 @@ export default function QuestionBankImportPanel ({
         <div className={styles.headingCenter}>
           {!collapsed && preview && !preview.noQuestionsFound && (
             <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-              {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid'}
+              {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
             </p>
           )}
           {!collapsed && preview?.noQuestionsFound && (
@@ -346,19 +370,13 @@ export default function QuestionBankImportPanel ({
                             </td>
                             <td>{question.correctLabel || '—'}</td>
                             <td>
-                              <select
-                                aria-label={`Difficulty for question ${questionNumber}`}
-                                className={styles.rowDifficultySelect}
+                              <DifficultyButtonGroup
                                 value={difficultyForRow(questionNumber)}
-                                onChange={(event) =>
-                                  handleRowDifficultyChange(questionNumber, event.target.value)
-                                }
-                                disabled={submitting}
-                              >
-                                <option value="easy">Easy</option>
-                                <option value="medium">Medium</option>
-                                <option value="hard">Hard</option>
-                              </select>
+                                onChange={(value) => handleRowDifficultyChange(questionNumber, value)}
+                                disabled={submitting || isInvalid}
+                                ariaLabel={`Difficulty for question ${questionNumber}`}
+                                compact
+                              />
                             </td>
                             <td className={isInvalid ? styles.issueCell : undefined}>
                               {isInvalid ? `Line ${question.row}: ${question.issues.join('; ')}` : '—'}
