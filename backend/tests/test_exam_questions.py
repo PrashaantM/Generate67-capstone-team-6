@@ -587,6 +587,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "question_number": 1,
             "marks": 2.0,
             "is_mandatory": False,
+            "is_excluded": False,
             "question_text": "What is a loop?",
             "difficulty": "easy",
             "topic": "loops",
@@ -816,6 +817,7 @@ def test_instructor_can_update_exam_question_mandatory_status():
                 "question_number": 1,
                 "marks": 2,
                 "is_mandatory": False,
+                "is_excluded": False,
             }
         ]
     )
