@@ -156,7 +156,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(fetchCourseOfferings).toHaveBeenCalledWith(3)
-    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
       'href',
       '/courses/3?offering=132'
     )

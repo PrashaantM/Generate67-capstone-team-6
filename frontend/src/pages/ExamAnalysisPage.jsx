@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import { getExamSimilarity, getExamSummary } from "../api/analysis";
 import { fetchExam } from "../api/exams";
+import { formatVariantDisplayLabel } from "../api/variants";
 import { useSetPageMeta } from "../components/Layout";
 import styles from "./ExamAnalysisPage.module.css";
 
@@ -206,7 +207,7 @@ export default function ExamAnalysisPage() {
                 <tbody>
                   {(summary.variants ?? []).map((variant) => (
                     <tr key={variant.variant_id}>
-                      <td>Variant {variant.variant_label}</td>
+                      <td>{formatVariantDisplayLabel(variant)}</td>
                       <td>{variant.student_count}</td>
                       <td>{formatScore(variant.average_percentage)}</td>
                       <td>
@@ -275,7 +276,7 @@ export default function ExamAnalysisPage() {
                       <div className={styles.variantList}>
                         {(question.variant_stats ?? []).map((variant) => (
                           <span key={variant.variant_id}>
-                            Variant {variant.variant_label}:{" "}
+                            {formatVariantDisplayLabel(variant)}:{" "}
                             {formatPercent(variant.correct_rate)} correct (
                             {variant.correct_count}/{variant.response_count})
                           </span>

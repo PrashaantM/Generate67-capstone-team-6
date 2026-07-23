@@ -1,5 +1,6 @@
 import React from 'react'
 import useExamExport from '../../hooks/useExamExport'
+import { formatVariantDisplayLabel } from '../../api/variants'
 import styles from './ExamExportPanel.module.css'
 
 export default function ExamExportPanel ({ examId }) {
@@ -46,7 +47,7 @@ export default function ExamExportPanel ({ examId }) {
             <option value="">— Select a variant —</option>
             {variants.map(variant => (
               <option key={variant.variant_id} value={variant.variant_id}>
-                Variant {variant.variant_label}
+                {formatVariantDisplayLabel(variant)}
               </option>
             ))}
           </select>
@@ -55,7 +56,7 @@ export default function ExamExportPanel ({ examId }) {
 
       {selectedVariant && (
         <div className={styles.variantMeta}>
-          <span className={styles.badge}>Variant {selectedVariant.variant_label}</span>
+          <span className={styles.badge}>{formatVariantDisplayLabel(selectedVariant)}</span>
           <span className={styles.muted}>Status: {selectedVariant.status}</span>
         </div>
       )}

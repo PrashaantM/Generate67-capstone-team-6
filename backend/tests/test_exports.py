@@ -13,7 +13,7 @@ Direct unit tests for the builder helpers:
 import io
 import os
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock
 
@@ -49,6 +49,14 @@ VARIANT_META = {
     "exam_date": date(2026, 10, 15),
     "total_marks": Decimal("100.00"),
 }
+
+# The exam's full set of generated variants, used to derive the same
+# sequential V2/V3 label the UI shows for VARIANT_META's variant_id. With
+# only this one variant in the exam, it's the first generated one -> "V2"
+# (V1 is reserved for the original exam in the UI).
+VARIANT_LABEL_ROWS = [
+    {"variant_id": 1, "variant_label": "1", "generated_at": datetime(2026, 1, 1, 9, 0, 0)},
+]
 
 # Two questions, two options each; option B is correct for both
 QUESTION_ROWS = [
@@ -108,7 +116,9 @@ def client():
 def _happy_db() -> AsyncMock:
     mock_db = AsyncMock()
     mock_db.fetchrow.return_value = VARIANT_META
-    mock_db.fetch.return_value = QUESTION_ROWS
+    # First fetch() call loads the exam's variants for sequential labeling,
+    # the second loads this variant's question rows.
+    mock_db.fetch.side_effect = [VARIANT_LABEL_ROWS, QUESTION_ROWS]
     return mock_db
 
 
@@ -223,7 +233,29 @@ class TestExportPDF:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_1_instructor_key.pdf" in disposition
+        assert "exam_10_variant_V2_instructor_key.pdf" in disposition
+
+    def test_filename_uses_sequential_version_not_raw_variant_label(self, client):
+        """The exported filename must match the UI's sequential V2/V3
+        labeling, not the raw (potentially unrelated) variant_label. Here
+        the target variant (variant_id=1, variant_label="1") was generated
+        *second*, so it must be labeled V3, not V1/V2."""
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = VARIANT_META
+        variant_rows = [
+            {"variant_id": 5, "variant_label": "0", "generated_at": datetime(2026, 1, 1, 8, 0, 0)},
+            {"variant_id": 1, "variant_label": "1", "generated_at": datetime(2026, 1, 1, 9, 0, 0)},
+        ]
+        mock_db.fetch.side_effect = [variant_rows, QUESTION_ROWS]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/variants/1/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        disposition = response.headers["content-disposition"]
+        assert "exam_10_variant_V3_instructor_key.pdf" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -271,7 +303,7 @@ class TestExportDOCX:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_1_instructor_key.docx" in disposition
+        assert "exam_10_variant_V2_instructor_key.docx" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -299,6 +331,7 @@ def _make_meta(**overrides):
     base = {
         "exam_title": "Unit Test Exam",
         "variant_label": "2",
+        "display_label": "V2",
         "exam_date": date(2026, 11, 1),
         "total_marks": Decimal("50.00"),
         "instructions": "Read each question carefully.",
@@ -338,6 +371,7 @@ class TestBuildPDF:
         meta = {
             "exam_title": "No Date Exam",
             "variant_label": "3",
+            "display_label": "V3",
             "exam_date": None,
             "total_marks": None,
             "instructions": None,
@@ -403,6 +437,7 @@ class TestBuildDOCX:
         meta = {
             "exam_title": "No Extras Exam",
             "variant_label": "4",
+            "display_label": "V4",
             "exam_date": None,
             "total_marks": None,
             "instructions": None,

@@ -401,6 +401,7 @@
 .clickableRow {
   cursor: pointer;
   transition: background-color 140ms ease;
+  user-select: none;
 }
 
 .clickableRow:hover {
@@ -410,6 +411,30 @@
 .clickableRow:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
+}
+
+/* ---- multi-select (click-and-drag, Ctrl/Shift-click, right-click) ---- */
+
+.selectedRow,
+.selectedRow:hover {
+  background: var(--surface-selected);
+}
+
+.selectionToolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1px solid var(--surface-selected-border);
+  background: var(--surface-selected);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.selectionCount {
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 0.25rem;
 }
 
 .examTitle {

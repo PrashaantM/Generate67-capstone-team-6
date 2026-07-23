@@ -76,6 +76,17 @@ def _generate_variants(api_client, headers, exam_id: int, count: int = 2):
     return response.json()["variants"]
 
 
+def _expected_display_label(api_client, headers, exam_id: int, variant_id: int) -> str:
+    """The export filename must match the UI's sequential V2/V3 labeling
+    (see GET /exams/{exam_id}/variants), not the variant's raw variant_label."""
+    response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)
+    assert response.status_code == 200, response.text
+    for variant in response.json():
+        if variant["variant_id"] == variant_id:
+            return f"V{variant['version_number']}"
+    raise AssertionError(f"variant {variant_id} not found in exam {exam_id}'s variants")
+
+
 def _seed_export_ready_exam(api_client, db_connection, instructor_user, offering_id, *, question_count: int = 3):
     """Create, populate, finalize, and generate variants for an exam. Returns (headers, exam_id, variants)."""
     headers = auth_headers(instructor_user)
@@ -127,6 +138,7 @@ def test_export_pdf_content_disposition(api_client, db_connection, instructor_us
         api_client, db_connection, instructor_user, offering_id
     )
     variant = variants[0]
+    expected_label = _expected_display_label(api_client, headers, exam_id, variant["variant_id"])
 
     response = api_client.get(
         f"/api/v1/exports/{exam_id}/variants/{variant['variant_id']}/pdf",
@@ -134,7 +146,7 @@ def test_export_pdf_content_disposition(api_client, db_connection, instructor_us
     )
     disposition = response.headers["content-disposition"]
     assert "attachment" in disposition
-    assert f"exam_{exam_id}_variant_{variant['variant_label']}_instructor_key.pdf" in disposition
+    assert f"exam_{exam_id}_variant_{expected_label}_instructor_key.pdf" in disposition
 
 
 def test_export_pdf_body_is_valid_pdf(api_client, db_connection, instructor_user, offering_id):
@@ -185,6 +197,7 @@ def test_export_docx_content_disposition(api_client, db_connection, instructor_u
         api_client, db_connection, instructor_user, offering_id
     )
     variant = variants[0]
+    expected_label = _expected_display_label(api_client, headers, exam_id, variant["variant_id"])
 
     response = api_client.get(
         f"/api/v1/exports/{exam_id}/variants/{variant['variant_id']}/docx",
@@ -192,7 +205,7 @@ def test_export_docx_content_disposition(api_client, db_connection, instructor_u
     )
     disposition = response.headers["content-disposition"]
     assert "attachment" in disposition
-    assert f"exam_{exam_id}_variant_{variant['variant_label']}_instructor_key.docx" in disposition
+    assert f"exam_{exam_id}_variant_{expected_label}_instructor_key.docx" in disposition
 
 
 def test_export_docx_body_is_valid_zip(api_client, db_connection, instructor_user, offering_id):

@@ -11,6 +11,7 @@ from app.services.exam_analytics import (
     percentage_from_row,
     summarize_percentages,
 )
+from app.services.variant_labels import fetch_variant_version_map
 
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -87,6 +88,8 @@ async def get_exam_similarity(
         exam_id,
     )
 
+    version_by_id = await fetch_variant_version_map(db, exam_id)
+
     variant_ids = set()
     questions_by_id = defaultdict(list)
 
@@ -126,6 +129,7 @@ async def get_exam_similarity(
                     {
                         "variant_id": stat["variant_id"],
                         "variant_label": stat["variant_label"],
+                        "version_number": version_by_id.get(stat["variant_id"]),
                         "response_count": stat["response_count"],
                         "correct_count": stat["correct_count"],
                         "correct_rate": stat["correct_rate"],
@@ -258,10 +262,13 @@ async def get_exam_summary(
             }
         )
 
+    version_by_id = await fetch_variant_version_map(db, exam_id)
+
     variants = [
         {
             "variant_id": row["variant_id"],
             "variant_label": row["variant_label"],
+            "version_number": version_by_id.get(row["variant_id"]),
             "student_count": int(row["student_count"]),
             "average_percentage": float(row["average_percentage"] or 0),
             "min_percentage": float(row["min_percentage"] or 0),

@@ -33,6 +33,7 @@ FINALIZED_EXAM = {
     "status": "finalized",
     "created_at": datetime(2026, 6, 8, 12, 0, 0),
     "course_status": "active",
+    "offering_status": "active",
 }
 
 HEADERS = {

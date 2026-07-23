@@ -11,6 +11,7 @@ class VariantQuestionStat(BaseModel):
 
     variant_id: int
     variant_label: str
+    version_number: int | None = None
     response_count: int
     correct_count: int
     correct_rate: float = Field(..., ge=0, le=1)
@@ -59,6 +60,7 @@ class QuestionPerformanceStat(BaseModel):
 class VariantPerformanceStat(BaseModel):
     variant_id: int
     variant_label: str
+    version_number: int | None = None
     student_count: int
     average_percentage: float
     min_percentage: float
