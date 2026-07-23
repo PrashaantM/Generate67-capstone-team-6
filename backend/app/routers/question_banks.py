@@ -503,13 +503,18 @@ async def import_question_bank(
             content=QuestionImportResponse(added=0, errors=file_errors).model_dump(),
         )
 
-    valid_blocks = [block for block in blocks if block.payload is not None]
-    skipped_blocks = [block for block in blocks if block.payload is None]
+    numbered_blocks = list(enumerate(blocks, start=1))
+    valid_blocks = [block for _, block in numbered_blocks if block.payload is not None]
+    skipped_blocks = [
+        (question_number, block)
+        for question_number, block in numbered_blocks
+        if block.payload is None
+    ]
 
     if not valid_blocks:
         errors = [
             QuestionImportRowError(row=block.row, message="; ".join(block.issues))
-            for block in skipped_blocks
+            for _, block in skipped_blocks
         ]
         return JSONResponse(
             status_code=400,
@@ -551,7 +556,11 @@ async def import_question_bank(
         bank_name=trimmed_name,
         question_count=len(valid_blocks),
         skipped=[
-            QuestionBankImportSkipped(row=block.row, message="; ".join(block.issues))
-            for block in skipped_blocks
+            QuestionBankImportSkipped(
+                question_number=question_number,
+                row=block.row,
+                message="; ".join(block.issues),
+            )
+            for question_number, block in skipped_blocks
         ],
     )

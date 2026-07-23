@@ -242,10 +242,38 @@ class TestImportQuestionBankEndpoint:
         assert body["question_count"] == 2
         assert len(body["skipped"]) == 1
         assert body["skipped"][0]["row"] > 0
+        # The broken block is the 3rd question block in the file (after the
+        # 2 valid ones), not "question 1 of the skipped list" or anything
+        # tied to the created bank's own numbering.
+        assert body["skipped"][0]["question_number"] == 3
         assert "Missing ANSWER line" in body["skipped"][0]["message"]
 
         # Only the two valid questions were actually persisted.
         assert pool._next_question_id == 102
+
+    def test_skipped_question_number_reflects_position_in_file_not_in_the_bank(self):
+        # valid, invalid, valid, invalid — the skipped question_numbers must
+        # be 2 and 4 (their file position), never 1 and 2 (which would read
+        # as "the bank's 1st and 2nd question" and be actively misleading
+        # since skipped questions never end up in the bank at all).
+        content = (
+            "Valid one?\nA. x\nB. y\nANSWER: A\n"
+            "\n"
+            "Broken one\nA. only one option\nANSWER: A\n"
+            "\n"
+            "Valid two?\nA. x\nB. y\nANSWER: B\n"
+            "\n"
+            "Broken two\nA. only one option\nANSWER: A\n"
+        )
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Bank")
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 2
+        assert [s["question_number"] for s in body["skipped"]] == [2, 4]
 
     def test_assigns_to_offering_when_offering_id_given(self):
         pool = ImportFakePool()

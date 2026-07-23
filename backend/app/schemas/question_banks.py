@@ -100,6 +100,11 @@ class QuestionBankUpdateStatus(BaseModel):
 
 
 class QuestionBankImportSkipped(BaseModel):
+    # question_number is this block's 1-based position among every question
+    # block located in the file (valid and invalid alike) — not its position
+    # within the created bank, which would be misleading since skipped
+    # questions leave gaps in the bank's own numbering.
+    question_number: int
     row: int
     message: str
 
