@@ -1,13 +1,17 @@
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
 from app.routers.courses import ensure_course_is_active
+from app.routers.questions import _persist_question, _recalculate_bank_stats
+from app.parsers.question_aiken import parse_question_aiken
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
     QuestionBankDetailResponse,
+    QuestionBankImportResponse,
     QuestionBankResponse,
     QuestionBankQuestionCreate,
     QuestionBankQuestionResponse,
@@ -15,6 +19,7 @@ from app.schemas.question_banks import (
     QuestionBankMeta,
     QuestionBankUpdateStatus,
 )
+from app.schemas.questions import QuestionImportResponse, QuestionImportRowError
 from app.database import get_db
 from app.services.audit_log import write_audit_log
 
@@ -446,3 +451,89 @@ async def update_question_bank_status(
         )
 
     return dict(row)
+
+
+# Import a new question bank from an AIKEN file.
+#
+# An import always creates a brand new question bank; it never appends to an
+# existing one. Nothing is written to the database when the file fails to parse.
+@router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
+async def import_question_bank(
+    file: UploadFile = File(...),
+    course_id: int = Form(...),
+    bank_name: str = Form(...),
+    offering_id: Optional[int] = Form(default=None),
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    user_id = int(current_user["sub"])
+
+    trimmed_name = bank_name.strip()
+    if not trimmed_name:
+        raise HTTPException(status_code=400, detail="Bank name must not be blank")
+    if len(trimmed_name) > 200:
+        raise HTTPException(
+            status_code=400, detail="Bank name must be 200 characters or fewer"
+        )
+
+    await verify_course_owner(db, course_id, user_id, require_active=True)
+    await ensure_question_bank_name_is_unique(db, course_id, user_id, trimmed_name)
+
+    if offering_id is not None:
+        await _verify_offering_for_course(db, offering_id, course_id)
+
+    content = await file.read()
+    filename = (file.filename or "").lower()
+
+    if filename.endswith(".txt") or filename.endswith(".aiken"):
+        rows, errors = parse_question_aiken(content)
+    else:
+        rows = []
+        errors = [
+            QuestionImportRowError(
+                row=1,
+                message="Unsupported import format. Upload an AIKEN (.txt) file.",
+            )
+        ]
+
+    if errors:
+        return JSONResponse(
+            status_code=400,
+            content=QuestionImportResponse(added=0, errors=errors).model_dump(),
+        )
+
+    async with db.transaction():
+        bank_row = await db.fetchrow(
+            """
+            INSERT INTO question_bank (course_id, created_by_user_id, bank_name, status)
+            VALUES ($1, $2, $3, 'active')
+            RETURNING bank_id, course_id, bank_name
+            """,
+            course_id,
+            user_id,
+            trimmed_name,
+        )
+        bank_id = bank_row["bank_id"]
+
+        for _, payload, source_meta in rows:
+            await _persist_question(db, bank_id, payload, source_meta=source_meta)
+
+        if offering_id is not None:
+            await db.execute(
+                """
+                INSERT INTO offering_question_bank (offering_id, bank_id)
+                VALUES ($1, $2)
+                """,
+                offering_id,
+                bank_id,
+            )
+
+    await _recalculate_bank_stats(db, bank_id)
+
+    return QuestionBankImportResponse(
+        bank_id=bank_id,
+        course_id=course_id,
+        offering_id=offering_id,
+        bank_name=trimmed_name,
+        question_count=len(rows),
+    )

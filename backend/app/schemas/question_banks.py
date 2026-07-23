@@ -97,3 +97,11 @@ class QuestionBankMeta(BaseModel):
 
 class QuestionBankUpdateStatus(BaseModel):
     status: Literal["active", "archived"]
+
+
+class QuestionBankImportResponse(BaseModel):
+    bank_id: int
+    course_id: int
+    offering_id: int | None = None
+    bank_name: str
+    question_count: int
