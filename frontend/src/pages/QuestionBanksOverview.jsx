@@ -542,6 +542,7 @@ export default function QuestionBanksOverview() {
       <QuestionBankImportPanel
         courseId={importCourseId ? Number(importCourseId) : null}
         offeringId={importOfferingId ? Number(importOfferingId) : null}
+        defaultCollapsed
         onImported={handleBankImported}
         selectorsSlot={
           <div className={styles.filters}>
