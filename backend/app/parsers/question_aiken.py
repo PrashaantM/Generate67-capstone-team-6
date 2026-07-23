@@ -142,16 +142,18 @@ def _finalize_block(
 
 def parse_question_aiken(
     content: bytes,
-    difficulty: Literal["easy", "medium", "hard"],
+    difficulties: dict[int, Literal["easy", "medium", "hard"]],
 ) -> tuple[list[AikenBlock], list[QuestionImportRowError]]:
     """Returns (blocks, file_errors).
 
-    AIKEN has no per-question difficulty field, so the caller collects one
-    difficulty for the whole import batch and every parsed question gets
-    that same value written onto its own `difficulty` field individually
-    (not stored once at the batch level) -- this keeps the data per-question
-    from day one, so a future per-row difficulty picker only needs a UI
-    change, not a storage change.
+    AIKEN has no per-question difficulty field, so the caller (the import
+    preview UI) resolves one per block ahead of time -- normally a single
+    bulk value applied to every row, individually overridden for some -- and
+    passes it here as `difficulties`, keyed by each block's 1-based position
+    among ALL located blocks (valid or not), matching the same numbering
+    the caller already uses for "skipped question" reporting. A block with
+    no entry in the map falls back to "medium" defensively; the UI is
+    expected to always send one per row.
 
     file_errors is only non-empty for whole-file problems (not valid UTF-8,
     empty, or no question block could be located at all) — in every other
@@ -184,5 +186,8 @@ def parse_question_aiken(
     if not raw_blocks:
         return [], [QuestionImportRowError(row=1, message="AIKEN file has no question rows")]
 
-    blocks = [_finalize_block(block_lines, difficulty) for block_lines in raw_blocks]
+    blocks = [
+        _finalize_block(block_lines, difficulties.get(position, "medium"))
+        for position, block_lines in enumerate(raw_blocks, start=1)
+    ]
     return blocks, []

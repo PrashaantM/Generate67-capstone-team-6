@@ -1,3 +1,4 @@
+import json
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -454,6 +455,40 @@ async def update_question_bank_status(
     return dict(row)
 
 
+_DIFFICULTY_VALUES = ("easy", "medium", "hard")
+
+
+def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "hard"]]:
+    """Parses the `difficulties` form field: a JSON object mapping each
+    AIKEN block's 1-based position (as a string key) to its difficulty,
+    e.g. {"1": "easy", "2": "medium"}."""
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise HTTPException(
+            status_code=400, detail="difficulties must be a JSON object"
+        ) from exc
+
+    if not isinstance(parsed, dict):
+        raise HTTPException(status_code=400, detail="difficulties must be a JSON object")
+
+    result: dict[int, Literal["easy", "medium", "hard"]] = {}
+    for key, value in parsed.items():
+        try:
+            position = int(key)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail="difficulties keys must be integers"
+            ) from exc
+        if value not in _DIFFICULTY_VALUES:
+            raise HTTPException(
+                status_code=400, detail="difficulties values must be easy, medium, or hard"
+            )
+        result[position] = value
+
+    return result
+
+
 # Import a new question bank from an AIKEN file.
 #
 # An import always creates a brand new question bank; it never appends to an
@@ -463,7 +498,7 @@ async def import_question_bank(
     file: UploadFile = File(...),
     course_id: int = Form(...),
     bank_name: str = Form(...),
-    difficulty: Literal["easy", "medium", "hard"] = Form(...),
+    difficulties: str = Form(...),
     offering_id: Optional[int] = Form(default=None),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
@@ -478,6 +513,8 @@ async def import_question_bank(
             status_code=400, detail="Bank name must be 200 characters or fewer"
         )
 
+    parsed_difficulties = _parse_difficulties_field(difficulties)
+
     await verify_course_owner(db, course_id, user_id, require_active=True)
     await ensure_question_bank_name_is_unique(db, course_id, user_id, trimmed_name)
 
@@ -488,7 +525,7 @@ async def import_question_bank(
     filename = (file.filename or "").lower()
 
     if filename.endswith(".txt") or filename.endswith(".aiken"):
-        blocks, file_errors = parse_question_aiken(content, difficulty)
+        blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
     else:
         blocks = []
         file_errors = [

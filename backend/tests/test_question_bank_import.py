@@ -1,3 +1,4 @@
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -47,7 +48,7 @@ def _aiken_bytes(content: str) -> bytes:
 
 class TestParseQuestionAiken:
     def test_parses_valid_file_with_no_invalid_blocks(self):
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(VALID_AIKEN), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(VALID_AIKEN), {})
 
         assert file_errors == []
         assert len(blocks) == 2
@@ -58,19 +59,19 @@ class TestParseQuestionAiken:
         assert blocks[1].payload.correct_option_indices == [1]
 
     def test_records_source_metadata(self):
-        blocks, _ = parse_question_aiken(_aiken_bytes(VALID_AIKEN), "medium")
+        blocks, _ = parse_question_aiken(_aiken_bytes(VALID_AIKEN), {})
 
         assert blocks[0].source_meta["source_label"] == "AIKEN"
         assert "line 1" in blocks[0].source_meta["notes"]
 
     def test_rejects_empty_file(self):
-        blocks, file_errors = parse_question_aiken(b"", "medium")
+        blocks, file_errors = parse_question_aiken(b"", {})
 
         assert blocks == []
         assert file_errors[0].message == "AIKEN file is empty"
 
     def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_aiken(b"\xff\xfebad", "medium")
+        blocks, file_errors = parse_question_aiken(b"\xff\xfebad", {})
 
         assert blocks == []
         assert "UTF-8" in file_errors[0].message
@@ -79,21 +80,21 @@ class TestParseQuestionAiken:
         # Leniency means even content with no options/ANSWER line at all still
         # gets a row (so the user can see something was wrong with it),
         # rather than refusing to render any preview.
-        blocks, file_errors = parse_question_aiken(_aiken_bytes("just some prose\nwith no options\n"), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes("just some prose\nwith no options\n"), {})
 
         assert file_errors == []
         assert len(blocks) == 1
         assert blocks[0].payload is None
 
     def test_whitespace_only_file_is_the_true_no_blocks_case(self):
-        blocks, file_errors = parse_question_aiken(_aiken_bytes("   \n\n  \n"), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes("   \n\n  \n"), {})
 
         assert blocks == []
         assert file_errors[0].message == "AIKEN file is empty"
 
     def test_answer_not_matching_any_option_is_an_invalid_block_not_a_file_error(self):
         content = "Question?\nA. Yes\nB. No\nANSWER: C\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -102,7 +103,7 @@ class TestParseQuestionAiken:
 
     def test_non_sequential_labels_is_an_invalid_block(self):
         content = "Question?\nA. Yes\nC. No\nANSWER: A\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -113,7 +114,7 @@ class TestParseQuestionAiken:
         # Second block is broken; the parser must still surface it as its
         # own row instead of silently dropping it or failing the whole file.
         content = VALID_AIKEN + "\nBroken question with no answer line\nA. only one option\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 3
@@ -133,7 +134,7 @@ class TestParseQuestionAiken:
             "ANSWER: A\n"
             "stray line here\n"
         )
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -142,7 +143,7 @@ class TestParseQuestionAiken:
 
     def test_a_block_with_two_answer_lines_is_one_question_not_two(self):
         content = "Question?\nA. Yes\nB. No\nANSWER: A\nANSWER: B\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -153,7 +154,7 @@ class TestParseQuestionAiken:
         # No ANSWER line at all, and nothing else wrong — must not also
         # invent an "unexpected text" complaint.
         content = "Question?\nA. Yes\nB. No\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -162,7 +163,7 @@ class TestParseQuestionAiken:
 
     def test_answer_with_no_colon_or_letter_is_malformed_not_unexpected_text(self):
         content = "Question?\nA. Yes\nB. No\nANSWER\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -171,7 +172,7 @@ class TestParseQuestionAiken:
 
     def test_unrecognized_option_prefix_is_reported_and_not_merged_into_question_text(self):
         content = "Question?\n1. Yes\n2. No\nANSWER: A\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -184,7 +185,7 @@ class TestParseQuestionAiken:
         # Nothing may be dropped silently: a question that ignores any line
         # in its block must be invalid, not valid.
         content = "Question?\nsome unexpected note\nA. Yes\nB. No\nANSWER: A\n"
-        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), "medium")
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -193,7 +194,7 @@ class TestParseQuestionAiken:
 
     def test_sample_bank_aiken_broken_matches_the_specified_acceptance_result(self):
         fixture_path = Path(__file__).parent / "fixtures" / "sample_bank_aiken_broken.txt"
-        blocks, file_errors = parse_question_aiken(fixture_path.read_bytes(), "medium")
+        blocks, file_errors = parse_question_aiken(fixture_path.read_bytes(), {})
 
         assert file_errors == []
         assert len(blocks) == 10
@@ -214,6 +215,7 @@ class ImportFakePool:
     def __init__(self, *, existing_bank_name=False):
         self.existing_bank_name = existing_bank_name
         self.execute_calls = []
+        self.question_inserts = []
         self._next_question_id = 100
 
     def transaction(self):
@@ -232,6 +234,7 @@ class ImportFakePool:
         if "INSERT INTO question" in query and "question_bank_question" not in query:
             question_id = self._next_question_id
             self._next_question_id += 1
+            self.question_inserts.append({"question_text": args[0], "difficulty": args[1]})
             return {
                 "question_id": question_id,
                 "question_text": args[0],
@@ -262,10 +265,13 @@ def _build_app(pool):
     return TestClient(app)
 
 
-def _upload(client, *, content=VALID_AIKEN, filename="my bank.txt", difficulty="medium", **fields):
+def _upload(client, *, content=VALID_AIKEN, filename="my bank.txt", difficulties=None, **fields):
     files = {"file": (filename, content.encode("utf-8"), "text/plain")}
+    difficulties_json = json.dumps(difficulties if difficulties is not None else {})
     return client.post(
-        "/api/v1/banks/import", data={"difficulty": difficulty, **fields}, files=files
+        "/api/v1/banks/import",
+        data={"difficulties": difficulties_json, **fields},
+        files=files,
     )
 
 
@@ -391,3 +397,64 @@ class TestImportQuestionBankEndpoint:
         response = _upload(client, course_id=1, bank_name="   ")
 
         assert response.status_code == 400
+
+    def test_applies_a_different_difficulty_to_each_question_individually(self):
+        # VALID_AIKEN has two question blocks (positions 1 and 2). Each gets
+        # its own difficulty from the map, not one value applied to both.
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client,
+            course_id=1,
+            bank_name="Mixed Difficulty Bank",
+            difficulties={1: "easy", 2: "hard"},
+        )
+
+        assert response.status_code == 201
+        assert [q["difficulty"] for q in pool.question_inserts] == ["easy", "hard"]
+
+    def test_a_question_missing_from_the_difficulties_map_defaults_to_medium(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client,
+            course_id=1,
+            bank_name="Partial Difficulty Bank",
+            difficulties={1: "hard"},
+        )
+
+        assert response.status_code == 201
+        assert [q["difficulty"] for q in pool.question_inserts] == ["hard", "medium"]
+
+    def test_rejects_malformed_difficulties_payload(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = client.post(
+            "/api/v1/banks/import",
+            data={
+                "course_id": 1,
+                "bank_name": "Bank",
+                "difficulties": "not json",
+            },
+            files={"file": ("bank.txt", VALID_AIKEN.encode("utf-8"), "text/plain")},
+        )
+
+        assert response.status_code == 400
+        assert pool.execute_calls == []
+
+    def test_rejects_an_invalid_difficulty_value_in_the_map(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client,
+            course_id=1,
+            bank_name="Bank",
+            difficulties={1: "impossible"},
+        )
+
+        assert response.status_code == 400
+        assert pool.execute_calls == []
