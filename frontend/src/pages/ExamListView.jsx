@@ -232,6 +232,7 @@ export default function ExamListView () {
 
   function handleRowMouseDown (event, index) {
     if (event.button !== 0) return
+    if (event.target.closest('[data-row-selection-ignore]')) return
     if (event.shiftKey) {
       // A Shift-click's mousedown fires before its click handler runs --
       // don't clobber the anchor the click handler needs to read, and don't
@@ -310,29 +311,32 @@ export default function ExamListView () {
     setSuccess('')
     setContextMenu(null)
 
-    const failedExams = []
-    for (const exam of targets) {
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        await actionFn(exam)
-      } catch {
-        failedExams.push(exam)
+    try {
+      const failedExams = []
+      for (const exam of targets) {
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          await actionFn(exam)
+        } catch {
+          failedExams.push(exam)
+        }
       }
-    }
 
-    const succeeded = targets.length - failedExams.length
-    savingRef.current = false
-    setSaving(false)
-    await loadExams()
+      const succeeded = targets.length - failedExams.length
+      await loadExams()
 
-    if (failedExams.length > 0) {
-      // Keep the failed exams selected (loadExams clears the selection) so
-      // the user can see exactly which ones need a retry.
-      setSelectedIds(new Set(failedExams.map(exam => exam.exam_id)))
-      const names = failedExams.map(exam => exam.exam_title).join(', ')
-      setError(`${successVerb} ${succeeded} of ${targets.length} exam(s); failed: ${names}.`)
-    } else {
-      setSuccess(`${successVerb} ${succeeded} exam(s).`)
+      if (failedExams.length > 0) {
+        // Keep the failed exams selected (loadExams clears the selection) so
+        // the user can see exactly which ones need a retry.
+        setSelectedIds(new Set(failedExams.map(exam => exam.exam_id)))
+        const names = failedExams.map(exam => exam.exam_title).join(', ')
+        setError(`${successVerb} ${succeeded} of ${targets.length} exam(s); failed: ${names}.`)
+      } else {
+        setSuccess(`${successVerb} ${succeeded} exam(s).`)
+      }
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
@@ -848,11 +852,16 @@ export default function ExamListView () {
                             </div>
                           </div>
                         </td>
-                        <td className={styles.fixedCell} onClick={(event) => event.stopPropagation()}>
+                        <td
+                          className={styles.fixedCell}
+                          data-row-selection-ignore
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <StatusBadge status={exam.status} />
                         </td>
                         <td
                           className={`${styles.actionsCell} ${styles.fixedCell}`}
+                          data-row-selection-ignore
                           onClick={(event) => event.stopPropagation()}
                         >
                           <div className={styles.actionsRow}>

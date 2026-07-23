@@ -579,6 +579,22 @@ describe('ExamListView Component', () => {
       expect(screen.getByText('3 selected')).toBeInTheDocument()
     })
 
+    it('clicking an isolated status cell does not create a Shift-click anchor', async () => {
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      const statusCell = within(rowFor('Alpha Exam')).getByText('Draft').closest('td')
+      fireEvent.mouseDown(statusCell)
+      fireEvent.click(statusCell)
+
+      fireEvent.mouseDown(rowFor('Charlie Exam'), { shiftKey: true })
+      fireEvent.click(rowFor('Charlie Exam'), { shiftKey: true })
+
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+      expect(rowFor('Charlie Exam').className).toMatch(/selectedRow/)
+      expect(rowFor('Alpha Exam').className).not.toMatch(/selectedRow/)
+    })
+
     it('a plain click while a selection is active clears it instead of navigating', async () => {
       renderWithRouter(<ExamListView />)
       await screen.findByText('Alpha Exam')
@@ -759,6 +775,32 @@ describe('ExamListView Component', () => {
 
       resolveUpdate({ data: { ...EXAM_A, status: 'archived' } })
       await waitFor(() => expect(api.updateExam).toHaveBeenCalledTimes(1))
+    })
+
+    it('keeps bulk-action controls disabled until the exam list refresh completes', async () => {
+      let resolveReload
+      api.fetchExams
+        .mockResolvedValueOnce({ data: [EXAM_A, EXAM_B, EXAM_C] })
+        .mockImplementationOnce(() => new Promise(resolve => { resolveReload = resolve }))
+
+      renderWithRouter(<ExamListView />)
+      await screen.findByText('Alpha Exam')
+
+      fireEvent.click(rowFor('Alpha Exam'), { ctrlKey: true })
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      const archiveButton = within(toolbar).getByRole('button', { name: 'Archive' })
+      fireEvent.click(archiveButton)
+
+      await waitFor(() => expect(api.fetchExams).toHaveBeenCalledTimes(2))
+      expect(archiveButton).toBeDisabled()
+
+      fireEvent.click(archiveButton)
+      expect(api.updateExam).toHaveBeenCalledTimes(1)
+
+      resolveReload({ data: [{ ...EXAM_A, status: 'archived' }, EXAM_B, EXAM_C] })
+      await waitFor(() => {
+        expect(screen.queryByRole('toolbar', { name: 'Bulk exam actions' })).not.toBeInTheDocument()
+      })
     })
 
     it('changing the status filter clears the selection', async () => {
