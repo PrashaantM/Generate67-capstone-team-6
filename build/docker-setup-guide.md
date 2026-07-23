@@ -26,6 +26,7 @@ With this we will prevent:
 | backend | FastAPI REST API and business logic |
 | worker | Background processing jobs |
 | db | PostgreSQL database |
+| mailpit | Local SMTP catcher for auth emails (UI on port 8025) |
 
 ### How they communicate
 
@@ -148,6 +149,10 @@ Open:
 | Frontend | http://localhost:5173 |
 | API Docs | http://localhost:8000/api/v1/docs |
 | Health Check | http://localhost:8000/health |
+| Mailpit (local auth emails) | http://localhost:8025 |
+
+Seed login: `admin@example.com` / `password123`.  
+For god-admin invites, activation, and Mailpit testing see [`docs/design/auth-email-local-testing.md`](../docs/design/auth-email-local-testing.md).
 
 ---
 
