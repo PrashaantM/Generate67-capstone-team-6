@@ -523,7 +523,7 @@ export default function ExamDetailPage () {
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
             is_mandatory: Boolean(question.is_mandatory),
-            is_excluded: Boolean(question.is_excluded),
+            ...(question.is_excluded ? { is_excluded: true } : {}),
           })
         )
       )

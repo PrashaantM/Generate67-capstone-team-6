@@ -97,6 +97,19 @@ export default function ExamQuestionSelectionPanel ({
     return () => { cancelled = true }
   }, [offeringId])
 
+  // Restore the bank context for already-attached questions, but never pick an
+  // arbitrary first bank for a new exam. This keeps existing drafts readable
+  // while requiring instructors to choose a bank when no context exists.
+  useEffect(() => {
+    if (bankSelectionTouchedRef.current || selectedBankId || availableBanks.length === 0) return
+    const attachedBankIds = new Set(attachedQuestions.map(question => String(question.bank_id)).filter(Boolean))
+    if (attachedBankIds.size !== 1 && availableBanks.length !== 1) return
+    const matchingBank = availableBanks.length === 1
+      ? availableBanks[0]
+      : availableBanks.find(bank => attachedBankIds.has(String(bank.bank_id)))
+    if (matchingBank) setSelectedBankId(String(matchingBank.bank_id))
+  }, [attachedQuestions, availableBanks, selectedBankId])
+
   function handleBankSelectionChange (value) {
     bankSelectionTouchedRef.current = true
     setSelectedBankId(value)
