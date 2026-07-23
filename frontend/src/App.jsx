@@ -17,7 +17,6 @@ import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
 import OfferingRoster from './pages/OfferingRoster'
-import OfferingBankImport from './pages/OfferingBankImport'
 import ExamListView from './pages/ExamListView'
 import ExamDetailPage from './pages/ExamDetailPage'
 import ExportsPage from './pages/ExportsPage'
@@ -105,7 +104,6 @@ export function AppRoutes() {
           <Route path="/exams" element={<ExamListView />} />
           <Route path="/exams/:examId/edit" element={<RedirectToExamDetails />} />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
-          <Route path="/offerings/:offeringId/banks/import" element={<OfferingBankImport />} />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<RedirectToExamDetails />} />
           <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />

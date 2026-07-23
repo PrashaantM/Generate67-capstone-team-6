@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { NavLink, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   fetchQuestionBanks,
@@ -13,6 +13,7 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
+import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
@@ -56,7 +57,7 @@ export default function QuestionBanks() {
 
   useSetPageMeta({ hideSidebar: true })
 
-  useEffect(() => {
+  const loadBanks = useCallback(() => {
     setLoading(true)
     fetchQuestionBanks(courseId)
       .then(res => setBanks(res.data))
@@ -66,10 +67,21 @@ export default function QuestionBanks() {
     fetchCourse(courseId)
       .then(res => setCourseArchived(res.data.status === 'archived'))
       .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId])
 
+  useEffect(() => {
+    loadBanks()
     setOrder(loadOrder(orderKey))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
+
+  function handleBankImported (bank) {
+    if (offeringId) {
+      setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
+    }
+    loadBanks()
+  }
 
   useEffect(() => {
     if (!offeringId) {
@@ -272,6 +284,15 @@ export default function QuestionBanks() {
         </p>
       )}
 
+      {!courseArchived && (
+        <QuestionBankImportPanel
+          courseId={Number(courseId)}
+          offeringId={offeringId ? Number(offeringId) : null}
+          defaultCollapsed
+          onImported={handleBankImported}
+        />
+      )}
+
       {loading && (
         <p className={styles.message}>Loading...</p>
       )}
@@ -302,7 +323,7 @@ export default function QuestionBanks() {
       )}
 
       {!loading && (
-        <>
+        <div className={styles.listCard}>
       <div className={styles.filters}>
         {['all', 'active', 'archived'].map(f => (
           <button
@@ -475,7 +496,7 @@ export default function QuestionBanks() {
           </div>
         ))}
       </div>
-        </>
+        </div>
       )}
 
       {confirmDelete && (
