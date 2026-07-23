@@ -592,10 +592,16 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Question Banks</h2>
                 {canMutateOffering && (
-                  <PlusIconButton
-                    label="Add Question Bank"
-                    onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
-                  />
+                  <div className={styles.panelHeaderActions}>
+                    <PlusIconButton
+                      label="Import Question Bank"
+                      onClick={() => navigate(`/offerings/${selectedOfferingId}/banks/import?courseId=${courseId}`)}
+                    />
+                    <PlusIconButton
+                      label="Add Question Bank"
+                      onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
+                    />
+                  </div>
                 )}
               </div>
 
