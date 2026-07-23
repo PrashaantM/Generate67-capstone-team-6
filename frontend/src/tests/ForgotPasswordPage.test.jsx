@@ -10,9 +10,9 @@ vi.mock('../api/client', () => ({
   setUnauthorizedHandler: vi.fn(),
 }))
 
-function renderPage() {
+function renderPage(initialEntry = '/forgot-password') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ForgotPasswordPage />
     </MemoryRouter>
   )
@@ -27,6 +27,11 @@ it('renders the email step first', () => {
   expect(screen.getByLabelText('Email')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
   expect(screen.queryByLabelText('Verification Code')).not.toBeInTheDocument()
+})
+
+it('prefills email from the convenience link query param', () => {
+  renderPage('/forgot-password?email=instructor%40example.com')
+  expect(screen.getByLabelText('Email')).toHaveValue('instructor@example.com')
 })
 
 it('validates missing email', async () => {

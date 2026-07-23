@@ -1,12 +1,14 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
+import { PASSWORD_RULES_MESSAGE, validateNewPassword } from '../utils/passwordRules'
 import styles from './LoginPage.module.css'
 
 export default function ForgotPasswordPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => searchParams.get('email') || '')
   const [emailError, setEmailError] = useState('')
   const [serverError, setServerError] = useState('')
   const [requestMessage, setRequestMessage] = useState('')
@@ -66,8 +68,9 @@ export default function ForgotPasswordPage() {
     if (!otpCode) newErrors.otpCode = 'Verification code is required'
     else if (!/^\d{6}$/.test(otpCode)) newErrors.otpCode = 'Enter the 6-digit code'
     if (!password) newErrors.password = 'New password is required'
-    if (password && password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters'
+    else {
+      const passwordError = validateNewPassword(password)
+      if (passwordError) newErrors.password = passwordError
     }
     if (!confirmPassword) newErrors.confirmPassword = 'Please confirm your password'
     if (password && confirmPassword && password !== confirmPassword) {
@@ -94,7 +97,7 @@ export default function ForgotPasswordPage() {
       if (err.response?.status === 400) {
         setConfirmServerError(err.response.data.detail || 'Invalid or expired verification code')
       } else if (err.response?.status === 422) {
-        setConfirmServerError('Please enter a valid code and a password of at least 8 characters.')
+        setConfirmServerError(`Please enter a valid code and a ${PASSWORD_RULES_MESSAGE.toLowerCase()}.`)
       } else {
         setConfirmServerError('Server error. Please try again.')
       }
@@ -146,7 +149,7 @@ export default function ForgotPasswordPage() {
         ) : (
           <>
             <p className={styles.loginSubtitle}>
-              Enter the verification code sent to your email, along with a new password.
+              Enter the verification code from your email, along with a new password.
             </p>
 
             {requestMessage && (
