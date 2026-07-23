@@ -140,13 +140,19 @@ export default function ExamQuestionSelectionPanel ({
   )
 
   const bankAttachedQuestions = useMemo(
-    () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
+    () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId) && !question.is_excluded),
     [attachedQuestions, selectedBankId]
   )
 
   const bankAvailableQuestions = useMemo(
-    () => availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
-    [availableQuestions, selectedBankId]
+    () => {
+      const available = availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId))
+      const excluded = attachedQuestions
+        .filter(question => String(question.bank_id) === String(selectedBankId) && question.is_excluded)
+        .map(question => ({ ...question, is_excluded: true, option_count: question.answer_options?.length ?? 0 }))
+      return [...available, ...excluded.filter(question => !available.some(item => item.question_id === question.question_id))]
+    },
+    [availableQuestions, attachedQuestions, selectedBankId]
   )
 
   // A question can leave the available list without going through the
@@ -460,7 +466,7 @@ export default function ExamQuestionSelectionPanel ({
                       <tr key={question.question_id} className={styles.availableRow}>
                         <td style={columnStyle('order')}>
                           <span className={styles.availableSelectCell}>
-                            <input
+                            {!question.is_excluded && <input
                               type="checkbox"
                               aria-label={`Select ${question.question_text}`}
                               checked={selectedAvailableIds.has(question.question_id)}
@@ -469,7 +475,17 @@ export default function ExamQuestionSelectionPanel ({
                                 toggleAvailableSelection(question, index, event)
                               }}
                               onChange={() => {}}
-                            />
+                            />}
+                            {question.is_excluded ? (
+                              <button
+                                type="button"
+                                className={styles.secondary}
+                                onClick={() => onUpdateExcluded(question.exam_question_id, false)}
+                                disabled={saving}
+                              >
+                                Include
+                              </button>
+                            ) : (
                             <button
                               type="button"
                               className={styles.addButton}
@@ -479,6 +495,7 @@ export default function ExamQuestionSelectionPanel ({
                             >
                               +
                             </button>
+                            )}
                           </span>
                         </td>
                         <td style={columnStyle('question')}>{question.question_text}</td>
