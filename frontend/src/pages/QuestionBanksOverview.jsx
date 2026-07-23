@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fetchCourses } from '../api/courses'
+import { fetchCourses, fetchCourseOfferings } from '../api/courses'
 import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
+import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import styles from './QuestionBanks.module.css'
@@ -117,30 +118,57 @@ export default function QuestionBanksOverview() {
   const [statusError, setStatusError] = useState('')
   const sectionRefs = useRef({})
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const coursesRes = await fetchCourses()
-        const activeCourses = coursesRes.data.filter(c => c.status === 'active')
-        const groups = await Promise.all(
-          activeCourses.map(async course => {
-            try {
-              const banksRes = await fetchQuestionBanks(course.course_id)
-              return { course, banks: banksRes.data }
-            } catch {
-              return { course, banks: [] }
-            }
-          })
-        )
-        setCourseGroups(groups.filter(g => g.banks.length > 0))
-      } catch {
-        setError('Failed to load question banks.')
-      } finally {
-        setLoading(false)
-      }
+  const [importCourseOptions, setImportCourseOptions] = useState([])
+  const [importCourseId, setImportCourseId] = useState('')
+  const [importOfferingOptions, setImportOfferingOptions] = useState([])
+  const [importOfferingId, setImportOfferingId] = useState('')
+  const [importOfferingsError, setImportOfferingsError] = useState('')
+
+  const loadBankGroups = useCallback(async () => {
+    try {
+      const coursesRes = await fetchCourses()
+      const activeCourses = coursesRes.data.filter(c => c.status === 'active')
+      setImportCourseOptions(activeCourses)
+      const groups = await Promise.all(
+        activeCourses.map(async course => {
+          try {
+            const banksRes = await fetchQuestionBanks(course.course_id)
+            return { course, banks: banksRes.data }
+          } catch {
+            return { course, banks: [] }
+          }
+        })
+      )
+      setCourseGroups(groups.filter(g => g.banks.length > 0))
+    } catch {
+      setError('Failed to load question banks.')
+    } finally {
+      setLoading(false)
     }
-    load()
   }, [])
+
+  useEffect(() => {
+    loadBankGroups()
+  }, [loadBankGroups])
+
+  useEffect(() => {
+    if (!importCourseId) {
+      setImportOfferingOptions([])
+      setImportOfferingId('')
+      return
+    }
+    setImportOfferingId('')
+    setImportOfferingsError('')
+    fetchCourseOfferings(importCourseId)
+      .then((res) => setImportOfferingOptions(res.data.filter(o => o.status === 'active')))
+      .catch((err) => setImportOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.')))
+  }, [importCourseId])
+
+  function handleBankImported () {
+    setImportCourseId('')
+    setImportOfferingId('')
+    loadBankGroups()
+  }
 
   function handleToggleStatus(courseId, bank) {
     const newStatus = bank.status === 'active' ? 'archived' : 'active'
@@ -221,6 +249,50 @@ export default function QuestionBanksOverview() {
           {statusError}
         </p>
       )}
+
+      <QuestionBankImportPanel
+        courseId={importCourseId ? Number(importCourseId) : null}
+        offeringId={importOfferingId ? Number(importOfferingId) : null}
+        defaultCollapsed
+        onImported={handleBankImported}
+        selectorsSlot={
+          <div className={styles.filters}>
+            <select
+              aria-label="Course"
+              className={styles.filterBtn}
+              value={importCourseId}
+              onChange={e => setImportCourseId(e.target.value)}
+              required
+            >
+              <option value="">Choose a course…</option>
+              {importCourseOptions.map(course => (
+                <option key={course.course_id} value={course.course_id}>
+                  {course.course_name} ({course.course_code})
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Course offering (optional)"
+              className={styles.filterBtn}
+              value={importOfferingId}
+              onChange={e => setImportOfferingId(e.target.value)}
+              disabled={!importCourseId || importOfferingOptions.length === 0}
+            >
+              <option value="">No offering (course only)</option>
+              {importOfferingOptions.map(offering => (
+                <option key={offering.offering_id} value={offering.offering_id}>
+                  {offering.term} {offering.year} · Section {offering.section}
+                </option>
+              ))}
+            </select>
+
+            {importOfferingsError && (
+              <p className={styles.error} role="alert">{importOfferingsError}</p>
+            )}
+          </div>
+        }
+      />
 
       {courseGroups.length === 0 && (
         <p className={styles.empty}>No question banks found. Create one from the Courses page.</p>
