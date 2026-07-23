@@ -40,7 +40,6 @@ async def lifespan(app: FastAPI):
 
     from app.services.email_service import validate_email_config
     from app.services.god_admin import validate_god_admin_config, validate_god_admin_user
-    from app.database import get_pool
 
     validate_god_admin_config()
     validate_email_config()
