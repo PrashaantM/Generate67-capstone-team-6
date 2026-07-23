@@ -5,6 +5,8 @@ import { parseAikenText, suggestBankNameFromFilename } from '../../utils/aikenPa
 import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
 
+const DEFAULT_DIFFICULTY = 'medium'
+
 // Shared AIKEN question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
 //
@@ -31,7 +33,9 @@ export default function QuestionBankImportPanel ({
   const [preview, setPreview] = useState(null)
   const [bankName, setBankName] = useState('')
   const [bankNameTouched, setBankNameTouched] = useState(false)
-  const [difficulty, setDifficulty] = useState('')
+  const [bulkDifficulty, setBulkDifficulty] = useState(DEFAULT_DIFFICULTY)
+  const [pendingBulkDifficulty, setPendingBulkDifficulty] = useState(null)
+  const [difficultyOverrides, setDifficultyOverrides] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
@@ -42,7 +46,9 @@ export default function QuestionBankImportPanel ({
     setPreview(null)
     setBankName('')
     setBankNameTouched(false)
-    setDifficulty('')
+    setBulkDifficulty(DEFAULT_DIFFICULTY)
+    setPendingBulkDifficulty(null)
+    setDifficultyOverrides({})
     setSubmitError('')
   }
 
@@ -54,6 +60,7 @@ export default function QuestionBankImportPanel ({
     setImportResult(null)
     setSubmitError('')
     setFile(selected)
+    setDifficultyOverrides({})
 
     if (!bankNameTouched) {
       setBankName(suggestBankNameFromFilename(selected.name))
@@ -62,6 +69,33 @@ export default function QuestionBankImportPanel ({
     selected.text().then((text) => {
       setPreview(parseAikenText(text))
     })
+  }
+
+  function difficultyForRow (questionNumber) {
+    return difficultyOverrides[questionNumber] ?? bulkDifficulty
+  }
+
+  function handleRowDifficultyChange (questionNumber, value) {
+    setDifficultyOverrides((current) => ({ ...current, [questionNumber]: value }))
+  }
+
+  function handleBulkDifficultyChange (event) {
+    const nextValue = event.target.value
+    if (Object.keys(difficultyOverrides).length > 0) {
+      setPendingBulkDifficulty(nextValue)
+      return
+    }
+    setBulkDifficulty(nextValue)
+  }
+
+  function handleConfirmBulkDifficultyOverwrite () {
+    setBulkDifficulty(pendingBulkDifficulty)
+    setDifficultyOverrides({})
+    setPendingBulkDifficulty(null)
+  }
+
+  function handleCancelBulkDifficultyChange () {
+    setPendingBulkDifficulty(null)
   }
 
   function handleRemoveFile () {
@@ -86,18 +120,22 @@ export default function QuestionBankImportPanel ({
     hasPreview &&
     validQuestions.length > 0 &&
     Boolean(trimmedBankName) &&
-    Boolean(difficulty) &&
     Boolean(courseId)
 
   async function performImport () {
     setSubmitting(true)
     setSubmitError('')
 
+    const difficulties = {}
+    preview.questions.forEach((question, questionIndex) => {
+      difficulties[questionIndex + 1] = difficultyForRow(questionIndex + 1)
+    })
+
     try {
       const result = await importQuestionBank(file, {
         courseId,
         bankName: trimmedBankName,
-        difficulty,
+        difficulties,
         offeringId: offeringId || undefined,
       })
       setImportResult({
@@ -138,23 +176,28 @@ export default function QuestionBankImportPanel ({
   return (
     <div className={styles.panel}>
       <div className={styles.headingRow}>
-        <button
-          type="button"
-          className={styles.sectionToggle}
-          onClick={() => setCollapsed((value) => !value)}
-          aria-expanded={!collapsed}
-        >
-          <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-          Create Question Bank
-        </button>
-        {!collapsed && preview && !preview.noQuestionsFound && (
-          <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-            {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid'}
-          </p>
-        )}
-        {!collapsed && preview?.noQuestionsFound && (
-          <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
-        )}
+        <div className={styles.headingSide}>
+          <button
+            type="button"
+            className={styles.sectionToggle}
+            onClick={() => setCollapsed((value) => !value)}
+            aria-expanded={!collapsed}
+          >
+            <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
+            Create Question Bank
+          </button>
+        </div>
+        <div className={styles.headingCenter}>
+          {!collapsed && preview && !preview.noQuestionsFound && (
+            <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+              {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid'}
+            </p>
+          )}
+          {!collapsed && preview?.noQuestionsFound && (
+            <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+          )}
+        </div>
+        <div className={styles.headingSide} />
       </div>
 
       {!collapsed && (
@@ -230,14 +273,12 @@ export default function QuestionBankImportPanel ({
                   />
                 </label>
                 <label className={styles.bankNameField}>
-                  Difficulty (applied to every imported question)
+                  Difficulty (bulk — overridable per question below)
                   <select
-                    value={difficulty}
-                    onChange={(event) => setDifficulty(event.target.value)}
-                    required
+                    value={bulkDifficulty}
+                    onChange={handleBulkDifficultyChange}
                     disabled={submitting}
                   >
-                    <option value="" disabled>Select difficulty</option>
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
                     <option value="hard">Hard</option>
@@ -264,6 +305,7 @@ export default function QuestionBankImportPanel ({
                       <col className={styles.colQuestion} />
                       <col className={styles.colOptions} />
                       <col className={styles.colAnswer} />
+                      <col className={styles.colDifficulty} />
                       <col className={styles.colIssues} />
                     </colgroup>
                     <thead>
@@ -272,15 +314,17 @@ export default function QuestionBankImportPanel ({
                         <th><div className={styles.thResizer}>Question</div></th>
                         <th><div className={styles.thResizer}>Options</div></th>
                         <th><div className={styles.thResizer}>Answer</div></th>
+                        <th><div className={styles.thResizer}>Difficulty</div></th>
                         <th><div className={styles.thResizer}>Issues</div></th>
                       </tr>
                     </thead>
                     <tbody>
                       {preview.questions.map((question, questionIndex) => {
                         const isInvalid = question.issues.length > 0
+                        const questionNumber = questionIndex + 1
                         return (
                           <tr key={question.row} className={isInvalid ? styles.invalidRow : undefined}>
-                            <td>{questionIndex + 1}</td>
+                            <td>{questionNumber}</td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
                               {question.options.length === 0
@@ -301,6 +345,21 @@ export default function QuestionBankImportPanel ({
                                 ))}
                             </td>
                             <td>{question.correctLabel || '—'}</td>
+                            <td>
+                              <select
+                                aria-label={`Difficulty for question ${questionNumber}`}
+                                className={styles.rowDifficultySelect}
+                                value={difficultyForRow(questionNumber)}
+                                onChange={(event) =>
+                                  handleRowDifficultyChange(questionNumber, event.target.value)
+                                }
+                                disabled={submitting}
+                              >
+                                <option value="easy">Easy</option>
+                                <option value="medium">Medium</option>
+                                <option value="hard">Hard</option>
+                              </select>
+                            </td>
                             <td className={isInvalid ? styles.issueCell : undefined}>
                               {isInvalid ? `Line ${question.row}: ${question.issues.join('; ')}` : '—'}
                             </td>
@@ -337,6 +396,27 @@ export default function QuestionBankImportPanel ({
         <p>
           {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
           because of parsing issues. The remaining {validQuestions.length} will be imported.
+        </p>
+      </Modal>
+
+      <Modal
+        open={pendingBulkDifficulty !== null}
+        onClose={handleCancelBulkDifficultyChange}
+        title="Overwrite individual difficulties?"
+        footer={(
+          <>
+            <button type="button" className={styles.cancelButton} onClick={handleCancelBulkDifficultyChange}>
+              Cancel
+            </button>
+            <button type="button" className={styles.submitButton} onClick={handleConfirmBulkDifficultyOverwrite}>
+              Overwrite All
+            </button>
+          </>
+        )}
+      >
+        <p>
+          Changing the bulk difficulty will overwrite every difficulty you set individually.
+          Are you sure?
         </p>
       </Modal>
 
