@@ -1,9 +1,16 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
-import { parseAikenText, suggestBankNameFromFilename } from '../../utils/aikenParser'
+import {
+  MAX_IMPORT_FILE_SIZE_BYTES,
+  MAX_IMPORT_QUESTION_BLOCKS,
+  parseAikenText,
+  suggestBankNameFromFilename,
+} from '../../utils/aikenParser'
 import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
+
+const MAX_FILE_SIZE_MB = Math.round(MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024))
 
 // Shared AIKEN question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
@@ -35,10 +42,17 @@ export default function QuestionBankImportPanel ({
   const [submitError, setSubmitError] = useState('')
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
   const [importResult, setImportResult] = useState(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+
+  // Bumped on every file selection so an in-flight read from a superseded
+  // file can recognize it's stale and skip applying its result.
+  const readGenerationRef = useRef(0)
 
   function resetImportState () {
+    readGenerationRef.current += 1
     setFile(null)
     setPreview(null)
+    setPreviewLoading(false)
     setBankName('')
     setBankNameTouched(false)
     setSubmitError('')
@@ -49,16 +63,44 @@ export default function QuestionBankImportPanel ({
     event.target.value = ''
     if (!selected) return
 
+    const generation = ++readGenerationRef.current
+
     setImportResult(null)
     setSubmitError('')
     setFile(selected)
+    setPreview(null)
+    setPreviewLoading(true)
 
     if (!bankNameTouched) {
       setBankName(suggestBankNameFromFilename(selected.name))
     }
 
+    if (selected.size > MAX_IMPORT_FILE_SIZE_BYTES) {
+      setPreviewLoading(false)
+      setSubmitError(`File is too large. The maximum import file size is ${MAX_FILE_SIZE_MB}MB.`)
+      return
+    }
+
     selected.text().then((text) => {
-      setPreview(parseAikenText(text))
+      if (readGenerationRef.current !== generation) return // superseded by a later file selection
+
+      const parsed = parseAikenText(text)
+      if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
+        setPreviewLoading(false)
+        setSubmitError(
+          `This file has ${parsed.questions.length} question blocks, which exceeds the ` +
+          `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
+        )
+        return
+      }
+
+      setPreview(parsed)
+      setPreviewLoading(false)
+    }).catch(() => {
+      if (readGenerationRef.current !== generation) return // superseded by a later file selection
+
+      setPreviewLoading(false)
+      setSubmitError('Could not read the selected file. Please try again.')
     })
   }
 
@@ -81,6 +123,7 @@ export default function QuestionBankImportPanel ({
   const hasPreview = Boolean(preview) && !preview.noQuestionsFound
   const canSubmit =
     Boolean(file) &&
+    !previewLoading &&
     hasPreview &&
     validQuestions.length > 0 &&
     Boolean(trimmedBankName) &&
@@ -177,7 +220,7 @@ export default function QuestionBankImportPanel ({
               aria-label="Question bank AIKEN file"
               className={styles.hiddenInput}
               onChange={handleFileSelect}
-              disabled={submitting}
+              disabled={submitting || previewLoading}
             />
             {file ? (
               <span className={styles.fileChip}>
@@ -195,6 +238,7 @@ export default function QuestionBankImportPanel ({
             ) : (
               <span className={styles.noFile}>No file selected</span>
             )}
+            {previewLoading && <span className={styles.hint}>Reading file…</span>}
 
             <button
               type="submit"
@@ -208,6 +252,12 @@ export default function QuestionBankImportPanel ({
           {preview?.noQuestionsFound && (
             <div className={styles.errorBox} role="alert">
               No question blocks were found in this file.
+            </div>
+          )}
+
+          {!hasPreview && submitError && (
+            <div className={styles.errorBox} role="alert">
+              {submitError}
             </div>
           )}
 

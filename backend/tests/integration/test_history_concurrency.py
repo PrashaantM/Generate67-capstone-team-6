@@ -9,8 +9,9 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 from app.database import DATABASE_URL
+from app.routers.courses import archive_course
 from app.routers.exams import unarchive_exam, update_exam
-from app.routers.question_banks import delete_question_bank
+from app.routers.question_banks import delete_question_bank, import_question_bank
 from app.routers.results import upload_exam_results
 from app.routers.variant_assignments import upsert_variant_assignment
 from app.schemas.exams import ExamUpdate
@@ -677,3 +678,115 @@ async def test_concurrent_unarchive_requests_are_serialized(
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         await _close_many((blocker, first_db, second_db, observer))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_course_archive_and_bank_import_are_serialized(
+    db_connection,
+    instructor_user,
+    offering_id,
+):
+    """Regression for the AIKEN import race: the course's archived-status
+    check used to run once, before the file was read/parsed and well before
+    the transaction that writes the bank/questions. A concurrent archive
+    could land in that window and the import would still create a bank
+    under an archived course. `verify_course_owner(..., for_update=True)`
+    now re-checks under a row lock inside the same transaction as the
+    write, so an archive and an import racing for the same course must
+    serialize instead of both seeing a stale "active" snapshot."""
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    aiken_content = b"What is 2+2?\nA. 3\nB. 4\nANSWER: B\n"
+    current_user = {"sub": str(instructor_user), "role": "instructor"}
+
+    blocker, archive_db, import_db, observer = await _connect_many(4)
+    blocker_transaction = blocker.transaction()
+    tasks = []
+    released = False
+    upload = UploadFile(file=BytesIO(aiken_content), filename="concurrent-import.txt")
+
+    try:
+        await blocker_transaction.start()
+        await blocker.fetchrow(
+            "SELECT status FROM course WHERE course_id = $1 FOR UPDATE",
+            course_id,
+        )
+
+        archive_task = asyncio.create_task(
+            archive_course(
+                course_id=course_id,
+                current_user=current_user,
+                db=archive_db,
+            )
+        )
+        tasks.append(archive_task)
+        await _wait_until_lock_wait(observer, archive_db.get_server_pid())
+
+        import_task = asyncio.create_task(
+            import_question_bank(
+                file=upload,
+                course_id=course_id,
+                bank_name="Concurrent Import Bank",
+                offering_id=None,
+                current_user=current_user,
+                db=import_db,
+            )
+        )
+        tasks.append(import_task)
+        await _wait_until_lock_wait(observer, import_db.get_server_pid())
+
+        assert not archive_task.done()
+        assert not import_task.done()
+
+        await blocker_transaction.commit()
+        released = True
+
+        archive_result, import_result = await asyncio.wait_for(
+            asyncio.gather(archive_task, import_task, return_exceptions=True),
+            timeout=5.0,
+        )
+
+        # Nothing else can make archive_course itself fail here (the course
+        # starts active and nothing but this test touches it), so only the
+        # import's outcome depends on which side won the lock.
+        assert not isinstance(archive_result, BaseException), archive_result
+
+        final_status = await observer.fetchval(
+            "SELECT status FROM course WHERE course_id = $1",
+            course_id,
+        )
+        assert final_status == "archived"
+
+        bank_row = await observer.fetchrow(
+            "SELECT bank_id FROM question_bank WHERE course_id = $1 AND bank_name = $2",
+            course_id,
+            "Concurrent Import Bank",
+        )
+
+        if isinstance(import_result, BaseException):
+            assert isinstance(import_result, HTTPException)
+            assert import_result.status_code == 409
+            assert bank_row is None, (
+                "A bank must never be created under a course that is already "
+                "archived at the time the import transaction commits"
+            )
+        else:
+            # The import won the race and committed while the course was
+            # still active; the archive then applies on top of it. That
+            # ordering is legitimate, so the bank must exist.
+            assert bank_row is not None
+    finally:
+        if not released:
+            await blocker_transaction.rollback()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await upload.close()
+        await _close_many((blocker, archive_db, import_db, observer))

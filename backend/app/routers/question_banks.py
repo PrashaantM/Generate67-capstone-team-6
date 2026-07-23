@@ -26,6 +26,11 @@ from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
+# Mirrors MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS in
+# frontend/src/utils/aikenParser.js — keep both in sync.
+MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
+MAX_IMPORT_QUESTION_BLOCKS = 500
+
 
 async def verify_course_owner(
     db,
@@ -33,6 +38,7 @@ async def verify_course_owner(
     user_id: int,
     *,
     require_active: bool = False,
+    for_update: bool = False,
 ) -> dict:
     """
     Validate course ownership without disclosing another instructor's course.
@@ -41,11 +47,12 @@ async def verify_course_owner(
     beneath them.
     """
     owner = await db.fetchrow(
-        """
+        f"""
         SELECT course_id, created_by_user_id, status
         FROM course
         WHERE course_id = $1
           AND created_by_user_id = $2
+        {"FOR UPDATE" if for_update else ""}
         """,
         course_id,
         user_id,
@@ -114,6 +121,8 @@ async def _verify_offering_for_course(
     db,
     offering_id: int,
     course_id: int,
+    *,
+    for_update: bool = False,
 ) -> None:
     """
     Confirm the offering belongs to this course and can accept new assignments.
@@ -122,10 +131,11 @@ async def _verify_offering_for_course(
     the course_id match and offering activity status.
     """
     offering = await db.fetchrow(
-        """
+        f"""
         SELECT offering_id, status
         FROM course_offering
         WHERE offering_id = $1 AND course_id = $2
+        {"FOR UPDATE" if for_update else ""}
         """,
         offering_id,
         course_id,
@@ -483,7 +493,15 @@ async def import_question_bank(
     if offering_id is not None:
         await _verify_offering_for_course(db, offering_id, course_id)
 
-    content = await file.read()
+    # Cap the read itself so an oversized upload isn't fully buffered in memory
+    # just to be rejected afterward.
+    content = await file.read(MAX_IMPORT_FILE_SIZE_BYTES + 1)
+    if len(content) > MAX_IMPORT_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {MAX_IMPORT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit",
+        )
+
     filename = (file.filename or "").lower()
 
     if filename.endswith(".txt") or filename.endswith(".aiken"):
@@ -501,6 +519,15 @@ async def import_question_bank(
         return JSONResponse(
             status_code=400,
             content=QuestionImportResponse(added=0, errors=file_errors).model_dump(),
+        )
+
+    if len(blocks) > MAX_IMPORT_QUESTION_BLOCKS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"This file has {len(blocks)} question blocks, which exceeds the "
+                f"{MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files."
+            ),
         )
 
     numbered_blocks = list(enumerate(blocks, start=1))
@@ -522,6 +549,13 @@ async def import_question_bank(
         )
 
     async with db.transaction():
+        # Re-check under a row lock: the earlier checks ran before the file
+        # was read/parsed, so a concurrent archive could otherwise slip in
+        # between that check and this write.
+        await verify_course_owner(db, course_id, user_id, require_active=True, for_update=True)
+        if offering_id is not None:
+            await _verify_offering_for_course(db, offering_id, course_id, for_update=True)
+
         bank_row = await db.fetchrow(
             """
             INSERT INTO question_bank (course_id, created_by_user_id, bank_name, status)
@@ -547,7 +581,10 @@ async def import_question_bank(
                 bank_id,
             )
 
-    await _recalculate_bank_stats(db, bank_id)
+        # Recalculated inside the same transaction: a failure here must roll
+        # back the whole import rather than leave a committed bank behind
+        # while the client is told the import failed.
+        await _recalculate_bank_stats(db, bank_id)
 
     return QuestionBankImportResponse(
         bank_id=bank_id,

@@ -24,6 +24,11 @@ const ANSWER_RE = /^ANSWER:\s*([A-Z])\s*$/i
 const MALFORMED_ANSWER_RE = /^ANSWER\b/i
 const UNRECOGNIZED_OPTION_RE = /^(?:[0-9]+|[a-z])[.)]\s+(.+)$/
 
+// Mirrors MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS in
+// backend/app/routers/question_banks.py — keep both in sync.
+export const MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
+export const MAX_IMPORT_QUESTION_BLOCKS = 500
+
 function finalizeBlock (blockLines) {
   const [firstRow, questionText] = blockLines[0]
   const issues = []

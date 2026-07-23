@@ -6,7 +6,15 @@ import uuid
 
 import pytest
 
+import app.routers.question_banks as question_banks_router
 from tests.integration.conftest import auth_headers
+
+VALID_AIKEN = (
+    "What is 2+2?\n"
+    "A. 3\n"
+    "B. 4\n"
+    "ANSWER: B\n"
+)
 
 
 @pytest.fixture
@@ -141,3 +149,53 @@ def test_list_question_banks_offering_id_annotates_is_assigned(
     assert response_without_offering.status_code == 200
     for bank in response_without_offering.json():
         assert bank["is_assigned"] is None
+
+
+def test_import_rolls_back_entirely_when_bank_stat_recalculation_fails(
+    db_connection, api_client, instructor_user, offering_id, monkeypatch
+):
+    """Regression: recalculation used to run after the import's transaction had
+    already committed, so a failure there left a committed bank/questions in
+    place while the client was told the import failed — and a retry with the
+    same bank name would then hit a duplicate-name conflict. Recalculation
+    must be part of the same atomic transaction as the rest of the import.
+    """
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    async def _boom(db, bank_id):
+        raise RuntimeError("simulated stats recalculation failure")
+
+    monkeypatch.setattr(question_banks_router, "_recalculate_bank_stats", _boom)
+
+    headers = auth_headers(instructor_user)
+    with pytest.raises(RuntimeError, match="simulated stats recalculation failure"):
+        api_client.post(
+            "/api/v1/banks/import",
+            headers=headers,
+            data={"course_id": course_id, "bank_name": "Recalc Failure Bank"},
+            files={"file": ("bank.txt", VALID_AIKEN, "text/plain")},
+        )
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT bank_id FROM question_bank WHERE course_id = %s AND bank_name = %s",
+            (course_id, "Recalc Failure Bank"),
+        )
+        assert cursor.fetchone() is None, (
+            "A committed bank must not survive a failed import response"
+        )
+
+    monkeypatch.undo()
+
+    retry_response = api_client.post(
+        "/api/v1/banks/import",
+        headers=headers,
+        data={"course_id": course_id, "bank_name": "Recalc Failure Bank"},
+        files={"file": ("bank.txt", VALID_AIKEN, "text/plain")},
+    )
+    assert retry_response.status_code == 201, retry_response.text

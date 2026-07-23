@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import { importQuestionBank } from '../api/question_bank'
+import { MAX_IMPORT_FILE_SIZE_BYTES } from '../utils/aikenParser'
 
 vi.mock('../api/question_bank', () => ({
   importQuestionBank: vi.fn(),
@@ -168,5 +169,53 @@ describe('QuestionBankImportPanel', () => {
 
     const rows = screen.getAllByRole('row').slice(1) // drop header row
     expect(rows).toHaveLength(2)
+  })
+
+  it('ignores a stale file read that resolves after a newer file was already selected', async () => {
+    const originalText = File.prototype.text
+    const resolvers = {}
+    File.prototype.text = function readWithControlledResolution () {
+      const name = this.name
+      return new Promise((resolve) => {
+        resolvers[name] = () => resolve(originalText.call(this))
+      })
+    }
+
+    try {
+      render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+      const input = screen.getByLabelText('Question bank AIKEN file')
+
+      // Select a file with one invalid question, then immediately replace it
+      // with a fully valid file before the first read has resolved.
+      fireEvent.change(input, { target: { files: [makeAikenFile(ONE_VALID_ONE_INVALID, 'first.txt')] } })
+      fireEvent.change(input, { target: { files: [makeAikenFile(VALID_TWO_QUESTIONS, 'second.txt')] } })
+
+      // The newer read resolves first; the stale (first) read resolves after it.
+      resolvers['second.txt']()
+      await screen.findByText('2 questions detected · 0 invalid')
+      resolvers['first.txt']()
+
+      // The stale read must not overwrite the preview that's already showing.
+      expect(screen.getByText('2 questions detected · 0 invalid')).toBeInTheDocument()
+      expect(screen.queryByText('Broken question with no answer line')).not.toBeInTheDocument()
+      expect(screen.getByText('second.txt')).toBeInTheDocument()
+    } finally {
+      File.prototype.text = originalText
+    }
+  })
+
+  it('rejects a file over the maximum import size without reading it', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const oversized = makeAikenFile(VALID_TWO_QUESTIONS, 'huge.txt')
+    Object.defineProperty(oversized, 'size', { value: MAX_IMPORT_FILE_SIZE_BYTES + 1 })
+    const readSpy = vi.spyOn(oversized, 'text')
+
+    const input = screen.getByLabelText('Question bank AIKEN file')
+    fireEvent.change(input, { target: { files: [oversized] } })
+
+    await screen.findByText(/maximum import file size/)
+    expect(readSpy).not.toHaveBeenCalled()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })
