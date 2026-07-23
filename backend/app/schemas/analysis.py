@@ -1,3 +1,4 @@
+from datetime import date
 from pydantic import BaseModel, Field
 
 
@@ -55,6 +56,9 @@ class QuestionPerformanceStat(BaseModel):
     response_count: int
     correct_count: int
     correct_rate: float = Field(..., ge=0, le=1)
+    difficulty: float = Field(..., ge=0, le=1)
+    point_biserial: float = Field(..., ge=-1, le=1)
+    discrimination_index: float = Field(..., ge=-1, le=1)
 
 
 class VariantPerformanceStat(BaseModel):
@@ -63,6 +67,8 @@ class VariantPerformanceStat(BaseModel):
     version_number: int | None = None
     student_count: int
     average_percentage: float
+    standard_deviation: float
+    median_percentage: float
     min_percentage: float
     max_percentage: float
 
@@ -71,15 +77,45 @@ class ExamSummaryResponse(BaseModel):
     """
     Class-level result summary for an uploaded exam.
 
-    Supports UR2.12 analytics beyond similarity-only views.
+    Supports UR2.24 and FR7.1 result analysis.
     """
 
     exam_id: int
+    selected_variant_id: int | None = None
     student_count: int
     average_percentage: float
+    standard_deviation: float
     median_percentage: float
     min_percentage: float
     max_percentage: float
     score_distribution: list[ScoreDistributionBucket]
     questions: list[QuestionPerformanceStat]
     variants: list[VariantPerformanceStat]
+
+
+class ExamPerformanceTrendPoint(BaseModel):
+    exam_id: int
+    exam_title: str
+    exam_date: date | None = None
+    offering_id: int
+    section: str
+    term: str
+    year: int
+    student_count: int
+    average_percentage: float
+    standard_deviation: float
+    median_percentage: float
+    min_percentage: float
+    max_percentage: float
+
+
+class ExamPerformanceComparisonResponse(BaseModel):
+    """
+    Performance data for comparing exams across offerings and years.
+
+    Supports UR2.18 and the year-over-year trend visualization.
+    """
+
+    course_id: int
+    exam_count: int
+    exams: list[ExamPerformanceTrendPoint]
