@@ -223,11 +223,62 @@ def test_send_account_activation_email_includes_code_link_and_expiry(monkeypatch
         "654321",
         1440,
         "http://localhost:5173/activate-account?email=instructor%40example.com",
+        account_role="instructor",
     )
 
     assert result is True
     assert captured["to_email"] == "instructor@example.com"
     assert "activat" in captured["subject"].lower()
+    assert "instructor account" in captured["text_body"].lower()
     assert "654321" in captured["text_body"]
     assert "1440 minutes" in captured["text_body"]
     assert "http://localhost:5173/activate-account?email=instructor%40example.com" in captured["text_body"]
+    assert "examforge" not in captured["text_body"].lower()
+    assert "examforge" not in captured["subject"].lower()
+
+
+def test_send_account_activation_email_uses_admin_role_copy(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+
+    captured = {}
+    monkeypatch.setattr(
+        "app.services.email_service.send_email",
+        lambda to_email, subject, text_body: captured.update(
+            {"subject": subject, "text_body": text_body}
+        )
+        or True,
+    )
+
+    from app.services import email_service
+
+    assert email_service.send_account_activation_email(
+        "admin@example.com",
+        "111222",
+        60,
+        "http://localhost:5173/activate-account",
+        account_role="admin",
+    )
+    assert "admin account" in captured["text_body"].lower()
+    assert "instructor account" not in captured["text_body"].lower()
+
+
+def test_validate_email_config_rejects_mailpit_outside_development(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("EMAIL_BACKEND", "smtp")
+    monkeypatch.setenv("SMTP_HOST", "mailpit")
+
+    from app.services.email_service import validate_email_config
+
+    with pytest.raises(RuntimeError, match="SMTP_HOST"):
+        validate_email_config()
+
+
+def test_validate_email_config_allows_development_defaults(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("EMAIL_BACKEND", raising=False)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+
+    from app.services.email_service import validate_email_config
+
+    validate_email_config()

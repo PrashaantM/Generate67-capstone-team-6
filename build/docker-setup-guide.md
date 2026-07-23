@@ -26,7 +26,7 @@ With this we will prevent:
 | backend | FastAPI REST API and business logic |
 | worker | Background processing jobs |
 | db | PostgreSQL database |
-| mailpit | Local SMTP catcher for auth emails (UI on port 8025) |
+| mailpit | Optional local SMTP catcher (compose `--profile dev`; UI on 127.0.0.1:8025) |
 
 ### How they communicate
 

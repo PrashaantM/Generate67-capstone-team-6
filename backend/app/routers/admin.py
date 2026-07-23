@@ -68,12 +68,18 @@ async def _write_activation_code(db, user_id: int) -> str:
     return otp_code
 
 
-def _email_activation_code(email: str, otp_code: str) -> bool:
+def _email_activation_code(
+    email: str,
+    otp_code: str,
+    *,
+    account_role: str = "account",
+) -> bool:
     return send_account_activation_email(
         email,
         otp_code,
         activation_code_expiry_minutes(),
         build_activation_url(email),
+        account_role=account_role,
     )
 
 
@@ -127,7 +133,9 @@ async def create_instructor(
 
         otp_code = await _write_activation_code(db, row["user_id"])
 
-    activation_email_sent = _email_activation_code(row["email"], otp_code)
+    activation_email_sent = _email_activation_code(
+        row["email"], otp_code, account_role="instructor"
+    )
     if not activation_email_sent:
         logger.error(
             "Activation email delivery failed for user_id=%s",
@@ -173,7 +181,9 @@ async def resend_activation(
         )
 
     otp_code = await _write_activation_code(db, row["user_id"])
-    activation_email_sent = _email_activation_code(row["email"], otp_code)
+    activation_email_sent = _email_activation_code(
+        row["email"], otp_code, account_role="instructor"
+    )
 
     await write_audit_log(
         db,
@@ -245,13 +255,15 @@ async def create_admin(
             payload.last_name,
             payload.email,
             placeholder_password_hash,
-            payload.is_active,
+            True,
             payload.department,
             actor_id,
         )
         otp_code = await _write_activation_code(db, row["user_id"])
 
-    activation_email_sent = _email_activation_code(row["email"], otp_code)
+    activation_email_sent = _email_activation_code(
+        row["email"], otp_code, account_role="admin"
+    )
     if not activation_email_sent:
         logger.error(
             "Activation email delivery failed for admin user_id=%s",
@@ -323,7 +335,9 @@ async def resend_admin_activation(
         )
 
     otp_code = await _write_activation_code(db, row["user_id"])
-    activation_email_sent = _email_activation_code(row["email"], otp_code)
+    activation_email_sent = _email_activation_code(
+        row["email"], otp_code, account_role="admin"
+    )
 
     await write_audit_log(
         db,

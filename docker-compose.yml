@@ -63,12 +63,12 @@ services:
       ACCOUNT_ACTIVATION_CODE_EXPIRY_MINUTES: ${ACCOUNT_ACTIVATION_CODE_EXPIRY_MINUTES:-1440}
       GOD_ADMIN_EMAIL: ${GOD_ADMIN_EMAIL:-admin@example.com}
       EMAIL_BACKEND:   ${EMAIL_BACKEND:-}
-      SMTP_HOST:       ${SMTP_HOST:-mailpit}
-      SMTP_PORT:       ${SMTP_PORT:-1025}
+      SMTP_HOST:       ${SMTP_HOST:-}
+      SMTP_PORT:       ${SMTP_PORT:-587}
       SMTP_USERNAME:   ${SMTP_USERNAME:-}
       SMTP_PASSWORD:   ${SMTP_PASSWORD:-}
-      SMTP_USE_TLS:    ${SMTP_USE_TLS:-false}
-      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@examforge.local}
+      SMTP_USE_TLS:    ${SMTP_USE_TLS:-true}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@localhost}
     volumes:
       # Bind-mount lets uvicorn --reload pick up source changes without rebuilding
       - ./backend:/app
@@ -81,8 +81,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
       interval: 15s
@@ -117,17 +115,19 @@ services:
     ports:
       - "5173:5173"
 
-  # ─── Mailpit (local SMTP catcher — free, no external account) ───────────────
-  # Web UI: http://localhost:8025  |  SMTP: mailpit:1025 (no TLS / no auth)
+  # ─── Mailpit (dev profile only — local SMTP catcher) ────────────────────────
+  # Start with: docker compose --profile dev up -d
+  # Web UI (loopback only): http://127.0.0.1:8025
+  # SMTP stays on the compose network at mailpit:1025 (not published to the host)
   mailpit:
     image: axllent/mailpit:v1.27
     container_name: mcq_mailpit
+    profiles: ["dev"]
     restart: unless-stopped
     networks:
       - mcq_network
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
 
   # ─── Worker ──────────────────────────────────────────────────────────────────
   worker:

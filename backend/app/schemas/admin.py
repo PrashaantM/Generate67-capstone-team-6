@@ -77,7 +77,6 @@ class CreateAdminRequest(BaseModel):
     last_name: str
     email: EmailStr
     department: Optional[str] = None
-    is_active: bool = True
 
     @field_validator("first_name", "last_name")
     @classmethod

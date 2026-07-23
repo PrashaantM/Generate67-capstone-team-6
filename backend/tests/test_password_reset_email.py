@@ -112,9 +112,7 @@ def test_password_reset_request_still_returns_generic_success_when_email_deliver
     assert response.status_code == 200
     body = response.json()
     assert "password reset instructions" in body["message"].lower()
-    # A valid code was still issued even though delivery failed.
-    assert body["dev_otp"]
-    assert len(body["dev_otp"]) == 6
+    assert "dev_otp" not in body
 
 
 def test_password_reset_request_invalid_email_format_returns_422(client):

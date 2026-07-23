@@ -13,7 +13,6 @@ class PasswordResetRequest(BaseModel):
 
 class PasswordResetRequestResponse(BaseModel):
     message: str
-    dev_otp: str | None = None
 
 
 class PasswordResetConfirmRequest(BaseModel):

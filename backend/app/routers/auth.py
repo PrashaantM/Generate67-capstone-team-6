@@ -27,7 +27,6 @@ from app.services.god_admin import is_god_admin_email
 from app.services.otp import generate_otp_code, hash_otp_code, verify_and_lock_otp
 from app.services.password_reset import (
     build_password_reset_url,
-    is_development_environment,
     reset_token_expires_at,
     reset_token_expiry_minutes,
 )
@@ -191,7 +190,6 @@ async def request_password_reset(
         payload.email,
     )
 
-    dev_otp = None
     if user is not None:
         otp_code = generate_otp_code()
         token_hash = hash_otp_code(otp_code)
@@ -227,12 +225,8 @@ async def request_password_reset(
                 user["user_id"],
             )
 
-        if is_development_environment():
-            dev_otp = otp_code
-
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
-        "dev_otp": dev_otp,
     }
 
 

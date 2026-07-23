@@ -25,7 +25,6 @@ const EMPTY_FORM = {
   last_name: '',
   email: '',
   department: '',
-  is_active: true,
 }
 
 function formReducer(state, action) {
@@ -71,7 +70,6 @@ function InviteAdminModal({ onClose, onCreated }) {
         last_name: form.last_name.trim(),
         email: form.email.trim(),
         department: form.department.trim() || null,
-        is_active: true,
       }
       const res = await client.post('/admin/admins', payload)
       onCreated(res.data)

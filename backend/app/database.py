@@ -48,6 +48,12 @@ async def close_db_pool() -> None:
         _pool = None
 
 
+def get_pool() -> asyncpg.Pool:
+    if _pool is None:
+        raise RuntimeError("Database connection pool has not been initialized")
+    return _pool
+
+
 async def get_db() -> AsyncGenerator[asyncpg.Connection, None]:
     """
     Provides one database connection from the shared pool for each request.

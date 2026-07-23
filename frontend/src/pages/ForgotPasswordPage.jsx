@@ -12,7 +12,6 @@ export default function ForgotPasswordPage() {
   const [emailError, setEmailError] = useState('')
   const [serverError, setServerError] = useState('')
   const [requestMessage, setRequestMessage] = useState('')
-  const [devOtp, setDevOtp] = useState('')
   const [codeRequested, setCodeRequested] = useState(false)
 
   const [otpCode, setOtpCode] = useState('')
@@ -25,7 +24,6 @@ export default function ForgotPasswordPage() {
   async function requestCode() {
     setServerError('')
     setRequestMessage('')
-    setDevOtp('')
     setOtpCode('')
     setConfirmErrors({})
     setConfirmServerError('')
@@ -33,9 +31,6 @@ export default function ForgotPasswordPage() {
     try {
       const response = await client.post('/auth/password-reset/request', { email })
       setRequestMessage(response.data.message)
-      if (response.data.dev_otp) {
-        setDevOtp(response.data.dev_otp)
-      }
       setCodeRequested(true)
     } catch (err) {
       if (err.response?.status === 422) {
@@ -109,9 +104,9 @@ export default function ForgotPasswordPage() {
       <div className={styles.bgCircles} />
       <div className={styles.loginCard}>
         <div className={styles.loginLogo}>
-          <div className={styles.loginLogoIcon}>EF</div>
+          <div className={styles.loginLogoIcon}>C</div>
           <div className={styles.loginLogoName}>
-            Exam<span>Forge</span>
+            Capstone
           </div>
         </div>
 
@@ -154,11 +149,6 @@ export default function ForgotPasswordPage() {
 
             {requestMessage && (
               <p role="status" className={styles.successMessage}>{requestMessage}</p>
-            )}
-            {devOtp && (
-              <p className={styles.devResetLink}>
-                Development code (visible only in dev mode): <strong>{devOtp}</strong>
-              </p>
             )}
             {serverError && (
               <p role="alert" className={styles.serverError}>{serverError}</p>
