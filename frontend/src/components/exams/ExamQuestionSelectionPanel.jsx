@@ -41,6 +41,7 @@ export default function ExamQuestionSelectionPanel ({
   onRemoveQuestion,
   onUpdateMarks,
   onUpdateMandatory,
+  onUpdateExcluded,
   onReorderWithinBank,
   onSaveDraft,
   onOpenFinalizePreview,
@@ -95,12 +96,6 @@ export default function ExamQuestionSelectionPanel ({
       .catch(() => { if (!cancelled) setAvailableBanks([]) })
     return () => { cancelled = true }
   }, [offeringId])
-
-  useEffect(() => {
-    if (!bankSelectionTouchedRef.current && !selectedBankId && availableBanks.length > 0) {
-      setSelectedBankId(String(availableBanks[0].bank_id))
-    }
-  }, [availableBanks, selectedBankId])
 
   function handleBankSelectionChange (value) {
     bankSelectionTouchedRef.current = true
@@ -329,6 +324,16 @@ export default function ExamQuestionSelectionPanel ({
                   </button>
                 </>
               )}
+              {bankAttachedQuestions.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => bankAttachedQuestions.forEach(question => onUpdateMandatory(question.exam_question_id, true))}
+                  disabled={saving}
+                >
+                  Select all mandatory
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.secondary}
@@ -433,6 +438,14 @@ export default function ExamQuestionSelectionPanel ({
                           />
                         </td>
                         <td style={columnStyle('actions')}>
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            onClick={() => onUpdateExcluded(question.exam_question_id, !question.is_excluded)}
+                            disabled={saving}
+                          >
+                            {question.is_excluded ? 'Include' : 'Exclude'}
+                          </button>
                           <IconButton
                             icon="edit"
                             label="View in question bank"

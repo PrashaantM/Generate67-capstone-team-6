@@ -192,6 +192,7 @@ async def _fetch_mandatory_questions(
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
           AND eq.is_mandatory = TRUE
+          AND eq.is_excluded = FALSE
         ORDER BY eq.question_number
         """,
         exam_id,
@@ -223,6 +224,12 @@ async def _fetch_available_questions_from_pools(
         WHERE ep.exam_id = $1
           AND q.status = 'active'
           AND q.difficulty IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM exam_question excluded_eq
+              WHERE excluded_eq.exam_id = $1
+                AND excluded_eq.question_id = q.question_id
+                AND excluded_eq.is_excluded = TRUE
+          )
           AND q.question_id != ALL($2::int[])
         ORDER BY q.question_id, q.usage_count ASC, q.question_id ASC
         """,
@@ -441,7 +448,7 @@ async def clear_non_mandatory_questions(
     result = await db.execute(
         """
         DELETE FROM exam_question
-        WHERE exam_id = $1 AND is_mandatory = FALSE
+        WHERE exam_id = $1 AND is_mandatory = FALSE AND is_excluded = FALSE
         """,
         exam_id,
     )

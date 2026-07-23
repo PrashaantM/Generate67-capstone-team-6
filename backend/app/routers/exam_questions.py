@@ -210,6 +210,7 @@ async def _fetch_exam_question_rows(
             eq.question_number,
             eq.marks::float AS marks,
             eq.is_mandatory,
+            eq.is_excluded,
             q.question_text,
             q.difficulty,
             q.topic,
@@ -879,7 +880,7 @@ async def auto_generate_exam(
         """
         SELECT COUNT(*)
         FROM exam_question
-        WHERE exam_id = $1 AND is_mandatory = FALSE
+        WHERE exam_id = $1 AND is_mandatory = FALSE AND is_excluded = FALSE
         """,
         exam_id,
     )
@@ -1082,8 +1083,9 @@ async def bulk_add_exam_questions(
                 question_number,
                 marks,
                 is_mandatory
+                , is_excluded
             )
-            VALUES ($1, $2, $3, $4, $5)
+            VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING exam_question_id
             """,
             exam_id,
@@ -1091,6 +1093,7 @@ async def bulk_add_exam_questions(
             question.question_number,
             question.marks,
             question.is_mandatory,
+            question.is_excluded,
         )
         created_ids.append(row["exam_question_id"])
 
@@ -1288,6 +1291,7 @@ async def update_exam_question(
         payload.question_number is None
         and payload.marks is None
         and payload.is_mandatory is None
+        and payload.is_excluded is None
     ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1321,6 +1325,7 @@ async def update_exam_question(
             question_number = COALESCE($4, eq.question_number),
             marks = COALESCE($5, eq.marks),
             is_mandatory = COALESCE($6, eq.is_mandatory)
+            , is_excluded = COALESCE($7, eq.is_excluded)
         FROM exam e
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
@@ -1334,6 +1339,7 @@ async def update_exam_question(
         payload.question_number,
         payload.marks,
         payload.is_mandatory,
+        payload.is_excluded,
     )
 
     if not row:

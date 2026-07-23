@@ -260,6 +260,27 @@ describe('ExamListView Component', () => {
     })
   })
 
+  it('guides instructors to generate a variant before completing a zero-variant exam', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized', variant_count: 0 }] })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exam Complete' }))
+
+    expect(await screen.findByText(/at least one exam variant must be generated/i)).toBeInTheDocument()
+    expect(api.updateExam).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a stale completion request failure from the backend', async () => {
+    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized', variant_count: 1 }] })
+    api.updateExam.mockRejectedValue({ response: { status: 409, data: { detail: 'Generate a variant before completing this exam.' } } })
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exam Complete' }))
+    await waitFor(() => expect(screen.getByText(/generate a variant before completing/i)).toBeInTheDocument())
+  })
+
   it('opens the Exports page for the exam when Export Exam is clicked on a finalized exam', async () => {
     api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'finalized' }] })
     renderWithRouter(<ExamListView />)

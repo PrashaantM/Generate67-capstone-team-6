@@ -479,6 +479,7 @@ async def list_exams(
             c.status AS course_status,
             co.status AS offering_status,
             COALESCE(qc.question_count, 0) AS question_count,
+            COALESCE(vc.variant_count, 0) AS variant_count,
             COALESCE(bl.banks, '[]') AS banks
         FROM exam e
         JOIN course_offering co
@@ -490,6 +491,11 @@ async def list_exams(
             FROM exam_question eq
             WHERE eq.exam_id = e.exam_id
         ) qc ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*)::int AS variant_count
+            FROM exam_variant ev
+            WHERE ev.exam_id = e.exam_id
+        ) vc ON TRUE
         LEFT JOIN LATERAL (
             SELECT json_agg(
                 DISTINCT jsonb_build_object('bank_id', qb.bank_id, 'bank_name', qb.bank_name)

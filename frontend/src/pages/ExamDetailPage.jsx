@@ -464,6 +464,14 @@ export default function ExamDetailPage () {
     setSuccess('')
   }
 
+  function updateLocalExcluded (examQuestionId, isExcluded) {
+    setAttachedQuestions(current => current.map(question => question.exam_question_id === examQuestionId
+      ? { ...question, is_excluded: isExcluded, is_mandatory: isExcluded ? false : question.is_mandatory }
+      : question))
+    setDraftDirty(true)
+    setSuccess('')
+  }
+
   function handleReorderWithinBank (nextIdsForBank, bankId) {
     setAttachedQuestions(current => {
       const bankItemsById = new Map(current.map(question => [question.exam_question_id, question]))
@@ -510,6 +518,7 @@ export default function ExamDetailPage () {
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
             is_mandatory: Boolean(question.is_mandatory),
+            is_excluded: Boolean(question.is_excluded),
           })
         )
       )
@@ -688,6 +697,7 @@ export default function ExamDetailPage () {
           onRemoveQuestion={handleRemoveQuestion}
           onUpdateMarks={updateLocalMarks}
           onUpdateMandatory={updateLocalMandatory}
+          onUpdateExcluded={updateLocalExcluded}
           onReorderWithinBank={handleReorderWithinBank}
           onSaveDraft={handleSaveDraft}
           onOpenFinalizePreview={handleOpenFinalizePreview}
