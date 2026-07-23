@@ -1,19 +1,52 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchCourses, fetchCourseOfferings } from '../api/courses'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import {
+  fetchQuestionBanks,
+  updateBankStatus,
+  fetchOfferingBanks,
+  assignBankToOffering,
+  removeBankFromOffering,
+} from '../api/question_bank'
 import { getBackendErrorMessage } from '../api/client'
+import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
+import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
+import OfferingAssignModal from '../components/questions/OfferingAssignModal'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import styles from './QuestionBanks.module.css'
 
 const COLLAPSED_VISIBLE_COUNT = 4
 
+// Splits a course's banks into an "Unassigned" bucket and one bucket per
+// offering the course has, in the order those offerings were given.
+function groupBanksByOffering (banks, offerings, bankOfferingMap) {
+  const unassigned = []
+  const byOfferingId = new Map(offerings.map((offering) => [offering.offering_id, []]))
+
+  banks.forEach((bank) => {
+    const offeringId = bankOfferingMap[bank.bank_id]
+    if (offeringId != null && byOfferingId.has(offeringId)) {
+      byOfferingId.get(offeringId).push(bank)
+    } else {
+      unassigned.push(bank)
+    }
+  })
+
+  const groups = offerings
+    .map((offering) => ({ offering, banks: byOfferingId.get(offering.offering_id) }))
+    .filter((group) => group.banks.length > 0)
+
+  return { unassigned, groups }
+}
+
 function CourseBankRow({
   course,
   banks,
+  offerings,
+  bankOfferingMap,
   sectionRef,
   navigate,
   expanded,
@@ -21,6 +54,7 @@ function CourseBankRow({
   dragEnabled,
   busyBankId,
   onToggleStatus,
+  onOpenAssignModal,
 }) {
   const orderKey = `course-${course.course_id}`
   const [order, setOrder] = useState(() => loadOrder(orderKey))
@@ -33,65 +67,110 @@ function CourseBankRow({
     saveOrder(orderKey, nextIds)
   })
 
+  const { unassigned, groups } = groupBanksByOffering(visibleBanks, offerings, bankOfferingMap)
+
+  function renderCard(bank) {
+    const assignedOfferingId = bankOfferingMap[bank.bank_id] ?? null
+    const archived = bank.status === 'archived'
+
+    return (
+      <div
+        key={bank.bank_id}
+        id={`bank-card-${bank.bank_id}`}
+        className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
+        onClick={() =>
+          navigate(`/banks/${bank.bank_id}?courseId=${course.course_id}`, {
+            state: { bankName: bank.bank_name },
+          })
+        }
+        {...(dragEnabled ? dropProps(bank) : {})}
+      >
+        {dragEnabled && (
+          <span
+            className={styles.dragHandle}
+            title="Drag to reorder"
+            aria-label="Drag to reorder"
+            onClick={e => e.stopPropagation()}
+            {...handleProps(bank)}
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+              <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+              <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+            </svg>
+          </span>
+        )}
+        <div className={styles.cardTitle}>{bank.bank_name}</div>
+        {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+        {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+        <div className={styles.cardMeta}>
+          {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+        </div>
+        <div className={styles.cardFooter}>
+          <StatusBadge status={bank.status} />
+          <div className={styles.cardFooterActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busyBankId === bank.bank_id || archived}
+              title={archived ? 'Archived banks cannot be assigned' : undefined}
+              onClick={e => {
+                e.stopPropagation()
+                onOpenAssignModal(
+                  course,
+                  offerings,
+                  bank,
+                  assignedOfferingId == null ? 'assign' : 'switch',
+                  assignedOfferingId
+                )
+              }}
+            >
+              {assignedOfferingId == null ? 'Assign to Offering' : 'Switch Offering'}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busyBankId === bank.bank_id}
+              onClick={e => {
+                e.stopPropagation()
+                onToggleStatus(course.course_id, bank)
+              }}
+            >
+              {busyBankId === bank.bank_id
+                ? 'Updating...'
+                : bank.status === 'active' ? 'Archive' : 'Activate'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div ref={sectionRef} className={styles.courseSection}>
       <h2 className={styles.courseSectionHeader}>
         {course.course_name} <span>({course.course_code})</span>
       </h2>
 
-      <div className={styles.bankGrid}>
-        {visibleBanks.map(bank => (
-          <div
-            key={bank.bank_id}
-            id={`bank-card-${bank.bank_id}`}
-            className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
-            onClick={() =>
-              navigate(`/banks/${bank.bank_id}?courseId=${course.course_id}`, {
-                state: { bankName: bank.bank_name },
-              })
-            }
-            {...(dragEnabled ? dropProps(bank) : {})}
-          >
-            {dragEnabled && (
-              <span
-                className={styles.dragHandle}
-                title="Drag to reorder"
-                aria-label="Drag to reorder"
-                onClick={e => e.stopPropagation()}
-                {...handleProps(bank)}
-              >
-                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-                  <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-                  <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-                </svg>
-              </span>
-            )}
-            <div className={styles.cardTitle}>{bank.bank_name}</div>
-            {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-            {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-            <div className={styles.cardMeta}>
-              {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
-            </div>
-            <div className={styles.cardFooter}>
-              <StatusBadge status={bank.status} />
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={busyBankId === bank.bank_id}
-                onClick={e => {
-                  e.stopPropagation()
-                  onToggleStatus(course.course_id, bank)
-                }}
-              >
-                {busyBankId === bank.bank_id
-                  ? 'Updating...'
-                  : bank.status === 'active' ? 'Archive' : 'Activate'}
-              </button>
-            </div>
+      {unassigned.length > 0 && (
+        <div className={styles.offeringGroup}>
+          <h3 className={styles.offeringGroupHeader}>Unassigned</h3>
+          <div className={styles.bankGrid}>
+            {unassigned.map(renderCard)}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+
+      {groups.map(({ offering, banks: groupBanks }) => (
+        <div key={offering.offering_id} className={styles.offeringGroup}>
+          <h3 className={styles.offeringGroupHeader}>
+            Assigned: {formatOfferingLabel(offering)}
+          </h3>
+          <div className={styles.bankGrid}>
+            {groupBanks.map(renderCard)}
+          </div>
+        </div>
+      ))}
 
       {orderedBanks.length > COLLAPSED_VISIBLE_COUNT && (
         <button type="button" className={styles.showMoreBtn} onClick={onToggleExpand}>
@@ -124,6 +203,14 @@ export default function QuestionBanksOverview() {
   const [importOfferingId, setImportOfferingId] = useState('')
   const [importOfferingsError, setImportOfferingsError] = useState('')
 
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [createCourseId, setCreateCourseId] = useState('')
+  const [createOfferingOptions, setCreateOfferingOptions] = useState([])
+  const [createOfferingId, setCreateOfferingId] = useState('')
+  const [createOfferingsError, setCreateOfferingsError] = useState('')
+
+  const [assignModalState, setAssignModalState] = useState(null)
+
   const loadBankGroups = useCallback(async () => {
     try {
       const coursesRes = await fetchCourses()
@@ -132,10 +219,25 @@ export default function QuestionBanksOverview() {
       const groups = await Promise.all(
         activeCourses.map(async course => {
           try {
-            const banksRes = await fetchQuestionBanks(course.course_id)
-            return { course, banks: banksRes.data }
+            const [banksRes, offeringsRes] = await Promise.all([
+              fetchQuestionBanks(course.course_id),
+              fetchCourseOfferings(course.course_id),
+            ])
+            const offerings = offeringsRes.data.filter(o => o.status === 'active')
+            const assignedLists = await Promise.all(
+              offerings.map(offering => fetchOfferingBanks(offering.offering_id).catch(() => []))
+            )
+            const bankOfferingMap = {}
+            offerings.forEach((offering, index) => {
+              assignedLists[index].forEach((assignedBank) => {
+                if (!(assignedBank.bank_id in bankOfferingMap)) {
+                  bankOfferingMap[assignedBank.bank_id] = offering.offering_id
+                }
+              })
+            })
+            return { course, banks: banksRes.data, offerings, bankOfferingMap }
           } catch {
-            return { course, banks: [] }
+            return { course, banks: [], offerings: [], bankOfferingMap: {} }
           }
         })
       )
@@ -164,9 +266,29 @@ export default function QuestionBanksOverview() {
       .catch((err) => setImportOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.')))
   }, [importCourseId])
 
+  useEffect(() => {
+    if (!createCourseId) {
+      setCreateOfferingOptions([])
+      setCreateOfferingId('')
+      return
+    }
+    setCreateOfferingId('')
+    setCreateOfferingsError('')
+    fetchCourseOfferings(createCourseId)
+      .then((res) => setCreateOfferingOptions(res.data.filter(o => o.status === 'active')))
+      .catch((err) => setCreateOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.')))
+  }, [createCourseId])
+
   function handleBankImported () {
     setImportCourseId('')
     setImportOfferingId('')
+    loadBankGroups()
+  }
+
+  function handleBankCreated () {
+    setShowCreateForm(false)
+    setCreateCourseId('')
+    setCreateOfferingId('')
     loadBankGroups()
   }
 
@@ -191,6 +313,46 @@ export default function QuestionBanksOverview() {
       })
       .catch(err => setStatusError(getBackendErrorMessage(err, 'Failed to update status.')))
       .finally(() => setBusyBankId(null))
+  }
+
+  function openAssignModal(course, offerings, bank, mode, currentOfferingId) {
+    setAssignModalState({ course, offerings, bank, mode, currentOfferingId, busy: false, error: '' })
+  }
+
+  function closeAssignModal() {
+    setAssignModalState(null)
+  }
+
+  function handleSelectOffering(newOfferingId) {
+    if (!assignModalState) return
+    const { course, bank, mode, currentOfferingId } = assignModalState
+
+    setAssignModalState(prev => (prev ? { ...prev, busy: true, error: '' } : prev))
+
+    const request = mode === 'switch'
+      ? removeBankFromOffering(currentOfferingId, bank.bank_id).then(() =>
+          assignBankToOffering(newOfferingId, bank.bank_id)
+        )
+      : assignBankToOffering(newOfferingId, bank.bank_id)
+
+    request
+      .then(() => {
+        setCourseGroups(prev =>
+          prev.map(group =>
+            group.course.course_id === course.course_id
+              ? { ...group, bankOfferingMap: { ...group.bankOfferingMap, [bank.bank_id]: newOfferingId } }
+              : group
+          )
+        )
+        setAssignModalState(null)
+      })
+      .catch(err => {
+        setAssignModalState(prev =>
+          prev
+            ? { ...prev, busy: false, error: getBackendErrorMessage(err, 'Failed to update offering assignment.') }
+            : prev
+        )
+      })
   }
 
   function scrollToCourse(courseId) {
@@ -224,7 +386,12 @@ export default function QuestionBanksOverview() {
   }
 
   const filteredGroups = courseGroups
-    .map(({ course, banks }) => ({ course, banks: banks.filter(matchesFilters) }))
+    .map(({ course, banks, offerings, bankOfferingMap }) => ({
+      course,
+      offerings,
+      bankOfferingMap,
+      banks: banks.filter(matchesFilters),
+    }))
     .filter(g => g.banks.length > 0)
 
   const dragEnabled = filter === 'all' && difficultyFilter === 'all' && topicFilter === 'all' && outcomeFilter === 'all'
@@ -242,12 +409,68 @@ export default function QuestionBanksOverview() {
             need, drag a card's handle to reorder it, and click a bank to manage its questions.
           </p>
         </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={() => setShowCreateForm(prev => !prev)}
+          >
+            + New Question Bank
+          </button>
+        </div>
       </div>
 
       {statusError && (
         <p className={styles.error} role="alert">
           {statusError}
         </p>
+      )}
+
+      {showCreateForm && (
+        <div className={styles.createPanel}>
+          <div className={styles.filters}>
+            <select
+              aria-label="New bank course"
+              className={styles.filterBtn}
+              value={createCourseId}
+              onChange={e => setCreateCourseId(e.target.value)}
+              required
+            >
+              <option value="">Choose a course…</option>
+              {importCourseOptions.map(course => (
+                <option key={course.course_id} value={course.course_id}>
+                  {course.course_name} ({course.course_code})
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="New bank course offering (optional)"
+              className={styles.filterBtn}
+              value={createOfferingId}
+              onChange={e => setCreateOfferingId(e.target.value)}
+              disabled={!createCourseId || createOfferingOptions.length === 0}
+            >
+              <option value="">No offering (course only)</option>
+              {createOfferingOptions.map(offering => (
+                <option key={offering.offering_id} value={offering.offering_id}>
+                  {formatOfferingLabel(offering)}
+                </option>
+              ))}
+            </select>
+
+            {createOfferingsError && (
+              <p className={styles.error} role="alert">{createOfferingsError}</p>
+            )}
+          </div>
+
+          <QuestionBankCreateForm
+            courseId={createCourseId}
+            offeringId={createOfferingId}
+            onCreated={handleBankCreated}
+            onCancel={() => setShowCreateForm(false)}
+          />
+        </div>
       )}
 
       <QuestionBankImportPanel
@@ -282,7 +505,7 @@ export default function QuestionBanksOverview() {
               <option value="">No offering (course only)</option>
               {importOfferingOptions.map(offering => (
                 <option key={offering.offering_id} value={offering.offering_id}>
-                  {offering.term} {offering.year} · Section {offering.section}
+                  {formatOfferingLabel(offering)}
                 </option>
               ))}
             </select>
@@ -295,7 +518,7 @@ export default function QuestionBanksOverview() {
       />
 
       {courseGroups.length === 0 && (
-        <p className={styles.empty}>No question banks found. Create one from the Courses page.</p>
+        <p className={styles.empty}>No question banks found. Create one above or from the Courses page.</p>
       )}
 
       {courseGroups.length > 0 && (
@@ -362,11 +585,13 @@ export default function QuestionBanksOverview() {
 
           <div className={styles.overviewLayout}>
             <div className={styles.overviewMain}>
-              {filteredGroups.map(({ course, banks }) => (
+              {filteredGroups.map(({ course, banks, offerings, bankOfferingMap }) => (
                 <CourseBankRow
                   key={course.course_id}
                   course={course}
                   banks={banks}
+                  offerings={offerings}
+                  bankOfferingMap={bankOfferingMap}
                   navigate={navigate}
                   sectionRef={(el) => { sectionRefs.current[course.course_id] = el }}
                   expanded={Boolean(expandedCourses[course.course_id])}
@@ -376,6 +601,7 @@ export default function QuestionBanksOverview() {
                   dragEnabled={dragEnabled}
                   busyBankId={busyBankId}
                   onToggleStatus={handleToggleStatus}
+                  onOpenAssignModal={openAssignModal}
                 />
               ))}
             </div>
@@ -392,35 +618,78 @@ export default function QuestionBanksOverview() {
 
               {indexOpen && (
                 <nav className={styles.indexBody} aria-label="Courses and question banks index">
-                  {filteredGroups.map(({ course, banks }) => (
-                    <div key={course.course_id} className={styles.indexCourse}>
-                      <button
-                        type="button"
-                        className={styles.indexCourseName}
-                        onClick={() => scrollToCourse(course.course_id)}
-                      >
-                        {course.course_name}
-                      </button>
-                      <ul className={styles.indexBankList}>
-                        {banks.map((bank) => (
-                          <li key={bank.bank_id}>
-                            <button
-                              type="button"
-                              className={styles.indexBankLink}
-                              onClick={() => scrollToBank(course.course_id, bank.bank_id)}
-                            >
-                              {bank.bank_name}
-                            </button>
-                          </li>
+                  {filteredGroups.map(({ course, banks, offerings, bankOfferingMap }) => {
+                    const { unassigned, groups } = groupBanksByOffering(banks, offerings, bankOfferingMap)
+                    return (
+                      <div key={course.course_id} className={styles.indexCourse}>
+                        <button
+                          type="button"
+                          className={styles.indexCourseName}
+                          onClick={() => scrollToCourse(course.course_id)}
+                        >
+                          {course.course_name}
+                        </button>
+
+                        {unassigned.length > 0 && (
+                          <div className={styles.indexOffering}>
+                            <span className={styles.indexOfferingName}>Unassigned</span>
+                            <ul className={styles.indexBankList}>
+                              {unassigned.map((bank) => (
+                                <li key={bank.bank_id}>
+                                  <button
+                                    type="button"
+                                    className={styles.indexBankLink}
+                                    onClick={() => scrollToBank(course.course_id, bank.bank_id)}
+                                  >
+                                    {bank.bank_name}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {groups.map(({ offering, banks: groupBanks }) => (
+                          <div key={offering.offering_id} className={styles.indexOffering}>
+                            <span className={styles.indexOfferingName}>{formatOfferingLabel(offering)}</span>
+                            <ul className={styles.indexBankList}>
+                              {groupBanks.map((bank) => (
+                                <li key={bank.bank_id}>
+                                  <button
+                                    type="button"
+                                    className={styles.indexBankLink}
+                                    onClick={() => scrollToBank(course.course_id, bank.bank_id)}
+                                  >
+                                    {bank.bank_name}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         ))}
-                      </ul>
-                    </div>
-                  ))}
+                      </div>
+                    )
+                  })}
                 </nav>
               )}
             </aside>
           </div>
         </>
+      )}
+
+      {assignModalState && (
+        <OfferingAssignModal
+          open
+          mode={assignModalState.mode}
+          bankName={assignModalState.bank.bank_name}
+          offerings={assignModalState.offerings.filter(
+            (offering) => offering.offering_id !== assignModalState.currentOfferingId
+          )}
+          busy={assignModalState.busy}
+          error={assignModalState.error}
+          onSelect={handleSelectOffering}
+          onClose={closeAssignModal}
+        />
       )}
     </div>
   )

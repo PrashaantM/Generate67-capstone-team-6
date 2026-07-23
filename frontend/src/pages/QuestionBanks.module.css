@@ -307,6 +307,47 @@
   gap: 1rem;
 }
 
+.offeringGroup {
+  margin-bottom: 1.5rem;
+}
+
+.offeringGroup:last-child {
+  margin-bottom: 0;
+}
+
+.offeringGroupHeader {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  margin: 0 0 0.6rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border-strong);
+}
+
+.cardFooterActions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.createPanel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.createPanel .form {
+  margin-bottom: 0;
+}
+
 .showMoreBtn {
   display: block;
   margin: 0.75rem auto 0;
@@ -400,6 +441,21 @@
 
 .indexCourseName:hover {
   color: var(--primary);
+}
+
+.indexOffering {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-left: 0.5rem;
+}
+
+.indexOfferingName {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
 }
 
 .indexBankList {

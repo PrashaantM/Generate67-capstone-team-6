@@ -6,16 +6,28 @@ import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBanksOverview from '../pages/QuestionBanksOverview'
-import { fetchCourses } from '../api/courses'
-import { fetchQuestionBanks, updateBankStatus } from '../api/question_bank'
+import { fetchCourses, fetchCourseOfferings } from '../api/courses'
+import {
+  fetchQuestionBanks,
+  updateBankStatus,
+  fetchOfferingBanks,
+  assignBankToOffering,
+  removeBankFromOffering,
+  createQuestionBank,
+} from '../api/question_bank'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
+  fetchCourseOfferings: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
   updateBankStatus: vi.fn(),
+  fetchOfferingBanks: vi.fn(),
+  assignBankToOffering: vi.fn(),
+  removeBankFromOffering: vi.fn(),
+  createQuestionBank: vi.fn(),
 }))
 
 const COURSES = [
@@ -64,6 +76,11 @@ beforeEach(() => {
     Promise.resolve({ data: courseId === 1 ? BANKS_1 : BANKS_2 })
   )
   updateBankStatus.mockResolvedValue({ data: {} })
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
+  fetchOfferingBanks.mockResolvedValue([])
+  assignBankToOffering.mockResolvedValue({})
+  removeBankFromOffering.mockResolvedValue({})
+  createQuestionBank.mockResolvedValue({ data: {} })
 })
 
 describe('QuestionBanksOverview', () => {
@@ -182,5 +199,174 @@ describe('QuestionBanksOverview', () => {
     expect(
       await screen.findByText('Cannot archive a bank used by a finalized exam.')
     ).toBeInTheDocument()
+  })
+})
+
+describe('QuestionBanksOverview offering grouping', () => {
+  const OFFERING_FALL = { offering_id: 100, term: 'Fall', year: 2026, section: 'A', status: 'active' }
+
+  beforeEach(() => {
+    fetchCourseOfferings.mockImplementation((courseId) =>
+      Promise.resolve({ data: Number(courseId) === 1 ? [OFFERING_FALL] : [] })
+    )
+    fetchOfferingBanks.mockImplementation((offeringId) =>
+      Promise.resolve(Number(offeringId) === 100 ? [BANKS_1[0]] : [])
+    )
+  })
+
+  it('groups banks into Unassigned and per-offering sub-sections with headings', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const course1Section = screen.getByRole('heading', { name: /Capstone Project/ }).closest('div')
+    const assignedHeading = within(course1Section).getByRole(
+      'heading', { name: 'Assigned: Fall 2026 · Section A' }
+    )
+    expect(assignedHeading).toBeInTheDocument()
+    expect(within(course1Section).getByRole('heading', { name: 'Unassigned' })).toBeInTheDocument()
+
+    // Midterm Bank (assigned) is under the offering heading, not Unassigned.
+    expect(within(assignedHeading.closest('div')).getByText('Midterm Bank')).toBeInTheDocument()
+  })
+
+  it('shows "Assign to Offering" on unassigned cards and "Switch Offering" on assigned cards', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    expect(within(midtermCard).getByRole('button', { name: 'Switch Offering' })).toBeInTheDocument()
+
+    const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
+    expect(within(finalCard).getByRole('button', { name: 'Assign to Offering' })).toBeInTheDocument()
+  })
+
+  it('assigns an unassigned bank to an offering via the picker modal', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Final Bank')
+
+    const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(finalCard).getByRole('button', { name: 'Assign to Offering' }))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Fall 2026 · Section A' }))
+
+    await waitFor(() => {
+      expect(assignBankToOffering).toHaveBeenCalledWith(100, 11)
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('switches an assigned bank to a different offering, offering only other offerings as targets', async () => {
+    const user = userEvent.setup()
+    const OFFERING_WINTER = { offering_id: 200, term: 'Winter', year: 2027, section: 'B', status: 'active' }
+    fetchCourseOfferings.mockImplementation((courseId) =>
+      Promise.resolve({ data: Number(courseId) === 1 ? [OFFERING_FALL, OFFERING_WINTER] : [] })
+    )
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(midtermCard).getByRole('button', { name: 'Switch Offering' }))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Winter 2027 · Section B' }))
+
+    await waitFor(() => {
+      expect(removeBankFromOffering).toHaveBeenCalledWith(100, 10)
+      expect(assignBankToOffering).toHaveBeenCalledWith(200, 10)
+    })
+  })
+
+  it('shows a backend error inside the modal when assignment fails, without closing it', async () => {
+    const user = userEvent.setup()
+    assignBankToOffering.mockRejectedValue({
+      response: { data: { detail: 'Question bank is already assigned to this offering' } },
+    })
+    renderPage()
+    await screen.findAllByText('Final Bank')
+
+    const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(finalCard).getByRole('button', { name: 'Assign to Offering' }))
+    await user.click(await screen.findByRole('button', { name: 'Fall 2026 · Section A' }))
+
+    expect(
+      await screen.findByText('Question bank is already assigned to this offering')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('updates the Course > Offering > Bank index tree to match the grouping', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const index = getIndex()
+    expect(within(index).getAllByText('Unassigned').length).toBe(2) // one per course
+    expect(within(index).getByText('Fall 2026 · Section A')).toBeInTheDocument()
+    expect(within(index).getByRole('button', { name: 'Midterm Bank' })).toBeInTheDocument()
+    expect(within(index).getByRole('button', { name: 'Final Bank' })).toBeInTheDocument()
+  })
+})
+
+describe('QuestionBanksOverview manual bank creation', () => {
+  it('toggles the create form and creates a bank for the chosen course', async () => {
+    const user = userEvent.setup()
+    createQuestionBank.mockResolvedValue({
+      data: { bank_id: 99, bank_name: 'New Bank', course_id: 1, status: 'active' },
+    })
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(screen.queryByPlaceholderText('Bank Name')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+
+    await user.selectOptions(screen.getByLabelText('New bank course'), '1')
+    await user.type(screen.getByPlaceholderText('Bank Name'), 'New Bank')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createQuestionBank).toHaveBeenCalledWith({
+        course_id: 1,
+        bank_name: 'New Bank',
+        description: '',
+      })
+    })
+
+    // Form closes and the whole list reloads after a successful create.
+    await waitFor(() => expect(screen.queryByPlaceholderText('Bank Name')).not.toBeInTheDocument())
+    expect(fetchQuestionBanks.mock.calls.length).toBeGreaterThan(2)
+  })
+
+  it('includes the offering_id when a course offering is selected for the new bank', async () => {
+    const user = userEvent.setup()
+    const OFFERING_FALL = { offering_id: 100, term: 'Fall', year: 2026, section: 'A', status: 'active' }
+    fetchCourseOfferings.mockImplementation((courseId) =>
+      Promise.resolve({ data: Number(courseId) === 1 ? [OFFERING_FALL] : [] })
+    )
+    createQuestionBank.mockResolvedValue({
+      data: { bank_id: 99, bank_name: 'New Bank', course_id: 1, status: 'active' },
+    })
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    await user.selectOptions(screen.getByLabelText('New bank course'), '1')
+    await user.selectOptions(
+      await screen.findByLabelText('New bank course offering (optional)'),
+      '100'
+    )
+    await user.type(screen.getByPlaceholderText('Bank Name'), 'New Bank')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createQuestionBank).toHaveBeenCalledWith({
+        course_id: 1,
+        bank_name: 'New Bank',
+        description: '',
+        offering_id: 100,
+      })
+    })
   })
 })
