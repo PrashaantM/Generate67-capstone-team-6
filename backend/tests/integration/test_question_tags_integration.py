@@ -43,7 +43,8 @@ def question_in_bank(db_connection):
         bank_id = cursor.fetchone()[0]
 
         cursor.execute(
-            "INSERT INTO question (question_text, status) VALUES (%s, 'active') RETURNING question_id",
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'active') RETURNING question_id",
             ("Tagged question",),
         )
         question_id = cursor.fetchone()[0]

@@ -42,7 +42,8 @@ def bank_with_mixed_questions(db_connection):
 
         for i in range(3):
             cursor.execute(
-                "INSERT INTO question (question_text, status) VALUES (%s, 'active') RETURNING question_id",
+                "INSERT INTO question (question_text, difficulty, status) "
+                "VALUES (%s, 'easy', 'active') RETURNING question_id",
                 (f"Active question {i + 1}",),
             )
             qid = cursor.fetchone()[0]
@@ -53,7 +54,8 @@ def bank_with_mixed_questions(db_connection):
             )
 
         cursor.execute(
-            "INSERT INTO question (question_text, status) VALUES (%s, 'archived') RETURNING question_id",
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'archived') RETURNING question_id",
             ("Archived question",),
         )
         archived_qid = cursor.fetchone()[0]
