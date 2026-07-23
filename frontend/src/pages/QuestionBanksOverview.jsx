@@ -198,25 +198,27 @@ function CourseBankRow({
         {course.course_name} <span>({course.course_code})</span>
       </h2>
 
-      {unassigned.length > 0 && (
-        <div className={styles.offeringGroup}>
-          <h3 className={styles.offeringGroupHeader}>Unassigned</h3>
-          <div className={styles.bankGrid}>
-            {unassigned.map(renderCard)}
+      <div className={styles.offeringColumns}>
+        {unassigned.length > 0 && (
+          <div className={styles.offeringGroup}>
+            <h3 className={styles.offeringGroupHeader}>Unassigned</h3>
+            <div className={styles.bankGrid}>
+              {unassigned.map(renderCard)}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {groups.map(({ offering, banks: groupBanks }) => (
-        <div key={offering.offering_id} className={styles.offeringGroup}>
-          <h3 className={styles.offeringGroupHeader}>
-            Assigned: {formatOfferingLabel(offering)}
-          </h3>
-          <div className={styles.bankGrid}>
-            {groupBanks.map(renderCard)}
+        {groups.map(({ offering, banks: groupBanks }) => (
+          <div key={offering.offering_id} className={styles.offeringGroup}>
+            <h3 className={styles.offeringGroupHeader}>
+              Assigned: {formatOfferingLabel(offering)}
+            </h3>
+            <div className={styles.bankGrid}>
+              {groupBanks.map(renderCard)}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
 
       {orderedBanks.length > COLLAPSED_VISIBLE_COUNT && (
         <button type="button" className={styles.showMoreBtn} onClick={onToggleExpand}>

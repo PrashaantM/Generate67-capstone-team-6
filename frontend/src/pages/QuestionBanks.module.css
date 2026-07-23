@@ -332,12 +332,33 @@
   }
 }
 
-.offeringGroup {
-  margin-bottom: 1.5rem;
+/*
+ * Unassigned / Assigned-<offering> sub-sections stack vertically on narrow
+ * viewports, and sit side by side as columns from the md breakpoint up.
+ * Each column keeps its own horizontally-scrolling card row (see .bankGrid
+ * below), so a column with more cards than fits just scrolls independently.
+ */
+.offeringColumns {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
 }
 
-.offeringGroup:last-child {
+@media (min-width: 768px) {
+  .offeringColumns {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .offeringColumns > .offeringGroup {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.offeringGroup {
   margin-bottom: 0;
+  min-width: 0;
 }
 
 .offeringGroupHeader {
