@@ -1,4 +1,4 @@
-const REQUIRED_COLUMNS = ['prompt', 'option_a', 'option_b', 'correct']
+const REQUIRED_COLUMNS = ['prompt', 'option_a', 'option_b', 'correct', 'difficulty']
 const OPTION_COLUMNS = Array.from({ length: 26 }, (_, i) => `option_${String.fromCharCode(97 + i)}`)
 const DIFFICULTIES = ['easy', 'medium', 'hard']
 const STATUSES = ['draft', 'active', 'archived']
@@ -179,7 +179,9 @@ export function validateQuestionRows (rows, headers) {
     }
 
     const difficulty = String(normalizedRow.difficulty ?? '').trim().toLowerCase()
-    if (difficulty && !DIFFICULTIES.includes(difficulty)) {
+    if (!difficulty) {
+      errors.push('Missing required field: difficulty')
+    } else if (!DIFFICULTIES.includes(difficulty)) {
       errors.push('difficulty must be easy, medium, or hard')
     }
 
