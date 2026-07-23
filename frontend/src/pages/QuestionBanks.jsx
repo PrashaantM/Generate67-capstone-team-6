@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { NavLink, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   fetchQuestionBanks,
-  createQuestionBank,
   updateBankStatus,
   deleteQuestionBank,
   updateQuestionBank,
@@ -14,6 +13,7 @@ import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
+import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
@@ -33,7 +33,6 @@ export default function QuestionBanks() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ bank_name: '', description: '' })
   const [filter, setFilter] = useState('all')
   const [difficultyFilter, setDifficultyFilter] = useState('all')
   const [topicFilter, setTopicFilter] = useState('all')
@@ -41,9 +40,7 @@ export default function QuestionBanks() {
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [editingBank, setEditingBank] = useState(null)
   const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
-  const [formError, setFormError] = useState('')
   const [editFormError, setEditFormError] = useState('')
-  const [creating, setCreating] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busyBankId, setBusyBankId] = useState(null)
@@ -136,28 +133,12 @@ export default function QuestionBanks() {
       .finally(() => setAssigningBankId(null))
   }
 
-  function handleSubmit(e) {
-    e.preventDefault()
-    const trimmed = form.bank_name.trim()
-    if (!trimmed) { setFormError('Bank name cannot be blank.'); return }
-    setFormError('')
-    setCreating(true)
-    createQuestionBank({
-      course_id: Number(courseId),
-      ...form,
-      bank_name: trimmed,
-      ...(offeringId ? { offering_id: Number(offeringId) } : {}),
-    })
-      .then(res => {
-        setBanks(prev => [...prev, res.data])
-        setShowForm(false)
-        setForm({ bank_name: '', description: '' })
-        if (offeringId) {
-          setAssignedBankIds(prev => new Set(prev).add(res.data.bank_id))
-        }
-      })
-      .catch(err => setFormError(getErrorMessage(err, 'Failed to create question bank.')))
-      .finally(() => setCreating(false))
+  function handleBankCreated(bank) {
+    setBanks(prev => [...prev, bank])
+    setShowForm(false)
+    if (offeringId) {
+      setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
+    }
   }
 
   function handleEdit(e, bank) {
@@ -286,28 +267,12 @@ export default function QuestionBanks() {
       )}
 
       {!loading && showForm && (
-        <div className={styles.form}>
-          <form onSubmit={handleSubmit}>
-            <input
-              placeholder="Bank Name"
-              value={form.bank_name}
-              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
-              required
-            />
-            <input
-              placeholder="Description (optional)"
-              value={form.description}
-              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
-            />
-            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
-            <div className={styles.formActions}>
-              <button type="submit" className={styles.primary} disabled={creating}>
-                {creating ? 'Creating...' : 'Create'}
-              </button>
-              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
-            </div>
-          </form>
-        </div>
+        <QuestionBankCreateForm
+          courseId={courseId}
+          offeringId={offeringId}
+          onCreated={handleBankCreated}
+          onCancel={() => setShowForm(false)}
+        />
       )}
 
       {!courseArchived && (
