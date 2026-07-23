@@ -342,7 +342,9 @@ export default function QuestionBankImportPanel ({
               <strong>{importResult.skipped.length} question(s) skipped:</strong>
               <ul className={styles.errorList}>
                 {importResult.skipped.map((skip) => (
-                  <li key={`${skip.row}-${skip.message}`}>Line {skip.row}: {skip.message}</li>
+                  <li key={`${skip.question_number}-${skip.message}`}>
+                    Question {skip.question_number} (line {skip.row}): {skip.message}
+                  </li>
                 ))}
               </ul>
             </div>

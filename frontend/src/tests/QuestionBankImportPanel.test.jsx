@@ -102,7 +102,7 @@ describe('QuestionBankImportPanel', () => {
       bank_id: 5,
       bank_name: 'my bank',
       question_count: 1,
-      skipped: [{ row: 6, message: 'Incomplete AIKEN question. Missing ANSWER line?' }],
+      skipped: [{ question_number: 2, row: 6, message: 'Incomplete AIKEN question. Missing ANSWER line?' }],
     })
 
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
@@ -133,12 +133,12 @@ describe('QuestionBankImportPanel', () => {
     expect(screen.queryByText('Skip invalid questions?')).not.toBeInTheDocument()
   })
 
-  it('after a partial import, lists every skipped question by line number and stays visible until dismissed', async () => {
+  it('after a partial import, lists every skipped question by its position in the file (not the bank) and stays visible until dismissed', async () => {
     importQuestionBank.mockResolvedValue({
       bank_id: 5,
       bank_name: 'my bank',
       question_count: 1,
-      skipped: [{ row: 6, message: 'Incomplete AIKEN question. Missing ANSWER line?' }],
+      skipped: [{ question_number: 2, row: 6, message: 'Incomplete AIKEN question. Missing ANSWER line?' }],
     })
 
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
@@ -149,7 +149,10 @@ describe('QuestionBankImportPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
     await screen.findByText('1 question(s) skipped:')
-    expect(screen.getByText(/Line 6:/)).toBeInTheDocument()
+    // question_number (2) is this block's position among ALL blocks located in
+    // the file, not its position in the (much shorter) skipped list or in the
+    // resulting bank — that's the whole point of surfacing it separately.
+    expect(screen.getByText(/Question 2 \(line 6\):/)).toBeInTheDocument()
 
     // Stays visible — selecting no new file yet, the result panel remains.
     expect(screen.getByText(/Created "my bank" with 1 question/)).toBeInTheDocument()
