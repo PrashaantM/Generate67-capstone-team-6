@@ -315,7 +315,7 @@
 }
 
 .bankGrid > .bankCard {
-  flex: 1 1 260px;
+  flex: 1 1 280px;
   min-width: 0;
   max-width: 100%;
 }
@@ -328,7 +328,7 @@
   }
 
   .bankGrid > .bankCard {
-    flex: 0 0 300px;
+    flex: 0 0 320px;
   }
 }
 
@@ -372,18 +372,18 @@
   border-left: 3px solid var(--border-strong);
 }
 
-/* Assign/Switch + Archive must always sit side-by-side, never stack. */
+/* Assign/Switch, Unassign, and Archive must always sit side-by-side, never stack. */
 .cardFooterActions {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0.35rem;
+  gap: 0.3rem;
   justify-content: flex-end;
   min-width: 0;
 }
 
 .cardFooterActions .secondary {
-  padding: 0.4rem 0.55rem;
-  font-size: 0.75rem;
+  padding: 0.35rem 0.45rem;
+  font-size: 0.72rem;
   white-space: nowrap;
   flex: 0 1 auto;
   min-width: 0;
@@ -578,6 +578,17 @@
   font-size: 0.8rem;
   color: var(--text-2);
   margin-bottom: 0.75rem;
+}
+
+/* Overview page bank cards: Status badge and action buttons must always
+   stay on one line, never wrap under each other, even at the card's
+   narrowest fixed width. */
+.bankCardFooter {
+  flex-wrap: nowrap;
+}
+
+.bankCardFooter > span {
+  flex-shrink: 0;
 }
 
 .cardFooter {

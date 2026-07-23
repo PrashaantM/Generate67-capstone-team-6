@@ -133,18 +133,6 @@ describe('QuestionBanksOverview', () => {
     expect(screen.getByText('Course 1')).toBeInTheDocument()
   })
 
-  it('disables drag-to-reorder while a filter is active', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findAllByText('Midterm Bank')
-
-    expect(screen.getAllByLabelText('Drag to reorder').length).toBeGreaterThan(0)
-
-    await user.click(screen.getByRole('button', { name: 'Active' }))
-
-    expect(screen.queryAllByLabelText('Drag to reorder')).toHaveLength(0)
-  })
-
   it('archives an active bank from its card without navigating to it', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -229,15 +217,59 @@ describe('QuestionBanksOverview offering grouping', () => {
     expect(within(assignedHeading.closest('div')).getByText('Midterm Bank')).toBeInTheDocument()
   })
 
-  it('shows "Assign to Offering" on unassigned cards and "Switch Offering" on assigned cards', async () => {
+  it('shows "Assign" on unassigned cards and "Switch" on assigned cards', async () => {
     renderPage()
     await screen.findAllByText('Midterm Bank')
 
     const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
-    expect(within(midtermCard).getByRole('button', { name: 'Switch Offering' })).toBeInTheDocument()
+    expect(within(midtermCard).getByRole('button', { name: 'Switch' })).toBeInTheDocument()
 
     const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
-    expect(within(finalCard).getByRole('button', { name: 'Assign to Offering' })).toBeInTheDocument()
+    expect(within(finalCard).getByRole('button', { name: 'Assign' })).toBeInTheDocument()
+  })
+
+  it('shows an Unassign button only on assigned cards, not on unassigned ones', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    expect(within(midtermCard).getByRole('button', { name: 'Unassign' })).toBeInTheDocument()
+
+    const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
+    expect(within(finalCard).queryByRole('button', { name: 'Unassign' })).not.toBeInTheDocument()
+  })
+
+  it('unassigns a bank from its offering and moves it into the Unassigned section', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(midtermCard).getByRole('button', { name: 'Unassign' }))
+
+    await waitFor(() => {
+      expect(removeBankFromOffering).toHaveBeenCalledWith(100, 10)
+    })
+
+    const course1Section = screen.getByRole('heading', { name: /Capstone Project/ }).closest('div')
+    const unassignedHeading = await within(course1Section).findByRole('heading', { name: 'Unassigned' })
+    expect(within(unassignedHeading.closest('div')).getByText('Midterm Bank')).toBeInTheDocument()
+  })
+
+  it('shows a backend error banner when unassigning fails', async () => {
+    const user = userEvent.setup()
+    removeBankFromOffering.mockRejectedValue({
+      response: { data: { detail: 'Cannot unassign a bank used by a finalized exam.' } },
+    })
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(midtermCard).getByRole('button', { name: 'Unassign' }))
+
+    expect(
+      await screen.findByText('Cannot unassign a bank used by a finalized exam.')
+    ).toBeInTheDocument()
   })
 
   it('assigns an unassigned bank to an offering via the picker modal', async () => {
@@ -246,7 +278,7 @@ describe('QuestionBanksOverview offering grouping', () => {
     await screen.findAllByText('Final Bank')
 
     const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
-    await user.click(within(finalCard).getByRole('button', { name: 'Assign to Offering' }))
+    await user.click(within(finalCard).getByRole('button', { name: 'Assign' }))
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Fall 2026 · Section A' }))
@@ -267,7 +299,7 @@ describe('QuestionBanksOverview offering grouping', () => {
     await screen.findAllByText('Midterm Bank')
 
     const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
-    await user.click(within(midtermCard).getByRole('button', { name: 'Switch Offering' }))
+    await user.click(within(midtermCard).getByRole('button', { name: 'Switch' }))
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
@@ -289,7 +321,7 @@ describe('QuestionBanksOverview offering grouping', () => {
     await screen.findAllByText('Final Bank')
 
     const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
-    await user.click(within(finalCard).getByRole('button', { name: 'Assign to Offering' }))
+    await user.click(within(finalCard).getByRole('button', { name: 'Assign' }))
     await user.click(await screen.findByRole('button', { name: 'Fall 2026 · Section A' }))
 
     expect(
@@ -304,7 +336,7 @@ describe('QuestionBanksOverview offering grouping', () => {
     await screen.findAllByText('Quiz Bank') // course 2 has zero offerings mocked
 
     const quizCard = screen.getAllByText('Quiz Bank')[0].closest('div[id^="bank-card-"]')
-    await user.click(within(quizCard).getByRole('button', { name: 'Assign to Offering' }))
+    await user.click(within(quizCard).getByRole('button', { name: 'Assign' }))
 
     expect(
       await within(quizCard).findByText('No active offerings for this course yet.')

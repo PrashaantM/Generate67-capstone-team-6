@@ -14,8 +14,6 @@ import StatusBadge from '../components/common/StatusBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
-import useDragReorder from '../hooks/useDragReorder'
-import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import styles from './QuestionBanks.module.css'
 
 const COLLAPSED_VISIBLE_COUNT = 4
@@ -49,13 +47,10 @@ function BankCard({
   assignedOfferingId,
   courseId,
   navigate,
-  dragEnabled,
-  draggedId,
-  dropProps,
-  handleProps,
   busyBankId,
   onToggleStatus,
   onOpenAssignModal,
+  onUnassign,
 }) {
   const [inlineError, setInlineError] = useState('')
   const archived = bank.status === 'archived'
@@ -80,47 +75,49 @@ function BankCard({
     <div
       key={bank.bank_id}
       id={`bank-card-${bank.bank_id}`}
-      className={`${styles.bankCard} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
+      className={styles.bankCard}
       onClick={() =>
         navigate(`/banks/${bank.bank_id}?courseId=${courseId}`, {
           state: { bankName: bank.bank_name },
         })
       }
-      {...(dragEnabled ? dropProps(bank) : {})}
     >
-      {dragEnabled && (
-        <span
-          className={styles.dragHandle}
-          title="Drag to reorder"
-          aria-label="Drag to reorder"
-          onClick={e => e.stopPropagation()}
-          {...handleProps(bank)}
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-            <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-            <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-          </svg>
-        </span>
-      )}
       <div className={styles.cardTitle}>{bank.bank_name}</div>
       {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
       {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
       <div className={styles.cardMeta}>
         {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
       </div>
-      <div className={styles.cardFooter}>
+      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
         <StatusBadge status={bank.status} />
         <div className={styles.cardFooterActions}>
           <button
             type="button"
             className={styles.secondary}
             disabled={busyBankId === bank.bank_id || archived}
-            title={archived ? 'Archived banks cannot be assigned' : undefined}
+            title={
+              archived
+                ? 'Archived banks cannot be assigned'
+                : mode === 'assign' ? 'Assign to an offering' : 'Switch to a different offering'
+            }
             onClick={handleAssignClick}
           >
-            {mode === 'assign' ? 'Assign to Offering' : 'Switch Offering'}
+            {mode === 'assign' ? 'Assign' : 'Switch'}
           </button>
+          {mode === 'switch' && (
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busyBankId === bank.bank_id}
+              title="Remove from this offering"
+              onClick={e => {
+                e.stopPropagation()
+                onUnassign(course, bank, assignedOfferingId)
+              }}
+            >
+              Unassign
+            </button>
+          )}
           <button
             type="button"
             className={styles.secondary}
@@ -153,21 +150,13 @@ function CourseBankRow({
   navigate,
   expanded,
   onToggleExpand,
-  dragEnabled,
   busyBankId,
   onToggleStatus,
   onOpenAssignModal,
+  onUnassign,
 }) {
-  const orderKey = `course-${course.course_id}`
-  const [order, setOrder] = useState(() => loadOrder(orderKey))
-  const orderedBanks = applyOrder(banks, order)
-  const visibleBanks = expanded ? orderedBanks : orderedBanks.slice(0, COLLAPSED_VISIBLE_COUNT)
-  const hiddenCount = orderedBanks.length - visibleBanks.length
-
-  const { handleProps, dropProps, draggedId } = useDragReorder(orderedBanks, 'bank_id', (nextIds) => {
-    setOrder(nextIds)
-    saveOrder(orderKey, nextIds)
-  })
+  const visibleBanks = expanded ? banks : banks.slice(0, COLLAPSED_VISIBLE_COUNT)
+  const hiddenCount = banks.length - visibleBanks.length
 
   const { unassigned, groups } = groupBanksByOffering(visibleBanks, offerings, bankOfferingMap)
 
@@ -181,13 +170,10 @@ function CourseBankRow({
         assignedOfferingId={bankOfferingMap[bank.bank_id] ?? null}
         courseId={course.course_id}
         navigate={navigate}
-        dragEnabled={dragEnabled}
-        draggedId={draggedId}
-        dropProps={dropProps}
-        handleProps={handleProps}
         busyBankId={busyBankId}
         onToggleStatus={onToggleStatus}
         onOpenAssignModal={onOpenAssignModal}
+        onUnassign={onUnassign}
       />
     )
   }
@@ -220,7 +206,7 @@ function CourseBankRow({
         ))}
       </div>
 
-      {orderedBanks.length > COLLAPSED_VISIBLE_COUNT && (
+      {banks.length > COLLAPSED_VISIBLE_COUNT && (
         <button type="button" className={styles.showMoreBtn} onClick={onToggleExpand}>
           {expanded ? 'Show fewer banks ^' : `Show ${hiddenCount} more bank${hiddenCount === 1 ? '' : 's'} v`}
         </button>
@@ -363,6 +349,24 @@ export default function QuestionBanksOverview() {
       .finally(() => setBusyBankId(null))
   }
 
+  function handleUnassign(course, bank, currentOfferingId) {
+    setBusyBankId(bank.bank_id)
+    setStatusError('')
+    removeBankFromOffering(currentOfferingId, bank.bank_id)
+      .then(() => {
+        setCourseGroups(prev =>
+          prev.map(group => {
+            if (group.course.course_id !== course.course_id) return group
+            const nextBankOfferingMap = { ...group.bankOfferingMap }
+            delete nextBankOfferingMap[bank.bank_id]
+            return { ...group, bankOfferingMap: nextBankOfferingMap }
+          })
+        )
+      })
+      .catch(err => setStatusError(getBackendErrorMessage(err, 'Failed to unassign bank from offering.')))
+      .finally(() => setBusyBankId(null))
+  }
+
   function openAssignModal(course, offerings, bank, mode, currentOfferingId) {
     setAssignModalState({ course, offerings, bank, mode, currentOfferingId, busy: false, error: '' })
   }
@@ -441,8 +445,6 @@ export default function QuestionBanksOverview() {
       banks: banks.filter(matchesFilters),
     }))
     .filter(g => g.banks.length > 0)
-
-  const dragEnabled = filter === 'all' && difficultyFilter === 'all' && topicFilter === 'all' && outcomeFilter === 'all'
 
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
   if (error) return <p style={{ padding: '2rem', color: 'var(--red)' }}>{error}</p>
@@ -646,10 +648,10 @@ export default function QuestionBanksOverview() {
                   onToggleExpand={() =>
                     setExpandedCourses(prev => ({ ...prev, [course.course_id]: !prev[course.course_id] }))
                   }
-                  dragEnabled={dragEnabled}
                   busyBankId={busyBankId}
                   onToggleStatus={handleToggleStatus}
                   onOpenAssignModal={openAssignModal}
+                  onUnassign={handleUnassign}
                 />
               ))}
             </div>
