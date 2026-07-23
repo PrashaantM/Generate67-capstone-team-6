@@ -264,7 +264,8 @@
   white-space: nowrap;
 }
 
-.bankNameField input {
+.bankNameField input,
+.bankNameField select {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 0.5rem 0.7rem;

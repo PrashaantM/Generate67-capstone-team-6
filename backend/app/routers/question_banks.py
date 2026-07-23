@@ -463,6 +463,7 @@ async def import_question_bank(
     file: UploadFile = File(...),
     course_id: int = Form(...),
     bank_name: str = Form(...),
+    difficulty: Literal["easy", "medium", "hard"] = Form(...),
     offering_id: Optional[int] = Form(default=None),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
@@ -487,7 +488,7 @@ async def import_question_bank(
     filename = (file.filename or "").lower()
 
     if filename.endswith(".txt") or filename.endswith(".aiken"):
-        blocks, file_errors = parse_question_aiken(content)
+        blocks, file_errors = parse_question_aiken(content, difficulty)
     else:
         blocks = []
         file_errors = [

@@ -31,6 +31,7 @@ export default function QuestionBankImportPanel ({
   const [preview, setPreview] = useState(null)
   const [bankName, setBankName] = useState('')
   const [bankNameTouched, setBankNameTouched] = useState(false)
+  const [difficulty, setDifficulty] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
@@ -41,6 +42,7 @@ export default function QuestionBankImportPanel ({
     setPreview(null)
     setBankName('')
     setBankNameTouched(false)
+    setDifficulty('')
     setSubmitError('')
   }
 
@@ -84,6 +86,7 @@ export default function QuestionBankImportPanel ({
     hasPreview &&
     validQuestions.length > 0 &&
     Boolean(trimmedBankName) &&
+    Boolean(difficulty) &&
     Boolean(courseId)
 
   async function performImport () {
@@ -94,6 +97,7 @@ export default function QuestionBankImportPanel ({
       const result = await importQuestionBank(file, {
         courseId,
         bankName: trimmedBankName,
+        difficulty,
         offeringId: offeringId || undefined,
       })
       setImportResult({
@@ -224,6 +228,20 @@ export default function QuestionBankImportPanel ({
                     required
                     disabled={submitting}
                   />
+                </label>
+                <label className={styles.bankNameField}>
+                  Difficulty (applied to every imported question)
+                  <select
+                    value={difficulty}
+                    onChange={(event) => setDifficulty(event.target.value)}
+                    required
+                    disabled={submitting}
+                  >
+                    <option value="" disabled>Select difficulty</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
                 </label>
                 <div className={styles.fieldErrorSlot} aria-live="polite">
                   {submitError && (

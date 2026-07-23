@@ -37,11 +37,12 @@ export function removeBankFromOffering(offeringId, bankId) {
   return client.delete(`/offerings/${offeringId}/banks/${bankId}`)
 }
 
-export function importQuestionBank(file, { courseId, bankName, offeringId }) {
+export function importQuestionBank(file, { courseId, bankName, difficulty, offeringId }) {
   const form = new FormData()
   form.append('file', file)
   form.append('course_id', courseId)
   form.append('bank_name', bankName)
+  form.append('difficulty', difficulty)
   if (offeringId) form.append('offering_id', offeringId)
   return client.post('/banks/import', form).then((res) => res.data)
 }

@@ -24,7 +24,7 @@ only the invalid ones. The only case where nothing is returned for the whole
 file is when no question block could be located at all.
 """
 import re
-from typing import NamedTuple, Optional
+from typing import Literal, NamedTuple, Optional
 
 from pydantic import ValidationError
 from app.schemas.questions import (
@@ -50,7 +50,10 @@ class AikenBlock(NamedTuple):
     issues: list[str]
 
 
-def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
+def _finalize_block(
+    block_lines: list[tuple[int, str]],
+    difficulty: Literal["easy", "medium", "hard"],
+) -> AikenBlock:
     first_row, question_text = block_lines[0]
     issues: list[str] = []
     options: list[tuple[str, str]] = []
@@ -112,7 +115,7 @@ def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
 
     payload_data = {
         "question_text": question_text.strip(),
-        "difficulty": None,
+        "difficulty": difficulty,
         "topic": None,
         "learning_outcome": None,
         "status": "active",
@@ -139,8 +142,16 @@ def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
 
 def parse_question_aiken(
     content: bytes,
+    difficulty: Literal["easy", "medium", "hard"],
 ) -> tuple[list[AikenBlock], list[QuestionImportRowError]]:
     """Returns (blocks, file_errors).
+
+    AIKEN has no per-question difficulty field, so the caller collects one
+    difficulty for the whole import batch and every parsed question gets
+    that same value written onto its own `difficulty` field individually
+    (not stored once at the batch level) -- this keeps the data per-question
+    from day one, so a future per-row difficulty picker only needs a UI
+    change, not a storage change.
 
     file_errors is only non-empty for whole-file problems (not valid UTF-8,
     empty, or no question block could be located at all) — in every other
@@ -173,5 +184,5 @@ def parse_question_aiken(
     if not raw_blocks:
         return [], [QuestionImportRowError(row=1, message="AIKEN file has no question rows")]
 
-    blocks = [_finalize_block(block_lines) for block_lines in raw_blocks]
+    blocks = [_finalize_block(block_lines, difficulty) for block_lines in raw_blocks]
     return blocks, []

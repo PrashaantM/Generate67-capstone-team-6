@@ -41,6 +41,10 @@ async function selectFile (content, name) {
   await screen.findByText(/questions? detected/)
 }
 
+function selectDifficulty (value = 'medium') {
+  fireEvent.change(screen.getByLabelText(/Difficulty/i), { target: { value } })
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -61,6 +65,7 @@ describe('QuestionBankImportPanel', () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
     await selectFile(ONE_VALID_ONE_INVALID)
+    selectDifficulty()
 
     const submit = screen.getByRole('button', { name: 'Import 1 of 2 Questions' })
     expect(submit).not.toBeDisabled()
@@ -90,6 +95,7 @@ describe('QuestionBankImportPanel', () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
     await selectFile(ONE_VALID_ONE_INVALID)
+    selectDifficulty()
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
 
     await screen.findByText('Skip invalid questions?')
@@ -108,6 +114,7 @@ describe('QuestionBankImportPanel', () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
     await selectFile(ONE_VALID_ONE_INVALID)
+    selectDifficulty()
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
     await screen.findByText('Skip invalid questions?')
 
@@ -127,6 +134,7 @@ describe('QuestionBankImportPanel', () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
     await selectFile(VALID_TWO_QUESTIONS)
+    selectDifficulty()
     fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
 
     await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
@@ -144,6 +152,7 @@ describe('QuestionBankImportPanel', () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
     await selectFile(ONE_VALID_ONE_INVALID)
+    selectDifficulty()
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
     await screen.findByText('Skip invalid questions?')
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
@@ -159,6 +168,33 @@ describe('QuestionBankImportPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss import result' }))
     expect(screen.queryByText('1 question(s) skipped:')).not.toBeInTheDocument()
+  })
+
+  it('disables the confirm button until a difficulty is chosen, and sends it with the import', async () => {
+    importQuestionBank.mockResolvedValue({
+      bank_id: 5,
+      bank_name: 'my bank',
+      question_count: 2,
+      skipped: [],
+    })
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(VALID_TWO_QUESTIONS)
+
+    const submit = screen.getByRole('button', { name: 'Import 2 Questions' })
+    expect(submit).toBeDisabled()
+
+    selectDifficulty('hard')
+    expect(submit).not.toBeDisabled()
+
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
+    expect(importQuestionBank).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ difficulty: 'hard' })
+    )
   })
 
   it('never silently drops a question: valid + invalid + skipped counts always add up to the total parsed', async () => {
