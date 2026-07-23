@@ -164,7 +164,7 @@ def test_email_backend_explicit_override_wins_over_environment(monkeypatch):
     assert called.get("used") is True
 
 
-def test_send_password_reset_email_includes_code_and_expiry(monkeypatch):
+def test_send_password_reset_email_includes_code_expiry_and_link(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "development")
     monkeypatch.delenv("EMAIL_BACKEND", raising=False)
 
@@ -186,6 +186,7 @@ def test_send_password_reset_email_includes_code_and_expiry(monkeypatch):
         "instructor@example.com",
         "123456",
         30,
+        "http://localhost:5173/forgot-password?email=instructor%40example.com",
     )
 
     assert result is True
@@ -193,6 +194,10 @@ def test_send_password_reset_email_includes_code_and_expiry(monkeypatch):
     assert "reset" in captured["subject"].lower()
     assert "123456" in captured["text_body"]
     assert "30 minutes" in captured["text_body"]
+    assert (
+        "http://localhost:5173/forgot-password?email=instructor%40example.com"
+        in captured["text_body"]
+    )
 
 
 def test_send_account_activation_email_includes_code_link_and_expiry(monkeypatch):

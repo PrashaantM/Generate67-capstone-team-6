@@ -47,14 +47,18 @@ def test_password_reset_request_unknown_email_same_response(client):
     assert body.get("dev_otp") is None
 
 
-def test_password_reset_request_admin_email_no_otp(client):
+def test_password_reset_request_admin_email_sends_otp(client, monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
     response = client.post(
         "/api/v1/auth/password-reset/request",
         json={"email": "admin@example.com"},
     )
 
     assert response.status_code == 200
-    assert response.json().get("dev_otp") is None
+    body = response.json()
+    assert "password reset instructions" in body["message"].lower()
+    assert body.get("dev_otp")
+    assert len(body["dev_otp"]) == 6
 
 
 def test_password_reset_request_inactive_instructor_no_otp(client):

@@ -19,10 +19,11 @@ def test_password_reset_request_sends_email_for_active_instructor(client, monkey
 
     captured = {}
 
-    def _fake_send_password_reset_email(to_email, otp_code, expiry_minutes):
+    def _fake_send_password_reset_email(to_email, otp_code, expiry_minutes, reset_url=None):
         captured["to_email"] = to_email
         captured["otp_code"] = otp_code
         captured["expiry_minutes"] = expiry_minutes
+        captured["reset_url"] = reset_url
         return True
 
     monkeypatch.setattr(
@@ -40,6 +41,8 @@ def test_password_reset_request_sends_email_for_active_instructor(client, monkey
     assert len(captured["otp_code"]) == 6
     assert captured["otp_code"].isdigit()
     assert captured["expiry_minutes"] > 0
+    assert "forgot-password" in captured["reset_url"]
+    assert "instructor%40example.com" in captured["reset_url"]
 
 
 def test_password_reset_request_does_not_email_unknown_address(client, monkeypatch):
@@ -58,7 +61,7 @@ def test_password_reset_request_does_not_email_unknown_address(client, monkeypat
     assert calls == []
 
 
-def test_password_reset_request_does_not_email_admin_account(client, monkeypatch):
+def test_password_reset_request_emails_admin_account(client, monkeypatch):
     calls = []
     monkeypatch.setattr(
         "app.routers.auth.send_password_reset_email",
@@ -71,7 +74,8 @@ def test_password_reset_request_does_not_email_admin_account(client, monkeypatch
     )
 
     assert response.status_code == 200
-    assert calls == []
+    assert len(calls) == 1
+    assert calls[0][0] == "admin@example.com"
 
 
 def test_password_reset_request_does_not_email_inactive_instructor(client, monkeypatch):
