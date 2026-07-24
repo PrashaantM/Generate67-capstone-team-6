@@ -113,6 +113,7 @@ Finish the remaining question bank issues and get good quality user feedback at 
 ### Timesheet
 Clockify report
 ![alt text](kohei-14-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_17_2026-07_20_2026.pdf)
 - Total hours this cycle: 8:03:56
 
 ### Current Tasks (Provide sufficient detail)
@@ -203,6 +204,7 @@ Student Roster:
 ### Timesheet
 Clockify report
 ![alt text](kohei-13-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_14_2026-07_16_2026.pdf)
 - Total hours this cycle: 7:00:27
 
 ### Current Tasks (Provide sufficient detail)
@@ -308,6 +310,7 @@ Work through the shared bug fix list.
 ### Timesheet
 Clockify report
 ![alt text](kohei-12-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_10_2026-07_13_2026.pdf)
 - Total hours this cycle: 11:34:29
 
 ### Current Tasks (Provide sufficient detail)
@@ -498,6 +501,7 @@ Act on the feedback from next week's activities and work through the remaining k
 ### Timesheet
 Clockify report
 ![alt text](kohei-11-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_07_2026-07_09_2026.pdf)
 - Total hours this cycle: 6:11:07
 
 ### Current Tasks (Provide sufficient detail)
@@ -594,6 +598,7 @@ These follow the PR-by-Friday-7pm / merged-by-Saturday-3pm plan set this cycle, 
 Clockify report
 ![alt text](kohei-9-clockify.png)
 ![alt text](kohei-10-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_26_2026-07_06_2026.pdf)
 - Total hours this cycle: 23:00:30
 
 ### Current Tasks (Provide sufficient detail)
@@ -750,7 +755,9 @@ With the Question-Banks-Management feature area (#99) now complete, next cycle s
 ### Timesheet
 Clockify report
 ![alt text](kohei-8-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_18_2026-06_25_2026.pdf)
 - Total hours this cycle: 03:32:09
+- I noticed the clocify report and image has 4 hours difference. But I will not change it since it cannot be report if I change now(2026/07/23 9:33pm). 
 
 ### Current Tasks (Provide sufficient detail)
   * Feature 6: Question bank crud and filter (Issue#114)
@@ -832,6 +839,7 @@ Remaining sub-issues to be re-evaluated (under #99 Question-Banks-Management):
 ### Timesheet
 Clockify report
 ![alt text](kohei-7-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_16_2026-06_18_2026.pdf)
 - Total hours this cycle: 09:12:02
 
 ### Current Tasks (Provide sufficient detail)
@@ -894,6 +902,7 @@ Remaining sub-issues not yet started (under #99 Question-Banks-Management):
 ### Timesheet
 Clockify report
 ![alt text](kohei-6-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_12_2026-06_15_2026.pdf)
 - Total hours this cycle: 07:40:24
 
 ### Current Tasks (Provide sufficient detail)
@@ -964,6 +973,7 @@ We also prepared for the quiz and got on the same page in our understanding of t
 ### Timesheet
 Clockify report
 ![alt text](kohei-5-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_09_2026-06_11_2026.pdf)
 - Total hours this cycle: 09:19:54
 
 ### Current Tasks (Provide sufficient detail)
@@ -1045,6 +1055,7 @@ The reviews were where the time went. Review PR #88 took longer than expected: m
 ### Timesheet
 Clockify report
 ![alt text](kohei-4-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_05_2026-06_08_2026.pdf)
 - Total hours this cycle: 09:18:14
 
 ### Current Tasks (Provide sufficient detail)
@@ -1127,6 +1138,7 @@ Deliver Pair 1 (Prashaant + Kohei) tasks of Phase 1
 ### Timesheet
 Clockify report
 ![alt text](kohei-3-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_06_02_2026-06_04_2026.pdf)
 - Total hours this cycle: 06:34:29
 
 ### Current Tasks (Provide sufficient detail)
@@ -1189,6 +1201,7 @@ Both the Design Documentation and the Design Video went well and are finished. F
 ### Timesheet
 Clockify report
 ![alt text](kohei-2-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_05_29_2026-06_01_2026.pdf)
 - Total hours this cycle: 12:14:51
 
 ### Current Tasks (Provide sufficient detail)
@@ -1263,6 +1276,7 @@ I reviewed all design documents and provided feedback on each. I also made itera
 ### Timesheet
 Clockify report
 ![alt text](kohei-1-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_05_27_2026-05_29_2026.pdf)
 
 ### Current Tasks (Provide sufficient detail)
   * #7: Create Data Flow Diagram Level 0
