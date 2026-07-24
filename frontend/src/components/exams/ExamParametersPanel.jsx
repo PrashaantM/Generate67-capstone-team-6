@@ -236,6 +236,22 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   const fileRef = useRef(null)
   const viewPresetsButtonRef = useRef(null)
   const loadPresetButtonRef = useRef(null)
+  // The difficulty counts as last explicitly chosen by the user (or loaded
+  // from a saved config/preset) — distinct from `draft.difficulty_distribution`,
+  // which can also hold two other kinds of transient/derived values that
+  // must NOT be treated as a new "real" baseline:
+  //  1. A field the user has backspaced to blank mid-edit, about to be
+  //     retyped (see updateDifficulty) — losing the pre-clear value here
+  //     would make the retype look like a fill-from-blank instead of a
+  //     delta, silently desyncing Questions per exam from the total.
+  //  2. The result of rebalanceDistributionForTotal when Questions per exam
+  //     itself changes — always rebalancing from this stable baseline
+  //     (rather than chaining off the last rebalance's rounded output)
+  //     keeps repeated changes reversible, e.g. decreasing then increasing
+  //     Questions per exam back to its original value restores the exact
+  //     original counts instead of drifting into a rounding-induced
+  //     capacity violation.
+  const distributionBaselineRef = useRef(draft.difficulty_distribution)
 
   async function load() {
     setBusy(true)
@@ -282,10 +298,12 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       const storedDraft = readStoredDraft(examId)
       if (storedDraft && examStatus === 'draft') {
         setDraft(storedDraft)
+        distributionBaselineRef.current = storedDraft.difficulty_distribution
         setEditing(true)
       } else {
         if (storedDraft) clearStoredDraft(examId)
         setDraft(next)
+        distributionBaselineRef.current = next.difficulty_distribution
       }
 
       setHistory(historyResponse.data || [])
@@ -385,11 +403,12 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       if (!isBlank(value)) {
         const newTotal = Math.max(0, Number(value) || 0)
         const currentTotal = distributionTotal(draft.difficulty_distribution)
-        if (newTotal < currentTotal) {
-          // Decreasing the total rebalances the difficulty fields to match
-          // it, preserving their current proportions as closely as
-          // possible and never dropping a level below its mandatory floor.
-          const result = rebalanceDistributionForTotal(draft.difficulty_distribution, attachedStats.mandatoryByDifficulty, newTotal)
+        if (newTotal !== currentTotal) {
+          // Changing the total (up or down) rebalances the difficulty
+          // fields to match it, preserving their current proportions as
+          // closely as possible and never dropping a level below its
+          // mandatory floor.
+          const result = rebalanceDistributionForTotal(distributionBaselineRef.current, attachedStats.mandatoryByDifficulty, newTotal)
           if (result.counts) {
             setRebalanceError(null)
             setDraft((current) => ({ ...current, questions_per_exam: value, difficulty_distribution: result.counts }))
@@ -417,6 +436,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
 
   function applyDraft(nextDraft) {
     setDraft(nextDraft)
+    distributionBaselineRef.current = nextDraft.difficulty_distribution
     setAutoFilledLevel(null)
     if (percentageMode) {
       setPercentageText(computePercentageText(nextDraft.difficulty_distribution, nextDraft.questions_per_exam))
@@ -432,7 +452,12 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   }
 
   function updateDifficulty(level, value) {
-    const oldValue = draft.difficulty_distribution[level]
+    // The delta is computed against the baseline, not draft.difficulty_distribution[level]
+    // directly: backspacing a field to clear it before typing the replacement
+    // digit fires this handler with the field already blank, and diffing
+    // against that transient blank (instead of the last real value) would
+    // drop the Questions-per-exam adjustment entirely.
+    const baselineValue = distributionBaselineRef.current[level]
     const nextValue = value === '' ? '' : Math.max(0, Number(value) || 0)
     setRebalanceError(null)
 
@@ -442,17 +467,18 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     // single-field edit (e.g. Easy 2 -> 1) just works without also having
     // to separately retype the total; the actual question added/removed on
     // Save is chosen by the reconciliation flow, never a hard delete.
-    if (isBlank(oldValue) || isBlank(nextValue)) {
+    if (isBlank(baselineValue) || isBlank(nextValue)) {
       setDifficultyValue(level, nextValue)
       return
     }
 
-    const delta = Number(nextValue) - Number(oldValue)
+    const delta = Number(nextValue) - Number(baselineValue)
     setDraft((current) => ({
       ...current,
       questions_per_exam: Math.max(0, Number(current.questions_per_exam || 0) + delta),
       difficulty_distribution: { ...current.difficulty_distribution, [level]: nextValue },
     }))
+    distributionBaselineRef.current = { ...distributionBaselineRef.current, [level]: nextValue }
     setAutoFilledLevel((current) => (current === level ? null : current))
   }
 
@@ -467,6 +493,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       ...current,
       difficulty_distribution: { ...current.difficulty_distribution, [autoFill.level]: autoFill.value },
     }))
+    distributionBaselineRef.current = { ...distributionBaselineRef.current, [autoFill.level]: autoFill.value }
     setAutoFilledLevel(autoFill.level)
     if (percentageMode) {
       setPercentageText(computePercentageText(
@@ -501,10 +528,14 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     const rawText = percentageText[level]
 
     if (rawText === '' || total <= 0) {
+      const nextValue = rawText === '' ? '' : 0
       setDraft((current) => ({
         ...current,
-        difficulty_distribution: { ...current.difficulty_distribution, [level]: rawText === '' ? '' : 0 },
+        difficulty_distribution: { ...current.difficulty_distribution, [level]: nextValue },
       }))
+      if (!isBlank(nextValue)) {
+        distributionBaselineRef.current = { ...distributionBaselineRef.current, [level]: nextValue }
+      }
       setAutoFilledLevel(null)
       return
     }
@@ -514,6 +545,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       ...current,
       difficulty_distribution: { ...current.difficulty_distribution, ...counts },
     }))
+    distributionBaselineRef.current = { ...distributionBaselineRef.current, ...counts }
     setAutoFilledLevel(null)
   }
 
@@ -534,6 +566,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         ...current,
         difficulty_distribution: { ...current.difficulty_distribution, ...counts },
       }))
+      distributionBaselineRef.current = { ...distributionBaselineRef.current, ...counts }
     }
   }
 
@@ -721,11 +754,12 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   }
 
   // "Apply Preset" is the same commit path without the trailing "also save
-  // as a new preset?" prompt — for applying the currently-edited values
-  // (often loaded from an existing preset) without creating a duplicate.
+  // as a new preset?" prompt or the "save changes?" confirm dialog — for
+  // applying the currently-edited values (often loaded from an existing
+  // preset) without creating a duplicate.
   async function applyPreset() {
     const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
-    await commitParameters(payload, { skipPresetPrompt: true })
+    await commitParameters(payload, { skipPresetPrompt: true, requireConfirm: false })
   }
 
   // Loading a compatible preset applies it immediately: no confirm dialog,

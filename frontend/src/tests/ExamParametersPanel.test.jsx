@@ -152,7 +152,7 @@ describe('ExamParametersPanel difficulty distribution', () => {
     expect(screen.getByLabelText('easy')).toHaveValue(5)
   })
 
-  it('recomputes displayed percentages when Questions per exam changes', async () => {
+  it('rebalances counts (and keeps percentages stable) when Questions per exam is increased', async () => {
     await openEditing()
 
     fireEvent.click(screen.getByRole('button', { name: 'Enter Percentage' }))
@@ -160,7 +160,14 @@ describe('ExamParametersPanel difficulty distribution', () => {
 
     fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '20' } })
 
-    expect(screen.getByLabelText('easy')).toHaveValue('15')
+    // Counts scale proportionally (3/5/2 out of 10 -> 6/10/4 out of 20), so
+    // the percentage split is unchanged rather than going stale.
+    expect(screen.getByLabelText('easy')).toHaveValue('30')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Count' }))
+    expect(screen.getByLabelText('easy')).toHaveValue(6)
+    expect(screen.getByLabelText('medium')).toHaveValue(10)
+    expect(screen.getByLabelText('hard')).toHaveValue(4)
   })
 
   it('converts percentages that sum to exactly 100% into counts that sum to the full total, despite independent rounding', async () => {
@@ -680,6 +687,28 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     expect(screen.getByLabelText('hard')).toHaveValue(1)
   })
 
+  it('rebalances the difficulty fields proportionally when Questions per exam is increased back up', async () => {
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'), makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium'), makeAttachedQuestion(4, 'medium'),
+      makeAttachedQuestion(5, 'hard'), makeAttachedQuestion(6, 'hard'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 2 / medium 2 / hard 2, total 6.
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '3' } })
+    expect(screen.getByLabelText('easy')).toHaveValue(1)
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '6' } })
+
+    expect(screen.getByLabelText('easy')).toHaveValue(2)
+    expect(screen.getByLabelText('medium')).toHaveValue(2)
+    expect(screen.getByLabelText('hard')).toHaveValue(2)
+    expect(screen.queryByText(/Difficulty distribution totals/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+  })
+
   it('blocks decreasing Questions per exam below what mandatory questions require', async () => {
     const attachedQuestions = [
       makeAttachedQuestion(1, 'easy', { is_mandatory: true }),
@@ -694,6 +723,57 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
 
     expect(await screen.findByText(/Cannot reduce Questions per exam to 1 — 2 mandatory questions require at least 2 slots\./)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+  })
+
+  it('keeps Questions per exam in sync when a difficulty field is backspaced to blank and retyped', async () => {
+    // Typing over an existing digit in a real browser goes through an
+    // intermediate blank onChange (backspace, then the new digit) — that
+    // transient blank must not be mistaken for "nothing to follow" and
+    // silently skip adjusting Questions per exam.
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'hard', { is_mandatory: true }),
+      makeAttachedQuestion(2, 'easy'), makeAttachedQuestion(3, 'easy'),
+      makeAttachedQuestion(4, 'hard'), makeAttachedQuestion(5, 'hard'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 2 / medium 0 / hard 3, total 5.
+
+    const easyInput = screen.getByLabelText('easy')
+    fireEvent.change(easyInput, { target: { value: '' } })
+    fireEvent.change(easyInput, { target: { value: '1' } })
+
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(4)
+    expect(screen.getByLabelText('hard')).toHaveValue(3)
+    expect(screen.queryByText(/Difficulty distribution totals/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+  })
+
+  it('decreasing then increasing Questions per exam back to its original value restores the original counts exactly', async () => {
+    // Rebalancing must always scale from the last explicitly-chosen
+    // distribution, not chain off the previous rebalance's rounded output —
+    // otherwise a round trip can drift into a count the linked banks can't
+    // actually supply, even though the original composition was valid.
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 2, medium: 50, hard: 50 } },
+    })
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'hard', { is_mandatory: true }),
+      makeAttachedQuestion(2, 'easy'), makeAttachedQuestion(3, 'easy'),
+      makeAttachedQuestion(4, 'hard'), makeAttachedQuestion(5, 'hard'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 2 / medium 0 / hard 3, total 5.
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '4' } })
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '5' } })
+
+    expect(screen.getByLabelText('easy')).toHaveValue(2)
+    expect(screen.getByLabelText('medium')).toHaveValue(0)
+    expect(screen.getByLabelText('hard')).toHaveValue(3)
+    expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
   })
 })
 
