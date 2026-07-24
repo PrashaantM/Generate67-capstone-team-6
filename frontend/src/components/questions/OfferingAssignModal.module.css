@@ -1,0 +1,48 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.optionButton {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.optionButton:hover:not(:disabled) {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.optionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.empty {
+  color: var(--text-2);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.error {
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.9rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}

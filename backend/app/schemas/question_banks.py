@@ -97,3 +97,22 @@ class QuestionBankMeta(BaseModel):
 
 class QuestionBankUpdateStatus(BaseModel):
     status: Literal["active", "archived"]
+
+
+class QuestionBankImportSkipped(BaseModel):
+    # question_number is this block's 1-based position among every question
+    # block located in the file (valid and invalid alike) — not its position
+    # within the created bank, which would be misleading since skipped
+    # questions leave gaps in the bank's own numbering.
+    question_number: int
+    row: int
+    message: str
+
+
+class QuestionBankImportResponse(BaseModel):
+    bank_id: int
+    course_id: int
+    offering_id: int | None = None
+    bank_name: str
+    question_count: int
+    skipped: list[QuestionBankImportSkipped] = []

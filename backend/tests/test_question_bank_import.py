@@ -1,0 +1,470 @@
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.auth_utils import require_instructor
+from app.database import get_db
+from app.parsers.question_aiken import parse_question_aiken
+from app.routers.question_banks import (
+    MAX_IMPORT_FILE_SIZE_BYTES,
+    MAX_IMPORT_QUESTION_BLOCKS,
+    router,
+)
+
+"""
+Tests for Question Bank Import (AIKEN).
+
+Endpoint under test:
+    POST /api/v1/banks/import
+
+Parsing is lenient: every question block that can be located is returned
+(valid or not) so a full preview can be rendered, and only invalid blocks are
+skipped at import time. The only case where nothing is returned at all is a
+file with no question block whatsoever.
+"""
+
+if not os.environ.get("DATABASE_URL"):
+    os.environ["DATABASE_URL"] = "postgresql://test:test@localhost:5432/test"
+
+
+VALID_AIKEN = (
+    "What is 2+2?\n"
+    "A. 3\n"
+    "B. 4\n"
+    "ANSWER: B\n"
+    "\n"
+    "What is the capital of France?\n"
+    "A. London\n"
+    "B. Paris\n"
+    "C. Berlin\n"
+    "ANSWER: B\n"
+)
+
+
+def _aiken_bytes(content: str) -> bytes:
+    return content.encode("utf-8")
+
+
+class TestParseQuestionAiken:
+    def test_parses_valid_file_with_no_invalid_blocks(self):
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(VALID_AIKEN))
+
+        assert file_errors == []
+        assert len(blocks) == 2
+        assert all(block.payload is not None for block in blocks)
+        assert blocks[0].payload.question_text == "What is 2+2?"
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[1].payload.question_text == "What is the capital of France?"
+        assert blocks[1].payload.correct_option_indices == [1]
+
+    def test_records_source_metadata(self):
+        blocks, _ = parse_question_aiken(_aiken_bytes(VALID_AIKEN))
+
+        assert blocks[0].source_meta["source_label"] == "AIKEN"
+        assert "line 1" in blocks[0].source_meta["notes"]
+
+    def test_rejects_empty_file(self):
+        blocks, file_errors = parse_question_aiken(b"")
+
+        assert blocks == []
+        assert file_errors[0].message == "AIKEN file is empty"
+
+    def test_rejects_invalid_utf8(self):
+        blocks, file_errors = parse_question_aiken(b"\xff\xfebad")
+
+        assert blocks == []
+        assert "UTF-8" in file_errors[0].message
+
+    def test_prose_with_no_structure_still_becomes_an_invalid_block_not_a_file_error(self):
+        # Leniency means even content with no options/ANSWER line at all still
+        # gets a row (so the user can see something was wrong with it),
+        # rather than refusing to render any preview.
+        blocks, file_errors = parse_question_aiken(_aiken_bytes("just some prose\nwith no options\n"))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+
+    def test_whitespace_only_file_is_the_true_no_blocks_case(self):
+        blocks, file_errors = parse_question_aiken(_aiken_bytes("   \n\n  \n"))
+
+        assert blocks == []
+        assert file_errors[0].message == "AIKEN file is empty"
+
+    def test_answer_not_matching_any_option_is_an_invalid_block_not_a_file_error(self):
+        content = "Question?\nA. Yes\nB. No\nANSWER: C\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "does not match" in blocks[0].issues[0]
+
+    def test_non_sequential_labels_is_an_invalid_block(self):
+        content = "Question?\nA. Yes\nC. No\nANSWER: A\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "sequential" in blocks[0].issues[0]
+
+    def test_partial_file_keeps_valid_questions_and_reports_the_broken_one(self):
+        # Second block is broken; the parser must still surface it as its
+        # own row instead of silently dropping it or failing the whole file.
+        content = VALID_AIKEN + "\nBroken question with no answer line\nA. only one option\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 3
+        assert blocks[0].payload is not None
+        assert blocks[1].payload is not None
+        assert blocks[2].payload is None
+        assert any("Missing ANSWER line" in issue for issue in blocks[2].issues)
+
+    def test_blocks_are_delimited_by_blank_lines_only_not_by_answer_lines(self):
+        # A block spans until the next BLANK line. Text that appears after
+        # the ANSWER line (with no blank line in between) still belongs to
+        # the same block — it must not start a second question.
+        content = (
+            "First question?\n"
+            "A. Yes\n"
+            "B. No\n"
+            "ANSWER: A\n"
+            "stray line here\n"
+        )
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Unexpected text after ANSWER line (line 5)"]
+
+    def test_a_block_with_two_answer_lines_is_one_question_not_two(self):
+        content = "Question?\nA. Yes\nB. No\nANSWER: A\nANSWER: B\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Multiple ANSWER lines"]
+
+    def test_missing_answer_line_reports_only_that_issue(self):
+        # No ANSWER line at all, and nothing else wrong — must not also
+        # invent an "unexpected text" complaint.
+        content = "Question?\nA. Yes\nB. No\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Missing ANSWER line"]
+
+    def test_answer_with_no_colon_or_letter_is_malformed_not_unexpected_text(self):
+        content = "Question?\nA. Yes\nB. No\nANSWER\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["Malformed ANSWER line"]
+
+    def test_unrecognized_option_prefix_is_reported_and_not_merged_into_question_text(self):
+        content = "Question?\n1. Yes\n2. No\nANSWER: A\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        block = blocks[0]
+        assert block.payload is None
+        assert "Unrecognized option format (line 2)" in block.issues
+        assert "Unrecognized option format (line 3)" in block.issues
+
+    def test_stray_content_mid_block_makes_the_question_invalid_even_if_options_and_answer_look_fine(self):
+        # Nothing may be dropped silently: a question that ignores any line
+        # in its block must be invalid, not valid.
+        content = "Question?\nsome unexpected note\nA. Yes\nB. No\nANSWER: A\n"
+        blocks, file_errors = parse_question_aiken(_aiken_bytes(content))
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "Unexpected content in question block (line 2)" in blocks[0].issues
+
+    def test_sample_bank_aiken_broken_matches_the_specified_acceptance_result(self):
+        fixture_path = Path(__file__).parent / "fixtures" / "sample_bank_aiken_broken.txt"
+        blocks, file_errors = parse_question_aiken(fixture_path.read_bytes())
+
+        assert file_errors == []
+        assert len(blocks) == 10
+
+        valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
+        assert valid_indices == [0, 9]
+
+        invalid_count = sum(1 for block in blocks if block.payload is None)
+        assert invalid_count == 8
+
+
+@asynccontextmanager
+async def _fake_transaction():
+    yield
+
+
+class ImportFakePool:
+    def __init__(self, *, existing_bank_name=False, bank_name_taken_after_lock=False):
+        self.existing_bank_name = existing_bank_name
+        # Simulates a concurrent import committing the same bank name in the
+        # window between the pre-parse uniqueness check and the write
+        # transaction's row lock: the first uniqueness lookup reports the
+        # name as free, the one re-run under the lock reports it taken.
+        self.bank_name_taken_after_lock = bank_name_taken_after_lock
+        self._uniqueness_check_calls = 0
+        self.execute_calls = []
+        self.fetchrow_calls = []
+        self._next_question_id = 100
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def fetchrow(self, query, *args):
+        self.fetchrow_calls.append((query, args))
+        if "FROM course_offering" in query:
+            return {"offering_id": args[0], "status": "active"}
+        if "FROM course" in query:
+            return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
+        if "LOWER(TRIM(bank_name))" in query:
+            self._uniqueness_check_calls += 1
+            if self.bank_name_taken_after_lock:
+                return {"bank_id": 1} if self._uniqueness_check_calls > 1 else None
+            return {"bank_id": 1} if self.existing_bank_name else None
+        if "INSERT INTO question_bank" in query:
+            course_id, user_id, bank_name = args
+            return {"bank_id": 1, "course_id": course_id, "bank_name": bank_name}
+        if "INSERT INTO question" in query and "question_bank_question" not in query:
+            question_id = self._next_question_id
+            self._next_question_id += 1
+            return {
+                "question_id": question_id,
+                "question_text": args[0],
+                "difficulty": args[1],
+                "topic": args[2],
+                "learning_outcome": args[3],
+                "status": args[4],
+            }
+        if "INSERT INTO answer_option" in query:
+            return {
+                "answer_option_id": 1,
+                "option_text": args[1],
+                "default_label": args[2],
+                "is_correct": args[3],
+            }
+        return None
+
+    async def execute(self, query, *args):
+        self.execute_calls.append((query, args))
+        return "INSERT 1"
+
+
+def _build_app(pool):
+    app = FastAPI()
+    app.dependency_overrides[get_db] = lambda: pool
+    app.dependency_overrides[require_instructor] = lambda: {"sub": 1, "role": "instructor"}
+    app.include_router(router, prefix="/api/v1")
+    return TestClient(app)
+
+
+def _upload(client, *, content=VALID_AIKEN, filename="my bank.txt", **fields):
+    files = {"file": (filename, content.encode("utf-8"), "text/plain")}
+    return client.post("/api/v1/banks/import", data=fields, files=files)
+
+
+class TestImportQuestionBankEndpoint:
+    def test_creates_a_new_bank_from_a_fully_valid_file(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, course_id=1, bank_name="Midterm Bank")
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["bank_id"] == 1
+        assert body["question_count"] == 2
+        assert body["skipped"] == []
+        assert body["offering_id"] is None
+
+    def test_partial_file_creates_bank_with_only_the_valid_questions(self):
+        content = VALID_AIKEN + "\nBroken question with no answer line\nA. only one option\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Partial Bank")
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 2
+        assert len(body["skipped"]) == 1
+        assert body["skipped"][0]["row"] > 0
+        # The broken block is the 3rd question block in the file (after the
+        # 2 valid ones), not "question 1 of the skipped list" or anything
+        # tied to the created bank's own numbering.
+        assert body["skipped"][0]["question_number"] == 3
+        assert "Missing ANSWER line" in body["skipped"][0]["message"]
+
+        # Only the two valid questions were actually persisted.
+        assert pool._next_question_id == 102
+
+    def test_skipped_question_number_reflects_position_in_file_not_in_the_bank(self):
+        # valid, invalid, valid, invalid — the skipped question_numbers must
+        # be 2 and 4 (their file position), never 1 and 2 (which would read
+        # as "the bank's 1st and 2nd question" and be actively misleading
+        # since skipped questions never end up in the bank at all).
+        content = (
+            "Valid one?\nA. x\nB. y\nANSWER: A\n"
+            "\n"
+            "Broken one\nA. only one option\nANSWER: A\n"
+            "\n"
+            "Valid two?\nA. x\nB. y\nANSWER: B\n"
+            "\n"
+            "Broken two\nA. only one option\nANSWER: A\n"
+        )
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Bank")
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 2
+        assert [s["question_number"] for s in body["skipped"]] == [2, 4]
+
+    def test_assigns_to_offering_when_offering_id_given(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, course_id=1, bank_name="Midterm Bank", offering_id=7)
+
+        assert response.status_code == 201
+        assert response.json()["offering_id"] == 7
+        assert any(
+            "INSERT INTO offering_question_bank" in query for query, _ in pool.execute_calls
+        )
+
+    def test_unsupported_extension_is_rejected_without_writing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, filename="bank.pdf", course_id=1, bank_name="Bank")
+
+        assert response.status_code == 400
+        assert response.json()["added"] == 0
+        assert pool.execute_calls == []
+
+    def test_file_with_no_question_blocks_imports_nothing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content="just some prose\nwith no options\n",
+            course_id=1, bank_name="Bank",
+        )
+
+        assert response.status_code == 400
+        assert response.json()["added"] == 0
+        assert pool.execute_calls == []
+
+    def test_file_where_every_block_is_invalid_imports_nothing(self):
+        content = "Question?\nA. only one option\nANSWER: A\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Bank")
+
+        assert response.status_code == 400
+        body = response.json()
+        assert body["added"] == 0
+        assert "At least two answer options" in body["errors"][0]["message"]
+        assert pool.execute_calls == []
+
+    def test_duplicate_bank_name_is_rejected(self):
+        pool = ImportFakePool(existing_bank_name=True)
+        client = _build_app(pool)
+
+        response = _upload(client, course_id=1, bank_name="Existing Bank")
+
+        assert response.status_code == 409
+
+    def test_duplicate_bank_name_committed_between_pre_check_and_lock_is_still_rejected(self):
+        # Regression: uniqueness was only checked before the file was parsed.
+        # Two concurrent imports of the same name could both pass that check
+        # and both commit. The name must be re-validated under the course
+        # row lock, inside the write transaction, right before the insert.
+        pool = ImportFakePool(bank_name_taken_after_lock=True)
+        client = _build_app(pool)
+
+        response = _upload(client, course_id=1, bank_name="Racing Bank")
+
+        assert response.status_code == 409
+        assert pool._uniqueness_check_calls == 2
+        assert not any(
+            "INSERT INTO question_bank" in query for query, _ in pool.fetchrow_calls
+        )
+        assert pool.execute_calls == []
+
+    def test_blank_bank_name_is_rejected(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(client, course_id=1, bank_name="   ")
+
+        assert response.status_code == 400
+
+    def test_file_over_the_max_size_is_rejected_without_writing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        oversized_content = "A" * (MAX_IMPORT_FILE_SIZE_BYTES + 1)
+
+        response = _upload(client, content=oversized_content, course_id=1, bank_name="Huge Bank")
+
+        assert response.status_code == 413
+        assert pool.execute_calls == []
+
+    def test_file_at_exactly_the_max_size_is_not_rejected_for_size(self):
+        # Boundary check: exactly at the limit must not trip the size guard
+        # (it may still fail parsing, but never with a 413).
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        # Pad a valid file out to exactly the byte limit with a trailing
+        # comment-free filler line that keeps the two real blocks intact.
+        padding = "A" * (MAX_IMPORT_FILE_SIZE_BYTES - len(VALID_AIKEN.encode("utf-8")))
+        content = VALID_AIKEN + padding
+
+        response = _upload(client, content=content, course_id=1, bank_name="Exact Size Bank")
+
+        assert response.status_code != 413
+
+    def test_file_with_too_many_question_blocks_is_rejected_without_writing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        block = "Question?\nA. x\nB. y\nANSWER: A\n"
+        content = "\n".join([block] * (MAX_IMPORT_QUESTION_BLOCKS + 1))
+
+        response = _upload(client, content=content, course_id=1, bank_name="Too Many Bank")
+
+        assert response.status_code == 400
+        assert str(MAX_IMPORT_QUESTION_BLOCKS) in response.json()["detail"]
+        assert pool.execute_calls == []
+
+    def test_file_at_exactly_the_max_question_blocks_is_not_rejected_for_count(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        block = "Question?\nA. x\nB. y\nANSWER: A\n"
+        content = "\n".join([block] * MAX_IMPORT_QUESTION_BLOCKS)
+
+        response = _upload(client, content=content, course_id=1, bank_name="Exact Count Bank")
+
+        assert response.status_code == 201
+        assert response.json()["question_count"] == MAX_IMPORT_QUESTION_BLOCKS

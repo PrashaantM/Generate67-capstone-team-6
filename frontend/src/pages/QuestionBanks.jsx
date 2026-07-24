@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { NavLink, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   fetchQuestionBanks,
-  createQuestionBank,
   updateBankStatus,
   deleteQuestionBank,
   updateQuestionBank,
@@ -13,6 +12,8 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
+import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
+import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
@@ -32,7 +33,6 @@ export default function QuestionBanks() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ bank_name: '', description: '' })
   const [filter, setFilter] = useState('all')
   const [difficultyFilter, setDifficultyFilter] = useState('all')
   const [topicFilter, setTopicFilter] = useState('all')
@@ -40,9 +40,7 @@ export default function QuestionBanks() {
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [editingBank, setEditingBank] = useState(null)
   const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
-  const [formError, setFormError] = useState('')
   const [editFormError, setEditFormError] = useState('')
-  const [creating, setCreating] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busyBankId, setBusyBankId] = useState(null)
@@ -51,12 +49,13 @@ export default function QuestionBanks() {
   const [assignedBankIds, setAssignedBankIds] = useState(new Set())
   const [assigningBankId, setAssigningBankId] = useState(null)
   const [assignError, setAssignError] = useState('')
+  const [listOpen, setListOpen] = useState(true)
 
   const orderKey = `course-${courseId}`
 
   useSetPageMeta({ hideSidebar: true })
 
-  useEffect(() => {
+  const loadBanks = useCallback(() => {
     setLoading(true)
     fetchQuestionBanks(courseId)
       .then(res => setBanks(res.data))
@@ -66,24 +65,41 @@ export default function QuestionBanks() {
     fetchCourse(courseId)
       .then(res => setCourseArchived(res.data.status === 'archived'))
       .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId])
 
+  useEffect(() => {
+    loadBanks()
     setOrder(loadOrder(orderKey))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
+
+  function handleBankImported (bank) {
+    if (offeringId) {
+      setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
+    }
+    loadBanks()
+  }
 
   useEffect(() => {
     if (!offeringId) {
       setSelectedOffering(null)
       return
     }
+    let stale = false
     fetchCourseOfferings(courseId)
       .then((res) => {
+        if (stale) return // a later course/offering change superseded this request
         const match = res.data.find(
           (offering) => String(offering.offering_id) === String(offeringId)
         )
         setSelectedOffering(match ?? null)
       })
-      .catch(() => setSelectedOffering(null))
+      .catch(() => {
+        if (stale) return
+        setSelectedOffering(null)
+      })
+    return () => { stale = true }
   }, [courseId, offeringId])
 
   useEffect(() => {
@@ -91,9 +107,17 @@ export default function QuestionBanks() {
       setAssignedBankIds(new Set())
       return
     }
+    let stale = false
     fetchOfferingBanks(offeringId)
-      .then((data) => setAssignedBankIds(new Set(data.map((bank) => bank.bank_id))))
-      .catch(() => setAssignedBankIds(new Set()))
+      .then((data) => {
+        if (stale) return // a later offering change superseded this request
+        setAssignedBankIds(new Set(data.map((bank) => bank.bank_id)))
+      })
+      .catch(() => {
+        if (stale) return
+        setAssignedBankIds(new Set())
+      })
+    return () => { stale = true }
   }, [courseId, offeringId])
 
   function handleAssignToggle(bank) {
@@ -123,28 +147,12 @@ export default function QuestionBanks() {
       .finally(() => setAssigningBankId(null))
   }
 
-  function handleSubmit(e) {
-    e.preventDefault()
-    const trimmed = form.bank_name.trim()
-    if (!trimmed) { setFormError('Bank name cannot be blank.'); return }
-    setFormError('')
-    setCreating(true)
-    createQuestionBank({
-      course_id: Number(courseId),
-      ...form,
-      bank_name: trimmed,
-      ...(offeringId ? { offering_id: Number(offeringId) } : {}),
-    })
-      .then(res => {
-        setBanks(prev => [...prev, res.data])
-        setShowForm(false)
-        setForm({ bank_name: '', description: '' })
-        if (offeringId) {
-          setAssignedBankIds(prev => new Set(prev).add(res.data.bank_id))
-        }
-      })
-      .catch(err => setFormError(getErrorMessage(err, 'Failed to create question bank.')))
-      .finally(() => setCreating(false))
+  function handleBankCreated(bank) {
+    setBanks(prev => [...prev, bank])
+    setShowForm(false)
+    if (offeringId) {
+      setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
+    }
   }
 
   function handleEdit(e, bank) {
@@ -272,36 +280,44 @@ export default function QuestionBanks() {
         </p>
       )}
 
+      {!loading && showForm && (
+        <QuestionBankCreateForm
+          courseId={courseId}
+          offeringId={offeringId}
+          onCreated={handleBankCreated}
+          onCancel={() => setShowForm(false)}
+        />
+      )}
+
+      {!courseArchived && (
+        <div className={styles.importWrapper}>
+          <QuestionBankImportPanel
+            courseId={Number(courseId)}
+            offeringId={offeringId ? Number(offeringId) : null}
+            onImported={handleBankImported}
+          />
+        </div>
+      )}
+
       {loading && (
         <p className={styles.message}>Loading...</p>
       )}
 
-      {!loading && showForm && (
-        <div className={styles.form}>
-          <form onSubmit={handleSubmit}>
-            <input
-              placeholder="Bank Name"
-              value={form.bank_name}
-              onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
-              required
-            />
-            <input
-              placeholder="Description (optional)"
-              value={form.description}
-              onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
-            />
-            {formError && <p className={styles.fieldError} role="alert">{formError}</p>}
-            <div className={styles.formActions}>
-              <button type="submit" className={styles.primary} disabled={creating}>
-                {creating ? 'Creating...' : 'Create'}
-              </button>
-              <button type="button" className={styles.secondary} disabled={creating} onClick={() => { setShowForm(false); setFormError('') }}>Cancel</button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {!loading && (
+        <div className={styles.listCard}>
+      <div className={styles.headingRow}>
+        <button
+          type="button"
+          className={styles.sectionToggle}
+          onClick={() => setListOpen(prev => !prev)}
+          aria-expanded={listOpen}
+        >
+          <span className={styles.chevron}>{listOpen ? '▾' : '▸'}</span>
+          Question banks
+        </button>
+      </div>
+
+      {listOpen && (
         <>
       <div className={styles.filters}>
         {['all', 'active', 'archived'].map(f => (
@@ -476,6 +492,8 @@ export default function QuestionBanks() {
         ))}
       </div>
         </>
+      )}
+        </div>
       )}
 
       {confirmDelete && (

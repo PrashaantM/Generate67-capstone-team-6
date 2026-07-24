@@ -7,7 +7,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 20px;
+}
+
+.importWrapper {
+  margin-bottom: 20px;
 }
 
 .eyebrow {
@@ -141,6 +145,40 @@
   color: var(--text-2);
 }
 
+.listCard {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.sectionToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.chevron {
+  color: var(--text-2);
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -263,10 +301,119 @@
   font-weight: 400;
 }
 
+/*
+ * Mobile-first: cards wrap/stack to fit the available width, no horizontal
+ * scrolling. From the md breakpoint up, the row locks to a single line and
+ * scrolls horizontally instead of wrapping (mirrors Tailwind's
+ * flex-wrap/md:flex-nowrap/md:overflow-x-auto pattern with plain CSS, since
+ * this project uses CSS Modules rather than Tailwind).
+ */
 .bankGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
+}
+
+.bankGrid > .bankCard {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .bankGrid {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+
+  .bankGrid > .bankCard {
+    flex: 0 0 320px;
+  }
+}
+
+/*
+ * Unassigned / Assigned-<offering> sub-sections stack vertically on narrow
+ * viewports, and sit side by side as columns from the md breakpoint up.
+ * Each column keeps its own horizontally-scrolling card row (see .bankGrid
+ * below), so a column with more cards than fits just scrolls independently.
+ */
+.offeringColumns {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .offeringColumns {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .offeringColumns > .offeringGroup {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.offeringGroup {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.offeringGroupHeader {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  margin: 0 0 0.6rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border-strong);
+}
+
+/* Assign/Switch, Unassign, and Archive must always sit side-by-side, never stack. */
+.cardFooterActions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.cardFooterActions .secondary {
+  padding: 0.35rem 0.45rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fixed-height slot below the card footer so an inline assignment error
+   never shifts the card's height when it appears/disappears. */
+.cardInlineErrorSlot {
+  min-height: 1rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1rem;
+  color: var(--red);
+}
+
+.createPanel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.createPanel .form {
+  margin-bottom: 0;
 }
 
 .showMoreBtn {
@@ -364,6 +511,21 @@
   color: var(--primary);
 }
 
+.indexOffering {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-left: 0.5rem;
+}
+
+.indexOfferingName {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+}
+
 .indexBankList {
   list-style: none;
   margin: 0.25rem 0 0;
@@ -416,6 +578,17 @@
   font-size: 0.8rem;
   color: var(--text-2);
   margin-bottom: 0.75rem;
+}
+
+/* Overview page bank cards: Status badge and action buttons must always
+   stay on one line, never wrap under each other, even at the card's
+   narrowest fixed width. */
+.bankCardFooter {
+  flex-wrap: nowrap;
+}
+
+.bankCardFooter > span {
+  flex-shrink: 0;
 }
 
 .cardFooter {
