@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
@@ -80,6 +80,13 @@ export default function ExamDetailPage () {
   const [saving, setSaving] = useState(false)
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
+  // Tracks the highest question_number ever assigned to this exam, independent
+  // of the locally-compacted numbers shown in attachedQuestions (removal
+  // renumbers those locally to close gaps without persisting it — see
+  // renumberQuestions below). Assigning new questions from this ref instead
+  // of the local max avoids colliding with a still-persisted question_number
+  // that a not-yet-saved local renumber has since moved elsewhere.
+  const nextQuestionNumberRef = useRef(0)
 
   const [showFinalizePreview, setShowFinalizePreview] = useState(false)
   const [finalizeAcknowledged, setFinalizeAcknowledged] = useState(false)
@@ -124,6 +131,10 @@ export default function ExamDetailPage () {
       const sortedAttached = sortByQuestionNumber(attachedResponse.data)
       setAttachedQuestions(sortedAttached)
       setDraftDirty(false)
+      nextQuestionNumberRef.current = sortedAttached.reduce(
+        (max, item) => Math.max(max, Number(item.question_number || 0)),
+        0
+      )
       return sortedAttached
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to load exam questions.'))
@@ -338,6 +349,19 @@ export default function ExamDetailPage () {
     syncTotalMarksToQuestions(attachedQuestions)
   }
 
+  // Shared with ExamAutoGenerationPanel's own bulkAttachExamQuestions call
+  // (syncMandatoryQuestions) so it allocates question_numbers from the same
+  // monotonic counter as handleAddQuestion/handleAddSelectedQuestions below,
+  // instead of recomputing a max from the (possibly locally-compacted, not
+  // yet persisted) attachedQuestions it's handed as a prop.
+  function peekNextQuestionNumberBase () {
+    return nextQuestionNumberRef.current
+  }
+
+  function commitQuestionNumbers (highestUsed) {
+    nextQuestionNumberRef.current = Math.max(nextQuestionNumberRef.current, highestUsed)
+  }
+
   async function handleAddQuestion (question) {
     if (saving) return
     // If another attached question has an unsaved local mark/mandatory edit
@@ -351,16 +375,14 @@ export default function ExamDetailPage () {
     setError('')
     setSuccess('')
 
-    const nextNumber = attachedQuestions.reduce(
-      (max, item) => Math.max(max, Number(item.question_number || 0)),
-      0
-    ) + 1
+    const nextNumber = nextQuestionNumberRef.current + 1
 
     try {
       const response = await bulkAttachExamQuestions(examId, {
         questions: [{ question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }],
       })
-      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      nextQuestionNumberRef.current = nextNumber
+      const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
       setAttachedQuestions(nextAttached)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
@@ -381,19 +403,16 @@ export default function ExamDetailPage () {
     setError('')
     setSuccess('')
 
-    let nextNumber = attachedQuestions.reduce(
-      (max, item) => Math.max(max, Number(item.question_number || 0)),
-      0
-    ) + 1
+    let nextNumber = nextQuestionNumberRef.current
     const payloadQuestions = questionsToAdd.map(question => {
-      const entry = { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
       nextNumber += 1
-      return entry
+      return { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
     })
 
     try {
       const response = await bulkAttachExamQuestions(examId, { questions: payloadQuestions })
-      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      nextQuestionNumberRef.current = nextNumber
+      const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
       setAttachedQuestions(nextAttached)
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
@@ -448,6 +467,46 @@ export default function ExamDetailPage () {
       }
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to remove this question.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleBulkRemoveQuestions (examQuestionIds) {
+    if (saving || examQuestionIds.length === 0) return false
+
+    const count = examQuestionIds.length
+    if (!window.confirm(`Remove ${count} question${count === 1 ? '' : 's'} from the exam draft?`)) return false
+
+    // Same reasoning as handleRemoveQuestion above: capture before this
+    // batch's own setDraftDirty(true) so a total-marks sync doesn't treat
+    // some OTHER attached question's unsaved edit as already persisted.
+    const hadUnsavedEdits = draftDirty
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      await Promise.all(examQuestionIds.map(id => deleteExamQuestion(examId, id)))
+      const removedIds = new Set(examQuestionIds)
+      const removedQuestions = attachedQuestions.filter(question => removedIds.has(question.exam_question_id))
+      const nextAttached = renumberQuestions(
+        attachedQuestions.filter(question => !removedIds.has(question.exam_question_id))
+      )
+      setAvailableQuestions(current => [
+        ...current,
+        ...removedQuestions.map(question => ({ ...question, option_count: question.answer_options?.length ?? 0 })),
+      ])
+      setAttachedQuestions(nextAttached)
+      setDraftDirty(true)
+      setSuccess(`${count} question${count === 1 ? '' : 's'} removed.`)
+      if (!hadUnsavedEdits) {
+        await syncTotalMarksToQuestions(nextAttached)
+      }
+      return true
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to remove the selected questions.'))
+      return false
     } finally {
       setSaving(false)
     }
@@ -727,10 +786,13 @@ export default function ExamDetailPage () {
           onAddQuestion={handleAddQuestion}
           onAddSelectedQuestions={handleAddSelectedQuestions}
           onRemoveQuestion={handleRemoveQuestion}
+          onBulkRemoveQuestions={handleBulkRemoveQuestions}
           onUpdateMarks={updateLocalMarks}
           onUpdateMandatory={updateLocalMandatory}
           onUpdateExcluded={updateLocalExcluded}
           onReorderWithinBank={handleReorderWithinBank}
+          onPeekNextQuestionNumberBase={peekNextQuestionNumberBase}
+          onCommitQuestionNumbers={commitQuestionNumbers}
           onSaveDraft={handleSaveDraft}
           onOpenFinalizePreview={handleOpenFinalizePreview}
           onAutoGenerated={handleAutoGenerated}

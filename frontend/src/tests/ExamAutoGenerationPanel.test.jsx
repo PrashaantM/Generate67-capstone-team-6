@@ -22,6 +22,7 @@ vi.mock('../api/question_bank', () => ({
 
 import {
   autoGenerateExamQuestions,
+  bulkAttachExamQuestions,
   fetchExamConstructionConfig,
   fetchExamQuestionPools,
   fetchPoolAvailability,
@@ -58,6 +59,8 @@ function renderPanel (props = {}) {
       attachedQuestions={[]}
       onGenerated={vi.fn()}
       onError={vi.fn()}
+      onPeekNextQuestionNumberBase={() => 0}
+      onCommitQuestionNumbers={vi.fn()}
       {...props}
     />
   )
@@ -90,6 +93,7 @@ beforeEach(() => {
   autoGenerateExamQuestions.mockResolvedValue({
     data: { total_marks: 18 },
   })
+  bulkAttachExamQuestions.mockResolvedValue({ data: [] })
   previewExamSelection.mockResolvedValue({
     data: {
       is_valid: true,
@@ -160,6 +164,8 @@ describe('ExamAutoGenerationPanel', () => {
         attachedQuestions={[]}
         onGenerated={vi.fn()}
         onError={vi.fn()}
+        onPeekNextQuestionNumberBase={() => 0}
+        onCommitQuestionNumbers={vi.fn()}
       />
     )
 
@@ -238,6 +244,37 @@ describe('ExamAutoGenerationPanel', () => {
         difficulty_distribution: { easy: 4, medium: 6, hard: 2 },
       })
     })
+  })
+
+  it('allocates a newly-mandatory question number from the shared counter, not a max over the (possibly stale) attachedQuestions prop', async () => {
+    // Regression test: a prior removal on the manual-selection side can
+    // locally compact attachedQuestions' question_numbers without yet
+    // persisting that to the backend (Save Draft hasn't run). Computing a
+    // start number from that array's max, as this used to do, could collide
+    // with a number the backend still has assigned to another row and 409.
+    // The fix reads the start number from the same monotonic counter the
+    // manual add flow uses (onPeekNextQuestionNumberBase), independent of
+    // attachedQuestions' local display state.
+    const onCommitQuestionNumbers = vi.fn()
+    renderPanel({
+      availableQuestions: [
+        { question_id: 50, bank_id: 3, question_text: 'Pool question', difficulty: 'easy', bank_name: 'Bank A' },
+      ],
+      attachedQuestions: [{ question_id: 10, question_number: 1, is_mandatory: false, status: 'active' }],
+      onPeekNextQuestionNumberBase: () => 5,
+      onCommitQuestionNumbers,
+    })
+
+    await screen.findByText(/Generating from/i)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory: Pool question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [{ question_id: 50, question_number: 6, marks: 1, is_mandatory: true }],
+      })
+    })
+    expect(onCommitQuestionNumbers).toHaveBeenCalledWith(6)
   })
 
   it('does not surface a blocking error just from loading a known-invalid availability', async () => {

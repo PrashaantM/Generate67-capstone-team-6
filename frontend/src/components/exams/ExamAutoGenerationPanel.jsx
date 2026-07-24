@@ -51,6 +51,8 @@ export default function ExamAutoGenerationPanel({
   onError,
   targetTotalMarks = 0,
   disabled = false,
+  onPeekNextQuestionNumberBase,
+  onCommitQuestionNumbers,
 }) {
   const [config, setConfig] = useState(BLANK_CONFIG)
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
@@ -347,15 +349,14 @@ export default function ExamAutoGenerationPanel({
     )
 
     if (toAttach.length > 0) {
-      // Use every attached row here, excluded ones included: the backend's
-      // per-exam question_number uniqueness constraint doesn't care whether
-      // a row is excluded, so the new numbers must clear the highest number
-      // in use by any row, not just the ones currently shown as included.
-      const startNumber =
-        attachedQuestions.reduce(
-          (max, question) => Math.max(max, Number(question.question_number || 0)),
-          0
-        ) + 1
+      // Numbers come from the shared counter (onPeekNextQuestionNumberBase),
+      // not a max computed over the attachedQuestions prop: a prior removal
+      // can have locally compacted that prop's question_numbers without yet
+      // persisting the compaction (Save Draft hasn't run), so its max can be
+      // lower than a number the backend still has assigned to another row --
+      // reusing it here would 409 the same way it did for the manual add
+      // flow (see nextQuestionNumberRef in ExamDetailPage).
+      const startNumber = onPeekNextQuestionNumberBase() + 1
 
       await bulkAttachExamQuestions(examId, {
         questions: toAttach.map((questionId, index) => {
@@ -368,6 +369,7 @@ export default function ExamAutoGenerationPanel({
           }
         }),
       })
+      onCommitQuestionNumbers(startNumber + toAttach.length - 1)
     }
 
     for (const question of toRemove) {

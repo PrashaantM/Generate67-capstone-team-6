@@ -367,7 +367,7 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('select all mandatory flags every included attached question, and unchecking clears them all', async () => {
+  it('has no separate Select all mandatory control -- the header Select All toggle plus the bulk Mandatory toggle cover it', async () => {
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
     })
@@ -376,20 +376,67 @@ describe('ExamDetailPage', () => {
     await screen.findByText('Attached question')
     await screen.findByText('Second attached question')
 
-    const selectAllMandatory = screen.getByRole('checkbox', { name: 'Select all mandatory' })
-    expect(selectAllMandatory).not.toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: 'Select all mandatory' })).not.toBeInTheDocument()
 
-    fireEvent.click(selectAllMandatory)
+    const selectAllAttached = screen.getByRole('checkbox', { name: 'Select all attached questions' })
+    expect(selectAllAttached.closest('label')).toHaveTextContent('Select All')
+    fireEvent.click(selectAllAttached)
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory' }))
 
     const firstRow = screen.getByText('Attached question').closest('tr')
     const secondRow = screen.getByText('Second attached question').closest('tr')
-    expect(within(firstRow).getByRole('checkbox')).toBeChecked()
-    expect(within(secondRow).getByRole('checkbox')).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Select all mandatory' })).toBeChecked()
+    expect(within(firstRow).getByRole('checkbox', { name: 'Mark Attached question mandatory' })).toBeChecked()
+    expect(within(secondRow).getByRole('checkbox', { name: 'Mark Second attached question mandatory' })).toBeChecked()
+  })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all mandatory' }))
-    expect(within(firstRow).getByRole('checkbox')).not.toBeChecked()
-    expect(within(secondRow).getByRole('checkbox')).not.toBeChecked()
+  it('clears the attached multi-selection when the table header row is clicked', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByText('Attached question'))
+    fireEvent.click(screen.getByText('Second attached question'))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    fireEvent.mouseDown(screen.getByText('Question'))
+
+    expect(screen.queryByText('2 selected')).not.toBeInTheDocument()
+  })
+
+  it('clears the attached multi-selection when clicking whitespace inside the panel but outside the table', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByText('Attached question'))
+    fireEvent.click(screen.getByText('Second attached question'))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    fireEvent.mouseDown(screen.getByRole('heading', { level: 3, name: 'Question1' }))
+
+    expect(screen.queryByText('2 selected')).not.toBeInTheDocument()
+  })
+
+  it('does not clear the selection when interacting with the bulk actions bar itself', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByText('Attached question'))
+    fireEvent.click(screen.getByText('Second attached question'))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    fireEvent.mouseDown(screen.getByRole('checkbox', { name: 'Mandatory' }))
+
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
   })
 
   it('surfaces excluded and mandatory questions to the top without renumbering when toggled', async () => {
@@ -737,6 +784,49 @@ describe('ExamDetailPage', () => {
     const survivingRow = screen.getByText('Second attached question').closest('tr')
     expect(within(survivingRow).getByDisplayValue('7')).toBeInTheDocument()
     expect(fetchExamQuestions).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a question be added back right after removing another, without saving the draft first', async () => {
+    // Regression test: removing a question locally compacts the surviving
+    // rows' displayed question_number (e.g. #1, #3 -> #1, #2) without
+    // persisting that renumbering to the backend until Save Draft. Adding a
+    // question from the local (compacted) max would then send a
+    // question_number the backend still has assigned to a different,
+    // untouched row (#3 in this example), which the backend rejects with a
+    // 409 conflict -- forcing an unwanted Save Draft first. The fix assigns
+    // new question_numbers from a counter that only ever increases,
+    // independent of local display compaction.
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION],
+    })
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    bulkAttachExamQuestions.mockResolvedValue({
+      data: [{ ...AVAILABLE_QUESTION, exam_question_id: 903, question_number: 4, marks: 1, is_mandatory: false, answer_options: [] }],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    await screen.findByText('Second attached question')
+    await screen.findByText('Third attached question')
+
+    const middleRow = screen.getByText('Second attached question').closest('tr')
+    fireEvent.click(within(middleRow).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => {
+      expect(deleteExamQuestion).toHaveBeenCalledWith('5', 901)
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Add Second attached question' })).toBeInTheDocument()
+    })
+
+    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
+    fireEvent.click(addButton)
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [{ question_id: 11, question_number: 4, marks: 1, is_mandatory: false }],
+      })
+    })
   })
 
   it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {

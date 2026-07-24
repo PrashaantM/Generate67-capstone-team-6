@@ -399,6 +399,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
 .tableHeading {
@@ -542,6 +543,26 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.selectedRow,
+.selectedRow:hover {
+  background: var(--surface-selected);
+}
+
+/* Clicks are handled by the select cell (its onClick), not the checkbox
+   itself -- same reasoning as .availableCheckbox above. */
+.attachedCheckbox {
+  pointer-events: none;
+}
+
+.bulkActionsBar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.1rem;
+  border-top: 1px dashed var(--border);
 }
 
 /* Mouse clicks are handled by the row (drag-select), never by the checkbox
