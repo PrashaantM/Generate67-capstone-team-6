@@ -91,10 +91,6 @@ async def _verify_exam_variant(db, exam_id: int, variant_id: int):
     "/exams/{exam_id}/similarity",
     response_model=ExamSimilarityResponse,
 )
-@router.get(
-    "/exams/{exam_id}/similarity",
-    response_model=ExamSimilarityResponse,
-)
 async def get_exam_similarity(
     exam_id: int,
     current_user: dict[str, Any] = Depends(require_instructor),
