@@ -972,12 +972,19 @@ class TestReconciliation:
         """
         course_id = _course_id_for_offering(db_connection, offering_id)
         bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        # questions_per_exam/distribution here include one manually-attached
+        # medium question alongside the two easy ones -- reconciliation's
+        # target total can never legitimately reach 0 (ReconcileApplyRequest
+        # and ExamConstructionConfigUpdate both require questions_per_exam >
+        # 0, matching the "Questions per exam" field's min=1 in the UI), so
+        # the medium question keeps the total positive throughout while
+        # easy still drops to/from 0.
         exam_id = _create_exam_with_config(
             db_connection,
             instructor_user,
             offering_id,
-            questions_per_exam=2,
-            distribution={"easy": 2, "medium": 0, "hard": 0},
+            questions_per_exam=3,
+            distribution={"easy": 2, "medium": 1, "hard": 0},
         )
         # Deliberately no _link_pool call here -- these questions were
         # attached manually, not through a linked pool.
@@ -995,7 +1002,20 @@ class TestReconciliation:
                 (bank_id,),
             )
             easy_question_ids = [row[0] for row in cursor.fetchall()]
-            for index, question_id in enumerate(easy_question_ids, start=1):
+            cursor.execute(
+                """
+                SELECT q.question_id
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = %s AND q.difficulty = 'medium'
+                ORDER BY q.question_id
+                LIMIT 1
+                """,
+                (bank_id,),
+            )
+            medium_question_id = cursor.fetchone()[0]
+            attached_ids = easy_question_ids + [medium_question_id]
+            for index, question_id in enumerate(attached_ids, start=1):
                 cursor.execute(
                     """
                     INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
@@ -1013,8 +1033,8 @@ class TestReconciliation:
         await apply_reconciliation(
             async_db,
             exam_id,
-            0,
-            {"easy": 0, "medium": 0, "hard": 0},
+            1,
+            {"easy": 0, "medium": 1, "hard": 0},
             [],
             current_user,
             seed=1,
@@ -1030,8 +1050,8 @@ class TestReconciliation:
         result = await apply_reconciliation(
             async_db,
             exam_id,
-            2,
-            {"easy": 2, "medium": 0, "hard": 0},
+            3,
+            {"easy": 2, "medium": 1, "hard": 0},
             easy_question_ids,
             current_user,
             seed=1,
@@ -1039,9 +1059,9 @@ class TestReconciliation:
 
         rows = _exam_question_rows(db_connection, exam_id)
         included = [row for row in rows if not row["is_excluded"]]
-        assert len(included) == 2
-        assert {row["question_id"] for row in included} == set(easy_question_ids)
-        assert result["new_config"]["questions_per_exam"] == 2
+        assert len(included) == 3
+        assert {row["question_id"] for row in included} == set(attached_ids)
+        assert result["new_config"]["questions_per_exam"] == 3
 
     async def test_renumbering_invariant_holds_after_reconciliation(
         self, async_db, db_connection, instructor_user, offering_id
