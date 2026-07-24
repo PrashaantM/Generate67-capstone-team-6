@@ -1,3 +1,130 @@
+## 7/21 - 7/24
+
+### Timesheet
+Clockify report
+![alt text](thanmay-11-clockify.png)
+- Total hours this cycle: _(Clockify screenshot to be added)_
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feat: God-admin invites, Mailpit local email, stronger passwords (PR#511)
+      * Open / in review on `dev`. Implemented platform god-admin via `GOD_ADMIN_EMAIL` (not a new DB role) so ownership can be handed off by env change. God admin can invite other admins (`POST/GET /admin/admins`, resend activation); invited admins activate through the existing OTP flow and then manage instructors. Extended password reset and activation to cover admin accounts. Strengthened new-password rules (≥8 chars, letter + number) on backend and frontend. Added Mailpit under the Compose `dev` profile for local SMTP catcher testing (UI loopback-only, SMTP not published to the host). Wrote local testing docs in `docs/design/auth-email-local-testing.md`. Seed login for local god admin remains `admin@example.com` / `password123` when explicitly configured.
+
+  * Review follow-up on PR#511 (junkiesy REQUEST CHANGES, two rounds)
+      * Round 1 fixes: removed `dev_otp` from password-reset API/UI so known and unknown emails get identical public responses; required explicit `GOD_ADMIN_EMAIL` outside development/testing and validated the configured user is an activated active admin at startup; made Mailpit optional (`--profile dev`), stopped publishing SMTP `1025`, and required real SMTP outside development; forced invited admins active and made activation email copy role-aware; removed ExamForge branding from auth pages/email copy; added Admin Accounts frontend tests. Round 2 fix: removed the Compose-level `${GOD_ADMIN_EMAIL:-admin@example.com}` fallback so a blank/missing value fails closed in production-style startups, plus a compose regression test. Also treated CI `ENVIRONMENT=testing` as non-production so backend CI lifespan validation would not fail. Rebased onto latest `origin/dev` (0 behind) and pushed; focused Docker auth tests and Admin Accounts / ForgotPassword vitest suites passed.
+
+  * Fix: Results Import Validation Summary (Issue#482, PR#483)
+      * Completed (merged 2026-07-22). Landed structured `validation_summary` on results CSV upload (accepted/rejected counts, warnings/errors, per-issue list), incomplete-scan warnings without blocking valid imports (FR6.3), and structured failure detail. Addressed prior review notes (error codes at raise sites, transactional rejected counts, UI accepted-line behavior) before merge into `dev`. Closes #482. UR2.15 / FR6.1–FR6.3.
+
+  * Review: Exam completion availability and question exclusions (PR#514)
+      * Approved. Verified Exam Complete gating on variant availability, soft exclusions through draft updates / finalization totals / variant generation / list counts, ownership and draft guards, and renumber helpers after excluding a middle question. Focused backend + frontend suites passed under Docker.
+
+  * Review: Analysis backend (PR#515, Issue#513)
+      * Requested changes twice, then approved. First pass: score-distribution buckets dropped fractional percentages (e.g. 49.5) and analytics aggregated every result upload (re-upload double counts). Second pass: summary/item/course scoped to latest processed upload and buckets fixed, but similarity still filtered old responses in `WHERE` after `LEFT JOIN`s and could drop variant questions. After the join-condition fix, approved with a nit to remove a duplicate stacked `@router.get` on similarity. Docker analysis tests passed (47–48).
+
+  * Review: AIKEN question bank import (PR#509)
+      * Requested changes for bank-name uniqueness TOCTOU (pre-parse check only), then re-reviewed and approved after uniqueness was revalidated under the course row lock with a regression test. Confirmed prior junkiesy items (stale preview, locks, atomic stats, size/count limits) remained fixed. Focused import tests passed (30).
+
+  * Review: Blackboard import + mandatory difficulty (PR#516)
+      * Requested changes because `QuestionUpdate` still allowed `difficulty: null` after the NOT NULL migration (PATCH could 500 instead of 422). Re-reviewed and approved after the null guard + unit test landed. Blackboard MC/MA/TF parsing, content-based format detection, blank-line errors, and bulk difficulty UX matched the PR description. Focused pytest/vitest suites passed; CI green.
+
+  * Review: Khushi individual logs Week 10 (PR#518)
+      * Approved. Confirmed July 21–23 writeup matched analysis backend work (#513 / #515) with Clockify evidence; noted issue #488 still marked In Progress despite being halted.
+
+  * Team coordination / Feature Set 2 wrap-up
+      * Kept PR #511 isolated from local QB sharing work. Coordinated review order across import (#509/#516), analysis (#515), exam completion (#514), and auth (#511). Verified CI after rebases and review follow-ups so merge candidates stayed green.
+
+### Progress Update (since 7/21)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: God-admin + Mailpit auth (PR #511)
+        </td>
+        <td>In Review (open on dev)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review follow-ups / rebase for PR #511
+        </td>
+        <td>Completed (pushed)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Results import validation summary (Issue #482, PR #483)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Exam completion / exclusions (PR #514)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Analysis backend (PR #515)
+        </td>
+        <td>Completed (Approved after fixes)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: AIKEN import (PR #509)
+        </td>
+        <td>Completed (Approved after fixes)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Blackboard import + difficulty (PR #516)
+        </td>
+        <td>Completed (Approved after fixes)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Khushi Week 10 logs (PR #518)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle centered on auth/onboarding for admins (PR #511) and high-volume teammate review while Feature Set 2 closed. What went well: landing #483 into `dev`, getting through two rounds of security review on #511 (especially removing `dev_otp` and the Compose seed fail-open), and catching real correctness bugs in analysis buckets/upload scope and import uniqueness/difficulty null handling before merge. Reviews were evidence-based (Docker focused suites + reading the exact join/schema paths), which made re-reviews faster once authors pushed fixes.
+
+What was harder: #511 overlapped with other large Feature Set 2 merges, so staying rebase-clean on latest `dev` and keeping CI green after the `ENVIRONMENT=testing` lifespan change mattered as much as the feature code. Local QB sharing/interop remains unpushed by design so reviewable PRs stay small. Clockify screenshot for this cycle still needs attaching (`thanmay-11-clockify.png`).
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+  * Add the Clockify screenshot (`thanmay-11-clockify.png`) and total hours for this cycle
+  * Land PR #511 after final approval (confirm Compose blank `GOD_ADMIN_EMAIL` fail-closed behavior in production-style config)
+  * Split and open reviewable PRs from local question-bank sharing / import-export / archive / templates work
+  * Continue teammate PR reviews (2 approvals for `dev`) and support Peer Testing event prep / regression passes on auth + results + exam completion paths
+
+---
+
 ## 7/10 - 7/20
 
 ### Timesheet
