@@ -16,6 +16,8 @@ God admin is **not** a separate DB role. It is whichever activated `admin` user 
 
 Outside development, `GOD_ADMIN_EMAIL` is **required**. The API will not start if it is missing or blank.
 
+Docker Compose passes the value through as blank when unset (`GOD_ADMIN_EMAIL: ${GOD_ADMIN_EMAIL:-}`). It does **not** inject `admin@example.com`, so a production-style compose start without the variable fails closed in the backend rather than silently promoting the seed account.
+
 ## Seed logins (from `02_seed.sql`)
 
 | Email | Password | Notes |

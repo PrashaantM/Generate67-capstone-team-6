@@ -153,3 +153,86 @@ it('invites an admin without sending is_active in the payload', async () => {
 
   expect(await screen.findByText(/invite sent to new.admin@example.com/i)).toBeInTheDocument()
 })
+
+it('shows a duplicate email error when invite returns 409', async () => {
+  seedGodSession()
+  client.post.mockRejectedValueOnce({
+    response: {
+      status: 409,
+      data: { detail: 'An account with this email already exists' },
+    },
+  })
+
+  renderPage()
+  await screen.findByText('Admin Accounts')
+  fireEvent.click(screen.getByRole('button', { name: /invite admin/i }))
+
+  fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Dup' } })
+  fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Admin' } })
+  fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'pat.lee@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+  expect(
+    await screen.findByText('An account with this email already exists'),
+  ).toBeInTheDocument()
+})
+
+it('shows a notice when invite succeeds but activation email fails', async () => {
+  seedGodSession()
+  client.post.mockResolvedValueOnce({
+    data: {
+      ...ADMINS[1],
+      user_id: 11,
+      email: 'email.fail@example.com',
+      first_name: 'Email',
+      last_name: 'Fail',
+      activation_email_sent: false,
+    },
+  })
+
+  renderPage()
+  await screen.findByText('Admin Accounts')
+  fireEvent.click(screen.getByRole('button', { name: /invite admin/i }))
+
+  fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Email' } })
+  fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Fail' } })
+  fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'email.fail@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+  expect(
+    await screen.findByText(/activation email to email.fail@example.com failed to send/i),
+  ).toBeInTheDocument()
+})
+
+it('resends activation and shows success notice', async () => {
+  seedGodSession()
+  client.post.mockResolvedValueOnce({
+    data: { activation_email_sent: true },
+  })
+
+  renderPage()
+  const row = await screen.findByText('Pat Lee')
+  fireEvent.click(within(row.closest('tr')).getByRole('button', { name: /resend activation/i }))
+
+  await waitFor(() => {
+    expect(client.post).toHaveBeenCalledWith('/admin/admins/9/resend-activation')
+  })
+  expect(
+    await screen.findByText(/activation email resent to pat.lee@example.com/i),
+  ).toBeInTheDocument()
+})
+
+it('shows failure notice when resend email delivery fails', async () => {
+  seedGodSession()
+  client.post.mockResolvedValueOnce({
+    data: { activation_email_sent: false },
+  })
+
+  renderPage()
+  const row = await screen.findByText('Pat Lee')
+  fireEvent.click(within(row.closest('tr')).getByRole('button', { name: /resend activation/i }))
+
+  expect(
+    await screen.findByText(/email to pat.lee@example.com failed to send/i),
+  ).toBeInTheDocument()
+})
