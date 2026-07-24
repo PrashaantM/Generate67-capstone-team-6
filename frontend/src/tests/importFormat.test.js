@@ -25,4 +25,20 @@ describe('detectImportFormat', () => {
   it('defaults to AIKEN when the first field before the tab is not all-caps', () => {
     expect(detectImportFormat('Mc\tWhat is 2+2?\t3\tincorrect\t4\tcorrect\n')).toBe('aiken')
   })
+
+  it('detects Respondus when the first non-blank line starts with a number and a period', () => {
+    expect(detectImportFormat('1. What is 2+2?\nA. 3\n*B. 4\n')).toBe('respondus')
+  })
+
+  it('detects Respondus when the first non-blank line starts with a number and a parenthesis', () => {
+    expect(detectImportFormat('1) What is 2+2?\nA) 3\n*B) 4\n')).toBe('respondus')
+  })
+
+  it('detects Respondus even when preceded by blank lines', () => {
+    expect(detectImportFormat('\n\n1. What is 2+2?\nA. 3\n*B. 4\n')).toBe('respondus')
+  })
+
+  it('defaults to AIKEN when a number has no space after the period', () => {
+    expect(detectImportFormat('1.What is 2+2?\nA. 3\nB. 4\nANSWER: A\n')).toBe('aiken')
+  })
 })

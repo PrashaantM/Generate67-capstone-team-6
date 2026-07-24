@@ -21,15 +21,18 @@ class ParsedQuestionBlock(NamedTuple):
 
 
 _BLACKBOARD_LINE_RE = re.compile(r"^[A-Z][A-Z_]*\t")
+_RESPONDUS_LINE_RE = re.compile(r"^\d+[\.\)]\s")
 
 
 def detect_import_format(content: bytes) -> str:
-    """Returns "blackboard" or "aiken" based on the file's first non-blank line.
+    """Returns "blackboard", "respondus", or "aiken" based on the file's
+    first non-blank line.
 
     A Blackboard line starts with an all-caps type code immediately followed
-    by a tab (e.g. "MC\\t..."). Anything else — including an undecodable file,
-    handled downstream by the chosen parser — is treated as AIKEN, matching
-    this importer's long-standing default.
+    by a tab (e.g. "MC\\t..."). A Respondus line starts with a number
+    followed by "." or ")" and a space (e.g. "1. ..."). Anything else —
+    including an undecodable file, handled downstream by the chosen parser —
+    is treated as AIKEN, matching this importer's long-standing default.
     """
     try:
         text = content.decode("utf-8-sig")
@@ -39,6 +42,10 @@ def detect_import_format(content: bytes) -> str:
     for line in text.splitlines():
         if not line.strip():
             continue
-        return "blackboard" if _BLACKBOARD_LINE_RE.match(line) else "aiken"
+        if _BLACKBOARD_LINE_RE.match(line):
+            return "blackboard"
+        if _RESPONDUS_LINE_RE.match(line):
+            return "respondus"
+        return "aiken"
 
     return "aiken"

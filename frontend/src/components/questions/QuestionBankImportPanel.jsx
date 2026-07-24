@@ -8,6 +8,7 @@ import {
   suggestBankNameFromFilename,
 } from '../../utils/aikenParser'
 import { parseBlackboardText } from '../../utils/blackboardParser'
+import { parseRespondusText } from '../../utils/respondusParser'
 import { detectImportFormat } from '../../utils/importFormat'
 import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
@@ -43,10 +44,11 @@ function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact 
 // Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
 //
-// The format (AIKEN or Blackboard tab-delimited) is auto-detected from the
-// file's content, not its extension — see detectImportFormat. Both parsers
-// return the same preview shape (row, questionText, options, correctLabels,
-// issues), so everything below this point is format-independent.
+// The format (AIKEN, Blackboard tab-delimited, or Respondus standard text)
+// is auto-detected from the file's content, not its extension — see
+// detectImportFormat. All three parsers return the same preview shape (row,
+// questionText, options, correctLabels, issues), so everything below this
+// point is format-independent.
 //
 // Parsing is lenient: the preview always shows every question that could be
 // located in the file (valid or not) as a table row, and invalid questions are
@@ -125,7 +127,11 @@ export default function QuestionBankImportPanel ({
       if (readGenerationRef.current !== generation) return // superseded by a later file selection
 
       const format = detectImportFormat(text)
-      const parsed = format === 'blackboard' ? parseBlackboardText(text) : parseAikenText(text)
+      const parsed = format === 'blackboard'
+        ? parseBlackboardText(text)
+        : format === 'respondus'
+          ? parseRespondusText(text)
+          : parseAikenText(text)
       if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
         setPreviewLoading(false)
         setSubmitError(
@@ -294,6 +300,16 @@ export default function QuestionBankImportPanel ({
                 code: MC or MA followed by the question text and option/correct-incorrect
                 pairs, or TF followed by the question text and true/false. The format is
                 detected automatically — no need to choose it.
+              </span>
+            </span>
+            {' · '}
+            <span className={styles.glossaryTerm} tabIndex={0}>
+              Respondus format
+              <span className={styles.glossaryTooltip} role="tooltip">
+                Plain text (.txt). Each question starts with a number ("1.") followed by
+                the question text, and options labelled "A.", "B.", … A correct option is
+                marked with a "*" directly before its letter (e.g. "*B."), or listed in a
+                trailing "Answers:" section. The format is detected automatically.
               </span>
             </span>
           </p>
