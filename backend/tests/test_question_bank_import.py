@@ -411,6 +411,103 @@ class TestImportQuestionBankEndpoint:
         assert body["question_count"] == 1
         assert body["skipped"] == []
 
+    def test_csv_extension_is_dispatched_to_the_respondus_csv_parser(self):
+        content = "MC,,,\"What is 2+2?\",B,3,4\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content=content, filename="bank.csv",
+            course_id=1, bank_name="CSV Bank",
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 1
+        assert body["skipped"] == []
+
+    def test_docx_extension_is_extracted_and_parsed_as_respondus_text(self):
+        import io
+
+        from docx import Document
+
+        document = Document()
+        document.add_paragraph("1. What is 2+2?")
+        document.add_paragraph("A. 3")
+        document.add_paragraph("*B. 4")
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        files = {
+            "file": (
+                "bank.docx",
+                buffer.getvalue(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        }
+        response = client.post(
+            "/api/v1/banks/import",
+            data={
+                "difficulties": json.dumps({}),
+                "course_id": 1,
+                "bank_name": "DOCX Bank",
+            },
+            files=files,
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 1
+        assert body["skipped"] == []
+
+    def test_rtf_extension_is_extracted_and_parsed_as_respondus_text(self):
+        rtf = (
+            r"{\rtf1\ansi\deff0"
+            r"\f0\fs24 1. What is 2+2?\par "
+            r"A. 3\par "
+            r"*B. 4\par"
+            r"}"
+        )
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        files = {"file": ("bank.rtf", rtf.encode("utf-8"), "application/rtf")}
+        response = client.post(
+            "/api/v1/banks/import",
+            data={
+                "difficulties": json.dumps({}),
+                "course_id": 1,
+                "bank_name": "RTF Bank",
+            },
+            files=files,
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 1
+        assert body["skipped"] == []
+
+    def test_doc_extension_is_rejected_with_a_clear_message(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        files = {"file": ("bank.doc", b"not a real doc file", "application/msword")}
+        response = client.post(
+            "/api/v1/banks/import",
+            data={
+                "difficulties": json.dumps({}),
+                "course_id": 1,
+                "bank_name": "Doc Bank",
+            },
+            files=files,
+        )
+
+        assert response.status_code == 400
+        body = response.json()
+        assert body["added"] == 0
+        assert ".docx" in body["errors"][0]["message"]
+        assert pool.execute_calls == []
+
     def test_respondus_file_with_unsupported_declared_type_is_skipped_and_reported(self):
         content = (
             "1. What is 2+2?\nA. 3\n*B. 4\n"
