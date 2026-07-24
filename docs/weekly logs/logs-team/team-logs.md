@@ -2,6 +2,272 @@
 
 **Project:** 499-capstone-team6
 
+--- 
+
+## Date Range
+
+July 21st, 2026 - July 23rd, 2026
+
+---
+
+## Features in the Project Plan Cycle
+
+Following completion of the major instructor workflow redesigns, this cycle focused on implementing the remaining Feature Set 2 functionality, expanding analytics capabilities, completing exam workflow stabilization, strengthening question-bank import functionality, improving roster usability, refining generated-variant workflows, and preparing the application for the second peer testing event through extensive regression testing and pull-request review.
+
+| Team Work Area | Main Contributor / Owner | Focus During This Cycle |
+|---|---|---|
+| Analysis & Visualization | Khushi Lakshmi Kishan | Backend analytics implementation, statistical analysis, cross-exam comparisons, analytics services, and integration testing |
+| Generated Variants & Exam Lifecycle | Gabriel Sofekun | Variant editing, draft-copy persistence, exam completion workflow, exclusion handling, and generated-variant improvements |
+| Question Bank Import & Student Roster | Kohei Sawabe | AIKEN/Blackboard import workflows, mandatory difficulty validation, roster usability improvements, and parser architecture |
+| Exam Workflow Redesign & Lifecycle | Prashaant Mudgala | Exam Details completion, lifecycle redesign, bulk exam management, migration fixes, and workflow stabilization |
+| Student Reporting & Requirements Verification | Ishaan Singh Yadav | Student-level reporting implementation, requirements validation, workflow verification, and release readiness |
+| Results Import & Workflow Reliability | Thanmay Gopal | Continued Feature Set 2 implementation, results-import improvements, workflow stabilization, and project integration support |
+
+---
+
+## Remaining Work / Next Steps
+
+With the second peer testing event approaching, the team shifted toward completing the remaining Feature Set 2 deliverables, resolving review feedback, performing final regression testing, and preparing the application for release.
+
+| Area | Remaining Work | Assigned To |
+|---|---|---|
+| Analysis frontend | Complete frontend dashboards and visualizations using the new analytics APIs and address review feedback on PR #515 | Khushi Lakshmi Kishan |
+| Generated variants | Finish end-to-end testing of edited draft copies, variant editing workflow, and remaining review feedback | Gabriel Sofekun |
+| Question bank implementation | Complete Respondus import, remaining import formats, reusable/shared question-bank functionality, and export support | Kohei Sawabe |
+| Student reporting | Complete roster integration, CSV/PDF exports, anonymized reporting, and remaining student-report workflows | Ishaan Singh Yadav |
+| Exam workflow | Continue resolving bug backlog, support teammates, and complete remaining exam workflow refinements | Prashaant Mudgala |
+| Results workflow | Continue Feature Set 2 implementation, workflow stabilization, and integration testing | Thanmay Gopal |
+| PR review & regression testing | Continue reviewing teammate pull requests, validating CI, and preparing for Peer Testing Event #2 | All members |
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|---|---:|
+| Gabriel Sofekun | 18:45:00 |
+| Ishaan Singh Yadav | 10:22:46 |
+| Kohei Sawabe | 14:21:11 |
+| Prashaant Mudgala | *(See individual Clockify report)* |
+| Khushi Lakshmi Kishan | 19:01:08 |
+| Thanmay Gopal | *(Individual log not submitted)* |
+
+---
+
+## Completed Tasks
+
+| Task / PR | Description | Completed By |
+|---|---|---|
+| Issue #513 / PR #515 | Implemented backend Analysis and Visualization including exam summaries, score distributions, item statistics, variant summaries, similarity improvements, cross-exam comparisons, reusable analytics helpers, ownership validation, and comprehensive backend testing | Khushi Lakshmi Kishan |
+| PR reviews | Continued reviewing teammate pull requests, verifying CI status, implementation correctness, requirement coverage, and participating in Feature Set 2 planning meetings | Khushi Lakshmi Kishan |
+| Generated variant draft copies | Implemented editable draft-copy persistence, cloned edited questions and answers into independent draft records, improved reset behaviour, and stabilized generated-variant editing workflows | Gabriel Sofekun |
+| Exam completion workflow | Improved excluded-question handling, finalization guidance, variant previews, answer-key consistency, regression testing, and reviewed AIKEN import implementation | Gabriel Sofekun |
+| Issue #493 / PR #495 | Reworked Student Roster usability by introducing contextual validation, bulk student selection and deletion, improved CSV validation, and direct roster navigation | Kohei Sawabe |
+| Issue #506 / PR #509 | Implemented AIKEN question-bank import with partial parsing, shared import workflow, skipped-question reporting, course-offering assignment, and review fixes | Kohei Sawabe |
+| Issues #504 & #508 / PR #516 | Added Blackboard question-bank import, automatic format detection, mandatory question difficulty validation, database migration, and expanded automated testing | Kohei Sawabe |
+| Requirements planning | Planned remaining Question Bank implementation work, created follow-up GitHub issues, and coordinated implementation with teammates | Kohei Sawabe |
+| PR #479 | Completed and merged the redesigned Exam Details and Manage Exams workflow, resolving duplicate handling, autosave behaviour, question editing, and review feedback | Prashaant Mudgala |
+| PR #494 | Refactored the Exam Details page into reusable components, improved autosave, drag-and-drop behaviour, question selection, and modal lifecycle management | Prashaant Mudgala |
+| PR #497 | Redesigned exam parameter editing, simplified lifecycle management, removed the ongoing state, added zero-variant completion protection, and improved calendar validation | Prashaant Mudgala |
+| PR #498 | Added bulk exam actions, multi-select workflows, context menus, export label fixes, migration improvements, concurrency protection, and regression tests | Prashaant Mudgala |
+| PR #514 | Fixed excluded-question numbering so exam finalization and variant generation remain consistent after exclusions | Prashaant Mudgala |
+| Student-Level Reporting | Began implementing backend and frontend student reporting workflows, report statistics, export support, anonymization, and added focused backend/frontend tests | Ishaan Singh Yadav |
+| Requirements verification | Continued reviewing teammate pull requests, validating CI, verifying mergeability, testing current branch state, and coordinating remaining Feature Set 2 work | Ishaan Singh Yadav |
+
+---
+
+## In Progress Tasks / To Do
+
+| Area | Description | Assigned To |
+|---|---|---|
+| Analysis frontend integration | Connect analytics endpoints to frontend dashboards and complete visualization workflows | Khushi Lakshmi Kishan |
+| Generated variant workflow | Finish edited draft-copy workflow, address review feedback, and complete integration testing | Gabriel Sofekun |
+| Question bank implementation | Complete Respondus import and remaining question-bank import, sharing, reuse, and export features | Kohei Sawabe |
+| Student reporting | Finish roster integration, reporting pages, anonymized exports, and bulk reporting workflows | Ishaan Singh Yadav |
+| Exam workflow cleanup | Continue resolving remaining bug backlog and supporting final workflow stabilization | Prashaant Mudgala |
+| Results workflow | Continue Feature Set 2 implementation and workflow integration | Thanmay Gopal |
+| Final regression testing | Continue validating teammate pull requests, workflow correctness, and release readiness | All members |
+
+---
+
+## Test Report / Testing Status
+
+This cycle emphasized completing Feature Set 2 functionality while ensuring implementation quality through extensive regression testing, workflow verification, and CI validation before the second peer testing event.
+
+| Area | Evidence |
+|---|---|
+| Backend analytics testing | Added unit, route, and real-database integration tests covering statistical calculations, score distributions, similarity analysis, filtering, ownership validation, and empty-result workflows |
+| Question bank testing | Added parser validation, import regression tests, difficulty validation, database migration verification, and import workflow testing across AIKEN and Blackboard formats |
+| Generated variant testing | Verified edited draft-copy persistence, exclusion workflows, exam completion behaviour, answer-key consistency, and focused regression suites |
+| Student reporting verification | Added focused backend and frontend tests, verified reporting workflows, production builds, and current branch integration |
+| Workflow regression testing | Verified full backend and frontend test suites, CI status, mergeability, production builds, and exact branch validation before approvals |
+| Manual workflow verification | Question-bank imports, analytics, exam lifecycle, generated variants, student roster workflows, reporting, exports, and instructor workflows were manually validated before merge |
+
+---
+
+## Overview
+
+This cycle focused on completing the remaining Feature Set 2 functionality while preparing the application for the second peer testing event. The team's effort shifted away from broad workflow redesign toward implementing the remaining project requirements, strengthening analytics, completing major exam-management improvements, expanding question-bank interoperability, and ensuring integration quality through extensive testing and pull-request review.
+
+Khushi completed the backend implementation for Analysis and Visualization by expanding the original similarity-analysis feature into a comprehensive analytics system. The implementation now computes overall exam performance metrics, score distributions, item-level statistics, discrimination metrics, variant summaries, similarity analysis across generated variants, and course-level performance comparisons with filtering by section, term, year, and exam title. The work introduced reusable analytics services, ownership validation, stable empty-result handling, and comprehensive backend unit, route, and integration tests. Alongside implementation work, she continued reviewing teammate pull requests, verifying requirement coverage, and participating in Feature Set 2 planning.
+
+Gabriel concentrated on strengthening the generated-variant workflow by preserving edited draft copies independently from finalized exams. He implemented cloning of edited questions and answer options, improved draft reset behaviour, strengthened exam completion guidance, ensured excluded questions remain outside generated variants and previews, and continued validating workflow consistency through focused regression testing. He also reviewed the AIKEN question-bank import implementation and supported integration as major Feature Set 2 work progressed.
+
+Kohei focused on completing the remaining Question Bank implementation. He finished the Student Roster usability improvements before implementing instructor-facing AIKEN and Blackboard question-bank import workflows, including automatic format detection, partial import support, mandatory difficulty validation, parser improvements, database migrations, and comprehensive testing. He also planned the remaining Question Bank implementation by identifying outstanding Feature Set 2 requirements and creating follow-up implementation issues while continuing detailed reviews of major teammate pull requests.
+
+Prashaant completed the large Exam Details and Manage Exams redesign carried over from the previous cycle and followed it with several substantial refinement pull requests. These improvements included component refactoring, autosave reliability, drag-and-drop workflow fixes, redesigned exam parameters, lifecycle simplification, bulk exam management, migration improvements, export fixes, concurrency protection, and corrections to excluded-question numbering so finalization and variant generation remain consistent. These changes significantly stabilized one of the largest instructor workflows before the next testing event.
+
+Ishaan began implementing the Student-Level Reporting and Export feature while continuing project-wide requirements verification and pull-request review. His work established the initial reporting workflows, reporting statistics, export support, anonymized reporting, backend and frontend tests, and continued validating current implementation progress against the remaining project requirements. He also continued verifying CI status, branch correctness, workflow behaviour, and merge readiness across teammate pull requests.
+
+Thanmay continued contributing toward Feature Set 2 implementation and workflow stabilization during this cycle. Although an updated individual log was not available, his assigned work remained focused on results-import improvements, workflow integration, regression testing, and supporting the team's final Feature Set 2 implementation efforts.
+
+Throughout the cycle, the team maintained a strong emphasis on integration quality, regression prevention, and release readiness. Extensive pull-request reviews, backend and frontend testing, manual workflow verification, CI validation, and collaborative planning ensured that the remaining Feature Set 2 implementations integrated cleanly with the redesigned instructor workflows while preparing the project for the second peer testing event.
+
+---
+
+## Meeting Notes
+
+### Meeting 1 — July 17, 2026
+**Note Takers:** Gabriel Sofekun, Kohei Sawabe
+
+**Agenda**
+- Review current project status and plan remaining implementation work.
+
+**Duration**
+- 2:00 pm
+
+**Attendance**
+- Ishaan Singh Yadav
+- Gabriel Sofekun
+- Khushi Lakshmi Kishan
+- Prashaant Mudgala
+- Kohei Sawabe
+
+**Meeting Notes**
+- Discussed redesign plans for the Course Design and Exam Construction workflows.
+- Agreed that existing issues should be reorganized and consolidated to eliminate overlap.
+- Assigned each team member to create a list of remaining unimplemented features in their respective work areas.
+
+
+---
+
+### Meeting 2 — July 18, 2026
+**Note Takers:** Gabriel Sofekun, Kohei Sawabe
+
+**Agenda**
+- Compare the current system against the official project requirements.
+
+**Duration**
+- 8:00 pm – 11:12 pm
+
+**Attendance**
+- Ishaan Singh Yadav
+- Prashaant Mudgala
+- Kohei Sawabe
+- Thanmay Gopal
+- Gabriel Sofekun
+
+**Meeting Notes**
+- Agreed to temporarily freeze the existing backlog of feature work while the redesign effort stabilized the system.
+- Performed team-wide testing to identify bugs, workflow gaps, and missing functionality.
+- Compared the implemented system against the official project requirements.
+- Created new GitHub issues for missing or incomplete requirements.
+- Divided the remaining official requirements into seven major implementation issues and distributed ownership among teammates.
+
+**Next Meeting**
+- July 19, 2026, at 7:00 pm
+
+---
+
+### Meeting 3 — July 19, 2026
+**Note Takers:** Gabriel Sofekun, Kohei Sawabe
+
+**Agenda**
+- Continue comparing the implementation against official project requirements.
+
+**Duration**
+- 7:00 pm – 7:55 pm
+
+**Attendance**
+- Kohei Sawabe
+- Gabriel Sofekun
+- Khushi Lakshmi Kishan
+
+**Meeting Notes**
+- Discussed code review practices and the appropriate use of AI-assisted review tools.
+- Agreed that large backend changes may be reviewed with AI assistance, while frontend changes should always receive manual testing.
+- Reminded teammates to complete their individual and team logs before the Tuesday update.
+- Agreed that the team dashboard presentation should summarize completed work, current challenges, and next-cycle goals.
+- Planned to split the team into two groups to complete the final presentation and project documentation.
+- Assigned reviews for PR #479 (Prashaant's first redesign PR) to Khushi, Kohei, and Thanmay.
+- Continued implementation work on:
+  - Exam Details page
+  - Generate Variants workflow
+  - Export functionality
+  - Results Upload workflow
+  - Student Roster improvements
+
+**Next Meeting**
+- Tuesday, July 21, 2026, at 8:00 am
+
+---
+
+### Meeting 4 — July 21, 2026
+**Note Taker:** Gabriel Sofekun
+
+**Agenda**
+- Compare the current implementation with official project requirements.
+
+**Duration**
+- 9:30 am – 11:00 am
+
+**Attendance**
+- Ishaan Singh Yadav
+- Prashaant Mudgala
+- Kohei Sawabe
+- Thanmay Gopal
+- Gabriel Sofekun
+- Khushi Lakshmi Kishan
+
+**Meeting Notes**
+- Reviewed each teammate's current workload and implementation progress.
+- Agreed to prioritize completing the remaining bugs and workflow gaps before starting new work.
+- Planned to transition to implementing the remaining eight official Feature Set 1 and Feature Set 2 requirements after stabilization.
+- Continued planning the implementation schedule for the remaining official project requirements.
+
+**Next Meeting**
+- Wednesday, July 22, 2026, at 10:00 am
+
+---
+
+### Meeting 5 — July 22, 2026
+**Note Takers:** Gabriel Sofekun, Kohei Sawabe
+
+**Agenda**
+- Compare the current implementation with official project requirements.
+
+**Duration**
+- 10:00 am
+
+**Attendance**
+- Ishaan Singh Yadav
+- Prashaant Mudgala
+- Kohei Sawabe
+- Gabriel Sofekun
+- Khushi Lakshmi Kishan
+
+**Meeting Notes**
+- Continued reviewing open pull requests and addressing requested review changes.
+- Focused on completing review feedback so that the remaining official requirements, organized into eight implementation issues, could be completed.
+- Coordinated the remaining implementation work and reviews to prepare for final project completion.
+
+--- 
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-8.png)
+
+---
 
 ## Date Range
 
@@ -131,6 +397,12 @@ Thanmay continued strengthening the exam workflow by completing exam finalizatio
 Ishaan primarily focused on project-wide requirements verification, backend/frontend workflow integration, and release readiness. He audited completed and remaining requirements, reviewed redesigned workflows, verified branch state, CI status, mergeability, backend/frontend tests, and continued providing detailed pull-request reviews to ensure implemented functionality aligned with project requirements.
 
 Throughout the cycle, the team emphasized communication, review quality, workflow verification, and architectural stability over feature volume. Regular planning meetings, extensive pull-request reviews, manual requirements validation, and project-wide workflow audits helped identify architectural weaknesses early, reduce integration risks, and establish a clear roadmap for completing the remaining Feature Set 2 work before the project's final testing and release.
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-7.png)
 
 ---
 
