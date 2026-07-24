@@ -252,6 +252,9 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   //     original counts instead of drifting into a rounding-induced
   //     capacity violation.
   const distributionBaselineRef = useRef(draft.difficulty_distribution)
+  // Last attached-question composition signature capacity was fetched for
+  // — see the refresh effect below attachedStats.
+  const attachedCompositionRef = useRef(null)
 
   async function load() {
     setBusy(true)
@@ -379,6 +382,39 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     })
     return { total: included.length, breakdown, mandatoryByDifficulty: mandatoryCountsByDifficulty(attachedQuestions) }
   }, [attachedQuestions])
+
+  // `capacity` (from load() above) is a point-in-time snapshot of what the
+  // linked pools can supply. Attaching/removing/excluding questions in the
+  // Select Your Questions panel persists to the backend immediately (not
+  // just this panel's local draft), which changes that answer — without
+  // this, `capacity` goes stale after the first load and Edit Parameters
+  // can reject counts that are actually fine (e.g. reporting 0 available
+  // for a difficulty that already has attached questions of that level).
+  // Keyed on the actual per-difficulty composition (not the attachedQuestions
+  // array reference) so a marks-only or mandatory-only edit doesn't trigger
+  // a pointless refetch.
+  useEffect(() => {
+    const signature = `${attachedStats.total}:${attachedStats.breakdown.easy}:${attachedStats.breakdown.medium}:${attachedStats.breakdown.hard}`
+    if (busy) {
+      attachedCompositionRef.current = signature
+      return
+    }
+    if (attachedCompositionRef.current === signature) return
+    attachedCompositionRef.current = signature
+    fetchPoolAvailability(examId)
+      .then((response) => {
+        const rawCapacity = response.data.capacity_by_difficulty || {}
+        setCapacity({
+          easy: Number(rawCapacity.easy) || 0,
+          medium: Number(rawCapacity.medium) || 0,
+          hard: Number(rawCapacity.hard) || 0,
+        })
+      })
+      .catch(() => {
+        // Non-critical: the stale capacity stays in place, same as before
+        // this refresh existed.
+      })
+  }, [examId, busy, attachedStats.total, attachedStats.breakdown.easy, attachedStats.breakdown.medium, attachedStats.breakdown.hard])
 
   const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
   // rebalanceError takes priority over the generic mismatch/cap checks

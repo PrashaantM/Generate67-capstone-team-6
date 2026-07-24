@@ -501,6 +501,43 @@ describe('ExamParametersPanel bank-aware capacity', () => {
     expect(await screen.findByText('Only 2 easy questions available across linked banks.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
   })
+
+  it('refetches capacity after questions are attached, instead of using the stale mount-time snapshot', async () => {
+    // Mirrors adding questions through Select Your Questions: capacity is
+    // 0/0/0 at initial mount (nothing attached, no pools linked yet), then
+    // questions get attached (persisted server-side immediately), which
+    // also grows what get_pool_capacity reports since it counts attached
+    // questions as capacity regardless of pool links.
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 0, medium: 0, hard: 0 } },
+    })
+
+    const { rerender } = renderPanel({ attachedQuestions: [] })
+    await screen.findByRole('button', { name: 'Edit Parameters' })
+
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 2, medium: 2, hard: 1 } },
+    })
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'),
+      makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium'),
+      makeAttachedQuestion(4, 'medium'),
+      makeAttachedQuestion(5, 'hard'),
+    ]
+    rerender(
+      <ExamParametersPanel examId="5" examStatus="draft" attachedQuestions={attachedQuestions} />
+    )
+
+    await waitFor(() => {
+      expect(fetchPoolAvailability).toHaveBeenCalledTimes(2)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Parameters' }))
+
+    expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+  })
 })
 
 describe('ExamParametersPanel stat cards reflect attached questions', () => {

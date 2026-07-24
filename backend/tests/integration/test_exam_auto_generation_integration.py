@@ -956,6 +956,93 @@ class TestReconciliation:
         assert all(row["difficulty"] == "easy" for row in included)
         assert result["new_config"]["questions_per_exam"] == 5
 
+    async def test_capacity_counts_excluded_questions_without_a_linked_pool(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        """
+        Regression test: get_pool_capacity used to only count non-excluded
+        attached rows, and the linked-pool query deliberately omits
+        anything the exam has ever excluded (that's reconciliation's
+        reinclude path's job, not a fresh pool pick). So with no pool
+        linked at all -- e.g. questions added manually via Select Your
+        Questions -- soft-excluding a question used to make it vanish from
+        capacity entirely, even though reconciliation can reinclude it for
+        free. This is exactly what an instructor hits reducing a difficulty
+        count to 0 (excluding those questions) and then raising it back up.
+        """
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=2,
+            distribution={"easy": 2, "medium": 0, "hard": 0},
+        )
+        # Deliberately no _link_pool call here -- these questions were
+        # attached manually, not through a linked pool.
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT q.question_id
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+                ORDER BY q.question_id
+                LIMIT 2
+                """,
+                (bank_id,),
+            )
+            easy_question_ids = [row[0] for row in cursor.fetchall()]
+            for index, question_id in enumerate(easy_question_ids, start=1):
+                cursor.execute(
+                    """
+                    INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
+                    VALUES (%s, %s, %s, 1, FALSE)
+                    """,
+                    (exam_id, question_id, index),
+                )
+        db_connection.commit()
+
+        capacity_before = await get_pool_capacity(async_db, exam_id)
+        assert capacity_before["easy"] >= 2
+
+        current_user = {"sub": str(instructor_user)}
+        # Reduce easy to 0 -- both questions get soft-excluded, not deleted.
+        await apply_reconciliation(
+            async_db,
+            exam_id,
+            0,
+            {"easy": 0, "medium": 0, "hard": 0},
+            [],
+            current_user,
+            seed=1,
+        )
+
+        capacity_after_exclude = await get_pool_capacity(async_db, exam_id)
+        # Before the fix this was 0: the excluded rows weren't counted as
+        # attached, and there's no linked pool to supply them as available.
+        assert capacity_after_exclude["easy"] >= 2
+
+        # Raising easy back up must be able to reinclude the same
+        # questions without a shortfall, matching what capacity promised.
+        result = await apply_reconciliation(
+            async_db,
+            exam_id,
+            2,
+            {"easy": 2, "medium": 0, "hard": 0},
+            easy_question_ids,
+            current_user,
+            seed=1,
+        )
+
+        rows = _exam_question_rows(db_connection, exam_id)
+        included = [row for row in rows if not row["is_excluded"]]
+        assert len(included) == 2
+        assert {row["question_id"] for row in included} == set(easy_question_ids)
+        assert result["new_config"]["questions_per_exam"] == 2
+
     async def test_renumbering_invariant_holds_after_reconciliation(
         self, async_db, db_connection, instructor_user, offering_id
     ):

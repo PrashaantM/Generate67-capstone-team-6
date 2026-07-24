@@ -222,11 +222,43 @@ async def _fetch_mandatory_questions(
     return [dict(row) for row in rows]
 
 
+async def _fetch_attached_questions(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> list[dict[str, Any]]:
+    """
+    Every exam_question row attached to this exam, included and
+    soft-excluded alike — a soft-excluded row is still reachable at zero
+    pool cost via reconciliation's reinclude path (see
+    `_compute_reconciliation_plan`'s diff > 0 branch), so it counts as
+    capacity here just like an included one does.
+    """
+    rows = await db.fetch(
+        """
+        SELECT
+            eq.question_id,
+            eq.question_number,
+            eq.marks,
+            q.difficulty,
+            q.question_text
+        FROM exam_question eq
+        JOIN question q ON q.question_id = eq.question_id
+        WHERE eq.exam_id = $1
+        ORDER BY eq.question_number
+        """,
+        exam_id,
+    )
+    return [dict(row) for row in rows]
+
+
 async def get_pool_capacity(db: asyncpg.Connection, exam_id: int) -> dict[str, int]:
     """
-    Total active, non-permanently-excluded questions reachable through this
-    exam's linked pools at each difficulty: mandatory questions already
-    attached plus whatever else is still available in the pool.
+    Total active, non-permanently-excluded questions reachable for this exam
+    at each difficulty: every question already attached to the exam
+    (mandatory or not, included or soft-excluded — an instructor curating
+    questions by hand shouldn't need to also link a pool for those to count,
+    and a soft-excluded one can always be reincluded for free) plus whatever
+    else is still available in linked pools.
 
     This is the single source of truth for the default shown in the
     parameter panels and the reconciliation shortfall math. It is informational
@@ -236,20 +268,20 @@ async def get_pool_capacity(db: asyncpg.Connection, exam_id: int) -> dict[str, i
     pools' contents can satisfy it; the cap is enforced client-side on Save
     and authoritatively at generation/reconciliation time.
     """
-    mandatory_rows = await _fetch_mandatory_questions(db, exam_id)
-    mandatory_ids = {row["question_id"] for row in mandatory_rows}
-    mandatory_by_difficulty = _empty_difficulty_counts()
-    for row in mandatory_rows:
+    attached_rows = await _fetch_attached_questions(db, exam_id)
+    attached_ids = {row["question_id"] for row in attached_rows}
+    attached_by_difficulty = _empty_difficulty_counts()
+    for row in attached_rows:
         difficulty = row.get("difficulty")
-        if difficulty in mandatory_by_difficulty:
-            mandatory_by_difficulty[difficulty] += 1
+        if difficulty in attached_by_difficulty:
+            attached_by_difficulty[difficulty] += 1
 
     available_grouped = await _fetch_available_questions_from_pools(
-        db, exam_id, exclude_question_ids=mandatory_ids,
+        db, exam_id, exclude_question_ids=attached_ids,
     )
 
     return {
-        level: mandatory_by_difficulty[level] + len(available_grouped.get(level, []))
+        level: attached_by_difficulty[level] + len(available_grouped.get(level, []))
         for level in DIFFICULTY_LEVELS
     }
 
