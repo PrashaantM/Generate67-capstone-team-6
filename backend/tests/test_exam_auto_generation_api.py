@@ -17,6 +17,7 @@ from app.database import get_db
 from app.routers.exam_questions import router as exam_questions_router
 from app.services.exam_auto_generation import (
     InsufficientQuestionsError,
+    MandatoryProtectionError,
     QuestionSelection,
     ValidationResult,
 )
@@ -443,6 +444,8 @@ def _sample_reconciliation_preview() -> dict:
         ],
         "shortfall": {"easy": 0, "medium": 0, "hard": 0},
         "has_shortfall": False,
+        "mandatory_conflict": {"easy": 0, "medium": 0, "hard": 0},
+        "has_mandatory_conflict": False,
     }
 
 
@@ -581,6 +584,36 @@ def test_reconcile_apply_returns_structured_shortfall_on_422():
     detail = response.json()["detail"]
     assert detail["required"]["easy"] == 3
     assert detail["available"]["easy"] == 1
+
+
+def test_reconcile_apply_returns_structured_mandatory_conflict_on_422():
+    db = FakeAutoGenerationDB()
+    client = build_test_client(db)
+
+    with (
+        patch(
+            "app.routers.exam_questions.apply_reconciliation",
+            new=AsyncMock(
+                side_effect=MandatoryProtectionError({"easy": 1, "medium": 0, "hard": 0})
+            ),
+        ),
+        patch("app.routers.exam_questions.write_audit_log", new=AsyncMock()),
+    ):
+        response = client.post(
+            "/api/v1/exams/5/questions/reconcile-apply",
+            headers=auth_headers(),
+            json={
+                "number_of_versions": 1,
+                "questions_per_exam": 1,
+                "difficulty_distribution": {"easy": 0, "medium": 1, "hard": 0},
+                "reinclude_question_ids": [],
+            },
+        )
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["conflict"]["easy"] == 1
+    assert "mandatory" in detail["message"].lower()
 
 
 def test_reconcile_apply_requires_draft_exam():

@@ -113,13 +113,14 @@ class TestSelectRemovalCandidates:
         assert len(selected) == 2
         assert all(not row["is_mandatory"] for row in selected)
 
-    def test_falls_back_to_mandatory_when_non_mandatory_exhausted(self):
+    def test_never_returns_mandatory_rows_even_when_count_exceeds_non_mandatory(self):
         rows = [
             _row(1, is_mandatory=True),
             _row(2, is_mandatory=False),
         ]
         selected = _select_removal_candidates(rows, 2, random.Random(1))
-        assert {row["question_id"] for row in selected} == {1, 2}
+        assert {row["question_id"] for row in selected} == {2}
+        assert all(not row["is_mandatory"] for row in selected)
 
     def test_returns_empty_for_non_positive_count(self):
         rows = [_row(1)]
@@ -164,7 +165,7 @@ class TestComputeReconciliationPlan:
         assert len(plan.reinclude_candidates_by_difficulty["easy"]) == 1
         assert plan.fresh_needed_by_difficulty["easy"] == 0
 
-    def test_shrink_removes_mandatory_when_non_mandatory_insufficient(self):
+    def test_shrink_flags_mandatory_conflict_when_non_mandatory_insufficient(self):
         target = {"easy": 0, "medium": 0, "hard": 0}
         included_by_difficulty = {"easy": 2, "medium": 0, "hard": 0}
         included_rows = {
@@ -182,8 +183,33 @@ class TestComputeReconciliationPlan:
 
         assert plan.removed_by_difficulty["easy"] == 2
         removed_ids = {row["question_id"] for row in plan.remove_candidates_by_difficulty["easy"]}
-        assert removed_ids == {1, 2}
-        assert any(row["is_mandatory"] for row in plan.remove_candidates_by_difficulty["easy"])
+        assert removed_ids == {2}
+        assert not any(row["is_mandatory"] for row in plan.remove_candidates_by_difficulty["easy"])
+        assert plan.mandatory_conflict["easy"] == 1
+        assert plan.has_mandatory_conflict
+
+    def test_shrink_no_mandatory_conflict_when_non_mandatory_is_enough(self):
+        target = {"easy": 1, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 3, "medium": 0, "hard": 0}
+        included_rows = {
+            "easy": [
+                _row(1, "easy", is_mandatory=True),
+                _row(2, "easy", is_mandatory=False),
+                _row(3, "easy", is_mandatory=False),
+            ],
+            "medium": [],
+            "hard": [],
+        }
+        excluded_rows = {"easy": [], "medium": [], "hard": []}
+        available = {"easy": 0, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available,
+            rng=random.Random(1),
+        )
+
+        assert plan.mandatory_conflict["easy"] == 0
+        assert not plan.has_mandatory_conflict
 
     def test_shrink_never_touches_mandatory_when_non_mandatory_is_enough(self):
         target = {"easy": 1, "medium": 0, "hard": 0}

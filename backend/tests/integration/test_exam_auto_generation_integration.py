@@ -11,6 +11,7 @@ import pytest_asyncio
 
 from app.services.exam_auto_generation import (
     InsufficientQuestionsError,
+    MandatoryProtectionError,
     MissingConstructionConfigError,
     apply_reconciliation,
     auto_generate_exam_questions,
@@ -827,7 +828,7 @@ class TestReconciliation:
         included_ids = {row["question_id"] for row in included}
         assert reinclude_question_id in included_ids
 
-    async def test_shrink_can_exclude_a_mandatory_row(
+    async def test_shrink_refuses_to_exclude_a_mandatory_row(
         self, async_db, db_connection, instructor_user, offering_id
     ):
         course_id = _course_id_for_offering(db_connection, offering_id)
@@ -854,22 +855,24 @@ class TestReconciliation:
             )
         db_connection.commit()
 
+        rows_before = _exam_question_rows(db_connection, exam_id)
         current_user = {"sub": str(instructor_user)}
-        # Shrink easy from 2 -> 0: both rows (one mandatory) must go.
-        result = await apply_reconciliation(
-            async_db,
-            exam_id,
-            1,
-            {"easy": 0, "medium": 0, "hard": 0},
-            [],
-            current_user,
-            seed=1,
-        )
+        # Shrink easy from 2 -> 0: one row is mandatory, so this must be
+        # refused rather than silently excluding it.
+        with pytest.raises(MandatoryProtectionError) as exc_info:
+            await apply_reconciliation(
+                async_db,
+                exam_id,
+                1,
+                {"easy": 0, "medium": 0, "hard": 0},
+                [],
+                current_user,
+                seed=1,
+            )
 
-        assert attached_ids[0] in result["removed_mandatory_question_ids"]
-        rows = _exam_question_rows(db_connection, exam_id)
-        included = [row for row in rows if not row["is_excluded"]]
-        assert len(included) == 0
+        assert exc_info.value.conflict["easy"] == 1
+        rows_after = _exam_question_rows(db_connection, exam_id)
+        assert rows_after == rows_before
 
     async def test_cap_shortfall_leaves_state_unchanged(
         self, async_db, db_connection, instructor_user, offering_id

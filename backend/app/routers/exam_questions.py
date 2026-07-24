@@ -32,6 +32,7 @@ from app.services.audit_log import write_audit_log
 from app.services.exam_auto_generation import (
     DIFFICULTY_LEVELS,
     InsufficientQuestionsError,
+    MandatoryProtectionError,
     MissingConstructionConfigError,
     apply_reconciliation,
     auto_generate_exam_questions,
@@ -180,6 +181,15 @@ async def _raise_auto_generation_error(exc: Exception) -> None:
                 "message": str(exc),
                 "required": exc.required,
                 "available": exc.available,
+            },
+        ) from exc
+
+    if isinstance(exc, MandatoryProtectionError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": str(exc),
+                "conflict": exc.conflict,
             },
         ) from exc
 

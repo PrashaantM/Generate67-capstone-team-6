@@ -328,6 +328,8 @@ class ReconciliationPreviewResponse(BaseModel):
     reincludable_excluded: list[ReconcilableQuestionSummary]
     shortfall: dict[str, int]
     has_shortfall: bool
+    mandatory_conflict: dict[str, int]
+    has_mandatory_conflict: bool
 
 
 class ReconciliationApplyResponse(BaseModel):

@@ -68,6 +68,28 @@ class InsufficientQuestionsError(ValueError):
         super().__init__(message)
 
 
+class MandatoryProtectionError(ValueError):
+    """
+    Raised when shrinking a difficulty level would require excluding a
+    mandatory-flagged question. Mandatory questions are a hard floor per
+    difficulty — this is never silently done, unlike the old last-resort
+    fallback in `_select_removal_candidates`.
+    """
+
+    def __init__(self, conflict: dict[str, int]):
+        self.conflict = conflict
+        parts = [
+            f"exclude {count} more {level}"
+            for level, count in conflict.items()
+            if count > 0
+        ]
+        message = "Cannot reduce difficulty distribution: mandatory question(s) would need to be excluded"
+        if parts:
+            message += " (need to " + ", ".join(parts) + ")"
+        message += ". Unmark them as mandatory first, or keep the count higher."
+        super().__init__(message)
+
+
 def _parse_jsonb(value: Any) -> dict[str, Any]:
     if value is None:
         return {}
@@ -688,21 +710,20 @@ def _select_removal_candidates(
     rng: random.Random,
 ) -> list[dict[str, Any]]:
     """
-    Pick `count` rows to soft-exclude when shrinking a difficulty level.
+    Pick up to `count` non-mandatory rows to soft-exclude when shrinking a
+    difficulty level.
 
-    Non-mandatory rows are removed first (randomly, among themselves) since
-    they're the ones the instructor didn't specifically flag as required.
-    Mandatory rows are only reached once every non-mandatory row at that
-    level is already gone — this is the one place the app removes a
-    mandatory-flagged question, and it's a last resort, not a first choice.
+    Mandatory-flagged rows are never returned — they're a hard floor, not a
+    last resort. If `count` exceeds the number of non-mandatory rows
+    available, the caller (`_compute_reconciliation_plan`) is expected to
+    have already flagged that as a `mandatory_conflict` before this is
+    reached, so a truncated result here is never actually applied.
     """
     if count <= 0:
         return []
     non_mandatory = [row for row in rows if not row.get("is_mandatory")]
-    mandatory = [row for row in rows if row.get("is_mandatory")]
     rng.shuffle(non_mandatory)
-    rng.shuffle(mandatory)
-    return (non_mandatory + mandatory)[:count]
+    return non_mandatory[:count]
 
 
 @dataclass
@@ -723,10 +744,18 @@ class ReconciliationPlan:
     )
     # How much of fresh_needed_by_difficulty the linked pools can't cover.
     shortfall: dict[str, int] = field(default_factory=_empty_difficulty_counts)
+    # How many mandatory rows a shrink would need to exclude at each level to
+    # hit the target — mandatory questions are a hard floor, so this is
+    # never actually applied (see MandatoryProtectionError).
+    mandatory_conflict: dict[str, int] = field(default_factory=_empty_difficulty_counts)
 
     @property
     def has_shortfall(self) -> bool:
         return any(amount > 0 for amount in self.shortfall.values())
+
+    @property
+    def has_mandatory_conflict(self) -> bool:
+        return any(amount > 0 for amount in self.mandatory_conflict.values())
 
 
 def _compute_reconciliation_plan(
@@ -769,6 +798,9 @@ def _compute_reconciliation_plan(
             excess = -diff
             plan.removed_by_difficulty[level] = excess
             rows = list(included_rows_by_difficulty.get(level, []))
+            non_mandatory_available = sum(1 for row in rows if not row.get("is_mandatory"))
+            if excess > non_mandatory_available:
+                plan.mandatory_conflict[level] = excess - non_mandatory_available
             plan.remove_candidates_by_difficulty[level] = _select_removal_candidates(
                 rows, excess, rng
             )
@@ -870,6 +902,8 @@ async def preview_reconciliation(
         "reincludable_excluded": reincludable_excluded,
         "shortfall": plan.shortfall,
         "has_shortfall": plan.has_shortfall,
+        "mandatory_conflict": plan.mandatory_conflict,
+        "has_mandatory_conflict": plan.has_mandatory_conflict,
     }
 
 
@@ -948,6 +982,10 @@ async def apply_reconciliation(
             available_by_difficulty,
             rng=rng,
         )
+
+        if plan.has_mandatory_conflict:
+            # Raised before any mutation below — nothing is applied on failure.
+            raise MandatoryProtectionError(dict(plan.mandatory_conflict))
 
         if plan.has_shortfall:
             # Raised before any mutation below — nothing is applied on failure.
