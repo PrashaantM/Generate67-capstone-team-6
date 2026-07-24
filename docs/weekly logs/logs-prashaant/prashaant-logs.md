@@ -1,3 +1,81 @@
+## Date Range (7/21 - 7/23)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July21-July23).pdf)
+
+### Current Tasks (Provide sufficient detail)
+  * Exam Details Redesign — Finish and Merge (PR#479)
+    * Closed out the Exam Details/Manage Exams redesign carried over from the prior cycle: fixed a duplicate-exam bug where navigating back to the exams tab didn't auto-save the copy, fixed a failing CI test, and made requested-change fixes around duplicate handling and the duplicate-title character limit. Fixed `handleRemoveQuestion` discarding other unsaved question edits, with test coverage, and merged PR#479.
+
+  * Exam Details Review Follow-up (PR#494)
+    * Opened an immediate follow-up branch to close out review feedback on the newly merged redesign: split the oversized `ExamDetailPage.jsx` into sub-components, made Total Marks fully autosaved (removing a field that could silently clobber synced values), fixed a stale question-bank leak, a drop-direction indicator bug, and selection reconciliation, restored the conditional mount for `FinalizeExamModal`, and reset transient UI state across exam navigation. Added select-all/range-select when adding questions from a bank, and whole-row drag activation with a drop-position preview.
+
+  * Exam Parameters Redesign and Lifecycle Cleanup (PR#497)
+    * Replaced the difficulty-distribution number inputs with +/- steppers, split "Edit Parameters" into its own button, and replaced the preset `<select>` with a "Load Preset" dropdown offering inline Apply/Delete; redesigned the edit form into a balanced 2x2 quadrant layout and removed the now-redundant preset list.
+    * Removed "ongoing" from the exam lifecycle entirely (now draft → finalized → completed → analytics_available → archived) and added a gate rejecting finalized→completed transitions with zero variants. Fixed MiniCalendar silently rolling over invalid dates (e.g. Feb 30 → Mar 2) and capped the year dropdown instead of building ~8000 entries.
+    * Added migration 0004 to fall back exams that reached "completed" with zero variants under the older workflow, and made code-review fixes for Clear All CSS specificity, a migration variant-invariant gap, audit-log dedup, and a redundant date-bounds check.
+
+  * Exam Table Bulk Actions and Export/Migration Fixes (PR#498)
+    * Added click-and-drag row range selection, Ctrl/Cmd-click and Shift-click multi-select, and a right-click context menu (new reusable `ContextMenu` component) to bulk-archive, bulk-unarchive, or bulk-delete exams, plus a selection toolbar for keyboard/touch users.
+    * Fixed exported PDF/DOCX version codes showing the raw `variant_label` instead of the UI's sequential V2/V3 label, added a de-dup step to the exam-title unique index migration so it no longer crashes on databases with existing duplicates, and added the missing active-course/offering check to `unarchive_exam`.
+    * Addressed review findings from a second pass: preserved the Shift-click anchor across the preceding mousedown, validated offering status (not just course status) for unarchive, wrapped `delete_exam`'s check-then-delete in a single locked transaction, and guarded bulk actions against reentrancy. Added unit/concurrency/UI regression tests for all four.
+
+  * Exam Finalization Exclusion Bug Fix (PR#514, with natsofek)
+    * Fixed a core bug where excluding a question permanently blocked exam finalization: `renumberQuestions()` now numbers included questions 1..N contiguously and pushes excluded questions after them instead of numbering by raw position, mirrored on the backend with a new `_renumber_with_exclusions_last()` helper so auto-generation maintains the same invariant. Updated the corresponding test and made requested changes.
+
+### Progress Update (since 7/21/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Exam Details and Manage Exams redesign, finished and merged (PR#479)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam Details review follow-up: component split, autosave, drag/select fixes (PR#494)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam Parameters redesign and lifecycle cleanup (PR#497)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam table bulk actions, export label fix, migration fixes (PR#498)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam finalization exclusion/renumbering bug fix (PR#514)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle finished what the prior cycle carried over: the Exam Details and Manage Exams redesign (PR#479) merged on the 21st, closing out the unified metadata/question-builder page, exam parameter reworks, and archived-exam handling. Review feedback on that redesign was addressed immediately in a follow-up PR (PR#494) that split the oversized detail-page component and fixed several autosave, drag/drop, and selection bugs surfaced in review.
+
+The rest of the cycle went into two further follow-up PRs: a parameters/lifecycle pass (PR#497) that redesigned the difficulty-stepper and preset UI, removed the "ongoing" status from the exam lifecycle, and added a zero-variant completion gate and calendar validation fix; and a bulk-actions pass (PR#498) that added multi-select and a context menu to the exams table, fixed export version labeling, and closed out several review findings including a delete-exam race condition. The cycle closed with a core-bug fix, done alongside natsofek, for a case where excluding a question from an exam permanently blocked finalization.
+
+### Next Cycle Goals
+
+  * Continue working through the shared bug fix backlog based on priority.
+  * Continue code reviews and support teammates finishing their in-flight work.
+  * Pick up the next set of features/fixes toward the final feature list agreed on in team meetings.
+
+
+
+  <br><br>
+
 ## Date Range (7/17 - 7/20)
 
 ### Timesheet
