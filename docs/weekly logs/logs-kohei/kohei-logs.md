@@ -3,6 +3,7 @@
 ### Timesheet
 Clockify report
 ![alt text](kohei-15-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_21_2026-07_23_2026.pdf)
 - Total hours this cycle: 14:21:11
 
 ### Current Tasks (Provide sufficient detail)
