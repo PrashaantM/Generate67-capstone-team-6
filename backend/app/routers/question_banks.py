@@ -10,6 +10,7 @@ from app.routers.questions import _persist_question, _recalculate_bank_stats
 from app.parsers.common import detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
+from app.parsers.question_respondus import parse_question_respondus
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -499,13 +500,15 @@ def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "
     return result
 
 
-# Import a new question bank from an AIKEN or Blackboard tab-delimited file.
+# Import a new question bank from an AIKEN, Blackboard tab-delimited, or
+# Respondus standard text file.
 #
 # The format is auto-detected from the file's content (a Blackboard file's
 # first non-blank line starts with a type code immediately followed by a
-# tab; anything else is parsed as AIKEN). An import always creates a brand
-# new question bank; it never appends to an existing one. Nothing is written
-# to the database when the file fails to parse.
+# tab; a Respondus file's first non-blank line starts with a number followed
+# by "." or ")" and a space; anything else is parsed as AIKEN). An import
+# always creates a brand new question bank; it never appends to an existing
+# one. Nothing is written to the database when the file fails to parse.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),
@@ -544,8 +547,11 @@ async def import_question_bank(
             detail=f"File exceeds the {MAX_IMPORT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit",
         )
 
-    if detect_import_format(content) == "blackboard":
+    detected_format = detect_import_format(content)
+    if detected_format == "blackboard":
         blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
+    elif detected_format == "respondus":
+        blocks, file_errors = parse_question_respondus(content, parsed_difficulties)
     else:
         blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
 

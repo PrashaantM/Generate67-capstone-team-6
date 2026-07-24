@@ -396,6 +396,40 @@ class TestImportQuestionBankEndpoint:
         assert body["question_count"] == 1
         assert body["skipped"] == []
 
+    def test_respondus_file_is_auto_detected_and_imported(self):
+        content = "1. What is 2+2?\nA. 3\n*B. 4\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content=content, filename="bank.txt",
+            course_id=1, bank_name="Respondus Bank",
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 1
+        assert body["skipped"] == []
+
+    def test_respondus_file_with_unsupported_declared_type_is_skipped_and_reported(self):
+        content = (
+            "1. What is 2+2?\nA. 3\n*B. 4\n"
+            "2. Type: MT\nMatch these.\nA. left\nB. right\n"
+        )
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content=content, filename="bank.txt",
+            course_id=1, bank_name="Respondus Bank",
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 1
+        assert len(body["skipped"]) == 1
+        assert "Unsupported question type (MT)" in body["skipped"][0]["message"]
+
     def test_blackboard_file_with_unsupported_question_type_is_skipped_and_reported(self):
         content = (
             "MC\tWhat is 2+2?\t3\tincorrect\t4\tcorrect\n"
