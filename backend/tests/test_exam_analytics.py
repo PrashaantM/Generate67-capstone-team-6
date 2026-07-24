@@ -65,7 +65,9 @@ def test_summarize_percentages_returns_expected_stats():
 
 
 def test_build_score_distribution_buckets():
-    distribution = build_score_distribution([45.0, 55.0, 65.0, 75.0, 85.0, 95.0])
+    distribution = build_score_distribution(
+        [45.0, 55.0, 65.0, 75.0, 85.0, 95.0]
+    )
 
     assert distribution == [
         {"label": "0-49%", "count": 1},
@@ -75,6 +77,58 @@ def test_build_score_distribution_buckets():
         {"label": "80-89%", "count": 1},
         {"label": "90-100%", "count": 1},
     ]
+
+
+def test_build_score_distribution_covers_fractional_boundaries():
+    percentages = [
+        0.0,
+        49.5,
+        50.0,
+        59.5,
+        60.0,
+        69.5,
+        70.0,
+        79.5,
+        80.0,
+        89.5,
+        90.0,
+        99.5,
+        100.0,
+    ]
+
+    distribution = build_score_distribution(percentages)
+
+    assert distribution == [
+        {"label": "0-49%", "count": 2},
+        {"label": "50-59%", "count": 2},
+        {"label": "60-69%", "count": 2},
+        {"label": "70-79%", "count": 2},
+        {"label": "80-89%", "count": 2},
+        {"label": "90-100%", "count": 3},
+    ]
+
+    assert sum(bucket["count"] for bucket in distribution) == len(
+        percentages
+    )
+
+
+def test_build_score_distribution_counts_each_boundary_once():
+    percentages = [49.999, 50.0, 59.999, 60.0, 89.999, 90.0]
+
+    distribution = build_score_distribution(percentages)
+
+    assert distribution == [
+        {"label": "0-49%", "count": 1},
+        {"label": "50-59%", "count": 2},
+        {"label": "60-69%", "count": 1},
+        {"label": "70-79%", "count": 0},
+        {"label": "80-89%", "count": 1},
+        {"label": "90-100%", "count": 1},
+    ]
+
+    assert sum(bucket["count"] for bucket in distribution) == len(
+        percentages
+    )
 
 
 def test_calculate_question_difficulty():
