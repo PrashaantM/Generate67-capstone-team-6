@@ -643,6 +643,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                       <div className={styles.optionStack}>
                         {question.answer_options.map((option) => (
                           <div key={option.option_label} className={styles.optionPreviewRow}>
+                            <span className={styles.srOnly}>{option.option_label}. {option.option_text}</span>
                             <input aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const answer_options = question.answer_options.map((o) => o.option_label === option.option_label ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(question.question_number, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => q.question_number === question.question_number ? { ...q, answer_options } : q) }) }} />
                           </div>
                         ))}
