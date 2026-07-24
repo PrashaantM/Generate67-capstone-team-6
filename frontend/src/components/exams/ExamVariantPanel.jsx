@@ -110,6 +110,12 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       if (edits.instructions != null) metadata.instructions = edits.instructions.trim()
       if (Object.keys(metadata).length > 0) await updateExam(draft.exam_id, metadata)
       setCopyMessage(`Created draft copy “${title}”.`)
+      setEdits({ exam_title: null, instructions: null, questions: {} })
+      setUndoStack([])
+      setPreviewVariant(null)
+      setAnswerKey(null)
+      setPreviewOpen(false)
+      setAnswerKeyOpen(false)
     } catch (err) {
       setCopyMessage(getBackendErrorMessage(err, 'Unable to create the edited draft copy.'))
     } finally {
