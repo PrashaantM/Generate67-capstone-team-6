@@ -1,9 +1,164 @@
 # **Weekly Team Log**
 
-# 17th July, 2026 (Friday) - 20th July, 2026 (Monday)
+# 17th July, 2026 (Friday) - 23rd July, 2026 (Thursday)
+
+## 21st July, 2026 (Tuesday) - 23rd July, 2026 (Thursday)
+
+### Timesheet
+[View Clockify Time Report Summary for 17th July - 23rd July, 2026](Clockify_Time_Report_Summary_07_17_2026-07_23_2026.pdf)
+![alt text](Khushi(21stJuly-23rdJuly).png)
+
+### Current Tasks
+
+* [UBCO-COSC499-S2026/capstone-team-6#513](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/513)
+    * Implement backend Analysis and Visualization functionality:
+        * Compute overall exam performance metrics:
+            * Student count.
+            * Mean percentage.
+            * Median percentage.
+            * Minimum percentage.
+            * Maximum percentage.
+        * Generate score-distribution data for histogram visualizations.
+        * Compute item-level question statistics:
+            * Question difficulty.
+            * Correct rate.
+            * Point-biserial correlation.
+            * Discrimination index.
+        * Add per-variant performance summaries.
+        * Support filtering exam analysis by generated variant.
+        * Validate that the selected variant belongs to the requested exam.
+        * Expand per-question similarity analysis across generated variants.
+        * Compare performance across exams, offerings, sections, terms, and years.
+        * Support course-performance filters for:
+            * Section.
+            * Term.
+            * Year.
+            * Exam title.
+        * Enforce instructor ownership for exam and course analysis.
+        * Return stable empty responses when no result data is available.
+        * Add unit, route, and real-database integration tests.
+
+* [UBCO-COSC499-S2026/capstone-team-6#488](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/488)
+    * Review and close the duplicate Variant Export Controls implementation:
+        * Compare the independently developed implementations.
+        * Confirm that another team member was completing the same assigned issue.
+        * Close the duplicate pull request to avoid conflicting implementations.
+        * Preserve relevant implementation findings for integration and review.
+
+* Review teammate pull requests:
+    * Review implementation correctness and requirement coverage.
+    * Verify automated tests and CI results.
+    * Identify blocking issues, missing edge cases, and follow-up work.
+    * Participate in review meetings to coordinate approvals and merges.
+
+* Participate in project planning and coordination:
+    * Discuss remaining Feature Set 2 requirements.
+    * Confirm issue ownership to prevent additional duplicate work.
+    * Coordinate final integration and regression-testing activities.
+    * Help prepare the project for final testing and submission.
+
+### Progress Update
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/513">UBCO-COSC499-S2026/capstone-team-6#513</a></td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/488">UBCO-COSC499-S2026/capstone-team-6#488</a></td>
+        <td>In Progress</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:**
+    * I completed the backend Analysis and Visualization functionality, substantially expanding the original similarity-analysis feature into a complete analytics backend.
+    * The implementation now provides overall performance metrics, item-level statistics, score distributions, per-variant summaries, variant filtering, and cross-exam performance comparisons.
+    * The analytics calculations were separated into reusable service helpers, making the statistical logic easier to test, maintain, and reuse.
+    * The course-performance comparison endpoint supports filtering by section, term, year, and exam title, enabling comparisons across different offerings of the same course.
+    * Comprehensive route, unit, and real-database integration tests were added to verify both statistical correctness and complete workflow integration.
+    * Empty analysis workflows now return stable successful responses rather than failing when an exam or course has no uploaded results.
+    * I continued reviewing teammate pull requests and participating in review meetings, helping verify requirement coverage and maintain stability as the team completed Feature Set 2.
+
+* **What was done:**
+    * Completed Pull Request #515 for Issue #513.
+    * Expanded the exam-summary analysis endpoint with:
+        * Student count.
+        * Mean percentage.
+        * Median percentage.
+        * Minimum percentage.
+        * Maximum percentage.
+    * Added score-distribution buckets that can be used by the frontend to render exam-score histograms.
+    * Added item-level statistics for every analyzed question:
+        * Difficulty.
+        * Correct rate.
+        * Point-biserial correlation.
+        * Discrimination index.
+    * Added per-variant performance summaries and optional filtering by `variant_id`.
+    * Added validation to reject a selected variant when it does not belong to the requested exam.
+    * Expanded per-question similarity analysis across generated exam variants.
+    * Updated similarity calculations to use original exam-question identifiers so shuffled question positions and answer labels do not affect comparisons.
+    * Added overall similarity scoring across analyzed questions.
+    * Added a course-level performance comparison endpoint for comparing exams across offerings, terms, sections, and years.
+    * Added course-performance filtering by section, term, year, and exam title.
+    * Added instructor ownership validation for both exam-level and course-level analysis endpoints.
+    * Added stable zero-value and empty-collection responses for exams and courses without uploaded result data.
+    * Expanded the analysis response schemas to provide strongly typed responses for summaries, distributions, item statistics, variant statistics, similarity results, and course comparisons.
+    * Added reusable analytics helpers for:
+        * Percentage normalization.
+        * Mean and median calculations.
+        * Minimum and maximum calculations.
+        * Score-distribution generation.
+        * Question difficulty.
+        * Point-biserial correlation.
+        * Discrimination index.
+        * Rounding and insufficient-data handling.
+    * Added and expanded backend tests in:
+        * `backend/tests/test_analysis.py`.
+        * `backend/tests/test_exam_analytics.py`.
+        * `backend/tests/integration/test_backend_requirements_workflow.py`.
+        * `backend/tests/integration/test_empty_workflow_states.py`.
+    * Verified analysis using results persisted through the complete workflow connecting courses, offerings, exams, variants, result uploads, student results, and question responses.
+    * Reviewed teammate pull requests, checked CI results, discussed blocking concerns, and participated in review meetings throughout the cycle.
+    * Haulted working on Variant Export Controls pull request which addresses Issue #488 in order to shift focus to completing Feature Set 2 issues before the second peer testing event.
+
+
+* **What didn't go well:**
+    * Since last week, there were duplicate implementations which was reported in the first half of this week's cycle which was due to lack of clear communication between members.
+    * The original Issue #513 included both backend statistics and frontend visualizations, but Pull Request #515 focused on the backend calculations, filtering, response data, and integration coverage. The frontend dashboard still depends on consuming the newly added analytics responses.
+    * Some statistical calculations required careful handling for small datasets, zero variance, missing responses, and empty workflows to avoid misleading values or runtime errors.
+    * Cross-exam comparison required queries across courses, offerings, exams, variants, and uploaded results, which increased the complexity of both implementation and integration testing.
+    * A significant amount of time was also required for pull request reviews and coordination meetings during the final implementation period. This is because after peer testing event 1, we had to completely redesign the frontend for exam generation worflow which resulted in huge PRs with numerous changes requested.
+
+* **Process Retrospective:**
+    * Issue ownership should be explicitly confirmed before implementation begins, particularly when several team members are selecting work from the same backlog.
+    * Separating statistical calculations into a dedicated analytics service made the implementation easier to reason about and allowed the calculations to be tested independently from route and database behavior.
+    * Combining route tests, service unit tests, and real-database integration tests provided stronger confidence than relying on only one testing approach.
+    * Testing analysis through the full persisted-results workflow helped confirm that the feature is connected to actual application data rather than only mocked calculations.
+    * Regular pull request review meetings helped identify integration risks, but clearer issue assignment would reduce duplicated effort and improve development efficiency.
+
+### Next Cycle Goals (Personal plan for next week)
+
+* Complete frontend integration of the new analysis endpoints and visualization-ready datasets.
+* Address changes requested for Pull Request #515 until it is merged into dev.
+* Perform final regression testing of exam analysis, filtering, similarity, results upload, and cross-exam comparison workflows.
+* Continue reviewing teammate pull requests and help resolve any blocking integration or CI issues.
+* Support members and finalize the application to work well for Peer Testing event 2 on tuesday.
+
+---
+
 ## 17th July, 2026 (Friday) - 20th July, 2026 (Monday)
 
 ### Timesheet
+[View Clockify Time Report Summary for 17th July - 23rd July, 2026](Clockify_Time_Report_Summary_07_17_2026-07_23_2026.pdf)
 ![alt text](Khushi(17thJuly-20thJuly).png)
 
 ### Current Tasks
