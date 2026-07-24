@@ -584,6 +584,52 @@ def test_summary_calculates_class_statistics(client):
     ) == 4
 
 
+def test_summary_histogram_counts_fractional_scores(client):
+    score_rows = [
+        {"variant_id": 1, "percentage": 49.5},
+        {"variant_id": 1, "percentage": 50.0},
+        {"variant_id": 1, "percentage": 59.5},
+        {"variant_id": 1, "percentage": 60.0},
+        {"variant_id": 1, "percentage": 89.5},
+        {"variant_id": 1, "percentage": 90.0},
+    ]
+
+    variant_rows = [
+        {
+            "variant_id": row["variant_id"],
+            "variant_label": "1",
+            "percentage": row["percentage"],
+        }
+        for row in score_rows
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=score_rows,
+        variant_rows=variant_rows,
+        version_rows=make_version_rows()[:1],
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["student_count"] == 6
+    assert data["score_distribution"] == [
+        {"label": "0-49%", "count": 1},
+        {"label": "50-59%", "count": 2},
+        {"label": "60-69%", "count": 1},
+        {"label": "70-79%", "count": 0},
+        {"label": "80-89%", "count": 1},
+        {"label": "90-100%", "count": 1},
+    ]
+
+    assert sum(
+        bucket["count"]
+        for bucket in data["score_distribution"]
+    ) == data["student_count"]
+
+
 def test_summary_filters_results_by_variant(client):
     score_rows = [
         {"variant_id": 2, "percentage": 80.0},
@@ -637,6 +683,67 @@ def test_summary_filters_results_by_variant(client):
     assert data["average_percentage"] == 90.0
     assert len(data["variants"]) == 1
     assert data["variants"][0]["variant_id"] == 2
+
+
+def test_summary_queries_latest_processed_upload_only(client):
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return []
+        return []
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = {"exam_id": 1}
+
+    with db_override(mock_db):
+        response = client.get(
+            SUMMARY_URL,
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    summary_queries = [
+        call.args[0]
+        for call in mock_db.fetch.await_args_list
+        if "student_exam_result ser" in call.args[0]
+    ]
+
+    assert len(summary_queries) == 3
+
+    for query in summary_queries:
+        assert "latest_ru.status = 'processed'" in query
+        assert "latest_ru.exam_id = $1" in query
+        assert "ORDER BY latest_ru.upload_id DESC" in query
+        assert "LIMIT 1" in query
+
+
+def test_similarity_queries_latest_processed_upload_only(client):
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return []
+        return []
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = {"exam_id": 1}
+
+    with db_override(mock_db):
+        response = client.get(
+            SIMILARITY_URL,
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    similarity_query = mock_db.fetch.await_args_list[0].args[0]
+
+    assert "latest_ru.status = 'processed'" in similarity_query
+    assert "latest_ru.exam_id = $1" in similarity_query
+    assert "ORDER BY latest_ru.upload_id DESC" in similarity_query
+    assert "LIMIT 1" in similarity_query
 
 
 def get_course_performance(
@@ -733,6 +840,24 @@ def test_course_performance_compares_exams_across_years(client):
     assert data["exams"][1]["year"] == 2024
     assert data["exams"][1]["student_count"] == 2
     assert data["exams"][1]["average_percentage"] == 80.0
+
+
+def test_course_performance_queries_latest_processed_upload_per_exam(
+    client,
+):
+    response, mock_db = get_course_performance(
+        client,
+        rows=[],
+    )
+
+    assert response.status_code == 200
+
+    performance_query = mock_db.fetch.await_args.args[0]
+
+    assert "latest_ru.exam_id = e.exam_id" in performance_query
+    assert "latest_ru.status = 'processed'" in performance_query
+    assert "ORDER BY latest_ru.upload_id DESC" in performance_query
+    assert "LIMIT 1" in performance_query
 
 
 def test_course_performance_returns_empty_state(client):
