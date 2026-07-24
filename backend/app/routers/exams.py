@@ -1154,16 +1154,53 @@ async def duplicate_exam(
 
                 new_exam_id = row["exam_id"]
 
-                await db.execute(
+                source_questions = await db.fetch(
                     """
-                    INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
-                    SELECT $1, question_id, question_number, marks, is_mandatory
-                    FROM exam_question
-                    WHERE exam_id = $2
+                    SELECT eq.*, q.question_text, q.difficulty, q.topic, q.learning_outcome,
+                           qbq.bank_id
+                    FROM exam_question eq
+                    JOIN question q ON q.question_id = eq.question_id
+                    LEFT JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                    WHERE eq.exam_id = $1
+                    ORDER BY eq.question_number, qbq.bank_id NULLS LAST
                     """,
-                    new_exam_id,
                     exam_id,
                 )
+                copied_ids = set()
+                for source_question in source_questions:
+                    question_id = source_question["question_id"]
+                    edit = payload.edited_questions.get(int(source_question["question_number"]))
+                    if edit and (edit.question_text is not None or edit.answer_options is not None):
+                        cloned = await db.fetchrow(
+                            """
+                            INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)
+                            VALUES ($1, $2, $3, $4, 'active')
+                            RETURNING question_id
+                            """,
+                            edit.question_text or source_question["question_text"],
+                            source_question["difficulty"], source_question["topic"], source_question["learning_outcome"],
+                        )
+                        question_id = cloned["question_id"]
+                        options = await db.fetch(
+                            "SELECT option_text, default_label, is_correct FROM answer_option WHERE question_id = $1 ORDER BY answer_option_id",
+                            source_question["question_id"],
+                        )
+                        edited_options = edit.answer_options or []
+                        for index, option in enumerate(options):
+                            replacement = edited_options[index] if index < len(edited_options) else {}
+                            await db.execute(
+                                "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) VALUES ($1, $2, $3, $4)",
+                                question_id, replacement.get("option_text", option["option_text"]), option["default_label"], option["is_correct"],
+                            )
+                        if source_question["bank_id"]:
+                            await db.execute("INSERT INTO question_bank_question (bank_id, question_id) VALUES ($1, $2)", source_question["bank_id"], question_id)
+                    if source_question["exam_question_id"] in copied_ids:
+                        continue
+                    copied_ids.add(source_question["exam_question_id"])
+                    await db.execute(
+                        "INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory, is_excluded) VALUES ($1, $2, $3, $4, $5, $6)",
+                        new_exam_id, question_id, source_question["question_number"], source_question["marks"], source_question["is_mandatory"], source_question.get("is_excluded", False),
+                    )
 
                 await db.execute(
                     """

@@ -26,11 +26,21 @@ class ExamCreate(BaseModel):
         return value.strip() if value is not None else value
 
 
+class ExamBlankCreate(BaseModel):
+    offering_id: int = Field(..., gt=0)
+
+
+class ExamDuplicateQuestionEdit(BaseModel):
+    question_text: Optional[str] = Field(default=None, min_length=1, max_length=5000)
+    answer_options: Optional[list[dict]] = None
+
+
 class ExamDuplicateRequest(BaseModel):
     #: Only honored when the source exam is "completed" or
     #: "analytics_available" — every other source status either predates
     #: variant generation or wouldn't have variants worth keeping.
     keep_variants: bool = False
+    edited_questions: dict[int, ExamDuplicateQuestionEdit] = Field(default_factory=dict)
 
 
 class ExamResponse(BaseModel):

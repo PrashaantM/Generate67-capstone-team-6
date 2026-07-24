@@ -9,7 +9,7 @@ import {
   formatVariantStrategyLabel,
 } from '../../api/variants'
 import { getBackendErrorMessage } from '../../api/client'
-import { duplicateExam, updateExam, fetchExamQuestions, updateExamQuestion } from '../../api/client'
+import { duplicateExam, updateExam } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
@@ -102,21 +102,13 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setCopying(true)
     setCopyMessage(null)
     try {
-      const response = await duplicateExam(examId, { keep_variants: false })
+      const response = await duplicateExam(examId, { keep_variants: false, edited_questions: edits.questions })
       const draft = response.data
       const title = edits.exam_title ? `${edits.exam_title.trim()} copy` : draft.exam_title
       const metadata = {}
       if (title && title !== draft.exam_title) metadata.exam_title = title
       if (edits.instructions != null) metadata.instructions = edits.instructions.trim()
       if (Object.keys(metadata).length > 0) await updateExam(draft.exam_id, metadata)
-      if (Object.keys(edits.questions).length > 0) {
-        const questions = await fetchExamQuestions(draft.exam_id)
-        await Promise.all(questions.data.map((question) => {
-          const edit = edits.questions[question.question_number]
-          if (!edit) return null
-          return updateExamQuestion(draft.exam_id, question.exam_question_id, { question_text: edit.question_text })
-        }))
-      }
       setCopyMessage(`Created draft copy “${title}”.`)
     } catch (err) {
       setCopyMessage(getBackendErrorMessage(err, 'Unable to create the edited draft copy.'))
