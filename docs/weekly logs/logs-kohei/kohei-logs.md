@@ -1,3 +1,112 @@
+## 7/21 - 7/23
+
+### Timesheet
+Clockify report
+![alt text](kohei-15-clockify.png)
+- Total hours this cycle: 14:21:11
+
+### Current Tasks (Provide sufficient detail)
+
+  * #493 Fix/Student Roaster (PR#495, Issue#493)
+      * Reworked error handling on the Student Roster page and added bulk student management. Errors now render at the point of action (under each input for the Add form, under the specific cell for inline edits, next to the Delete control for bulk partial failures) instead of a single page-wide banner. Added checkbox row/select-all selection with bulk delete, made the CSV import preview validate against the currently-loaded roster instead of only within the file, and replaced the Course Detail student modal with direct navigation to the Roster page. Review flagged that CSV structural validation errors were being calculated but no longer rendered after the summary component was removed; fixed and merged into dev. Closes #493.
+
+  * #506 Import question bank in AIKEN format (PR#509, Issue#506, parent Issue#499)
+      * Added instructor-facing question bank import from AIKEN files. An import always creates a new bank and can optionally assign it to a course offering in the same request. Parsing is lenient and partial: invalid question blocks are skipped and reported with the reason rather than blocking the whole file, and blank lines are treated as the only block boundary so a malformed block cannot corrupt its neighbours. Added a shared QuestionBankImportPanel with file preview, skip confirmation, and post-import skipped-question reporting, wired into both the course-offering banks page and the global /question-banks page. Addressed review findings on stale file reads overwriting the preview, course/offering lifecycle validation being outside the write transaction, bank-stat recalculation happening after commit, missing file size and question-count limits, and bank name uniqueness not being revalidated under the course row lock. Merged into dev. Closes #506.
+
+  * #504 Import question bank in Blackboard format and #508 mandatory question difficulty (PR#516, Issue#504, Issue#508)
+      * Added Blackboard tab-delimited import for MC/MA/TF, with the file format auto-detected from content rather than extension so the existing import UI and endpoint handle both AIKEN and Blackboard with no format picker. Blank lines between records are surfaced as invalid rows rather than silently skipped. Made difficulty required on every write path (question form, API, CSV import, and both file imports), with one difficulty for a whole file plus per-question overrides and a confirmation before a bulk change overwrites them, a NOT NULL constraint on the database, and existing rows backfilled to medium. Review found QuestionUpdate still accepted an explicit null difficulty, which would hit the new constraint instead of returning a validation error; fixed to reject it with a 422. Merged into dev. Closes #504, #508.
+
+  * #505 Import question bank in Respondus format (Issue#505)
+      * Documented the Respondus Standard Format from the official Respondus 4.0 documentation as the basis for implementation: common question/answer syntax and correct-answer marking, the trailing Answers list alternative, type declarations for essay, fill in the blank, matching and multiple response, the TF and MR and matching and fill-in-the-blank rules, optional Title/Points/feedback/image/HTML elements, and the 34-column CSV layout with its differing type codes. In progress.
+
+  * Review: #479 Redesign Exam Details: unify metadata + question builder into one page (PR#479, Issue#481)
+      * Found a check-then-act race in update_exam and unarchive_exam: both read the exam with an unlocked SELECT, validate the requested transition against that snapshot, then UPDATE with a WHERE clause that only matches exam_id and created_by_user_id, with no transaction, row lock, or expected-status guard. A concurrent archive can therefore be silently overwritten, bypassing the "archived exams cannot be modified" rule enforced elsewhere in the same function. Pointed to the existing lock_exam_history convention in the codebase as the pattern to follow. Also reproduced live that duplicating an exam with a title near the 255-character limit appends " (Copy)" past the column limit and returns a raw 500 from an unhandled StringDataRightTruncationError, since the duplicate endpoint only catches UniqueViolationError. Both were addressed with a row lock inside a transaction and a title length guard. Verified the rest by running the feature manually and reading the changed code, then approved; merged into dev.
+
+  * Review: #483 Fix/Add Results Import Validation Summary (PR#483, Issue#482)
+      * Requested changes on three findings. Import error codes were being guessed after the fact by string-matching the message text, even though the raise sites already knew the exact error, so a wording change could silently break the mapping. Any failure occurring before row parsing skipped rows_total, so a rejected upload reported rows_rejected 0 alongside error_count 1, verified live with a CSV missing variant_label. The Accepted line hardcoded a success checkmark, so a fully rejected upload still rendered a green tick next to "Accepted 0 of 10". After the fix moved codes to the raise sites, re-reviewed and found only two of the seven new codes were asserted in tests, leaving five that could be misassigned without any test catching it; requested assertions for those as well. Verified the rest by running the upload paths manually and reading the changed code, then approved; merged into dev.
+
+  * Planning: Question bank implementation
+        * Went through the given URs and FRs for question bank management and wrote out the issues needed to implement them (Issues #499 to #503, and the import sub-issues #504, #505, #506, #512, #517, #519).
+
+    * Discuss with Gabi, Prashaant
+        * Discussed why difficulty needs to be mandatory on every question, explained the reasoning to Gabi and Prashaant, and reached agreement before implementing it (#508).
+
+### Progress Update (since [7/21])
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#493 Fix/Student Roaster</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>#506 Import question bank in AIKEN format</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>#504 Import question bank in Blackboard format, #508 mandatory question difficulty</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>#505 Import question bank in Respondus format</td>
+        <td>In progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review: #479 Redesign Exam Details</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Review: #483 Fix/Add Results Import Validation Summary</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Planning: Question bank implementation</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Discuss with Gabi, Prashaant</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle the team compared the official requirements against the current system and grouped the remaining work by feature. I took Question Bank implementation. I finished the Student Roster fix (#493) first because the team had agreed it should come before the feature work, then moved onto question bank import.
+
+I sequenced the import formats by how much they demanded of the parser. AIKEN came first as the basic case, then Blackboard, which has several question types but arrives as a single tab-delimited txt format, and Respondus last because it spans multiple file formats as well as multiple question types. AIKEN (#506) and Blackboard MC/MA/TF plus mandatory difficulty (#504, #508) are merged; Respondus (#505) is in progress. I opened a separate PR for the difficulty work (#510) but folded it into #516, since the changed areas overlapped too heavily to review or merge the two independently.
+
+The main difficulty was that the deeper I went into these issues, the larger the changes each one demanded. Closing one issue kept surfacing another: Blackboard FIB and FIB_PLUS (#512) turned out to need schema changes rather than just a parser, and both the Respondus fill-in-the-blank case (#517) and feedback/points storage across all three formats (#519) had to be split out as their own issues. Handling the many distinct error types in each format also took longer than expected, as did the UI, where deciding the simplest possible flow for the instructor was the part I spent the most time on.
+
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+Finish the remaining question bank issues and get good quality user feedback at peer testing.
+
+- Import Question Bank (#499, 2/6 sub-issues done):
+  - Import qb in Respondus format (#505)
+  - Import qb in Blackboard format: FIB, FIB_PLUS (#512)
+  - Import qb in Respondus format, Type: F only (#517)
+  - Adapt AIKEN, Blackboard and Respondus formats for storing feedback and Points (#519)
+- Export and archive question bank (#500)
+- Share question bank (#501)
+- Reusable question bank (#502)
+- Tracking reusable question bank (#503)
+- Adapt the system for the multiple answer schema (MA) (#520), assigned with natsofek
+
+---
+
 ## 7/17 - 7/20
 
 ### Timesheet
@@ -26,7 +135,7 @@ Clockify report
       * Decided to freeze the current backlog of in-progress features until the redesign lands and the system is more stable. Tested the system to find bugs and gaps, compared it against the official requirements, and created issues for the requirements not yet implemented. The gap between the system and the official requirements was divided into seven major issues across the team.
 
 
-### Progress Update (since [前回日付])
+### Progress Update (since 7/17)
 
 <table>
     <tr>
@@ -74,7 +183,6 @@ My own work followed the same reasoning. I implemented shared question bank view
 
 What did not go well is that my two shared QB features did not reach dev this cycle. Closing them was the right call, but the feature work carries over and the redesign it depends on has not started yet.
 
-### Next Cycle Goals (What are you going to accomplish during the next cycle)
 
 ### Next Cycle Goals (What are you going to accomplish during the next cycle)
 
