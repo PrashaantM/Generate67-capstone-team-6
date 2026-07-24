@@ -472,7 +472,6 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 </span>
               )}
               <div className={styles.actions}>
-                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closeAnswerKey}>Close</button>
               </div>
@@ -620,6 +619,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                     </h3>
                   </div>
                   <div className={styles.actions}>
+                    <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closePreview}>Close</button>
                   </div>
