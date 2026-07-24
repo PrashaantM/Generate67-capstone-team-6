@@ -5,7 +5,8 @@
 ## 21st July, 2026 (Tuesday) - 23rd July, 2026 (Thursday)
 
 ### Timesheet
-[View Clockify Time Report Summary for 17th July - 23rd July, 2026](Clockify_Time_Report_Summary_07_17_2026-07_23_2026.pdf)
+[View Clockify Time Report Summary for 17th July - 23rd July, 2026 as PDF](Clockify_Time_Report_Summary_07_17_2026-07_23_2026.pdf)
+
 ![alt text](Khushi(21stJuly-23rdJuly).png)
 
 ### Current Tasks
