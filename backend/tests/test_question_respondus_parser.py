@@ -21,7 +21,7 @@ class TestParseQuestionRespondusMC:
             "A. 3",
             "*B. 4",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -38,7 +38,7 @@ class TestParseQuestionRespondusMC:
             "A) 3",
             "*B) 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [1]
@@ -49,10 +49,11 @@ class TestParseQuestionRespondusMC:
             "A. 3",
             "B. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
 
     def test_multiple_stars_without_mr_declaration_is_an_error(self):
         content = _rd(
@@ -60,14 +61,14 @@ class TestParseQuestionRespondusMC:
             "*A. 3",
             "*B. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is None
         assert any("Multiple correct answers" in issue for issue in blocks[0].issues)
 
     def test_fewer_than_two_options_is_invalid(self):
         content = _rd("1. What is 2+2?", "*A. 4")
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is None
         assert "At least two answer options are required" in blocks[0].issues
@@ -81,7 +82,7 @@ class TestParseQuestionRespondusMC:
             "*A. Paris",
             "B. London",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 2
@@ -97,7 +98,7 @@ class TestParseQuestionRespondusTF:
             "*A. True",
             "B. False",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert [o.option_text for o in blocks[0].payload.answer_options] == ["True", "False"]
@@ -111,7 +112,7 @@ class TestParseQuestionRespondusTF:
             "A. False",
             "*B. True",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert [o.option_text for o in blocks[0].payload.answer_options] == ["False", "True"]
@@ -123,7 +124,7 @@ class TestParseQuestionRespondusTF:
             "*A. T",
             "B. F",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0]
@@ -138,7 +139,7 @@ class TestParseQuestionRespondusMR:
             "*B. 3",
             "C. 4",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -155,7 +156,7 @@ class TestParseQuestionRespondusMR:
             "*B. 3",
             "C. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0, 1]
@@ -167,7 +168,7 @@ class TestParseQuestionRespondusMR:
             "*A. 2",
             "B. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0]
@@ -179,10 +180,11 @@ class TestParseQuestionRespondusMR:
             "A. 2",
             "B. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
 
     def test_mr_answers_list_accepts_space_separated_letters(self):
         content = _rd(
@@ -194,7 +196,7 @@ class TestParseQuestionRespondusMR:
             "Answers:",
             "1. A B",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0, 1]
@@ -209,7 +211,7 @@ class TestParseQuestionRespondusMR:
             "Answers:",
             "1. A, B",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload.correct_option_indices == [0, 1]
 
@@ -223,7 +225,7 @@ class TestParseQuestionRespondusMR:
             "Answers:",
             "1. A,B",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload.correct_option_indices == [0, 1]
 
@@ -236,7 +238,7 @@ class TestParseQuestionRespondusMR:
             "Answers:",
             "1. A Z",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is None
         assert "does not match any option" in blocks[0].issues[0]
@@ -255,7 +257,7 @@ class TestParseQuestionRespondusAnswersList:
             "1. B",
             "2. A",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 2
@@ -270,7 +272,7 @@ class TestParseQuestionRespondusAnswersList:
             "Answers:",
             "1. T",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0]
@@ -283,7 +285,7 @@ class TestParseQuestionRespondusAnswersList:
             "Answers:",
             "1. B",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [1]
@@ -298,7 +300,7 @@ class TestParseQuestionRespondusAnswersList:
             "\n"
             "2. A\n"
         )
-        blocks, _ = parse_question_respondus(content.encode("utf-8"), {})
+        blocks, _, _ = parse_question_respondus(content.encode("utf-8"), {})
 
         # Only one question was ever located (the "2. A" after the blank
         # line is part of the ignored trailing text, not a new question).
@@ -314,7 +316,7 @@ class TestParseQuestionRespondusAnswersList:
             "1. B",
             "Some trailing commentary that is not part of the list.",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -328,7 +330,7 @@ class TestParseQuestionRespondusAnswersList:
             "Answers:",
             "1. Z",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is None
         assert "does not match any option" in blocks[0].issues[0]
@@ -341,7 +343,7 @@ class TestParseQuestionRespondusAnswersList:
             "Answers:",
             "1. A",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload.correct_option_indices == [1]
 
@@ -355,7 +357,7 @@ class TestParseQuestionRespondusDiscardedContent:
             "A. 3",
             "*B. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.question_text == "What is 2+2?"
@@ -368,7 +370,7 @@ class TestParseQuestionRespondusDiscardedContent:
             "*B. 4",
             "@Good job!",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert [o.option_text for o in blocks[0].payload.answer_options] == ["3", "4"]
@@ -379,7 +381,7 @@ class TestParseQuestionRespondusDiscardedContent:
             "A. 3",
             "*B. 4",
         )
-        blocks, _ = parse_question_respondus(content, {})
+        blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.question_text == "Look at  and answer."
@@ -396,7 +398,7 @@ class TestParseQuestionRespondusDiscardedContent:
             "*A. Yes\n"
             "B. No\n"
         )
-        blocks, file_errors = parse_question_respondus(content.encode("utf-8"), {})
+        blocks, file_errors, _ = parse_question_respondus(content.encode("utf-8"), {})
 
         assert file_errors == []
         assert len(blocks) == 2
@@ -413,7 +415,7 @@ class TestParseQuestionRespondusUnsupportedTypes:
             "A. left",
             "B. right",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -431,7 +433,7 @@ class TestParseQuestionRespondusUnsupportedTypes:
             "*A. Paris",
             "B. London",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 3
@@ -443,25 +445,25 @@ class TestParseQuestionRespondusUnsupportedTypes:
 
 class TestParseQuestionRespondusFileLevel:
     def test_rejects_empty_file(self):
-        blocks, file_errors = parse_question_respondus(b"", {})
+        blocks, file_errors, _ = parse_question_respondus(b"", {})
 
         assert blocks == []
         assert file_errors[0].message == "Respondus file is empty"
 
     def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_respondus(b"\xff\xfebad", {})
+        blocks, file_errors, _ = parse_question_respondus(b"\xff\xfebad", {})
 
         assert blocks == []
         assert "UTF-8" in file_errors[0].message
 
     def test_whitespace_only_file_is_the_true_no_rows_case(self):
-        blocks, file_errors = parse_question_respondus(b"   \n\n  \n", {})
+        blocks, file_errors, _ = parse_question_respondus(b"   \n\n  \n", {})
 
         assert blocks == []
         assert file_errors[0].message == "Respondus file is empty"
 
     def test_prose_with_no_numbered_question_is_the_true_no_rows_case(self):
-        blocks, file_errors = parse_question_respondus(
+        blocks, file_errors, _ = parse_question_respondus(
             b"just some prose\nwith no numbered question\n", {}
         )
 
@@ -477,7 +479,7 @@ class TestParseQuestionRespondusFileLevel:
             "*A. Yes\n"
             "B. No\n"
         )
-        blocks, _ = parse_question_respondus(content.encode("utf-8"), {})
+        blocks, _, _ = parse_question_respondus(content.encode("utf-8"), {})
 
         assert [block.row for block in blocks] == [1, 4]
 
@@ -489,7 +491,7 @@ class TestParseQuestionRespondusFileLevel:
             "2. Broken question",
             "*A. only one option",
         )
-        blocks, file_errors = parse_question_respondus(content, {})
+        blocks, file_errors, _ = parse_question_respondus(content, {})
 
         assert file_errors == []
         assert len(blocks) == 2
@@ -507,7 +509,7 @@ class TestParseQuestionRespondusDifficulty:
             "*A. x",
             "B. y",
         )
-        blocks, _ = parse_question_respondus(content, {1: "easy", 2: "hard"})
+        blocks, _, _ = parse_question_respondus(content, {1: "easy", 2: "hard"})
 
         assert [block.payload.difficulty for block in blocks] == ["easy", "hard"]
 
@@ -520,6 +522,167 @@ class TestParseQuestionRespondusDifficulty:
             "*A. x",
             "B. y",
         )
-        blocks, _ = parse_question_respondus(content, {1: "hard"})
+        blocks, _, _ = parse_question_respondus(content, {1: "hard"})
 
         assert [block.payload.difficulty for block in blocks] == ["hard", "medium"]
+
+
+class TestParseQuestionRespondusNoAnswerWarning:
+    def test_star_marked_answer_produces_no_warning(self):
+        content = _rd("1. What is 2+2?", "A. 3", "*B. 4")
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].warnings == []
+
+    def test_answers_list_entry_produces_no_warning(self):
+        content = _rd(
+            "1. What is 2+2?", "A. 3", "B. 4",
+            "Answers:", "1. B",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].warnings == []
+
+    def test_tf_question_with_no_answer_indicated_is_warned_and_still_importable(self):
+        content = _rd("1. The sky is blue.", "A. True", "B. False")
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_warning_does_not_affect_a_different_question_in_the_same_file(self):
+        content = _rd(
+            "1. Warned question?", "A. 3", "B. 4",
+            "2. Answered question?", "A. 3", "*B. 4",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[1].warnings == []
+
+
+class TestParseQuestionRespondusMissingQuestionNumber:
+    def test_stray_line_followed_by_options_after_the_current_question_already_has_its_own_is_a_new_question(self):
+        # "Stray line" here has no number, so it starts a new question that
+        # is missing one -- its options must never merge into question 1's.
+        content = _rd(
+            "1. First question?",
+            "A. 3",
+            "*B. 4",
+            "Stray line with no number",
+            "A. left",
+            "*B. right",
+        )
+        blocks, file_errors, _ = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 2
+
+        first = blocks[0]
+        assert first.payload is not None
+        assert [o.option_text for o in first.payload.answer_options] == ["3", "4"]
+
+        second = blocks[1]
+        assert second.payload is None
+        assert second.issues == ["Missing question number"]
+
+    def test_missing_question_number_question_never_absorbs_into_duplicate_label_errors(self):
+        # Before the fix, the stray line's options were merged into question
+        # 1, producing spurious "Duplicate answer option label" errors on a
+        # question that was otherwise perfectly valid.
+        content = _rd(
+            "1. First question?",
+            "A. 3",
+            "*B. 4",
+            "Second question stem with no number",
+            "*A. left",
+            "B. right",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert "Duplicate answer option label" not in blocks[0].issues
+
+    def test_stray_line_not_followed_by_options_stays_unexpected_content_on_the_current_question(self):
+        # No option lines follow -- this must NOT be treated as a new
+        # question, preserving the pre-existing "unexpected content" report.
+        content = _rd(
+            "1. First question?",
+            "A. 3",
+            "*B. 4",
+            "Some trailing note with no following options",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert any("Unexpected content" in issue for issue in blocks[0].issues)
+
+    def test_stray_line_before_any_option_is_still_ordinary_question_text(self):
+        # Multi-line question text (before options begin) must be unaffected
+        # -- only a stray line AFTER options have already started triggers
+        # the missing-question-number split.
+        content = _rd(
+            "1. First line of the question",
+            "continues on a second line",
+            "A. 3",
+            "*B. 4",
+        )
+        blocks, file_errors, _ = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.question_text == "First line of the question continues on a second line"
+
+
+class TestParseQuestionRespondusBlankLineInAnswersList:
+    def test_blank_line_in_answers_list_is_reported_as_a_file_warning(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "",
+            "2. A",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 9
+        assert "Blank line" in file_warnings[0].message
+        assert "were not read" in file_warnings[0].message
+
+    def test_entries_after_the_blank_line_are_not_read_matching_the_reported_behavior(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "",
+            "2. A",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        # Question 1's answer was read before the blank line.
+        assert blocks[0].payload.correct_option_indices == [1]
+        # Question 2's entry came after the blank line, so it was never
+        # read -- the question still imports, defaulted to A, with a
+        # warning (not the blank-line notice, which is file-level).
+        assert blocks[1].payload is not None
+        assert blocks[1].payload.correct_option_indices == [0]
+        assert blocks[1].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_no_blank_line_produces_no_file_warning(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+        )
+        _, _, file_warnings = parse_question_respondus(content, {})
+
+        assert file_warnings == []

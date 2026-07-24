@@ -411,6 +411,44 @@ class TestImportQuestionBankEndpoint:
         assert body["question_count"] == 1
         assert body["skipped"] == []
 
+    def test_respondus_question_with_no_indicated_answer_is_imported_with_a_warning(self):
+        content = "1. What is 2+2?\nA. 3\nB. 4\n"
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content=content, filename="bank.txt",
+            course_id=1, bank_name="Respondus Bank",
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 1
+        assert body["skipped"] == []
+        assert len(body["warnings"]) == 1
+        assert body["warnings"][0]["question_number"] == 1
+        assert "defaulted to A" in body["warnings"][0]["message"]
+
+    def test_blank_line_in_answers_list_surfaces_as_a_file_warning(self):
+        content = (
+            "1. Q1?\nA. 3\nB. 4\n"
+            "2. Q2?\nA. 3\nB. 4\n"
+            "Answers:\n1. B\n\n2. A\n"
+        )
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content=content, filename="bank.txt",
+            course_id=1, bank_name="Respondus Bank",
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["question_count"] == 2
+        assert len(body["file_warnings"]) == 1
+        assert "Blank line" in body["file_warnings"][0]["message"]
+
     def test_csv_extension_is_dispatched_to_the_respondus_csv_parser(self):
         content = "MC,,,\"What is 2+2?\",B,3,4\n"
         pool = ImportFakePool()

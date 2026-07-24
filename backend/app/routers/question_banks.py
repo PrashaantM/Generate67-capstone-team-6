@@ -576,6 +576,8 @@ async def import_question_bank(
             ).model_dump(),
         )
 
+    file_warnings: list[QuestionImportRowError] = []
+
     if extension == "csv":
         blocks, file_errors = parse_question_respondus_csv(content, parsed_difficulties)
     elif extension in ("rtf", "docx"):
@@ -595,7 +597,7 @@ async def import_question_bank(
                     ],
                 ).model_dump(),
             )
-        blocks, file_errors = parse_question_respondus(
+        blocks, file_errors, file_warnings = parse_question_respondus(
             extracted_text.encode("utf-8"), parsed_difficulties
         )
         if not file_errors:
@@ -605,7 +607,7 @@ async def import_question_bank(
         if detected_format == "blackboard":
             blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
         elif detected_format == "respondus":
-            blocks, file_errors = parse_question_respondus(content, parsed_difficulties)
+            blocks, file_errors, file_warnings = parse_question_respondus(content, parsed_difficulties)
         else:
             blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
 
@@ -630,6 +632,11 @@ async def import_question_bank(
         (question_number, block)
         for question_number, block in numbered_blocks
         if block.payload is None
+    ]
+    warned_blocks = [
+        (question_number, block)
+        for question_number, block in numbered_blocks
+        if block.payload is not None and block.warnings
     ]
 
     if not valid_blocks:
@@ -699,4 +706,13 @@ async def import_question_bank(
             )
             for question_number, block in skipped_blocks
         ],
+        warnings=[
+            QuestionBankImportSkipped(
+                question_number=question_number,
+                row=block.row,
+                message="; ".join(block.warnings),
+            )
+            for question_number, block in warned_blocks
+        ],
+        file_warnings=file_warnings,
     )

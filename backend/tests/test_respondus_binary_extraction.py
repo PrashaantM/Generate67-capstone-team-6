@@ -39,7 +39,7 @@ class TestExtractDocxText:
             "2. What is the capital of France?", "*A. Paris", "B. London",
         )
         text = extract_docx_text(content)
-        blocks, file_errors = parse_question_respondus(text.encode("utf-8"), {})
+        blocks, file_errors, _ = parse_question_respondus(text.encode("utf-8"), {})
 
         assert file_errors == []
         assert len(blocks) == 2
@@ -74,7 +74,7 @@ class TestExtractRtfText:
             r"}"
         )
         text = extract_rtf_text(rtf.encode("utf-8"))
-        blocks, file_errors = parse_question_respondus(text.encode("utf-8"), {})
+        blocks, file_errors, _ = parse_question_respondus(text.encode("utf-8"), {})
 
         assert file_errors == []
         assert len(blocks) == 1
@@ -88,7 +88,7 @@ class TestRenumberBlocksByPosition:
             "1. What is 2+2?\nA. 3\n*B. 4\n"
             "2. Second question?\n*A. Yes\nB. No\n"
         )
-        blocks, _ = parse_question_respondus(content.encode("utf-8"), {})
+        blocks, _, _ = parse_question_respondus(content.encode("utf-8"), {})
         # Line numbers from the parser would be 1 and 4 -- renumbering
         # replaces them with the blocks' 1-based position instead.
         assert [block.row for block in blocks] == [1, 4]

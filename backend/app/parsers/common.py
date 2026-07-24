@@ -12,12 +12,18 @@ class ParsedQuestionBlock(NamedTuple):
 
     Invalid when issues is non-empty, in which case payload/source_meta are
     None and the block should be skipped rather than persisted.
+
+    warnings is different: it never affects validity. A block with a
+    non-empty payload and non-empty warnings is still imported -- warnings
+    only flag something the caller should show the user, such as Respondus's
+    own "no answer selected" notice.
     """
 
     row: int
     payload: Optional[QuestionCreate]
     source_meta: Optional[dict[str, object]]
     issues: list[str]
+    warnings: list[str] = []
 
 
 _BLACKBOARD_LINE_RE = re.compile(r"^[A-Z][A-Z_]*\t")
