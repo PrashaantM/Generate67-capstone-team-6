@@ -3,6 +3,92 @@
 <br><br>
 # Cycle Date Range: July 17, 2026 - July 23, 2026
 
+![Clockify report](gabriel_clockify_july17_23.png)
+
+* **Total Hours this Cycle:** 34:45:00
+
+## Cycle Summary
+
+This cycle focused on strengthening the exam lifecycle and generated-variant workflow. I implemented clearer exam-completion guidance, persisted question exclusions, ensured excluded questions stay out of previews and generated variants, reviewed the AIKEN question-bank import work, and improved edited-variant draft copies so their question and answer changes are preserved without modifying the finalized source exam.
+
+### Cycle Goal Review
+
+* **What went well:** Finalized exam content remains immutable while edited draft copies receive independent question and answer records. Focused backend and frontend tests also exposed integration issues before the branches were submitted for review.
+* **What was completed:** Exam completion availability, exclusion and re-inclusion controls, finalization filtering, teammate import review, generated-variant preview editing, edited draft-copy persistence, user feedback, and CI repairs.
+* **What did not go well:** Some existing tests assumed automatic bank selection or read-only preview content and needed compatibility fixes after the workflows changed.
+* **Process retrospective:** Smaller follow-up commits and targeted regression suites made it easier to isolate workflow issues without disturbing unrelated exam behavior.
+
+### Next Cycle Goals
+
+* Complete end-to-end testing of edited draft copies and their generated variants.
+* Address remaining review feedback on exam completion and variant editing.
+* Continue reviewing teammate branches for integration and regression risks.
+
+---
+
+## July 23, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 07:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Edited variant draft copies, backend content cloning, CI stabilization, and PR preparation.
+* **Associated Pull Requests:** [Generate Variants page PR]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented edited-question cloning for draft copies | [Generate Variants page PR] | 04:00:00 | Completed | L | Cloned edited question text and answer options into draft-owned records so new variants reflect the changes while the finalized source remains unchanged. |
+| Improved draft-copy feedback and reset behavior | [Generate Variants page PR] | 01:30:00 | Completed | M | Displayed the created copy name, cleared temporary edits and undo history, and returned the source variant view to its original state. |
+| Fixed CI compatibility and published updates | [Generate Variants page PR] | 02:00:00 | Completed | M | Restored accessible option text for existing tests, ran the focused suite, and pushed the corrected branch. |
+
+---
+
+## July 22, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 06:15:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Teammate branch review, exam-completion availability, exclusions, rebasing, and documentation.
+* **Associated Pull Requests:** [PR #514, AIKEN import review]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Reviewed the AIKEN question-bank import branch | [AIKEN import review] | 02:15:00 | Completed | L | Checked backend parsing, partial imports, skipped-question reporting, shared frontend import flow, course/offering assignment, and dependency scope. |
+| Rebased and reviewed exam workflow branches | [PR #514] | 02:00:00 | Completed | M | Updated branches against current `dev`, resolved integration conflicts, and reviewed resulting changes. |
+| Verified exam completion and exclusion behavior | [PR #514] | 02:00:00 | Completed | M | Tested completion guidance, variant availability, excluded-question persistence, preview filtering, and finalization totals. |
+
+---
+
+## July 21, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 05:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Excluded-question workflow, finalization consistency, regression coverage, and Manage Exams guidance.
+* **Associated Pull Requests:** [PR #514]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Corrected excluded-question placement | [PR #514] | 02:00:00 | Completed | M | Moved excluded questions out of the active selection and into the available pool with an Include action. |
+| Excluded questions from finalization and generated variants | [PR #514] | 01:45:00 | Completed | L | Filtered excluded questions from previews, totals, finalization validation, answer keys, and variant generation. |
+| Added regression verification and committed fixes | [PR #514] | 01:15:00 | Completed | M | Ran focused backend and frontend suites and committed the corrections locally. |
+
+---
+
 ## July 20, 2026 daily log
 
 ### Time Reporting
