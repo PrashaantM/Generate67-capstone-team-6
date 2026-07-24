@@ -380,7 +380,20 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     included.forEach((question) => {
       if (breakdown[question.difficulty] !== undefined) breakdown[question.difficulty] += 1
     })
-    return { total: included.length, breakdown, mandatoryByDifficulty: mandatoryCountsByDifficulty(attachedQuestions) }
+    // Softly-excluded questions are still attached and reconciliation can
+    // restore them for free — tracked separately so a Questions-per-exam
+    // increase can offer them back at their own difficulty instead of
+    // guessing via proportional scaling (see rebalanceDistributionForTotal).
+    const reincludableByDifficulty = { easy: 0, medium: 0, hard: 0 }
+    ;(attachedQuestions || []).filter((question) => !isIncludedQuestion(question)).forEach((question) => {
+      if (reincludableByDifficulty[question.difficulty] !== undefined) reincludableByDifficulty[question.difficulty] += 1
+    })
+    return {
+      total: included.length,
+      breakdown,
+      mandatoryByDifficulty: mandatoryCountsByDifficulty(attachedQuestions),
+      reincludableByDifficulty,
+    }
   }, [attachedQuestions])
 
   // `capacity` (from load() above) is a point-in-time snapshot of what the
@@ -450,7 +463,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
           // round trip through two total changes would chain off rounded
           // intermediate counts instead of restoring the original
           // composition exactly.
-          const result = rebalanceDistributionForTotal(distributionBaselineRef.current, attachedStats.mandatoryByDifficulty, newTotal)
+          const result = rebalanceDistributionForTotal(distributionBaselineRef.current, attachedStats.mandatoryByDifficulty, newTotal, attachedStats.reincludableByDifficulty)
           if (result.counts) {
             setRebalanceError(null)
             setDraft((current) => ({ ...current, questions_per_exam: value, difficulty_distribution: result.counts }))

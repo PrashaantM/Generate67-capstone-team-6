@@ -166,24 +166,11 @@ export function computeParameterValidationError(
   return null
 }
 
-// Proportionally scales a difficulty distribution down to a smaller total,
-// preserving each level's current share as closely as possible (largest
-// remainder method, same technique as the count/percentage conversion in
-// ExamParametersPanel) while never dropping a level below its mandatory
-// floor. Returns `{ counts }` on success or `{ error }` when the new total
-// can't fit the mandatory questions already selected.
-export function rebalanceDistributionForTotal(distribution, mandatoryCounts, newTotal) {
-  const target = Math.max(0, Number(newTotal) || 0)
+// Shared largest-remainder scaling used by rebalanceDistributionForTotal for
+// both shrinking and any growth left over after restoring reincludable
+// questions (see below) — never drops a level below its mandatory floor.
+function proportionalScale(distribution, mandatoryCounts, target) {
   const totalMandatory = distributionTotal(mandatoryCounts)
-
-  if (target < totalMandatory) {
-    const plural = totalMandatory === 1 ? '' : 's'
-    const verb = totalMandatory === 1 ? 'requires' : 'require'
-    return {
-      error: `Cannot reduce Questions per exam to ${target} — ${totalMandatory} mandatory question${plural} ${verb} at least ${totalMandatory} slot${plural}.`,
-    }
-  }
-
   const reducibleNewTotal = target - totalMandatory
   const weights = DIFFICULTY_LEVELS.map((level) => ({
     level,
@@ -195,7 +182,7 @@ export function rebalanceDistributionForTotal(distribution, mandatoryCounts, new
   if (reducibleOldTotal <= 0) {
     DIFFICULTY_LEVELS.forEach((level) => { counts[level] = Number(mandatoryCounts?.[level] || 0) })
     if (reducibleNewTotal > 0) counts[DIFFICULTY_LEVELS[0]] += reducibleNewTotal
-    return { counts }
+    return counts
   }
 
   const exact = weights.map(({ level, weight }) => {
@@ -212,7 +199,55 @@ export function rebalanceDistributionForTotal(distribution, mandatoryCounts, new
   DIFFICULTY_LEVELS.forEach((level) => {
     counts[level] = (counts[level] || 0) + Number(mandatoryCounts?.[level] || 0)
   })
-  return { counts }
+  return counts
+}
+
+// Rescales a difficulty distribution to a new total, preserving each level's
+// current share as closely as possible (largest remainder method, same
+// technique as the count/percentage conversion in ExamParametersPanel) while
+// never dropping a level below its mandatory floor. Returns `{ counts }` on
+// success or `{ error }` when the new total can't fit the mandatory
+// questions already selected.
+//
+// `reincludableCounts` (per-difficulty counts of already-attached, softly-
+// excluded questions that reconciliation can restore for free — see
+// attachedStats.reincludableByDifficulty in ExamParametersPanel) matters
+// only when growing: a prior decrease excludes a specific question at a
+// specific difficulty, and once that's applied, the baseline distribution
+// this function scales from no longer reflects that difficulty at all.
+// Without this, growing the total back up falls through to proportional
+// scaling, which has no memory of which difficulty was excluded and can
+// request one that's already at capacity instead of restoring the question
+// that's sitting there reincludable. So on growth, first return slots to
+// levels with reincludable questions, then proportionally scale any
+// remaining growth.
+export function rebalanceDistributionForTotal(distribution, mandatoryCounts, newTotal, reincludableCounts = {}) {
+  const target = Math.max(0, Number(newTotal) || 0)
+  const totalMandatory = distributionTotal(mandatoryCounts)
+
+  if (target < totalMandatory) {
+    const plural = totalMandatory === 1 ? '' : 's'
+    const verb = totalMandatory === 1 ? 'requires' : 'require'
+    return {
+      error: `Cannot reduce Questions per exam to ${target} — ${totalMandatory} mandatory question${plural} ${verb} at least ${totalMandatory} slot${plural}.`,
+    }
+  }
+
+  const currentTotal = distributionTotal(distribution)
+  if (target > currentTotal) {
+    const restored = {}
+    DIFFICULTY_LEVELS.forEach((level) => { restored[level] = Number(distribution?.[level] || 0) })
+    let remaining = target - currentTotal
+    for (const level of DIFFICULTY_LEVELS) {
+      if (remaining <= 0) break
+      const take = Math.min(remaining, Math.max(0, Number(reincludableCounts?.[level] || 0)))
+      restored[level] += take
+      remaining -= take
+    }
+    return { counts: remaining > 0 ? proportionalScale(restored, mandatoryCounts, target) : restored }
+  }
+
+  return { counts: proportionalScale(distribution, mandatoryCounts, target) }
 }
 
 // Formats the backend's `mandatory_conflict` map (returned by the

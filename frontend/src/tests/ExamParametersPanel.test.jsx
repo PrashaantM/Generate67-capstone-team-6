@@ -812,6 +812,34 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
   })
+
+  it('restores a previously-excluded question to its own difficulty when Questions per exam grows again after a save', async () => {
+    // Reproduces decrease -> Save -> increase: unlike the in-session round
+    // trip above, reopening Edit Parameters after a save re-seeds the
+    // rebalance baseline from the exam's actual (post-exclusion) attached
+    // composition, which no longer shows any medium questions at all. The
+    // excluded medium question is still attached (is_excluded: true) and
+    // should be offered back at medium, not guessed as easy.
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 2, medium: 50, hard: 50 } },
+    })
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'),
+      makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium', { is_excluded: true }),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens from the actual included composition: easy 2 / medium 0 /
+    // hard 0, total 2 (the excluded medium question doesn't count).
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '3' } })
+
+    expect(screen.getByLabelText('medium')).toHaveValue(1)
+    expect(screen.getByLabelText('easy')).toHaveValue(2)
+    expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+  })
 })
 
 describe('ExamParametersPanel preset compatibility', () => {

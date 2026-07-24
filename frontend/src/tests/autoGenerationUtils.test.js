@@ -110,6 +110,33 @@ describe('rebalanceDistributionForTotal', () => {
     const total = result.counts.easy + result.counts.medium + result.counts.hard
     expect(total).toBe(3)
   })
+
+  it('on growth, restores a reincludable question to its own difficulty instead of guessing easy', () => {
+    // Reproduces decrease -> apply -> increase: the baseline (post-apply
+    // attached breakdown) has already lost the excluded medium question,
+    // but it's still attached and reincludable.
+    const result = rebalanceDistributionForTotal(
+      { easy: 2, medium: 0, hard: 0 },
+      { easy: 0, medium: 0, hard: 0 },
+      3,
+      { easy: 0, medium: 1, hard: 0 }
+    )
+    expect(result).toEqual({ counts: { easy: 2, medium: 1, hard: 0 } })
+  })
+
+  it('on growth, falls back to proportional scaling once reincludable questions run out', () => {
+    const result = rebalanceDistributionForTotal(
+      { easy: 2, medium: 0, hard: 0 },
+      { easy: 0, medium: 0, hard: 0 },
+      4,
+      { easy: 0, medium: 1, hard: 0 }
+    )
+    // 1 slot restored to medium (reincludable), 1 leftover slot scaled
+    // proportionally across the post-restore {easy: 2, medium: 1, hard: 0}.
+    const total = result.counts.easy + result.counts.medium + result.counts.hard
+    expect(total).toBe(4)
+    expect(result.counts.medium).toBeGreaterThanOrEqual(1)
+  })
 })
 
 describe('getMandatoryConflictGuidance', () => {
