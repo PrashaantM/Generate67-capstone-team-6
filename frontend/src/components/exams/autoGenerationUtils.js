@@ -115,3 +115,118 @@ export function shortfallToErrorMessage(shortfall) {
   const base = 'Insufficient questions for difficulty distribution'
   return parts.length ? `${base}: ${parts.join(', ')}` : base
 }
+
+// How many currently-included, currently-mandatory questions there are per
+// difficulty — the hard floor a difficulty count can never be edited below,
+// since reconciliation is never allowed to exclude a mandatory question.
+export function mandatoryCountsByDifficulty(attachedQuestions = []) {
+  const counts = emptyDistribution()
+  attachedQuestions.filter(isIncludedQuestion).forEach((question) => {
+    if (question.is_mandatory && counts[question.difficulty] !== undefined) {
+      counts[question.difficulty] += 1
+    }
+  })
+  return counts
+}
+
+// Single source of truth for whether a { difficulty_distribution,
+// questions_per_exam } pair is actually save-able: used both for the live
+// parameter-editing form and for deciding whether a saved preset is
+// "compatible" with the exam's current mandatory questions and linked-bank
+// capacity. Returns a human-readable message, or null when everything is
+// fine.
+export function computeParameterValidationError(
+  distribution,
+  questionsPerExam,
+  { capacity = {}, mandatoryCounts = {} } = {}
+) {
+  const total = distributionTotal(distribution)
+  const target = Number(questionsPerExam) || 0
+  if (total !== target) {
+    return `Difficulty distribution totals ${total}; expected ${target}.`
+  }
+
+  const capViolation = DIFFICULTY_LEVELS
+    .map((level) => ({ level, requested: Number(distribution?.[level] || 0), cap: capacity[level] ?? 0 }))
+    .find(({ requested, cap }) => requested > cap)
+  if (capViolation) {
+    return `Only ${capViolation.cap} ${capViolation.level} questions available across linked banks.`
+  }
+
+  const mandatoryViolation = DIFFICULTY_LEVELS
+    .map((level) => ({ level, requested: Number(distribution?.[level] || 0), floor: mandatoryCounts[level] ?? 0 }))
+    .find(({ requested, floor }) => requested < floor)
+  if (mandatoryViolation) {
+    const { level, requested, floor } = mandatoryViolation
+    const isVerb = floor === 1 ? 'is' : 'are'
+    const plural = floor === 1 ? '' : 's'
+    return `Cannot reduce ${level} to ${requested} — ${floor} mandatory ${level} question${plural} ${isVerb} already selected. Unmark a mandatory question first, or keep the count higher.`
+  }
+
+  return null
+}
+
+// Proportionally scales a difficulty distribution down to a smaller total,
+// preserving each level's current share as closely as possible (largest
+// remainder method, same technique as the count/percentage conversion in
+// ExamParametersPanel) while never dropping a level below its mandatory
+// floor. Returns `{ counts }` on success or `{ error }` when the new total
+// can't fit the mandatory questions already selected.
+export function rebalanceDistributionForTotal(distribution, mandatoryCounts, newTotal) {
+  const target = Math.max(0, Number(newTotal) || 0)
+  const totalMandatory = distributionTotal(mandatoryCounts)
+
+  if (target < totalMandatory) {
+    const plural = totalMandatory === 1 ? '' : 's'
+    const verb = totalMandatory === 1 ? 'requires' : 'require'
+    return {
+      error: `Cannot reduce Questions per exam to ${target} — ${totalMandatory} mandatory question${plural} ${verb} at least ${totalMandatory} slot${plural}.`,
+    }
+  }
+
+  const reducibleNewTotal = target - totalMandatory
+  const weights = DIFFICULTY_LEVELS.map((level) => ({
+    level,
+    weight: Math.max(0, Number(distribution?.[level] || 0) - Number(mandatoryCounts?.[level] || 0)),
+  }))
+  const reducibleOldTotal = weights.reduce((sum, { weight }) => sum + weight, 0)
+
+  const counts = {}
+  if (reducibleOldTotal <= 0) {
+    DIFFICULTY_LEVELS.forEach((level) => { counts[level] = Number(mandatoryCounts?.[level] || 0) })
+    if (reducibleNewTotal > 0) counts[DIFFICULTY_LEVELS[0]] += reducibleNewTotal
+    return { counts }
+  }
+
+  const exact = weights.map(({ level, weight }) => {
+    const raw = (weight / reducibleOldTotal) * reducibleNewTotal
+    return { level, floor: Math.floor(raw), remainder: raw - Math.floor(raw) }
+  })
+  let extra = reducibleNewTotal - exact.reduce((sum, item) => sum + item.floor, 0)
+  exact.forEach((item) => { counts[item.level] = item.floor })
+  for (const item of [...exact].sort((a, b) => b.remainder - a.remainder)) {
+    if (extra <= 0) break
+    counts[item.level] += 1
+    extra -= 1
+  }
+  DIFFICULTY_LEVELS.forEach((level) => {
+    counts[level] = (counts[level] || 0) + Number(mandatoryCounts?.[level] || 0)
+  })
+  return { counts }
+}
+
+// Formats the backend's `mandatory_conflict` map (returned by the
+// reconcile-preview/apply endpoints) into the same sentence style as
+// computeParameterValidationError's mandatory-floor message — used as a
+// defense-in-depth fallback if the client-side check above somehow missed a
+// conflict (e.g. stale attached-question data).
+export function getMandatoryConflictGuidance(conflict = {}) {
+  const parts = DIFFICULTY_LEVELS
+    .filter((level) => Number(conflict[level] || 0) > 0)
+    .map((level) => `${conflict[level]} more ${level}`)
+  const guidance = 'Unmark them as mandatory first, or keep the count higher.'
+  if (parts.length === 0) {
+    return `Cannot reduce difficulty distribution: it would exclude mandatory question(s). ${guidance}`
+  }
+  return `Cannot reduce difficulty distribution: would need to exclude ${formatDifficultyList(parts)} mandatory question(s). ${guidance}`
+}

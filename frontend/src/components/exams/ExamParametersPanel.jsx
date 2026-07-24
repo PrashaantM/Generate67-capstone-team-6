@@ -13,9 +13,14 @@ import {
   patchExamConstructionConfig,
 } from '../../api/client'
 import {
+  computeParameterValidationError,
+  distributionTotal,
   getAvailabilityErrorGuidance,
+  getMandatoryConflictGuidance,
   hasSavedConstructionConfig,
   isIncludedQuestion,
+  mandatoryCountsByDifficulty,
+  rebalanceDistributionForTotal,
   shortfallToErrorMessage,
 } from './autoGenerationUtils'
 import InfoTooltip from '../common/InfoTooltip'
@@ -208,6 +213,10 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [autoFilledLevel, setAutoFilledLevel] = useState(null)
+  // Set when decreasing Questions per exam can't be rebalanced across the
+  // difficulty fields because mandatory questions already claim more slots
+  // than the new total allows — see rebalanceDistributionForTotal.
+  const [rebalanceError, setRebalanceError] = useState(null)
   const [percentageMode, setPercentageMode] = useState(false)
   const [percentageText, setPercentageText] = useState({ easy: '', medium: '', hard: '' })
   const [presetsPopoverOpen, setPresetsPopoverOpen] = useState(false)
@@ -221,6 +230,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   const [noPoolsLinked, setNoPoolsLinked] = useState(false)
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false)
   const [reconcileCandidates, setReconcileCandidates] = useState([])
+  const [pendingSkipPresetPrompt, setPendingSkipPresetPrompt] = useState(false)
   const [pendingConfigPayload, setPendingConfigPayload] = useState(null)
   const [reconciling, setReconciling] = useState(false)
   const fileRef = useRef(null)
@@ -338,29 +348,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     return () => window.clearTimeout(timer)
   }, [error])
 
-  const distributionTotal = useMemo(
-    () => Object.values(draft.difficulty_distribution || {}).reduce((sum, value) => sum + Number(value || 0), 0),
-    [draft.difficulty_distribution]
-  )
-  const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
-  // The first difficulty level (in display order) whose requested count
-  // exceeds what the linked banks can actually supply, so Save can be
-  // blocked with the exact same number instructors would see if they tried
-  // anyway — this is the single source of truth (get_pool_capacity on the
-  // backend) for the default shown, the cap enforced here, and the
-  // reconciliation shortfall math, so those three can never disagree.
-  const capViolation = DIFFICULTY_LEVELS
-    .map((level) => ({ level, requested: Number(draft.difficulty_distribution[level] || 0), cap: capacity[level] ?? 0 }))
-    .find(({ requested, cap }) => requested > cap)
-  const validationError = requiredFieldsBlank
-    ? 'Versions and Questions per exam are required.'
-    : distributionTotal !== Number(draft.questions_per_exam)
-      ? `Difficulty distribution totals ${distributionTotal}; expected ${draft.questions_per_exam}.`
-      : capViolation
-        ? `Only ${capViolation.cap} ${capViolation.level} questions available across linked banks.`
-        : null
-  const finalized = examStatus !== 'draft'
-
   // Stat cards (view mode) reflect the actual included-question count/split
   // rather than the last-saved target, so Save Draft in the question list
   // retroactively updates the cards without a dedicated backend call — the
@@ -372,20 +359,54 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     included.forEach((question) => {
       if (breakdown[question.difficulty] !== undefined) breakdown[question.difficulty] += 1
     })
-    return { total: included.length, breakdown }
+    return { total: included.length, breakdown, mandatoryByDifficulty: mandatoryCountsByDifficulty(attachedQuestions) }
   }, [attachedQuestions])
+
+  const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
+  // rebalanceError takes priority over the generic mismatch/cap checks
+  // below: it's set only when a Questions-per-exam decrease couldn't be
+  // rebalanced because mandatory questions already claim more slots than
+  // the new total allows (see rebalanceDistributionForTotal), which is a
+  // more specific, more actionable message than "totals X; expected Y".
+  const validationError = requiredFieldsBlank
+    ? 'Versions and Questions per exam are required.'
+    : rebalanceError || computeParameterValidationError(draft.difficulty_distribution, draft.questions_per_exam, {
+        capacity,
+        mandatoryCounts: attachedStats.mandatoryByDifficulty,
+      })
+  const finalized = examStatus !== 'draft'
   const hasAttachedQuestions = (attachedQuestions || []).length > 0
   const displayQuestionsPerExam = hasAttachedQuestions ? attachedStats.total : config.questions_per_exam
   const displayDistribution = hasAttachedQuestions ? attachedStats.breakdown : config.difficulty_distribution
 
   function update(field, value) {
-    setDraft((current) => ({ ...current, [field]: value }))
     if (field === 'questions_per_exam') {
       setAutoFilledLevel(null)
+      if (!isBlank(value)) {
+        const newTotal = Math.max(0, Number(value) || 0)
+        const currentTotal = distributionTotal(draft.difficulty_distribution)
+        if (newTotal < currentTotal) {
+          // Decreasing the total rebalances the difficulty fields to match
+          // it, preserving their current proportions as closely as
+          // possible and never dropping a level below its mandatory floor.
+          const result = rebalanceDistributionForTotal(draft.difficulty_distribution, attachedStats.mandatoryByDifficulty, newTotal)
+          if (result.counts) {
+            setRebalanceError(null)
+            setDraft((current) => ({ ...current, questions_per_exam: value, difficulty_distribution: result.counts }))
+            if (percentageMode) setPercentageText(computePercentageText(result.counts, value))
+          } else {
+            setRebalanceError(result.error)
+            setDraft((current) => ({ ...current, questions_per_exam: value }))
+          }
+          return
+        }
+      }
+      setRebalanceError(null)
       if (percentageMode) {
         setPercentageText(computePercentageText(draft.difficulty_distribution, value))
       }
     }
+    setDraft((current) => ({ ...current, [field]: value }))
   }
 
   // Matches updateDifficulty's blank-on-delete behavior: clearing the input
@@ -411,7 +432,28 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   }
 
   function updateDifficulty(level, value) {
-    setDifficultyValue(level, value === '' ? '' : Math.max(0, Number(value) || 0))
+    const oldValue = draft.difficulty_distribution[level]
+    const nextValue = value === '' ? '' : Math.max(0, Number(value) || 0)
+    setRebalanceError(null)
+
+    // Filling in a previously-blank field has nothing to "follow" — that's
+    // left to handleDifficultyBlur's auto-fill. Editing an already-set
+    // count keeps Questions per exam in sync by the same delta, so a
+    // single-field edit (e.g. Easy 2 -> 1) just works without also having
+    // to separately retype the total; the actual question added/removed on
+    // Save is chosen by the reconciliation flow, never a hard delete.
+    if (isBlank(oldValue) || isBlank(nextValue)) {
+      setDifficultyValue(level, nextValue)
+      return
+    }
+
+    const delta = Number(nextValue) - Number(oldValue)
+    setDraft((current) => ({
+      ...current,
+      questions_per_exam: Math.max(0, Number(current.questions_per_exam || 0) + delta),
+      difficulty_distribution: { ...current.difficulty_distribution, [level]: nextValue },
+    }))
+    setAutoFilledLevel((current) => (current === level ? null : current))
   }
 
   // Confirmation for auto-fill is "focus leaves the difficulty fields" —
@@ -541,7 +583,8 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     }
   }
 
-  async function finalizeReconciliation(payload, reincludeQuestionIds) {
+  async function finalizeReconciliation(payload, reincludeQuestionIds, options = {}) {
+    const { skipPresetPrompt = false } = options
     setReconciling(true)
     setSaving(true)
     setError('')
@@ -558,17 +601,12 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       setReconcileModalOpen(false)
       setPendingConfigPayload(null)
       setReconcileCandidates([])
-      const removedMandatoryCount = response.data.removed_mandatory_question_ids?.length || 0
-      setMessage(
-        removedMandatoryCount > 0
-          ? `Parameters saved and questions reconciled. ${removedMandatoryCount} mandatory question${removedMandatoryCount === 1 ? '' : 's'} removed to fit the new target.`
-          : 'Parameters saved and questions reconciled.'
-      )
+      setMessage('Parameters saved and questions reconciled.')
       await loadHistory()
       onReconciled(response.data)
       setSaving(false)
       setReconciling(false)
-      await maybeCreatePreset(payload)
+      if (!skipPresetPrompt) await maybeCreatePreset(payload)
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to save exam parameters.'))
       setSaving(false)
@@ -576,7 +614,8 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     }
   }
 
-  async function startReconciliation(payload) {
+  async function startReconciliation(payload, options = {}) {
+    const { skipPresetPrompt = false, autoConfirmReinclude = false } = options
     setSaving(true)
     setError('')
     try {
@@ -585,19 +624,32 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         difficulty_distribution: payload.difficulty_distribution,
       })
       const preview = previewResponse.data
+      // Defense-in-depth: the live validationError check should already
+      // have blocked Save before this is ever reached, but the plan is
+      // always recomputed fresh here in case attached-question state
+      // changed since the form was last rendered (e.g. another tab).
+      if (preview.has_mandatory_conflict) {
+        setError(getMandatoryConflictGuidance(preview.mandatory_conflict))
+        setSaving(false)
+        return
+      }
       if (preview.has_shortfall) {
         setError(getAvailabilityErrorGuidance(shortfallToErrorMessage(preview.shortfall)))
         setSaving(false)
         return
       }
-      if (preview.reincludable_excluded?.length > 0) {
+      if (preview.reincludable_excluded?.length > 0 && !autoConfirmReinclude) {
         setPendingConfigPayload(payload)
         setReconcileCandidates(preview.reincludable_excluded)
+        setPendingSkipPresetPrompt(skipPresetPrompt)
         setReconcileModalOpen(true)
         setSaving(false)
         return
       }
-      await finalizeReconciliation(payload, [])
+      const reincludeIds = autoConfirmReinclude
+        ? (preview.reincludable_excluded || []).map((question) => question.question_id)
+        : []
+      await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt })
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to preview parameter changes.'))
       setSaving(false)
@@ -606,31 +658,40 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
 
   function handleReincludeConfirm(selectedIds) {
     if (!pendingConfigPayload) return
-    finalizeReconciliation(pendingConfigPayload, selectedIds)
+    finalizeReconciliation(pendingConfigPayload, selectedIds, { skipPresetPrompt: pendingSkipPresetPrompt })
   }
 
   function handleReincludeCancel() {
     setReconcileModalOpen(false)
     setPendingConfigPayload(null)
     setReconcileCandidates([])
+    setPendingSkipPresetPrompt(false)
   }
 
-  // "Save Preset" both commits the draft to the exam (the old "Confirm and
-  // Save") and, if the instructor names one, saves those same values as a
-  // reusable preset (the old "Save as Preset") — one click instead of two
-  // separately-labeled but usually-paired actions. Once questions are
-  // attached and the new target actually differs from what's currently
-  // included, the save goes through reconciliation (preview -> maybe
-  // confirm re-includes -> apply) instead of a plain config rewrite, so the
+  // Single commit path shared by "Save Preset", "Apply Preset", and a
+  // compatible preset's direct-apply. Validates the exact payload being
+  // committed (not the live `draft`/`validationError`, since a compatible
+  // preset's payload is applied before that state's re-render has
+  // happened) and either rewrites the config directly or, once questions
+  // are attached and the target actually changed, goes through
+  // reconciliation (preview -> maybe confirm re-includes -> apply) so the
   // attached-question set never silently drifts out of sync with the saved
   // target.
-  async function saveAndPreset() {
-    if (validationError || finalized) return
-    if (!window.confirm('Save these parameter changes? Existing variants may need regeneration.')) return
-    const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+  async function commitParameters(payload, options = {}) {
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, requireConfirm = true } = options
+    if (finalized) return
+    const issue = computeParameterValidationError(payload.difficulty_distribution, payload.questions_per_exam, {
+      capacity,
+      mandatoryCounts: attachedStats.mandatoryByDifficulty,
+    })
+    if (issue) {
+      setError(issue)
+      return
+    }
+    if (requireConfirm && !window.confirm('Save these parameter changes? Existing variants may need regeneration.')) return
 
     if ((attachedQuestions || []).length > 0 && reconciliationTargetDiffers(payload)) {
-      await startReconciliation(payload)
+      await startReconciliation(payload, { skipPresetPrompt, autoConfirmReinclude })
       return
     }
 
@@ -649,7 +710,53 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       return
     }
     setSaving(false)
-    await maybeCreatePreset(payload)
+    if (!skipPresetPrompt) await maybeCreatePreset(payload)
+  }
+
+  // "Save Preset" commits the draft to the exam and, if the instructor
+  // names one, also saves those same values as a reusable preset.
+  async function saveAndPreset() {
+    const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+    await commitParameters(payload)
+  }
+
+  // "Apply Preset" is the same commit path without the trailing "also save
+  // as a new preset?" prompt — for applying the currently-edited values
+  // (often loaded from an existing preset) without creating a duplicate.
+  async function applyPreset() {
+    const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+    await commitParameters(payload, { skipPresetPrompt: true })
+  }
+
+  // Loading a compatible preset applies it immediately: no confirm dialog,
+  // no "save as preset?" prompt, and any excluded questions the plan would
+  // reinclude are accepted automatically (safe, since reinclusion is
+  // strictly additive and compatibility was already established by
+  // presetIsCompatible before this preset's Load Preset button offered
+  // this path).
+  async function applyPresetDirectly(preset) {
+    const nextDraft = { ...DEFAULTS, ...preset.configuration }
+    const payload = { ...nextDraft, difficulty_distribution: sanitizeDistribution(nextDraft.difficulty_distribution) }
+    applyDraft(nextDraft)
+    setLoadPresetOpen(false)
+    setPreviewPresetId(null)
+    await commitParameters(payload, { skipPresetPrompt: true, autoConfirmReinclude: true, requireConfirm: false })
+  }
+
+  // Whether a preset's saved parameters can be applied to this exam as-is
+  // right now, using the same validation rule the edit form itself is
+  // gated on (mismatch / bank capacity / mandatory floor) — cheap and
+  // reuses already-fetched data, so it's computed fresh per preset on
+  // render rather than fetched. Blank/unset presets aren't meaningfully
+  // "compatible" or "incompatible", so they're treated as incompatible
+  // (routed to Edit Parameters for the instructor to fill in).
+  function presetIsCompatible(preset) {
+    const config = preset.configuration || {}
+    if (isBlank(config.questions_per_exam) || Number(config.questions_per_exam) <= 0) return false
+    return computeParameterValidationError(config.difficulty_distribution || {}, config.questions_per_exam, {
+      capacity,
+      mandatoryCounts: attachedStats.mandatoryByDifficulty,
+    }) === null
   }
 
   async function generateSeed() {
@@ -665,7 +772,20 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     }
   }
 
+  // Initializes the editable fields from the exam's actual current
+  // composition (what's really attached and included right now) rather
+  // than the last-saved construction config, which can go stale once
+  // questions are individually mandatory-toggled or excluded from the
+  // question list without going through this panel's Save.
   function openBlankEditing() {
+    if (hasAttachedQuestions) {
+      applyDraft({
+        ...config,
+        questions_per_exam: attachedStats.total,
+        difficulty_distribution: { ...attachedStats.breakdown },
+      })
+    }
+    setRebalanceError(null)
     setEditing(true)
   }
 
@@ -918,6 +1038,10 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                   <InfoTooltip text="Save these parameter changes to the exam, optionally also saving them as a reusable preset." />
                 </span>
                 <span className={styles.actionWithInfo}>
+                  <button type="button" onClick={applyPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Applying...' : 'Apply Preset'}</button>
+                  <InfoTooltip text="Validate and apply these parameter changes to the exam, without saving them as a new preset." />
+                </span>
+                <span className={styles.actionWithInfo}>
                   <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
                   <InfoTooltip text="Discard changes and go back to the saved values." />
                 </span>
@@ -979,6 +1103,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
             <ul className={styles.presetsPopoverList} role="listbox" aria-label="Presets">
               {presets.map((preset) => {
                 const isPreviewing = previewPresetId === preset.preset_id
+                const compatible = presetIsCompatible(preset)
                 return (
                   <li key={preset.preset_id}>
                     <div className={styles.presetsPopoverRowMain}>
@@ -989,7 +1114,17 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                         className={styles.presetsPopoverLoad}
                         onClick={() => togglePresetPreview(preset.preset_id)}
                       >
-                        <span className={styles.presetsPopoverName}>{preset.name}</span>
+                        <span className={styles.presetsPopoverName}>
+                          {preset.name}
+                          <span
+                            className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
+                            title={compatible
+                              ? 'Compatible with this exam’s current mandatory questions and linked banks.'
+                              : 'Incompatible with this exam right now — loading it opens Edit Parameters so you can adjust it.'}
+                          >
+                            {compatible ? 'Compatible' : 'Incompatible'}
+                          </span>
+                        </span>
                         <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
                       </button>
                       <button
@@ -1026,9 +1161,20 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                             </dd>
                           </div>
                         </dl>
-                        <button type="button" className={styles.presetPreviewLoad} onClick={() => selectPreset(preset)}>
-                          Load this preset
-                        </button>
+                        <span className={styles.actionWithInfo}>
+                          <button
+                            type="button"
+                            className={styles.presetPreviewLoad}
+                            onClick={() => (compatible ? applyPresetDirectly(preset) : selectPreset(preset))}
+                          >
+                            Load Preset
+                          </button>
+                          <span
+                            className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
+                          >
+                            {compatible ? 'Compatible — applies immediately' : 'Incompatible — opens Edit Parameters'}
+                          </span>
+                        </span>
                       </div>
                     )}
                   </li>

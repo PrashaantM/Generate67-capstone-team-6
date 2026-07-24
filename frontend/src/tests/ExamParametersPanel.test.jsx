@@ -76,7 +76,11 @@ async function openEditing () {
 async function loadPreset (name) {
   fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name}`) }))
-  fireEvent.click(screen.getByRole('button', { name: 'Load this preset' }))
+  // The trigger button and the confirm button inside the preview are both
+  // labeled "Load Preset" (compatibility-branching per-preset action vs.
+  // the toolbar button that opens the list) — scope to the open dialog to
+  // target the confirm button specifically.
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' }))
 }
 
 const BLANK_PRESET = {
@@ -264,6 +268,7 @@ describe('ExamParametersPanel Versions / Questions per exam', () => {
 
     expect(screen.getByText('Versions and Questions per exam are required.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Apply Preset' })).toBeDisabled()
   })
 })
 
@@ -285,7 +290,7 @@ describe('ExamParametersPanel presets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
     fireEvent.click(await screen.findByRole('option', { name: /My Preset/ }))
 
-    expect(screen.getByRole('button', { name: 'Load this preset' })).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' })).toBeInTheDocument()
     // Selecting a preset for preview must not touch the draft form yet.
     expect(screen.getByLabelText('Versions')).toHaveValue(BASE_CONFIG.number_of_versions)
   })
@@ -526,12 +531,17 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     renderPanel({ attachedQuestions })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
 
+    // Editing opens matching the exam's actual current composition (2 easy
+    // + 1 medium, per attachedQuestions) rather than a stale saved config —
+    // bump easy to create a real diff to reconcile.
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '9' } })
+
     fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
 
     await waitFor(() => {
       expect(fetchReconciliationPreview).toHaveBeenCalledWith('5', {
         questions_per_exam: 10,
-        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+        difficulty_distribution: { easy: 9, medium: 1, hard: 0 },
       })
     })
     await waitFor(() => expect(applyReconciliation).toHaveBeenCalled())
@@ -562,6 +572,10 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     renderPanel({ attachedQuestions })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
 
+    // Editing opens matching the current composition (1 easy); bump it to
+    // create the diff the mocked shortfall preview above expects.
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '3' } })
+
     fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
 
     expect(await screen.findByText(/Not enough questions: need 2 more easy/i)).toBeInTheDocument()
@@ -584,6 +598,10 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     renderPanel({ attachedQuestions })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
 
+    // Editing opens matching the current composition (1 easy); bump it to
+    // create the diff the mocked growth preview above expects.
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '3' } })
+
     fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
 
     expect(await screen.findByRole('heading', { name: 'Re-include previously excluded questions?' })).toBeInTheDocument()
@@ -597,6 +615,157 @@ describe('ExamParametersPanel reconciliation on Save', () => {
         reinclude_question_ids: [9],
       }))
     })
+  })
+})
+
+describe('ExamParametersPanel mandatory-aware editing', () => {
+  it("initializes Edit Parameters from the exam's actual current composition, not the stale saved config", async () => {
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'),
+      makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium', { is_mandatory: true }),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(3)
+    expect(screen.getByLabelText('easy')).toHaveValue(2)
+    expect(screen.getByLabelText('medium')).toHaveValue(1)
+    expect(screen.getByLabelText('hard')).toHaveValue(0)
+  })
+
+  it('blocks reducing a difficulty count below its mandatory floor', async () => {
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'medium', { is_mandatory: true }),
+      makeAttachedQuestion(2, 'medium', { is_mandatory: true }),
+      makeAttachedQuestion(3, 'easy'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 1 / medium 2 / hard 0 (total 3), 2 of the medium
+    // questions are mandatory.
+
+    fireEvent.change(screen.getByLabelText('medium'), { target: { value: '1' } })
+
+    expect(await screen.findByText(/Cannot reduce medium to 1 — 2 mandatory medium question/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+  })
+
+  it('bumps Questions per exam by the same delta when a single difficulty field is edited', async () => {
+    const attachedQuestions = [makeAttachedQuestion(1, 'easy'), makeAttachedQuestion(2, 'medium')]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 1 / medium 1 / hard 0, total 2.
+
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '4' } })
+
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(5)
+    expect(screen.getByLabelText('medium')).toHaveValue(1)
+  })
+
+  it('rebalances the difficulty fields proportionally when Questions per exam is decreased', async () => {
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'), makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium'), makeAttachedQuestion(4, 'medium'),
+      makeAttachedQuestion(5, 'hard'), makeAttachedQuestion(6, 'hard'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 2 / medium 2 / hard 2, total 6.
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '3' } })
+
+    expect(screen.getByLabelText('easy')).toHaveValue(1)
+    expect(screen.getByLabelText('medium')).toHaveValue(1)
+    expect(screen.getByLabelText('hard')).toHaveValue(1)
+  })
+
+  it('blocks decreasing Questions per exam below what mandatory questions require', async () => {
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy', { is_mandatory: true }),
+      makeAttachedQuestion(2, 'medium', { is_mandatory: true }),
+      makeAttachedQuestion(3, 'hard'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    // Draft opens as easy 1 / medium 1 / hard 1, total 3; 2 are mandatory.
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '1' } })
+
+    expect(await screen.findByText(/Cannot reduce Questions per exam to 1 — 2 mandatory questions require at least 2 slots\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+  })
+})
+
+describe('ExamParametersPanel preset compatibility', () => {
+  it('shows a Compatible badge for a preset that fits current capacity and mandatory questions', async () => {
+    fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }] })
+    await openEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+
+    const option = await screen.findByRole('option', { name: /My Preset/ })
+    expect(within(option).getByText('Compatible')).toBeInTheDocument()
+  })
+
+  it('shows an Incompatible badge for a preset that would exclude a mandatory question', async () => {
+    const incompatibleConfig = {
+      ...BASE_CONFIG,
+      questions_per_exam: 5,
+      difficulty_distribution: { easy: 3, medium: 0, hard: 2 },
+    }
+    fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'Too Few Medium', configuration: incompatibleConfig }] })
+    const attachedQuestions = [makeAttachedQuestion(1, 'medium', { is_mandatory: true })]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+
+    const option = await screen.findByRole('option', { name: /Too Few Medium/ })
+    expect(within(option).getByText('Incompatible')).toBeInTheDocument()
+  })
+
+  it('applies a compatible preset immediately, without requiring Edit Parameters to be opened first', async () => {
+    fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }] })
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(await screen.findByRole('option', { name: /My Preset/ }))
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' }))
+
+    await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalledWith('5', expect.objectContaining({
+      questions_per_exam: 10,
+      difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+    })))
+    expect(createExamPreset).not.toHaveBeenCalled()
+  })
+
+  it('routes an incompatible preset through Edit Parameters instead of applying directly', async () => {
+    const incompatibleConfig = {
+      ...BASE_CONFIG,
+      questions_per_exam: 5,
+      difficulty_distribution: { easy: 3, medium: 0, hard: 2 },
+    }
+    fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'Too Few Medium', configuration: incompatibleConfig }] })
+    const attachedQuestions = [makeAttachedQuestion(1, 'medium', { is_mandatory: true })]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Too Few Medium/ }))
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Questions per exam')).toHaveValue(5))
+    expect(patchExamConstructionConfig).not.toHaveBeenCalled()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+  })
+})
+
+describe('ExamParametersPanel Apply Preset', () => {
+  it('validates and applies without prompting to save a new preset', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Preset' }))
+
+    await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
+    expect(createExamPreset).not.toHaveBeenCalled()
   })
 })
 
