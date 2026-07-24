@@ -367,6 +367,62 @@ describe('ExamDetailPage', () => {
     })
   })
 
+  it('select all mandatory flags every included attached question, and unchecking clears them all', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    await screen.findByText('Second attached question')
+
+    const selectAllMandatory = screen.getByRole('checkbox', { name: 'Select all mandatory' })
+    expect(selectAllMandatory).not.toBeChecked()
+
+    fireEvent.click(selectAllMandatory)
+
+    const firstRow = screen.getByText('Attached question').closest('tr')
+    const secondRow = screen.getByText('Second attached question').closest('tr')
+    expect(within(firstRow).getByRole('checkbox')).toBeChecked()
+    expect(within(secondRow).getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Select all mandatory' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all mandatory' }))
+    expect(within(firstRow).getByRole('checkbox')).not.toBeChecked()
+    expect(within(secondRow).getByRole('checkbox')).not.toBeChecked()
+  })
+
+  it('surfaces excluded and mandatory questions to the top without renumbering when toggled', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [
+        ATTACHED_QUESTION,
+        { ...SECOND_ATTACHED_QUESTION, is_mandatory: true },
+        { ...THIRD_ATTACHED_QUESTION, is_excluded: true },
+      ],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    const rowsInOrder = () => screen.getAllByRole('row').slice(1).map(row => row.textContent)
+
+    // Default order is unaffected until the toggle is switched on.
+    let texts = rowsInOrder()
+    expect(texts[0]).toContain('Attached question')
+    expect(texts[1]).toContain('Second attached question')
+    expect(texts[2]).toContain('Third attached question')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Excluded/mandatory on top' }))
+
+    texts = rowsInOrder()
+    expect(texts[0]).toContain('Third attached question') // excluded — surfaces first
+    expect(texts[1]).toContain('Second attached question') // mandatory — surfaces next
+    expect(texts[2]).toContain('Attached question')
+
+    // Toggling is purely a display change — nothing is saved.
+    expect(reorderExamQuestions).not.toHaveBeenCalled()
+    expect(updateExamQuestion).not.toHaveBeenCalled()
+  })
+
   it('shows the question bank picker and lists its attached and available questions', async () => {
     renderPage()
 
