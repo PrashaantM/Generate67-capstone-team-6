@@ -7,18 +7,51 @@ import {
   parseAikenText,
   suggestBankNameFromFilename,
 } from '../../utils/aikenParser'
+import { parseBlackboardText } from '../../utils/blackboardParser'
+import { detectImportFormat } from '../../utils/importFormat'
 import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
 
 const MAX_FILE_SIZE_MB = Math.round(MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024))
 
-// Shared AIKEN question bank import flow: choose file -> preview -> confirm & import.
+const DEFAULT_DIFFICULTY = 'medium'
+const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
+
+function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact = false }) {
+  return (
+    <div
+      className={`${styles.difficultyButtonGroup}${compact ? ` ${styles.difficultyButtonGroupCompact}` : ''}`}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {DIFFICULTY_LEVELS.map((level) => (
+        <button
+          key={level}
+          type="button"
+          className={`${styles.difficultyButton}${value === level ? ` ${styles.difficultyButtonActive}` : ''}`}
+          aria-pressed={value === level}
+          onClick={() => onChange(level)}
+          disabled={disabled}
+        >
+          {level[0].toUpperCase() + level.slice(1)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
 //
-// Parsing is lenient: the preview always shows every question block that could be
+// The format (AIKEN or Blackboard tab-delimited) is auto-detected from the
+// file's content, not its extension — see detectImportFormat. Both parsers
+// return the same preview shape (row, questionText, options, correctLabels,
+// issues), so everything below this point is format-independent.
+//
+// Parsing is lenient: the preview always shows every question that could be
 // located in the file (valid or not) as a table row, and invalid questions are
 // skipped rather than blocking the whole import. The only case with no preview at
-// all is a file with no question block whatsoever.
+// all is a file with no question found whatsoever.
 //
 // Used from two entry points:
 //   - a course offering page, where `courseId`/`offeringId` are already known and
@@ -38,6 +71,9 @@ export default function QuestionBankImportPanel ({
   const [preview, setPreview] = useState(null)
   const [bankName, setBankName] = useState('')
   const [bankNameTouched, setBankNameTouched] = useState(false)
+  const [bulkDifficulty, setBulkDifficulty] = useState(DEFAULT_DIFFICULTY)
+  const [pendingBulkDifficulty, setPendingBulkDifficulty] = useState(null)
+  const [difficultyOverrides, setDifficultyOverrides] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
@@ -55,6 +91,9 @@ export default function QuestionBankImportPanel ({
     setPreviewLoading(false)
     setBankName('')
     setBankNameTouched(false)
+    setBulkDifficulty(DEFAULT_DIFFICULTY)
+    setPendingBulkDifficulty(null)
+    setDifficultyOverrides({})
     setSubmitError('')
   }
 
@@ -70,6 +109,7 @@ export default function QuestionBankImportPanel ({
     setFile(selected)
     setPreview(null)
     setPreviewLoading(true)
+    setDifficultyOverrides({})
 
     if (!bankNameTouched) {
       setBankName(suggestBankNameFromFilename(selected.name))
@@ -84,7 +124,8 @@ export default function QuestionBankImportPanel ({
     selected.text().then((text) => {
       if (readGenerationRef.current !== generation) return // superseded by a later file selection
 
-      const parsed = parseAikenText(text)
+      const format = detectImportFormat(text)
+      const parsed = format === 'blackboard' ? parseBlackboardText(text) : parseAikenText(text)
       if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
         setPreviewLoading(false)
         setSubmitError(
@@ -102,6 +143,33 @@ export default function QuestionBankImportPanel ({
       setPreviewLoading(false)
       setSubmitError('Could not read the selected file. Please try again.')
     })
+  }
+
+  function difficultyForRow (questionNumber) {
+    return difficultyOverrides[questionNumber] ?? bulkDifficulty
+  }
+
+  function handleRowDifficultyChange (questionNumber, value) {
+    setDifficultyOverrides((current) => ({ ...current, [questionNumber]: value }))
+  }
+
+  function handleBulkDifficultyChange (event) {
+    const nextValue = event.target.value
+    if (Object.keys(difficultyOverrides).length > 0) {
+      setPendingBulkDifficulty(nextValue)
+      return
+    }
+    setBulkDifficulty(nextValue)
+  }
+
+  function handleConfirmBulkDifficultyOverwrite () {
+    setBulkDifficulty(pendingBulkDifficulty)
+    setDifficultyOverrides({})
+    setPendingBulkDifficulty(null)
+  }
+
+  function handleCancelBulkDifficultyChange () {
+    setPendingBulkDifficulty(null)
   }
 
   function handleRemoveFile () {
@@ -133,10 +201,16 @@ export default function QuestionBankImportPanel ({
     setSubmitting(true)
     setSubmitError('')
 
+    const difficulties = {}
+    preview.questions.forEach((question, questionIndex) => {
+      difficulties[questionIndex + 1] = difficultyForRow(questionIndex + 1)
+    })
+
     try {
       const result = await importQuestionBank(file, {
         courseId,
         bankName: trimmedBankName,
+        difficulties,
         offeringId: offeringId || undefined,
       })
       setImportResult({
@@ -177,23 +251,28 @@ export default function QuestionBankImportPanel ({
   return (
     <div className={styles.panel}>
       <div className={styles.headingRow}>
-        <button
-          type="button"
-          className={styles.sectionToggle}
-          onClick={() => setCollapsed((value) => !value)}
-          aria-expanded={!collapsed}
-        >
-          <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-          Create Question Bank
-        </button>
-        {!collapsed && preview && !preview.noQuestionsFound && (
-          <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-            {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid'}
-          </p>
-        )}
-        {!collapsed && preview?.noQuestionsFound && (
-          <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
-        )}
+        <div className={styles.headingSide}>
+          <button
+            type="button"
+            className={styles.sectionToggle}
+            onClick={() => setCollapsed((value) => !value)}
+            aria-expanded={!collapsed}
+          >
+            <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
+            Create Question Bank
+          </button>
+        </div>
+        <div className={styles.headingCenter}>
+          {!collapsed && preview && !preview.noQuestionsFound && (
+            <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+              {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
+            </p>
+          )}
+          {!collapsed && preview?.noQuestionsFound && (
+            <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+          )}
+        </div>
+        <div className={styles.headingSide} />
       </div>
 
       {!collapsed && (
@@ -207,6 +286,16 @@ export default function QuestionBankImportPanel ({
                 naming the correct option. Blocks are separated by a blank line.
               </span>
             </span>
+            {' · '}
+            <span className={styles.glossaryTerm} tabIndex={0}>
+              Blackboard format
+              <span className={styles.glossaryTooltip} role="tooltip">
+                Plain text, tab-delimited. One question per line, starting with a type
+                code: MC or MA followed by the question text and option/correct-incorrect
+                pairs, or TF followed by the question text and true/false. The format is
+                detected automatically — no need to choose it.
+              </span>
+            </span>
           </p>
 
           <div className={styles.fileStatusRow}>
@@ -216,8 +305,8 @@ export default function QuestionBankImportPanel ({
             <input
               id="bank-import-file"
               type="file"
-              accept=".txt,.aiken,text/plain"
-              aria-label="Question bank AIKEN file"
+              accept=".txt,.aiken,.tsv,text/plain,text/tab-separated-values"
+              aria-label="Question bank import file"
               className={styles.hiddenInput}
               onChange={handleFileSelect}
               disabled={submitting || previewLoading}
@@ -275,6 +364,18 @@ export default function QuestionBankImportPanel ({
                     disabled={submitting}
                   />
                 </label>
+                <label className={styles.bankNameField}>
+                  Difficulty (bulk — overridable per question below)
+                  <select
+                    value={bulkDifficulty}
+                    onChange={handleBulkDifficultyChange}
+                    disabled={submitting}
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
                 <div className={styles.fieldErrorSlot} aria-live="polite">
                   {submitError && (
                     <p className={styles.error} role="alert">{submitError}</p>
@@ -296,6 +397,7 @@ export default function QuestionBankImportPanel ({
                       <col className={styles.colQuestion} />
                       <col className={styles.colOptions} />
                       <col className={styles.colAnswer} />
+                      <col className={styles.colDifficulty} />
                       <col className={styles.colIssues} />
                     </colgroup>
                     <thead>
@@ -304,15 +406,17 @@ export default function QuestionBankImportPanel ({
                         <th><div className={styles.thResizer}>Question</div></th>
                         <th><div className={styles.thResizer}>Options</div></th>
                         <th><div className={styles.thResizer}>Answer</div></th>
+                        <th><div className={styles.thResizer}>Difficulty</div></th>
                         <th><div className={styles.thResizer}>Issues</div></th>
                       </tr>
                     </thead>
                     <tbody>
                       {preview.questions.map((question, questionIndex) => {
                         const isInvalid = question.issues.length > 0
+                        const questionNumber = questionIndex + 1
                         return (
                           <tr key={question.row} className={isInvalid ? styles.invalidRow : undefined}>
-                            <td>{questionIndex + 1}</td>
+                            <td>{questionNumber}</td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
                               {question.options.length === 0
@@ -322,7 +426,7 @@ export default function QuestionBankImportPanel ({
                                     {index > 0 && ' / '}
                                     <span
                                       className={
-                                        option.label === question.correctLabel
+                                        question.correctLabels.includes(option.label)
                                           ? styles.correctOption
                                           : undefined
                                       }
@@ -332,7 +436,16 @@ export default function QuestionBankImportPanel ({
                                   </React.Fragment>
                                 ))}
                             </td>
-                            <td>{question.correctLabel || '—'}</td>
+                            <td>{question.correctLabels.length > 0 ? question.correctLabels.join(', ') : '—'}</td>
+                            <td>
+                              <DifficultyButtonGroup
+                                value={difficultyForRow(questionNumber)}
+                                onChange={(value) => handleRowDifficultyChange(questionNumber, value)}
+                                disabled={submitting || isInvalid}
+                                ariaLabel={`Difficulty for question ${questionNumber}`}
+                                compact
+                              />
+                            </td>
                             <td className={isInvalid ? styles.issueCell : undefined}>
                               {isInvalid ? `Line ${question.row}: ${question.issues.join('; ')}` : '—'}
                             </td>
@@ -369,6 +482,27 @@ export default function QuestionBankImportPanel ({
         <p>
           {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
           because of parsing issues. The remaining {validQuestions.length} will be imported.
+        </p>
+      </Modal>
+
+      <Modal
+        open={pendingBulkDifficulty !== null}
+        onClose={handleCancelBulkDifficultyChange}
+        title="Overwrite individual difficulties?"
+        footer={(
+          <>
+            <button type="button" className={styles.cancelButton} onClick={handleCancelBulkDifficultyChange}>
+              Cancel
+            </button>
+            <button type="button" className={styles.submitButton} onClick={handleConfirmBulkDifficultyOverwrite}>
+              Overwrite All
+            </button>
+          </>
+        )}
+      >
+        <p>
+          Changing the bulk difficulty will overwrite every difficulty you set individually.
+          Are you sure?
         </p>
       </Modal>
 

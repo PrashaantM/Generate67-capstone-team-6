@@ -34,7 +34,7 @@ class AnswerOptionCreate(BaseModel):
 
 class QuestionCreate(BaseModel):
     question_text: str = Field(..., min_length=1, max_length=5000)
-    difficulty: Literal["easy", "medium", "hard"] | None = None
+    difficulty: Literal["easy", "medium", "hard"]
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
@@ -133,6 +133,9 @@ class QuestionUpdate(BaseModel):
     def validate_answer_option_update(self):
         if "question_text" in self.model_fields_set and self.question_text is None:
             raise ValueError("question_text must not be null")
+
+        if "difficulty" in self.model_fields_set and self.difficulty is None:
+            raise ValueError("difficulty must not be null")
 
         # Options and their correct answers form one atomic replacement.
         options_supplied = "answer_options" in self.model_fields_set

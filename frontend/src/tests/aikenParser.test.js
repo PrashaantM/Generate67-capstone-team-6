@@ -83,7 +83,7 @@ describe('parseAikenText', () => {
     expect(questions).toHaveLength(2)
     expect(questions.every((q) => q.issues.length === 0)).toBe(true)
     expect(questions[0].questionText).toBe('What is 2+2?')
-    expect(questions[0].correctLabel).toBe('B')
+    expect(questions[0].correctLabels).toEqual(['B'])
     expect(questions[1].options.map((o) => o.text)).toEqual(['London', 'Paris', 'Berlin'])
   })
 
@@ -104,6 +104,12 @@ describe('parseAikenText', () => {
     const { questions } = parseAikenText('Question?\nA. Yes\nB. No\nANSWER: C\n')
     expect(questions).toHaveLength(1)
     expect(questions[0].issues.some((issue) => issue.includes('does not match'))).toBe(true)
+  })
+
+  it('flags zero options as an invalid row', () => {
+    const { questions } = parseAikenText('Question?\nANSWER: A\n')
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toContain('At least two answer options are required')
   })
 
   it('flags non-sequential option labels as an invalid row', () => {

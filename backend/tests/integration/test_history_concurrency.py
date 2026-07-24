@@ -732,6 +732,7 @@ async def test_concurrent_course_archive_and_bank_import_are_serialized(
                 file=upload,
                 course_id=course_id,
                 bank_name="Concurrent Import Bank",
+                difficulties="{}",
                 offering_id=None,
                 current_user=current_user,
                 db=import_db,

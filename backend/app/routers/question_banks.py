@@ -1,3 +1,4 @@
+import json
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -6,7 +7,9 @@ from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.routers.courses import ensure_course_is_active
 from app.routers.questions import _persist_question, _recalculate_bank_stats
+from app.parsers.common import detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
+from app.parsers.question_blackboard import parse_question_blackboard
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -464,15 +467,53 @@ async def update_question_bank_status(
     return dict(row)
 
 
-# Import a new question bank from an AIKEN file.
+_DIFFICULTY_VALUES = ("easy", "medium", "hard")
+
+
+def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "hard"]]:
+    """Parses the `difficulties` form field: a JSON object mapping each
+    AIKEN block's 1-based position (as a string key) to its difficulty,
+    e.g. {"1": "easy", "2": "medium"}."""
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise HTTPException(
+            status_code=400, detail="difficulties must be a JSON object"
+        ) from exc
+
+    if not isinstance(parsed, dict):
+        raise HTTPException(status_code=400, detail="difficulties must be a JSON object")
+
+    result: dict[int, Literal["easy", "medium", "hard"]] = {}
+    for key, value in parsed.items():
+        try:
+            position = int(key)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail="difficulties keys must be integers"
+            ) from exc
+        if value not in _DIFFICULTY_VALUES:
+            raise HTTPException(
+                status_code=400, detail="difficulties values must be easy, medium, or hard"
+            )
+        result[position] = value
+
+    return result
+
+
+# Import a new question bank from an AIKEN or Blackboard tab-delimited file.
 #
-# An import always creates a brand new question bank; it never appends to an
-# existing one. Nothing is written to the database when the file fails to parse.
+# The format is auto-detected from the file's content (a Blackboard file's
+# first non-blank line starts with a type code immediately followed by a
+# tab; anything else is parsed as AIKEN). An import always creates a brand
+# new question bank; it never appends to an existing one. Nothing is written
+# to the database when the file fails to parse.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),
     course_id: int = Form(...),
     bank_name: str = Form(...),
+    difficulties: str = Form(...),
     offering_id: Optional[int] = Form(default=None),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
@@ -487,6 +528,8 @@ async def import_question_bank(
             status_code=400, detail="Bank name must be 200 characters or fewer"
         )
 
+    parsed_difficulties = _parse_difficulties_field(difficulties)
+
     await verify_course_owner(db, course_id, user_id, require_active=True)
     await ensure_question_bank_name_is_unique(db, course_id, user_id, trimmed_name)
 
@@ -494,7 +537,8 @@ async def import_question_bank(
         await _verify_offering_for_course(db, offering_id, course_id)
 
     # Cap the read itself so an oversized upload isn't fully buffered in memory
-    # just to be rejected afterward.
+    # just to be rejected afterward. Applies regardless of format (AIKEN or
+    # Blackboard), since it's a generic upload-size guard.
     content = await file.read(MAX_IMPORT_FILE_SIZE_BYTES + 1)
     if len(content) > MAX_IMPORT_FILE_SIZE_BYTES:
         raise HTTPException(
@@ -502,18 +546,10 @@ async def import_question_bank(
             detail=f"File exceeds the {MAX_IMPORT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit",
         )
 
-    filename = (file.filename or "").lower()
-
-    if filename.endswith(".txt") or filename.endswith(".aiken"):
-        blocks, file_errors = parse_question_aiken(content)
+    if detect_import_format(content) == "blackboard":
+        blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
     else:
-        blocks = []
-        file_errors = [
-            QuestionImportRowError(
-                row=1,
-                message="Unsupported import format. Upload an AIKEN (.txt) file.",
-            )
-        ]
+        blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
 
     if file_errors:
         return JSONResponse(

@@ -2,9 +2,9 @@
 CSV parser for Feature 9: Question Import.
 
 Expected columns (case-insensitive headers):
-    prompt, option_a, option_b, correct
+    prompt, option_a, option_b, correct, difficulty
 Optional:
-    option_c .. option_z, topic, difficulty, learning_outcome, status,
+    option_c .. option_z, topic, learning_outcome, status,
     source_label, source_exam_name, source_year, notes
 """
 import csv
@@ -17,11 +17,10 @@ from app.schemas.questions import (
     QuestionImportRowError,
 )
 
-_REQUIRED_COLUMNS = ("prompt", "option_a", "option_b", "correct")
+_REQUIRED_COLUMNS = ("prompt", "option_a", "option_b", "correct", "difficulty")
 _OPTION_COLUMNS = tuple(f"option_{chr(ord('a') + i)}" for i in range(26))
 _OPTIONAL_COLUMNS = (
     "topic",
-    "difficulty",
     "learning_outcome",
     "status",
     "source_label",
@@ -114,8 +113,10 @@ def _row_to_question_create(
     except ValueError as exc:
         return None, {}, str(exc)
 
-    difficulty = row.get("difficulty", "").strip().lower() or None
-    if difficulty and difficulty not in ("easy", "medium", "hard"):
+    difficulty = row.get("difficulty", "").strip().lower()
+    if not difficulty:
+        return None, {}, "Missing required field: difficulty"
+    if difficulty not in ("easy", "medium", "hard"):
         return None, {}, "difficulty must be easy, medium, or hard"
 
     status = row.get("status", "").strip().lower() or "active"

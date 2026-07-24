@@ -91,7 +91,8 @@ def instructor_with_data(db_connection):
         question_ids = []
         for i in range(3):
             cursor.execute(
-                "INSERT INTO question (question_text, status) VALUES (%s, 'active') RETURNING question_id",
+                "INSERT INTO question (question_text, difficulty, status) "
+                "VALUES (%s, 'easy', 'active') RETURNING question_id",
                 (f"Dashboard question {i + 1}",),
             )
             qid = cursor.fetchone()[0]
@@ -237,7 +238,8 @@ def test_dashboard_bank_question_count_excludes_archived(
         bank_id = cursor.fetchone()[0]
 
         cursor.execute(
-            "INSERT INTO question (question_text, status) VALUES (%s, 'archived') RETURNING question_id",
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'archived') RETURNING question_id",
             ("Archived dashboard question",),
         )
         archived_question_id = cursor.fetchone()[0]

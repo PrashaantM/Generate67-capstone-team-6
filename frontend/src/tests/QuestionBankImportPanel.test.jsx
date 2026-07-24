@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
@@ -37,9 +37,27 @@ function makeAikenFile (content, name = 'my bank.txt') {
 }
 
 async function selectFile (content, name) {
-  const input = screen.getByLabelText('Question bank AIKEN file')
+  const input = screen.getByLabelText('Question bank import file')
   fireEvent.change(input, { target: { files: [makeAikenFile(content, name)] } })
   await screen.findByText(/questions? detected/)
+}
+
+function capitalize (value) {
+  return value[0].toUpperCase() + value.slice(1)
+}
+
+function selectBulkDifficulty (value) {
+  fireEvent.change(screen.getByLabelText(/Difficulty \(bulk/i), { target: { value } })
+}
+
+function selectRowDifficulty (questionNumber, value) {
+  const group = screen.getByRole('group', { name: `Difficulty for question ${questionNumber}` })
+  fireEvent.click(within(group).getByRole('button', { name: capitalize(value) }))
+}
+
+function activeRowDifficultyLabel (questionNumber) {
+  const group = screen.getByRole('group', { name: `Difficulty for question ${questionNumber}` })
+  return within(group).getByRole('button', { pressed: true }).textContent
 }
 
 beforeEach(() => {
@@ -79,7 +97,7 @@ describe('QuestionBankImportPanel', () => {
   it('shows no preview only when the file has no question blocks at all', async () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
-    const input = screen.getByLabelText('Question bank AIKEN file')
+    const input = screen.getByLabelText('Question bank import file')
     fireEvent.change(input, { target: { files: [makeAikenFile('')] } })
 
     await screen.findByText('No question blocks were found in this file.')
@@ -162,6 +180,124 @@ describe('QuestionBankImportPanel', () => {
     expect(screen.queryByText('1 question(s) skipped:')).not.toBeInTheDocument()
   })
 
+  it('defaults every question to the bulk difficulty (Medium) and sends one entry per question', async () => {
+    importQuestionBank.mockResolvedValue({
+      bank_id: 5,
+      bank_name: 'my bank',
+      question_count: 2,
+      skipped: [],
+    })
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(VALID_TWO_QUESTIONS)
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
+
+    await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
+    expect(importQuestionBank).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ difficulties: { 1: 'medium', 2: 'medium' } })
+    )
+  })
+
+  it('changes the bulk difficulty for every question without a confirmation when nothing has been overridden individually', async () => {
+    importQuestionBank.mockResolvedValue({
+      bank_id: 5,
+      bank_name: 'my bank',
+      question_count: 2,
+      skipped: [],
+    })
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(VALID_TWO_QUESTIONS)
+    selectBulkDifficulty('hard')
+
+    expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
+
+    await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
+    expect(importQuestionBank).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ difficulties: { 1: 'hard', 2: 'hard' } })
+    )
+  })
+
+  it('sends an individually overridden difficulty only for that question, leaving the rest on the bulk value', async () => {
+    importQuestionBank.mockResolvedValue({
+      bank_id: 5,
+      bank_name: 'my bank',
+      question_count: 2,
+      skipped: [],
+    })
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(VALID_TWO_QUESTIONS)
+    selectRowDifficulty(2, 'easy')
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
+
+    await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
+    expect(importQuestionBank).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ difficulties: { 1: 'medium', 2: 'easy' } })
+    )
+  })
+
+  it('asks for confirmation before a bulk difficulty change overwrites individual overrides, and only applies it when confirmed', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(VALID_TWO_QUESTIONS)
+    selectRowDifficulty(2, 'easy')
+
+    selectBulkDifficulty('hard')
+
+    expect(
+      await screen.findByText('Overwrite individual difficulties?')
+    ).toBeInTheDocument()
+    // Not applied yet — question 2 still shows its own override, not the pending bulk value.
+    expect(activeRowDifficultyLabel(2)).toBe('Easy')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite All' }))
+
+    expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
+    expect(activeRowDifficultyLabel(1)).toBe('Hard')
+    expect(activeRowDifficultyLabel(2)).toBe('Hard')
+  })
+
+  it('keeps the individual override and discards the bulk change when the overwrite confirmation is cancelled', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(VALID_TWO_QUESTIONS)
+    selectRowDifficulty(2, 'easy')
+    selectBulkDifficulty('hard')
+    await screen.findByText('Overwrite individual difficulties?')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Difficulty \(bulk/i)).toHaveValue('medium')
+    expect(activeRowDifficultyLabel(1)).toBe('Medium')
+    expect(activeRowDifficultyLabel(2)).toBe('Easy')
+  })
+
+  it('disables the difficulty buttons for a row that failed to parse', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(ONE_VALID_ONE_INVALID)
+
+    const validGroup = screen.getByRole('group', { name: 'Difficulty for question 1' })
+    const invalidGroup = screen.getByRole('group', { name: 'Difficulty for question 2' })
+
+    within(validGroup).getAllByRole('button').forEach((button) => {
+      expect(button).not.toBeDisabled()
+    })
+    within(invalidGroup).getAllByRole('button').forEach((button) => {
+      expect(button).toBeDisabled()
+    })
+  })
+
   it('never silently drops a question: valid + invalid + skipped counts always add up to the total parsed', async () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
@@ -183,7 +319,7 @@ describe('QuestionBankImportPanel', () => {
 
     try {
       render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
-      const input = screen.getByLabelText('Question bank AIKEN file')
+      const input = screen.getByLabelText('Question bank import file')
 
       // Select a file with one invalid question, then immediately replace it
       // with a fully valid file before the first read has resolved.
@@ -211,7 +347,7 @@ describe('QuestionBankImportPanel', () => {
     Object.defineProperty(oversized, 'size', { value: MAX_IMPORT_FILE_SIZE_BYTES + 1 })
     const readSpy = vi.spyOn(oversized, 'text')
 
-    const input = screen.getByLabelText('Question bank AIKEN file')
+    const input = screen.getByLabelText('Question bank import file')
     fireEvent.change(input, { target: { files: [oversized] } })
 
     await screen.findByText(/maximum import file size/)
@@ -225,7 +361,7 @@ describe('QuestionBankImportPanel', () => {
     const block = 'Question?\nA. x\nB. y\nANSWER: A'
     const content = Array(MAX_IMPORT_QUESTION_BLOCKS + 1).fill(block).join('\n\n')
 
-    const input = screen.getByLabelText('Question bank AIKEN file')
+    const input = screen.getByLabelText('Question bank import file')
     fireEvent.change(input, { target: { files: [makeAikenFile(content, 'too-many.txt')] } })
 
     await screen.findByText(new RegExp(`exceeds the ${MAX_IMPORT_QUESTION_BLOCKS} limit per import`))
@@ -262,5 +398,21 @@ describe('QuestionBankImportPanel', () => {
     expect(keyWarnings).toHaveLength(0)
 
     errorSpy.mockRestore()
+  })
+
+  it('auto-detects a Blackboard tab-delimited file from its content and previews it, no format selector needed', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const content = [
+      'MC\tWhat is 2+2?\t3\tincorrect\t4\tcorrect',
+      'MA\tSelect all primes\t2\tcorrect\t3\tcorrect\t4\tincorrect',
+      'ESS\tWrite an essay.',
+    ].join('\n')
+    await selectFile(content)
+
+    expect(screen.getByText('What is 2+2?')).toBeInTheDocument()
+    expect(screen.getByText('Select all primes')).toBeInTheDocument()
+    expect(screen.getByText(/Unsupported question type \(ESS\)/)).toBeInTheDocument()
+    expect(screen.getByText('3 questions detected · 1 invalid')).toBeInTheDocument()
   })
 })

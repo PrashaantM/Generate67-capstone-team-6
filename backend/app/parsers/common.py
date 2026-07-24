@@ -1,0 +1,44 @@
+"""
+Shapes and format detection shared across question bank import parsers.
+"""
+import re
+from typing import NamedTuple, Optional
+
+from app.schemas.questions import QuestionCreate
+
+
+class ParsedQuestionBlock(NamedTuple):
+    """One located question, from any import format.
+
+    Invalid when issues is non-empty, in which case payload/source_meta are
+    None and the block should be skipped rather than persisted.
+    """
+
+    row: int
+    payload: Optional[QuestionCreate]
+    source_meta: Optional[dict[str, object]]
+    issues: list[str]
+
+
+_BLACKBOARD_LINE_RE = re.compile(r"^[A-Z][A-Z_]*\t")
+
+
+def detect_import_format(content: bytes) -> str:
+    """Returns "blackboard" or "aiken" based on the file's first non-blank line.
+
+    A Blackboard line starts with an all-caps type code immediately followed
+    by a tab (e.g. "MC\\t..."). Anything else — including an undecodable file,
+    handled downstream by the chosen parser — is treated as AIKEN, matching
+    this importer's long-standing default.
+    """
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return "aiken"
+
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        return "blackboard" if _BLACKBOARD_LINE_RE.match(line) else "aiken"
+
+    return "aiken"

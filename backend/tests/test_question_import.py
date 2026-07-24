@@ -145,8 +145,8 @@ class TestParseQuestionCsv:
 
     def test_parses_multi_answer_correct(self):
         csv_content = _csv_bytes(
-            'prompt,option_a,option_b,option_c,correct\n'
-            '"Pick primes",2,4,6,"A,C"\n'
+            'prompt,option_a,option_b,option_c,correct,difficulty\n'
+            '"Pick primes",2,4,6,"A,C",easy\n'
         )
 
         rows, errors = parse_question_csv(csv_content)
@@ -156,8 +156,9 @@ class TestParseQuestionCsv:
 
     def test_parses_source_metadata_columns(self):
         csv_content = _csv_bytes(
-            "prompt,option_a,option_b,correct,source_label,source_exam_name,source_year,notes\n"
-            '"What year?",2020,2021,A,Final 2024,COSC 499,2024,Imported from legacy exam\n'
+            "prompt,option_a,option_b,correct,difficulty,"
+            "source_label,source_exam_name,source_year,notes\n"
+            '"What year?",2020,2021,A,easy,Final 2024,COSC 499,2024,Imported from legacy exam\n'
         )
 
         rows, errors = parse_question_csv(csv_content)
@@ -197,8 +198,8 @@ class TestParseQuestionCsv:
 
     def test_rejects_blank_prompt(self):
         csv_content = _csv_bytes(
-            "prompt,option_a,option_b,correct\n"
-            ",yes,no,A\n"
+            "prompt,option_a,option_b,correct,difficulty\n"
+            ",yes,no,A,easy\n"
         )
 
         rows, errors = parse_question_csv(csv_content)
@@ -209,8 +210,8 @@ class TestParseQuestionCsv:
 
     def test_rejects_invalid_correct_letter(self):
         csv_content = _csv_bytes(
-            "prompt,option_a,option_b,correct\n"
-            "Question?,yes,no,Z\n"
+            "prompt,option_a,option_b,correct,difficulty\n"
+            "Question?,yes,no,Z,easy\n"
         )
 
         rows, errors = parse_question_csv(csv_content)
@@ -232,8 +233,8 @@ class TestParseQuestionCsv:
 
     def test_rejects_duplicate_answer_option_text(self):
         csv_content = _csv_bytes(
-            "prompt,option_a,option_b,option_c,correct\n"
-            "Capital of France?,Paris,London,paris,A\n"
+            "prompt,option_a,option_b,option_c,correct,difficulty\n"
+            "Capital of France?,Paris,London,paris,A,easy\n"
         )
 
         rows, errors = parse_question_csv(csv_content)
@@ -244,9 +245,9 @@ class TestParseQuestionCsv:
 
     def test_skips_blank_rows(self):
         csv_content = _csv_bytes(
-            "prompt,option_a,option_b,correct\n"
-            ",,,\n"
-            "Question?,yes,no,A\n"
+            "prompt,option_a,option_b,correct,difficulty\n"
+            ",,,,\n"
+            "Question?,yes,no,A,easy\n"
         )
 
         rows, errors = parse_question_csv(csv_content)
@@ -328,8 +329,8 @@ class TestImportQuestionsCsv:
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
         bad_csv = _csv_bytes(
-            "prompt,option_a,option_b,correct\n"
-            "Question?,yes,no,Z\n"
+            "prompt,option_a,option_b,correct,difficulty\n"
+            "Question?,yes,no,Z,easy\n"
         )
 
         with db_override(mock_db):
@@ -347,8 +348,8 @@ class TestImportQuestionsCsv:
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
         bad_csv = _csv_bytes(
-            "prompt,option_a,option_b,option_c,correct\n"
-            "Capital of France?,Paris,London,paris,A\n"
+            "prompt,option_a,option_b,option_c,correct,difficulty\n"
+            "Capital of France?,Paris,London,paris,A,easy\n"
         )
 
         with db_override(mock_db):
@@ -368,8 +369,9 @@ class TestImportQuestionsCsv:
         _install_transaction_mock(mock_db)
         mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
         csv_with_meta = _csv_bytes(
-            "prompt,option_a,option_b,correct,source_label,source_exam_name,source_year,notes\n"
-            '"What year?",2020,2021,A,Final 2024,COSC 499,2024,Imported from legacy exam\n'
+            "prompt,option_a,option_b,correct,difficulty,"
+            "source_label,source_exam_name,source_year,notes\n"
+            '"What year?",2020,2021,A,easy,Final 2024,COSC 499,2024,Imported from legacy exam\n'
         )
 
         with db_override(mock_db):
@@ -428,8 +430,8 @@ class TestImportQuestionsCsv:
         mock_db.transaction = _tracking_transaction
         mock_db.fetchrow.side_effect = _active_bank_side_effect(1)
         bad_csv = _csv_bytes(
-            "prompt,option_a,option_b,correct\n"
-            "Question?,yes,no,Z\n"
+            "prompt,option_a,option_b,correct,difficulty\n"
+            "Question?,yes,no,Z,easy\n"
         )
 
         with db_override(mock_db):
@@ -474,8 +476,8 @@ def test_parser_rejects_duplicate_normalized_headers():
 
 def test_parser_rejects_non_contiguous_option_columns():
     csv_content = _csv_bytes(
-        "prompt,option_a,option_b,option_c,option_d,correct\n"
-        "Question?,yes,no,,maybe,D\n"
+        "prompt,option_a,option_b,option_c,option_d,correct,difficulty\n"
+        "Question?,yes,no,,maybe,D,easy\n"
     )
 
     rows, errors = parse_question_csv(csv_content)
@@ -487,8 +489,8 @@ def test_parser_rejects_non_contiguous_option_columns():
 
 def test_parser_rejects_row_with_extra_values():
     csv_content = _csv_bytes(
-        "prompt,option_a,option_b,correct\n"
-        "Question?,yes,no,A,unexpected\n"
+        "prompt,option_a,option_b,correct,difficulty\n"
+        "Question?,yes,no,A,unexpected,easy\n"
     )
 
     rows, errors = parse_question_csv(csv_content)

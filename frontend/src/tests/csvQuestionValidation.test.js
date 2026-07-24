@@ -7,7 +7,7 @@ import {
   validateQuestionRows,
 } from '../utils/csvQuestionValidation'
 
-const HEADERS = ['prompt', 'option_a', 'option_b', 'correct']
+const HEADERS = ['prompt', 'option_a', 'option_b', 'correct', 'difficulty']
 
 describe('buildQuestionStructuralChecks', () => {
   it('passes for a well-formed question CSV', () => {
@@ -22,12 +22,14 @@ describe('buildQuestionStructuralChecks', () => {
 
   it('flags missing required columns', () => {
     expect(getMissingQuestionColumns(['prompt'])).toEqual([
-      'option_a', 'option_b', 'correct',
+      'option_a', 'option_b', 'correct', 'difficulty',
     ])
   })
 
   it('is not fooled by header case or whitespace when checking required columns', () => {
-    expect(getMissingQuestionColumns([' Prompt ', 'OPTION_A', 'Option_B', 'Correct'])).toEqual([])
+    expect(getMissingQuestionColumns(
+      [' Prompt ', 'OPTION_A', 'Option_B', 'Correct', 'Difficulty']
+    )).toEqual([])
   })
 
   it('flags duplicate headers case-insensitively, mirroring the backend parser', () => {
@@ -45,12 +47,14 @@ describe('buildQuestionStructuralChecks', () => {
 
 describe('buildCsvRowFromValues', () => {
   it('keys the row by the raw header text', () => {
-    const row = buildCsvRowFromValues(HEADERS, ['Q?', '3', '4', 'B'])
-    expect(row).toEqual({ prompt: 'Q?', option_a: '3', option_b: '4', correct: 'B' })
+    const row = buildCsvRowFromValues(HEADERS, ['Q?', '3', '4', 'B', 'easy'])
+    expect(row).toEqual({
+      prompt: 'Q?', option_a: '3', option_b: '4', correct: 'B', difficulty: 'easy',
+    })
   })
 
   it('flags rows with more values than headers, mirroring the backend parser', () => {
-    const row = buildCsvRowFromValues(HEADERS, ['Q?', '3', '4', 'B', 'extra'])
+    const row = buildCsvRowFromValues(HEADERS, ['Q?', '3', '4', 'B', 'easy', 'extra'])
     expect(row.__hasExtraValues).toBe(true)
   })
 
@@ -63,7 +67,7 @@ describe('buildCsvRowFromValues', () => {
 describe('validateQuestionRows', () => {
   it('has no errors for a valid row', () => {
     const [result] = validateQuestionRows([
-      { prompt: 'What is 2+2?', option_a: '3', option_b: '4', correct: 'B' },
+      { prompt: 'What is 2+2?', option_a: '3', option_b: '4', correct: 'B', difficulty: 'easy' },
     ])
     expect(result.rowNumber).toBe(2)
     expect(result.errors).toEqual([])
@@ -114,9 +118,9 @@ describe('validateQuestionRows', () => {
   })
 
   it('accepts contiguous option columns with a gap at the end (no trailing options)', () => {
-    const headers = ['prompt', 'option_a', 'option_b', 'option_c', 'correct']
+    const headers = ['prompt', 'option_a', 'option_b', 'option_c', 'correct', 'difficulty']
     const rows = [
-      buildCsvRowFromValues(headers, ['Q?', 'first', 'second', 'third', 'C']),
+      buildCsvRowFromValues(headers, ['Q?', 'first', 'second', 'third', 'C', 'easy']),
     ]
     const [result] = validateQuestionRows(rows, headers)
     expect(result.errors).toEqual([])
@@ -141,9 +145,9 @@ describe('validateQuestionRows', () => {
   })
 
   it('reads required fields correctly regardless of header case/whitespace', () => {
-    const headers = [' Prompt ', 'OPTION_A', 'Option_B', 'Correct']
+    const headers = [' Prompt ', 'OPTION_A', 'Option_B', 'Correct', 'Difficulty']
     const rows = [
-      buildCsvRowFromValues(headers, ['Q?', '3', '4', 'B']),
+      buildCsvRowFromValues(headers, ['Q?', '3', '4', 'B', 'easy']),
     ]
     const [result] = validateQuestionRows(rows, headers)
     expect(result.errors).toEqual([])
