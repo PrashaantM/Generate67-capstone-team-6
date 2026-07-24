@@ -15,6 +15,7 @@ import { fetchCourse, fetchCourseOfferings } from "../api/courses";
 import { fetchRoster } from "../api/roster";
 import { fetchOfferingBanks } from "../api/question_bank";
 import { fetchExams } from "../api/client";
+import { getOfferingReportAvailability } from "../api/reports";
 
 
 vi.mock("../api/courses", () => ({
@@ -41,6 +42,10 @@ vi.mock("../api/client", () => ({
   fetchExams: vi.fn(),
   createBlankExam: vi.fn(),
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+}));
+
+vi.mock("../api/reports", () => ({
+  getOfferingReportAvailability: vi.fn(),
 }));
 
 
@@ -110,7 +115,30 @@ beforeEach(() => {
         exam_id: 99,
         offering_id: 10,
         exam_title: "Final Exam",
-        status: "analytics_available",
+        status: "finalized",
+      },
+    ],
+  });
+  getOfferingReportAvailability.mockResolvedValue({
+    offering_id: 10,
+    course_id: 1,
+    course_code: "COSC 499",
+    course_name: "Capstone Project",
+    term: "Summer",
+    year: 2026,
+    section: "001",
+    exams: [
+      {
+        exam_id: 99,
+        exam_title: "Final Exam",
+        status: "finalized",
+        result_count: 1,
+      },
+    ],
+    student_results: [
+      {
+        student_id: 55,
+        exam_ids: [99],
       },
     ],
   });
@@ -152,16 +180,31 @@ describe("CourseDetail student report entry points", () => {
     });
   });
 
+  it("shows reports for a finalized exam when processed results exist", async () => {
+    renderCourse();
+
+    await screen.findByText("Fatima Ali");
+    expect(
+      await screen.findByRole("button", { name: "View student reports" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "View report for Fatima Ali",
+      })
+    ).toBeInTheDocument();
+  });
+
   it("does not show reporting actions before any exam has processed results", async () => {
-    fetchExams.mockResolvedValue({
-      data: [
-        {
-          exam_id: 99,
-          offering_id: 10,
-          exam_title: "Final Exam",
-          status: "completed",
-        },
-      ],
+    getOfferingReportAvailability.mockResolvedValue({
+      offering_id: 10,
+      course_id: 1,
+      course_code: "COSC 499",
+      course_name: "Capstone Project",
+      term: "Summer",
+      year: 2026,
+      section: "001",
+      exams: [],
+      student_results: [],
     });
 
     renderCourse();
