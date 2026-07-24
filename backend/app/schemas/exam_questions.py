@@ -323,6 +323,7 @@ class ReconciliationPreviewResponse(BaseModel):
     has_shortfall: bool
     mandatory_conflict: dict[str, int]
     has_mandatory_conflict: bool
+    available_by_difficulty: dict[str, int]
 
 
 class ReconciliationApplyResponse(BaseModel):

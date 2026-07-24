@@ -15,17 +15,16 @@ import {
 import {
   computeParameterValidationError,
   distributionTotal,
-  getAvailabilityErrorGuidance,
   getMandatoryConflictGuidance,
   hasSavedConstructionConfig,
   isIncludedQuestion,
   mandatoryCountsByDifficulty,
   rebalanceDistributionForTotal,
-  shortfallToErrorMessage,
 } from './autoGenerationUtils'
 import InfoTooltip from '../common/InfoTooltip'
 import PopoverCard from '../common/PopoverCard'
 import ReincludeQuestionsModal from './ReincludeQuestionsModal'
+import ConfirmNewQuestionsModal from './ConfirmNewQuestionsModal'
 import styles from './ExamParametersPanel.module.css'
 
 const PARAM_EXPLANATIONS = {
@@ -233,6 +232,21 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   const [pendingSkipPresetPrompt, setPendingSkipPresetPrompt] = useState(false)
   const [pendingConfigPayload, setPendingConfigPayload] = useState(null)
   const [reconciling, setReconciling] = useState(false)
+  // Carries the in-flight reconciliation preview across the (up to) two
+  // confirmation steps below -- ReincludeQuestionsModal needs it to know
+  // which difficulty each candidate belongs to, and the fresh-questions step
+  // needs it to know how many new questions are still needed per difficulty
+  // once the instructor's reinclude choices are factored in.
+  const [pendingPreview, setPendingPreview] = useState(null)
+  const [pendingReincludeIds, setPendingReincludeIds] = useState([])
+  // Shown only when covering the increase in Questions per exam needs
+  // brand-new questions from the linked bank(s) (reinclude candidates alone
+  // aren't enough) -- lets the instructor choose how those new questions
+  // split across difficulties instead of silently accepting the
+  // proportional default.
+  const [freshQuestionsModalOpen, setFreshQuestionsModalOpen] = useState(false)
+  const [freshQuestionsDefaults, setFreshQuestionsDefaults] = useState({ easy: 0, medium: 0, hard: 0 })
+  const [freshQuestionsAvailable, setFreshQuestionsAvailable] = useState({ easy: 0, medium: 0, hard: 0 })
   const fileRef = useRef(null)
   const viewPresetsButtonRef = useRef(null)
   const loadPresetButtonRef = useRef(null)
@@ -434,11 +448,21 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   }, [examId, busy, poolsVersion, attachedStats.total, attachedStats.breakdown.easy, attachedStats.breakdown.medium, attachedStats.breakdown.hard])
 
   const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
+  const hasAttachedQuestions = (attachedQuestions || []).length > 0
   // rebalanceError takes priority over the generic mismatch/cap checks
   // below: it's set only when a Questions-per-exam decrease couldn't be
   // rebalanced because mandatory questions already claim more slots than
   // the new total allows (see rebalanceDistributionForTotal), which is a
   // more specific, more actionable message than "totals X; expected Y".
+  //
+  // `capacity` (attached-included + attached-excluded + spare-in-bank) is
+  // the true ceiling for a difficulty regardless of how growth would later
+  // be fulfilled, so this stays a hard, immediate block: it only ever fires
+  // when the request is genuinely infeasible. Requests that are within
+  // capacity but above what's currently included pass through here and are
+  // instead resolved at Save time by reconciliation (startReconciliation),
+  // which offers to cover the gap by re-including excluded questions and/or
+  // confirming a split of brand-new ones.
   const validationError = requiredFieldsBlank
     ? 'Versions and Questions per exam are required.'
     : rebalanceError || computeParameterValidationError(draft.difficulty_distribution, draft.questions_per_exam, {
@@ -446,7 +470,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         mandatoryCounts: attachedStats.mandatoryByDifficulty,
       })
   const finalized = examStatus !== 'draft'
-  const hasAttachedQuestions = (attachedQuestions || []).length > 0
   const displayQuestionsPerExam = hasAttachedQuestions ? attachedStats.total : config.questions_per_exam
   const displayDistribution = hasAttachedQuestions ? attachedStats.breakdown : config.difficulty_distribution
 
@@ -697,8 +720,11 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       applyDraft(newConfig)
       setEditing(false)
       setReconcileModalOpen(false)
+      setFreshQuestionsModalOpen(false)
       setPendingConfigPayload(null)
       setReconcileCandidates([])
+      setPendingPreview(null)
+      setPendingReincludeIds([])
       setMessage('Parameters saved and questions reconciled.')
       await loadHistory()
       onReconciled(response.data)
@@ -710,6 +736,27 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       setSaving(false)
       setReconciling(false)
     }
+  }
+
+  // How many brand-new (not-currently-attached) questions per difficulty
+  // are still needed once the instructor's reinclude choices are applied --
+  // `preview.added_by_difficulty` is the full growth per level regardless of
+  // reinclude choices, so subtracting however many of *this* level's
+  // reincludable candidates actually got selected (which may be fewer than
+  // preview's own default of "all of them", if the instructor unchecked
+  // some) gives the true remaining gap that must come from the bank pool.
+  function computeFreshNeeded(preview, reincludeIds) {
+    const idToLevel = new Map((preview.reincludable_excluded || []).map((q) => [q.question_id, q.difficulty]))
+    const reincludedByLevel = { easy: 0, medium: 0, hard: 0 }
+    reincludeIds.forEach((id) => {
+      const level = idToLevel.get(id)
+      if (level) reincludedByLevel[level] += 1
+    })
+    const fresh = {}
+    DIFFICULTY_LEVELS.forEach((level) => {
+      fresh[level] = Math.max(0, Number(preview.added_by_difficulty?.[level] || 0) - reincludedByLevel[level])
+    })
+    return fresh
   }
 
   async function startReconciliation(payload, options = {}) {
@@ -732,12 +779,13 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         return
       }
       if (preview.has_shortfall) {
-        setError(getAvailabilityErrorGuidance(shortfallToErrorMessage(preview.shortfall)))
+        setError('Selected question bank does not have enough questions to proceed.')
         setSaving(false)
         return
       }
       if (preview.reincludable_excluded?.length > 0 && !autoConfirmReinclude) {
         setPendingConfigPayload(payload)
+        setPendingPreview(preview)
         setReconcileCandidates(preview.reincludable_excluded)
         setPendingSkipPresetPrompt(skipPresetPrompt)
         setReconcileModalOpen(true)
@@ -747,22 +795,79 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       const reincludeIds = autoConfirmReinclude
         ? (preview.reincludable_excluded || []).map((question) => question.question_id)
         : []
-      await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt })
+      await proceedPastReinclude(payload, reincludeIds, preview, { skipPresetPrompt, autoConfirmReinclude })
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to preview parameter changes.'))
       setSaving(false)
     }
   }
 
+  // Shared by every path that has just settled which excluded questions (if
+  // any) will be re-included: either finalize immediately, or -- if
+  // reinclusion alone doesn't cover the growth -- pause for the instructor
+  // to confirm how the remaining brand-new questions should split across
+  // difficulties. Skipped under autoConfirmReinclude (compatible preset
+  // apply), which is meant to apply immediately without any prompts, same
+  // as it already skips the reinclude step.
+  async function proceedPastReinclude(payload, reincludeIds, preview, options = {}) {
+    const { skipPresetPrompt = false, autoConfirmReinclude = false } = options
+    const fresh = computeFreshNeeded(preview, reincludeIds)
+    const totalFresh = DIFFICULTY_LEVELS.reduce((sum, level) => sum + fresh[level], 0)
+    if (totalFresh > 0 && !autoConfirmReinclude) {
+      setPendingConfigPayload(payload)
+      setPendingReincludeIds(reincludeIds)
+      setFreshQuestionsDefaults(fresh)
+      setFreshQuestionsAvailable(preview.available_by_difficulty || { easy: 0, medium: 0, hard: 0 })
+      setPendingSkipPresetPrompt(skipPresetPrompt)
+      setFreshQuestionsModalOpen(true)
+      setSaving(false)
+      return
+    }
+    await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt })
+  }
+
   function handleReincludeConfirm(selectedIds) {
-    if (!pendingConfigPayload) return
-    finalizeReconciliation(pendingConfigPayload, selectedIds, { skipPresetPrompt: pendingSkipPresetPrompt })
+    if (!pendingConfigPayload || !pendingPreview) return
+    const payload = pendingConfigPayload
+    const preview = pendingPreview
+    setReconcileModalOpen(false)
+    setReconcileCandidates([])
+    setPendingPreview(null)
+    proceedPastReinclude(payload, selectedIds, preview, { skipPresetPrompt: pendingSkipPresetPrompt })
   }
 
   function handleReincludeCancel() {
     setReconcileModalOpen(false)
     setPendingConfigPayload(null)
     setReconcileCandidates([])
+    setPendingPreview(null)
+    setPendingSkipPresetPrompt(false)
+  }
+
+  // The counts entered here replace only the "brand-new" slice of the
+  // target distribution -- current attached counts and whatever's being
+  // reincluded are already fixed by this point, so shifting the new-question
+  // split across difficulties just means adding the edited counts (and
+  // subtracting the original default ones) from the payload's difficulty
+  // totals, leaving Questions per exam itself untouched.
+  function handleFreshQuestionsConfirm(editedFresh) {
+    if (!pendingConfigPayload) return
+    const nextDistribution = { ...pendingConfigPayload.difficulty_distribution }
+    DIFFICULTY_LEVELS.forEach((level) => {
+      const original = Number(nextDistribution[level] || 0)
+      const defaultFresh = Number(freshQuestionsDefaults[level] || 0)
+      const chosenFresh = Number(editedFresh[level] || 0)
+      nextDistribution[level] = original - defaultFresh + chosenFresh
+    })
+    const payload = { ...pendingConfigPayload, difficulty_distribution: nextDistribution }
+    setFreshQuestionsModalOpen(false)
+    finalizeReconciliation(payload, pendingReincludeIds, { skipPresetPrompt: pendingSkipPresetPrompt })
+  }
+
+  function handleFreshQuestionsCancel() {
+    setFreshQuestionsModalOpen(false)
+    setPendingConfigPayload(null)
+    setPendingReincludeIds([])
     setPendingSkipPresetPrompt(false)
   }
 
@@ -778,6 +883,9 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   async function commitParameters(payload, options = {}) {
     const { skipPresetPrompt = false, autoConfirmReinclude = false, requireConfirm = true } = options
     if (finalized) return
+    // Mirrors the live validationError above -- validates the exact payload
+    // being committed against the same hard capacity ceiling and mandatory
+    // floor.
     const issue = computeParameterValidationError(payload.difficulty_distribution, payload.questions_per_exam, {
       capacity,
       mandatoryCounts: attachedStats.mandatoryByDifficulty,
@@ -1322,6 +1430,15 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         busy={reconciling}
         onClose={handleReincludeCancel}
         onConfirm={handleReincludeConfirm}
+      />
+
+      <ConfirmNewQuestionsModal
+        open={freshQuestionsModalOpen}
+        defaults={freshQuestionsDefaults}
+        available={freshQuestionsAvailable}
+        busy={reconciling}
+        onClose={handleFreshQuestionsCancel}
+        onConfirm={handleFreshQuestionsConfirm}
       />
     </section>
   )

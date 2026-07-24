@@ -446,6 +446,7 @@ def _sample_reconciliation_preview() -> dict:
         "has_shortfall": False,
         "mandatory_conflict": {"easy": 0, "medium": 0, "hard": 0},
         "has_mandatory_conflict": False,
+        "available_by_difficulty": {"easy": 3, "medium": 2, "hard": 1},
     }
 
 

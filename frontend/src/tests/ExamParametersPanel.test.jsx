@@ -602,7 +602,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     expect(applyReconciliation).not.toHaveBeenCalled()
   })
 
-  it('blocks save and shows the shared shortage guidance text when the preview reports a shortfall', async () => {
+  it('blocks save and shows the simple bank-capacity error when the preview reports a shortfall', async () => {
     fetchReconciliationPreview.mockResolvedValue({
       data: {
         added_by_difficulty: { easy: 2, medium: 0, hard: 0 },
@@ -610,6 +610,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
         reincludable_excluded: [],
         shortfall: { easy: 2, medium: 0, hard: 0 },
         has_shortfall: true,
+        available_by_difficulty: { easy: 0, medium: 0, hard: 0 },
       },
     })
     const attachedQuestions = [makeAttachedQuestion(1, 'easy')]
@@ -622,11 +623,11 @@ describe('ExamParametersPanel reconciliation on Save', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
 
-    expect(await screen.findByText(/Not enough questions: need 2 more easy/i)).toBeInTheDocument()
+    expect(await screen.findByText('Selected question bank does not have enough questions to proceed.')).toBeInTheDocument()
     expect(applyReconciliation).not.toHaveBeenCalled()
   })
 
-  it('opens the reinclude modal when growth can be partly covered by previously excluded questions', async () => {
+  it('opens the reinclude modal when growth can be partly covered by previously excluded questions, then the fresh-questions modal for the remainder', async () => {
     fetchReconciliationPreview.mockResolvedValue({
       data: {
         added_by_difficulty: { easy: 2, medium: 0, hard: 0 },
@@ -636,6 +637,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
         ],
         shortfall: { easy: 0, medium: 0, hard: 0 },
         has_shortfall: false,
+        available_by_difficulty: { easy: 5, medium: 5, hard: 5 },
       },
     })
     const attachedQuestions = [makeAttachedQuestion(1, 'easy')]
@@ -654,11 +656,114 @@ describe('ExamParametersPanel reconciliation on Save', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
 
+    // Reincluding the one candidate covers only 1 of the 2 easy questions
+    // needed, so the fresh-questions modal opens for the remaining 1.
+    expect(await screen.findByRole('heading', { name: 'Confirm new questions' })).toBeInTheDocument()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
     await waitFor(() => {
       expect(applyReconciliation).toHaveBeenCalledWith('5', expect.objectContaining({
         reinclude_question_ids: [9],
+        difficulty_distribution: { easy: 3, medium: 0, hard: 0 },
       }))
     })
+  })
+
+  it('opens the fresh-questions modal directly when there is nothing to reinclude, and lets the split be edited', async () => {
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 1, medium: 1, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+        available_by_difficulty: { easy: 5, medium: 5, hard: 5 },
+      },
+    })
+    const attachedQuestions = [makeAttachedQuestion(1, 'easy'), makeAttachedQuestion(2, 'medium')]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('medium'), { target: { value: '2' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Confirm new questions' })).toBeInTheDocument()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+
+    // Shift the default 1 easy / 1 medium split to 0 easy / 2 medium.
+    fireEvent.change(within(dialog).getByLabelText(/easy/), { target: { value: '0' } })
+    fireEvent.change(within(dialog).getByLabelText(/medium/), { target: { value: '2' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => {
+      expect(applyReconciliation).toHaveBeenCalledWith('5', expect.objectContaining({
+        reinclude_question_ids: [],
+        difficulty_distribution: { easy: 1, medium: 3, hard: 0 },
+      }))
+    })
+  })
+
+  it('blocks confirming the fresh-questions modal when the edited split exceeds bank capacity', async () => {
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 1, medium: 1, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+        available_by_difficulty: { easy: 5, medium: 1, hard: 5 },
+      },
+    })
+    const attachedQuestions = [makeAttachedQuestion(1, 'easy'), makeAttachedQuestion(2, 'medium')]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('medium'), { target: { value: '2' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/medium/), { target: { value: '2' } })
+
+    expect(within(dialog).getByRole('button', { name: 'Confirm' })).toBeDisabled()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+  })
+
+  it('blocks Save immediately, without ever calling the preview, when a difficulty count exceeds true bank capacity', async () => {
+    // The bank has exactly 3 easy questions and all 3 are attached and
+    // included (0 excluded, 0 spare) -- capacity_by_difficulty reflects that
+    // ceiling. Asking for a 4th easy question is genuinely infeasible, so
+    // this must be rejected live, before Save is even clickable, rather
+    // than round-tripping through reconciliation to discover the shortfall.
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 3, medium: 50, hard: 50 } },
+    })
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'),
+      makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'easy'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    // Editing opens at 3 easy (matching what's attached); push it past the
+    // bank's true capacity of 3.
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '4' } })
+
+    expect(await screen.findByText('Only 3 easy questions available across linked banks.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    expect(fetchReconciliationPreview).not.toHaveBeenCalled()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 
@@ -911,6 +1016,31 @@ describe('ExamParametersPanel Apply Preset', () => {
 
     await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
     expect(createExamPreset).not.toHaveBeenCalled()
+  })
+
+  it('opens the reinclude modal (same as Save Preset) when growth needs excluded questions back', async () => {
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 1, medium: 0, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [
+          { exam_question_id: 9, question_id: 9, difficulty: 'easy', marks: 1, is_mandatory: false, question_text: 'Old Excluded Question' },
+        ],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+        available_by_difficulty: { easy: 5, medium: 5, hard: 5 },
+      },
+    })
+    const attachedQuestions = [makeAttachedQuestion(1, 'easy')]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    fireEvent.change(screen.getByLabelText('easy'), { target: { value: '2' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Preset' }))
+
+    expect(await screen.findByRole('heading', { name: 'Re-include previously excluded questions?' })).toBeInTheDocument()
+    expect(applyReconciliation).not.toHaveBeenCalled()
   })
 })
 

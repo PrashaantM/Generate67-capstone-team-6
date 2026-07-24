@@ -884,6 +884,37 @@
   color: var(--text);
 }
 
+.freshSplitGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.freshSplitField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.freshSplitLabel {
+  text-transform: capitalize;
+  font-weight: 600;
+}
+
+.freshSplitAvailable {
+  text-transform: none;
+  font-weight: 400;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 600px) {
+  .freshSplitGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .bankPreview {
   display: flex;
   flex-direction: column;

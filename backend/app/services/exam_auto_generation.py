@@ -939,6 +939,11 @@ async def preview_reconciliation(
         "has_shortfall": plan.has_shortfall,
         "mandatory_conflict": plan.mandatory_conflict,
         "has_mandatory_conflict": plan.has_mandatory_conflict,
+        # Fresh (not-yet-attached) pool capacity per difficulty, independent
+        # of any reinclude selection — the frontend uses this to bound how
+        # the instructor can split newly-drawn questions across difficulties
+        # in the "confirm new questions" step.
+        "available_by_difficulty": available_by_difficulty,
     }
 
 
