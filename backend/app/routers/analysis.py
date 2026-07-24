@@ -128,7 +128,24 @@ async def get_exam_similarity(
             ON eq.exam_question_id = vq.exam_question_id
         LEFT JOIN student_question_response sqr
             ON sqr.variant_question_id = vq.variant_question_id
+        LEFT JOIN student_exam_result ser
+            ON ser.student_exam_result_id =
+                sqr.student_exam_result_id
+        LEFT JOIN result_upload ru
+            ON ru.upload_id = ser.upload_id
+            AND ru.upload_id = (
+                SELECT latest_ru.upload_id
+                FROM result_upload latest_ru
+                WHERE latest_ru.exam_id = $1
+                AND latest_ru.status = 'processed'
+                ORDER BY latest_ru.upload_id DESC
+                LIMIT 1
+            )
         WHERE ev.exam_id = $1
+        AND (
+            sqr.student_question_response_id IS NULL
+            OR ru.upload_id IS NOT NULL
+        )
         GROUP BY
             ev.variant_id,
             ev.variant_label,
@@ -263,7 +280,14 @@ async def get_exam_summary(
         FROM student_exam_result ser
         JOIN result_upload ru
             ON ru.upload_id = ser.upload_id
-        WHERE ru.exam_id = $1
+        WHERE ru.upload_id = (
+            SELECT latest_ru.upload_id
+            FROM result_upload latest_ru
+            WHERE latest_ru.exam_id = $1
+            AND latest_ru.status = 'processed'
+            ORDER BY latest_ru.upload_id DESC
+            LIMIT 1
+        )
         AND (
             $2::integer IS NULL
             OR ser.variant_id = $2
@@ -298,7 +322,14 @@ async def get_exam_summary(
                 sqr.variant_question_id
         JOIN exam_question eq
             ON eq.exam_question_id = vq.exam_question_id
-        WHERE ru.exam_id = $1
+        WHERE ru.upload_id = (
+            SELECT latest_ru.upload_id
+            FROM result_upload latest_ru
+            WHERE latest_ru.exam_id = $1
+            AND latest_ru.status = 'processed'
+            ORDER BY latest_ru.upload_id DESC
+            LIMIT 1
+        )
         AND (
             $2::integer IS NULL
             OR ser.variant_id = $2
@@ -376,7 +407,14 @@ async def get_exam_summary(
             ON ru.upload_id = ser.upload_id
         JOIN exam_variant ev
             ON ev.variant_id = ser.variant_id
-        WHERE ru.exam_id = $1
+        WHERE ru.upload_id = (
+            SELECT latest_ru.upload_id
+            FROM result_upload latest_ru
+            WHERE latest_ru.exam_id = $1
+            AND latest_ru.status = 'processed'
+            ORDER BY latest_ru.upload_id DESC
+            LIMIT 1
+        )
         AND (
             $2::integer IS NULL
             OR ev.variant_id = $2
@@ -472,7 +510,14 @@ async def get_course_performance(
         JOIN course_offering co
             ON co.offering_id = e.offering_id
         LEFT JOIN result_upload ru
-            ON ru.exam_id = e.exam_id
+            ON ru.upload_id = (
+                SELECT latest_ru.upload_id
+                FROM result_upload latest_ru
+                WHERE latest_ru.exam_id = e.exam_id
+                AND latest_ru.status = 'processed'
+                ORDER BY latest_ru.upload_id DESC
+                LIMIT 1
+            )
         LEFT JOIN student_exam_result ser
             ON ser.upload_id = ru.upload_id
         WHERE co.course_id = $1
