@@ -129,6 +129,119 @@ class TestParseQuestionRespondusTF:
         assert blocks[0].payload.correct_option_indices == [0]
 
 
+class TestParseQuestionRespondusMR:
+    def test_type_mr_allows_multiple_starred_choices(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select all primes.",
+            "*A. 2",
+            "*B. 3",
+            "C. 4",
+        )
+        blocks, file_errors = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        block = blocks[0]
+        assert block.payload is not None
+        assert block.payload.question_text == "Select all primes."
+        assert block.payload.correct_option_indices == [0, 1]
+
+    def test_type_ma_is_a_synonym_for_mr(self):
+        content = _rd(
+            "1. Type: MA",
+            "Select all primes.",
+            "*A. 2",
+            "*B. 3",
+            "C. 4",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0, 1]
+
+    def test_mr_with_a_single_starred_choice_is_valid(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select the prime.",
+            "*A. 2",
+            "B. 4",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0]
+
+    def test_mr_with_no_stars_and_no_answers_list_defaults_to_choice_a(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select all primes.",
+            "A. 2",
+            "B. 4",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0]
+
+    def test_mr_answers_list_accepts_space_separated_letters(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select all primes.",
+            "A. 2",
+            "B. 3",
+            "C. 4",
+            "Answers:",
+            "1. A B",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0, 1]
+
+    def test_mr_answers_list_accepts_comma_separated_letters_with_space(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select all primes.",
+            "A. 2",
+            "B. 3",
+            "C. 4",
+            "Answers:",
+            "1. A, B",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload.correct_option_indices == [0, 1]
+
+    def test_mr_answers_list_accepts_comma_separated_letters_without_space(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select all primes.",
+            "A. 2",
+            "B. 3",
+            "C. 4",
+            "Answers:",
+            "1. A,B",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload.correct_option_indices == [0, 1]
+
+    def test_mr_answers_list_entry_not_matching_any_option_is_reported(self):
+        content = _rd(
+            "1. Type: MR",
+            "Select all primes.",
+            "A. 2",
+            "B. 3",
+            "Answers:",
+            "1. A Z",
+        )
+        blocks, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is None
+        assert "does not match any option" in blocks[0].issues[0]
+
+
 class TestParseQuestionRespondusAnswersList:
     def test_correct_answer_taken_from_trailing_answers_list(self):
         content = _rd(

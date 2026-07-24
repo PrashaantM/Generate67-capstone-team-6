@@ -18,11 +18,16 @@ question's first line (in place of the question wording, which then starts
 on the following line). MC and TF need no declaration -- TF is recognized
 by its choices being True/T followed by False/F, in that order; if False is
 listed first it is an MC question instead, matching Respondus behavior.
+MR (multiple response) is declared with "Type: MR" or "Type: MA" -- both
+are treated the same way -- and is the only type where more than one
+choice may be starred; multiple stars on an undeclared question are an MC
+question with more than one correct answer, and are reported as an error.
 
 Correct choices may instead be given in a trailing "Answers:" list, keyed by
 question number, one entry per line, with no blank lines inside the list;
 any text after the list is ignored. A TF answer in that list may be written
-as True/T/A or False/F/B. If a question has no correct answer indicated by
+as True/T/A or False/F/B. An MR answer in that list may be written as
+"B D", "B, D", or "B,D". If a question has no correct answer indicated by
 either method, choice A is treated as correct, matching Respondus behavior.
 
 Title:/Points: lines, feedback lines (starting with ~ or @), [img: ...] tags
@@ -48,7 +53,7 @@ from app.schemas.questions import (
 # Types that may be validly declared with a "Type: X" line. MC and TF are
 # never declared -- they are always inferred -- so they are deliberately not
 # included here.
-_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset()
+_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset({"MR"})
 
 _QUESTION_START_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
 _OPTION_RE = re.compile(r"^(\*)?([A-Za-z])[\.\)]\s+(.*)$")
@@ -101,6 +106,21 @@ def _resolve_correct_indices(
                 f"Answer for question {question_number} must be True/T/A or "
                 "False/F/B"
             )
+
+        if q_type == "MR":
+            parts = [part for part in re.split(r"[,\s]+", answer_entry.strip()) if part]
+            indices: list[int] = []
+            for part in parts:
+                letter = part.upper()
+                if letter not in labels:
+                    return None, (
+                        f"Answer {letter} for question {question_number} does "
+                        "not match any option"
+                    )
+                indices.append(labels.index(letter))
+            if not indices:
+                return [0], None
+            return sorted(set(indices)), None
 
         letter = answer_entry.strip().upper()
         if letter not in labels:
