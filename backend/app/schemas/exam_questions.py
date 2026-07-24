@@ -122,7 +122,22 @@ class ExamConstructionConfigUpdate(BaseModel):
 
     @model_validator(mode="after")
     def validate_difficulty_distribution(self):
-        _validate_difficulty_distribution_dict(self.difficulty_distribution, self.questions_per_exam)
+        allowed_difficulties = {"easy", "medium", "hard"}
+        unknown_difficulties = set(self.difficulty_distribution) - allowed_difficulties
+
+        if unknown_difficulties:
+            raise ValueError(
+                "difficulty_distribution can only include easy, medium, and hard"
+            )
+
+        if any(count < 0 for count in self.difficulty_distribution.values()):
+            raise ValueError("difficulty_distribution values must be non-negative")
+
+        if sum(self.difficulty_distribution.values()) > self.questions_per_exam:
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_per_exam"
+            )
+
         return self
 
     @model_validator(mode="after")
@@ -148,11 +163,11 @@ class ExamConstructionConfigPatch(BaseModel):
     @model_validator(mode="after")
     def validate_distribution(self):
         if self.difficulty_distribution is not None:
-            # questions_per_exam may be omitted from this partial update (it
-            # isn't changing), in which case the router re-validates the
-            # merged total against the exam's stored questions_per_exam
-            # before delegating to ExamConstructionConfigUpdate.
-            _validate_difficulty_distribution_dict(self.difficulty_distribution, self.questions_per_exam)
+            unknown = set(self.difficulty_distribution) - {"easy", "medium", "hard"}
+            if unknown:
+                raise ValueError("difficulty_distribution can only include easy, medium, and hard")
+            if any(value < 0 for value in self.difficulty_distribution.values()):
+                raise ValueError("difficulty_distribution values must be non-negative")
         return self
 
 
@@ -240,10 +255,7 @@ class ExamAutoGenerateResponse(BaseModel):
     questions: list[ExamQuestionResponse]
 
 
-def _validate_difficulty_distribution_dict(
-    distribution: dict[str, int],
-    questions_per_exam: int | None = None,
-) -> None:
+def _validate_difficulty_distribution_dict(distribution: dict[str, int]) -> None:
     allowed_difficulties = {"easy", "medium", "hard"}
     unknown_difficulties = set(distribution) - allowed_difficulties
     if unknown_difficulties:
@@ -252,19 +264,6 @@ def _validate_difficulty_distribution_dict(
         )
     if any(count < 0 for count in distribution.values()):
         raise ValueError("difficulty_distribution values must be non-negative")
-    # An empty distribution is a deliberate "not decided yet" sentinel (e.g.
-    # before pools are linked) and is left unconstrained; once any count is
-    # given, it must exactly account for every question on the exam — a
-    # partial/undershooting distribution would otherwise silently persist
-    # or drive an execution step (reconciliation) with a target that
-    # doesn't match questions_per_exam.
-    if questions_per_exam is not None and distribution:
-        total = sum(distribution.values())
-        if total != questions_per_exam:
-            raise ValueError(
-                f"difficulty_distribution total ({total}) must equal "
-                f"questions_per_exam ({questions_per_exam})"
-            )
 
 
 class ReconcilePreviewRequest(BaseModel):
@@ -273,7 +272,11 @@ class ReconcilePreviewRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_difficulty_distribution(self):
-        _validate_difficulty_distribution_dict(self.difficulty_distribution, self.questions_per_exam)
+        _validate_difficulty_distribution_dict(self.difficulty_distribution)
+        if sum(self.difficulty_distribution.values()) > self.questions_per_exam:
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_per_exam"
+            )
         return self
 
 
@@ -292,7 +295,11 @@ class ReconcileApplyRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_difficulty_distribution(self):
-        _validate_difficulty_distribution_dict(self.difficulty_distribution, self.questions_per_exam)
+        _validate_difficulty_distribution_dict(self.difficulty_distribution)
+        if sum(self.difficulty_distribution.values()) > self.questions_per_exam:
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_per_exam"
+            )
         return self
 
     @model_validator(mode="after")

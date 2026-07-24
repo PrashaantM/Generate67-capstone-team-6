@@ -14,21 +14,18 @@ export default function ReincludeQuestionsModal ({
   onClose,
   onConfirm,
 }) {
-  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [selectedIds, setSelectedIds] = useState([])
 
   useEffect(() => {
     if (open) {
-      setSelectedIds(new Set((candidates || []).map((candidate) => candidate.question_id)))
+      setSelectedIds((candidates || []).map((candidate) => candidate.question_id))
     }
   }, [open, candidates])
 
   function toggle (questionId) {
-    setSelectedIds((current) => {
-      const next = new Set(current)
-      if (next.has(questionId)) next.delete(questionId)
-      else next.add(questionId)
-      return next
-    })
+    setSelectedIds((current) => current.includes(questionId)
+      ? current.filter((id) => id !== questionId)
+      : [...current, questionId])
   }
 
   return (
@@ -44,7 +41,7 @@ export default function ReincludeQuestionsModal ({
           <button
             type="button"
             className={styles.primary}
-            onClick={() => onConfirm(Array.from(selectedIds))}
+            onClick={() => onConfirm(selectedIds)}
             disabled={busy}
           >
             {busy ? 'Applying...' : 'Confirm'}
@@ -63,7 +60,7 @@ export default function ReincludeQuestionsModal ({
             <label className={styles.acknowledgement}>
               <input
                 type="checkbox"
-                checked={selectedIds.has(candidate.question_id)}
+                checked={selectedIds.includes(candidate.question_id)}
                 onChange={() => toggle(candidate.question_id)}
                 disabled={busy}
               />

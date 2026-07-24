@@ -182,9 +182,10 @@ export default function ExamQuestionSelectionPanel ({
 
   // Display-only ordering — excluded questions surface first (they need the
   // most attention), then mandatory ones, then everything else, each group
-  // keeping its existing relative order (Array#sort is stable). Dragging is
-  // disabled while this view is sorted (see dragHandleProps below) so a
-  // drag can never persist the sorted grouping as the real question order.
+  // keeping its existing relative order (Array#sort is stable). This never
+  // touches question_number by itself; it only changes what's rendered
+  // (and, if the instructor then drags a row, what the drag operates on —
+  // same as dragging within the unsorted view today).
   const displayedAttachedQuestions = useMemo(() => {
     if (!flaggedOnTop) return bankAttachedQuestions
     function rank (question) {
@@ -447,20 +448,8 @@ export default function ExamQuestionSelectionPanel ({
 
   async function handleBulkRemoveSelected () {
     if (saving || selectedAttachedIds.size === 0) return
-    // onBulkRemoveQuestions may only remove a subset (some deletes can
-    // fail independently) — only drop the ones actually confirmed removed
-    // from the selection, so a partial failure leaves the rest selected.
-    const removedIds = await onBulkRemoveQuestions(Array.from(selectedAttachedIds))
-    if (removedIds.length === selectedAttachedIds.size) {
-      clearAttachedSelection()
-    } else if (removedIds.length > 0) {
-      const removedSet = new Set(removedIds)
-      setSelectedAttachedIds(current => {
-        const next = new Set(current)
-        removedSet.forEach(id => next.delete(id))
-        return next
-      })
-    }
+    const removed = await onBulkRemoveQuestions(Array.from(selectedAttachedIds))
+    if (removed) clearAttachedSelection()
   }
 
   return (
@@ -685,7 +674,7 @@ export default function ExamQuestionSelectionPanel ({
                         onMouseDown={event => handleAttachedRowMouseDown(event, index)}
                         onMouseEnter={() => handleAttachedRowMouseEnter(index)}
                         onClick={event => handleAttachedRowClick(event, question, index)}
-                        {...(flaggedOnTop ? {} : dragDropProps(question))}
+                        {...dragDropProps(question)}
                       >
                         <td style={columnStyle('select')}>
                           <input
@@ -698,10 +687,10 @@ export default function ExamQuestionSelectionPanel ({
                         </td>
                         <td style={columnStyle('order')}>
                           <span
-                            className={[styles.dragHandle, flaggedOnTop ? styles.dragHandleDisabled : ''].filter(Boolean).join(' ')}
-                            title={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}
+                            className={styles.dragHandle}
+                            title="Drag this handle to reorder"
                             data-row-selection-ignore
-                            {...(flaggedOnTop ? {} : dragHandleProps(question))}
+                            {...dragHandleProps(question)}
                           >
                             <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
                               <circle cx="2.5" cy="2.5" r="1.5" />

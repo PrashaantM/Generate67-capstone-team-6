@@ -408,12 +408,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
           // fields to match it, preserving their current proportions as
           // closely as possible and never dropping a level below its
           // mandatory floor.
-          // Deliberately scales from distributionBaselineRef (the last
-          // explicitly-chosen distribution), not the previous rebalance's
-          // own output and not draft.difficulty_distribution — otherwise a
-          // round trip through two total changes would chain off rounded
-          // intermediate counts instead of restoring the original
-          // composition exactly.
           const result = rebalanceDistributionForTotal(distributionBaselineRef.current, attachedStats.mandatoryByDifficulty, newTotal)
           if (result.counts) {
             setRebalanceError(null)
@@ -458,18 +452,12 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   }
 
   function updateDifficulty(level, value) {
-    // The delta is computed against what's currently displayed for this
-    // field, not distributionBaselineRef directly — a total-driven
-    // rebalance changes what's shown without moving the baseline (see the
-    // comment in update() above), so diffing against the stale baseline
-    // here would silently miscompute the delta after a rebalance. The one
-    // exception: backspacing a field to clear it before typing the
-    // replacement digit fires this handler with the field already blank,
-    // and diffing against that transient blank (instead of the last real
-    // value) would drop the Questions-per-exam adjustment entirely — so
-    // fall back to the baseline's last non-blank value in that case.
-    const displayedValue = draft.difficulty_distribution[level]
-    const baselineValue = isBlank(displayedValue) ? distributionBaselineRef.current[level] : displayedValue
+    // The delta is computed against the baseline, not draft.difficulty_distribution[level]
+    // directly: backspacing a field to clear it before typing the replacement
+    // digit fires this handler with the field already blank, and diffing
+    // against that transient blank (instead of the last real value) would
+    // drop the Questions-per-exam adjustment entirely.
+    const baselineValue = distributionBaselineRef.current[level]
     const nextValue = value === '' ? '' : Math.max(0, Number(value) || 0)
     setRebalanceError(null)
 

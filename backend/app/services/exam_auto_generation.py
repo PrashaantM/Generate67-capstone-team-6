@@ -229,12 +229,9 @@ async def get_pool_capacity(db: asyncpg.Connection, exam_id: int) -> dict[str, i
     attached plus whatever else is still available in the pool.
 
     This is the single source of truth for the default shown in the
-    parameter panels and the reconciliation shortfall math. It is informational
-    only — saving exam_construction_config (PUT/PATCH construction-config)
-    intentionally does not enforce this cap server-side, since an instructor
-    can save a target distribution before linking pools or before the linked
-    pools' contents can satisfy it; the cap is enforced client-side on Save
-    and authoritatively at generation/reconciliation time.
+    parameter panels, the cap enforced on Save, and the reconciliation
+    shortfall math — computing it once here means those three can never
+    disagree with each other.
     """
     mandatory_rows = await _fetch_mandatory_questions(db, exam_id)
     mandatory_ids = {row["question_id"] for row in mandatory_rows}
@@ -1047,33 +1044,29 @@ async def apply_reconciliation(
             to_insert.extend((level, row) for row in sampled)
 
         inserted_ids: list[int] = []
-        if to_insert:
-            # Single batched INSERT via unnest instead of one round trip per
-            # row — offsets are assigned up front (not just on a successful
-            # insert) so two rows in the same batch can never share a
-            # question_number, even in the (normally unreachable, since
-            # candidates are already filtered against everything attached)
-            # case where an ON CONFLICT DO NOTHING skip occurs.
-            question_ids = [row["question_id"] for _, row in to_insert]
-            question_numbers = [next_number + offset for offset in range(len(to_insert))]
-            marks_list = [calculate_marks_by_difficulty(level) for level, _ in to_insert]
-            inserted_rows = await db.fetch(
+        # `offset` advances every iteration (not just on a successful
+        # insert) so two inserts in the same batch can never be attempted
+        # with the same question_number, even in the (normally unreachable,
+        # since candidates are already filtered against everything attached)
+        # case where an ON CONFLICT DO NOTHING skip occurs.
+        for offset, (level, row) in enumerate(to_insert):
+            marks = calculate_marks_by_difficulty(level)
+            inserted = await db.fetchrow(
                 """
                 INSERT INTO exam_question (
                     exam_id, question_id, question_number, marks, is_mandatory
                 )
-                SELECT $1, x.question_id, x.question_number, x.marks, FALSE
-                FROM unnest($2::int[], $3::int[], $4::numeric[])
-                    AS x(question_id, question_number, marks)
+                VALUES ($1, $2, $3, $4, FALSE)
                 ON CONFLICT (exam_id, question_id) DO NOTHING
                 RETURNING question_id
                 """,
                 exam_id,
-                question_ids,
-                question_numbers,
-                marks_list,
+                row["question_id"],
+                next_number + offset,
+                marks,
             )
-            inserted_ids = [int(row["question_id"]) for row in inserted_rows]
+            if inserted is not None:
+                inserted_ids.append(int(inserted["question_id"]))
 
         if inserted_ids:
             await update_question_usage(db, inserted_ids, exam_id)

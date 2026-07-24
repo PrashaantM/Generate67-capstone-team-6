@@ -491,17 +491,6 @@
   cursor: grabbing;
 }
 
-.dragHandleDisabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.dragHandleDisabled:hover {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-  color: var(--text-2);
-}
-
 .dragGrip {
   width: 14px;
   height: 14px;
