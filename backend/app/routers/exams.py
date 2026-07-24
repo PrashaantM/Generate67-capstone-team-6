@@ -1154,7 +1154,18 @@ async def duplicate_exam(
 
                 new_exam_id = row["exam_id"]
 
-                source_questions = await db.fetch(
+                if not payload.edited_questions:
+                    await db.execute(
+                        """
+                        INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
+                        SELECT $1, question_id, question_number, marks, is_mandatory
+                        FROM exam_question WHERE exam_id = $2
+                        """,
+                        new_exam_id, exam_id,
+                    )
+                    source_questions = []
+                else:
+                    source_questions = await db.fetch(
                     """
                     SELECT eq.*, q.question_text, q.difficulty, q.topic, q.learning_outcome,
                            qbq.bank_id
