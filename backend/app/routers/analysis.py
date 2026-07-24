@@ -91,6 +91,10 @@ async def _verify_exam_variant(db, exam_id: int, variant_id: int):
     "/exams/{exam_id}/similarity",
     response_model=ExamSimilarityResponse,
 )
+@router.get(
+    "/exams/{exam_id}/similarity",
+    response_model=ExamSimilarityResponse,
+)
 async def get_exam_similarity(
     exam_id: int,
     current_user: dict[str, Any] = Depends(require_instructor),
@@ -128,24 +132,19 @@ async def get_exam_similarity(
             ON eq.exam_question_id = vq.exam_question_id
         LEFT JOIN student_question_response sqr
             ON sqr.variant_question_id = vq.variant_question_id
-        LEFT JOIN student_exam_result ser
-            ON ser.student_exam_result_id =
-                sqr.student_exam_result_id
-        LEFT JOIN result_upload ru
-            ON ru.upload_id = ser.upload_id
-            AND ru.upload_id = (
-                SELECT latest_ru.upload_id
-                FROM result_upload latest_ru
-                WHERE latest_ru.exam_id = $1
-                AND latest_ru.status = 'processed'
-                ORDER BY latest_ru.upload_id DESC
-                LIMIT 1
+            AND sqr.student_exam_result_id IN (
+                SELECT latest_ser.student_exam_result_id
+                FROM student_exam_result latest_ser
+                WHERE latest_ser.upload_id = (
+                    SELECT latest_ru.upload_id
+                    FROM result_upload latest_ru
+                    WHERE latest_ru.exam_id = $1
+                    AND latest_ru.status = 'processed'
+                    ORDER BY latest_ru.upload_id DESC
+                    LIMIT 1
+                )
             )
         WHERE ev.exam_id = $1
-        AND (
-            sqr.student_question_response_id IS NULL
-            OR ru.upload_id IS NOT NULL
-        )
         GROUP BY
             ev.variant_id,
             ev.variant_label,
