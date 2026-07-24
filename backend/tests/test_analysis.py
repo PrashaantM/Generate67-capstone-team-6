@@ -369,6 +369,49 @@ def test_similarity_with_only_one_variant_returns_zero_similarity(
     assert data["overall_similarity_score"] == 0.0
 
 
+def test_similarity_limits_responses_in_left_join(client):
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return make_version_rows()
+
+        return make_variant_pair(
+            first_correct_count=0,
+            second_correct_count=8,
+            response_count=10,
+        )
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = {"exam_id": 1}
+
+    with db_override(mock_db):
+        response = client.get(
+            SIMILARITY_URL,
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    similarity_query = mock_db.fetch.await_args_list[0].args[0]
+
+    assert "LEFT JOIN student_question_response sqr" in similarity_query
+    assert (
+        "AND sqr.student_exam_result_id IN"
+        in similarity_query
+    )
+    assert "latest_ser.upload_id = (" in similarity_query
+    assert "latest_ru.exam_id = $1" in similarity_query
+    assert "latest_ru.status = 'processed'" in similarity_query
+    assert "ORDER BY latest_ru.upload_id DESC" in similarity_query
+
+    assert (
+        "sqr.student_question_response_id IS NULL"
+        not in similarity_query
+    )
+    assert "OR ru.upload_id IS NOT NULL" not in similarity_query
+
+
 def get_summary(
     client,
     *,
