@@ -791,6 +791,18 @@ def test_update_question_rejects_null_question_text():
     assert response.status_code == 422
 
 
+def test_update_question_rejects_null_difficulty():
+    client = build_test_client(FakeQuestionEditDB())
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(),
+        json={"difficulty": None},
+    )
+
+    assert response.status_code == 422
+
+
 def test_update_question_rejects_null_option_replacement():
     client = build_test_client(FakeQuestionEditDB())
 
