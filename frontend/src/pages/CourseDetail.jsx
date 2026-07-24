@@ -11,6 +11,7 @@ import {
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { createBlankExam, fetchExams, getBackendErrorMessage } from '../api/client'
+import { getOfferingReportAvailability } from '../api/reports'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
@@ -66,6 +67,10 @@ export default function CourseDetail() {
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
   const [creatingExam, setCreatingExam] = useState(false)
+
+  const [reportAvailability, setReportAvailability] = useState(null)
+  const [reportsLoading, setReportsLoading] = useState(false)
+  const [reportsError, setReportsError] = useState('')
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -280,17 +285,55 @@ export default function CourseDetail() {
     )
   }, [exams, selectedOffering])
 
-  const reportReadyExams = useMemo(
-    () =>
-      offeringExams.filter(
-        (exam) =>
-          exam.status === 'analytics_available' ||
-          exam.status === 'results_uploaded' ||
-          exam.status === 'archived'
-      ),
-    [offeringExams]
-  )
+  useEffect(() => {
+    let active = true
+
+    if (!selectedOffering) {
+      setReportAvailability(null)
+      setReportsError('')
+      setReportsLoading(false)
+      return () => {
+        active = false
+      }
+    }
+
+    setReportsLoading(true)
+    setReportsError('')
+
+    getOfferingReportAvailability(selectedOffering.offering_id)
+      .then((data) => {
+        if (active) setReportAvailability(data)
+      })
+      .catch((err) => {
+        if (!active) return
+        setReportAvailability(null)
+        setReportsError(
+          getBackendErrorMessage(
+            err,
+            'Unable to check whether student reports are available.'
+          )
+        )
+      })
+      .finally(() => {
+        if (active) setReportsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedOffering])
+
+  const reportReadyExams = reportAvailability?.exams ?? []
   const hasStudentReports = reportReadyExams.length > 0
+  const reportableStudentIds = useMemo(
+    () =>
+      new Set(
+        (reportAvailability?.student_results ?? []).map((item) =>
+          String(item.student_id)
+        )
+      ),
+    [reportAvailability]
+  )
 
   function openStudentReports(studentId = null) {
     if (!selectedOffering) return
@@ -501,6 +544,7 @@ export default function CourseDetail() {
                     <ReportIconButton
                       label="View student reports"
                       onClick={() => openStudentReports()}
+                      disabled={reportsLoading}
                     />
                   )}
                   {canMutateOffering && (
@@ -515,6 +559,12 @@ export default function CourseDetail() {
               {rosterError && (
                 <p className={styles.error} role="alert">
                   {rosterError}
+                </p>
+              )}
+
+              {reportsError && (
+                <p className={styles.error} role="alert">
+                  {reportsError}
                 </p>
               )}
 
@@ -540,7 +590,7 @@ export default function CourseDetail() {
                         <div className={styles.rosterSub}>{student.student_number}</div>
                       </button>
                       <div className={styles.rowActionGroup}>
-                        {hasStudentReports && (
+                        {reportableStudentIds.has(String(student.student_id)) && (
                           <button
                             type="button"
                             className={styles.rowActionBtn}
