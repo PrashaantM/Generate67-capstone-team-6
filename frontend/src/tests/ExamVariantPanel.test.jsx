@@ -8,6 +8,7 @@ import {
   fetchVariantDetail,
   fetchVariantAnswerKey,
 } from '../api/variants'
+import { duplicateExam } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 
 vi.mock('../api/variants', async (importOriginal) => {
@@ -18,6 +19,14 @@ vi.mock('../api/variants', async (importOriginal) => {
     generateVariants: vi.fn(),
     fetchVariantDetail: vi.fn(),
     fetchVariantAnswerKey: vi.fn(),
+  }
+})
+
+vi.mock('../api/client', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    duplicateExam: vi.fn(),
   }
 })
 
@@ -70,11 +79,12 @@ beforeEach(() => {
     instructions: 'Answer all.',
     questions: [
       {
+        exam_question_id: 41,
         question_number: 1,
         question_text: 'What is a loop?',
         answer_options: [
-          { option_label: 'A', option_text: 'A control structure' },
-          { option_label: 'B', option_text: 'A variable' },
+          { answer_option_id: 501, option_label: 'A', option_text: 'A control structure' },
+          { answer_option_id: 502, option_label: 'B', option_text: 'A variable' },
         ],
       },
     ],
@@ -92,16 +102,18 @@ beforeEach(() => {
     issues: [],
     questions: [
       {
+        exam_question_id: 41,
         question_number: 1,
         question_text: 'What is a loop?',
         correct_labels: ['A'],
         correct_options: [
-          { option_label: 'A', option_text: 'A control structure' },
+          { answer_option_id: 501, option_label: 'A', option_text: 'A control structure' },
         ],
         is_valid: true,
       },
     ],
   })
+  duplicateExam.mockResolvedValue({ data: { exam_id: 99, exam_title: 'Edited Midterm copy' } })
 })
 
 describe('ExamVariantPanel', () => {
@@ -327,6 +339,76 @@ describe('ExamVariantPanel', () => {
     expect(await screen.findByText('Midterm — V2')).toBeInTheDocument()
     expect(screen.getByText('What is a loop?')).toBeInTheDocument()
     expect(screen.getByText('A. A control structure')).toBeInTheDocument()
+  })
+
+  it('sends stable question and option identifiers when creating an edited copy', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    const question = await screen.findByRole('textbox', { name: 'Question 1' })
+    fireEvent.change(question, { target: { value: 'Edited prompt' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Answer 1 A' }), {
+      target: { value: 'Edited option' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create edited draft copy' }))
+
+    await waitFor(() => expect(duplicateExam).toHaveBeenCalled())
+    expect(duplicateExam.mock.calls[0][1]).toMatchObject({
+      edited_questions: {
+        41: {
+          question_text: 'Edited prompt',
+          answer_options: [
+            { answer_option_id: 501, option_label: 'A', option_text: 'Edited option' },
+            { answer_option_id: 502, option_label: 'B', option_text: 'A variable' },
+          ],
+        },
+      },
+    })
+  })
+
+  it('undoes an edit against the saved variant source', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+
+    const question = await screen.findByRole('textbox', { name: 'Question 1' })
+    fireEvent.change(question, { target: { value: 'Edited prompt' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Undo edit' })[0])
+
+    expect(screen.getByRole('textbox', { name: 'Question 1' })).toHaveValue('What is a loop?')
+  })
+
+  it('clears edits when switching from Preview to another variant view', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Question 1' }), {
+      target: { value: 'Temporary edit' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
+    expect(await screen.findByRole('textbox', { name: 'Question 1' })).toHaveValue('What is a loop?')
+  })
+
+  it('allows editing from the Answer Key view', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Question 1' }), {
+      target: { value: 'Edited from answer key' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create edited draft copy' })[0])
+
+    await waitFor(() => expect(duplicateExam).toHaveBeenCalled())
+    expect(duplicateExam.mock.calls[0][1].edited_questions[41].question_text).toBe(
+      'Edited from answer key'
+    )
   })
 
   it('shows preview error when detail fetch fails', async () => {

@@ -9,10 +9,11 @@ import {
   formatVariantStrategyLabel,
 } from '../../api/variants'
 import { getBackendErrorMessage } from '../../api/client'
-import { duplicateExam, updateExam } from '../../api/client'
+import { duplicateExam } from '../../api/client'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
+const EMPTY_EDITS = { exam_title: null, instructions: null, questions: {} }
 
 function validateCount(rawCount) {
   const parsed = Number(rawCount)
@@ -64,8 +65,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [answerKeyLoading, setAnswerKeyLoading] = useState(false)
   const [answerKeyError, setAnswerKeyError] = useState(null)
   const [answerKey, setAnswerKey] = useState(null)
-  const [edits, setEdits] = useState({ exam_title: null, instructions: null, questions: {} })
+  const [edits, setEdits] = useState(EMPTY_EDITS)
   const [undoStack, setUndoStack] = useState([])
+  const [previewSource, setPreviewSource] = useState(null)
+  const [answerKeySource, setAnswerKeySource] = useState(null)
   const [copying, setCopying] = useState(false)
   const [copyMessage, setCopyMessage] = useState(null)
 
@@ -74,18 +77,24 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setEdits(next)
   }
 
-  function updateQuestionEdit(questionNumber, patch) {
-    recordEdit({ ...edits, questions: { ...edits.questions, [questionNumber]: { ...(edits.questions[questionNumber] || {}), ...patch } } })
+  function updateQuestionEdit(examQuestionId, patch) {
+    recordEdit({ ...edits, questions: { ...edits.questions, [examQuestionId]: { ...(edits.questions[examQuestionId] || {}), ...patch } } })
   }
 
-  function applyEdits(data) {
+  function applyEdits(data, editState = edits) {
     if (!data) return data
-    return { ...data, exam_title: edits.exam_title ?? data.exam_title, instructions: edits.instructions ?? data.instructions,
+    return { ...data, exam_title: editState.exam_title ?? data.exam_title, instructions: editState.instructions ?? data.instructions,
       questions: data.questions?.map((q) => {
-        const edit = edits.questions[q.question_number] || {}
+        const questionKey = q.exam_question_id ?? q.question_number
+        const edit = editState.questions[questionKey] || {}
         const options = edit.answer_options || q.answer_options
         return { ...q, ...edit, answer_options: options, correct_options: edit.answer_options || q.correct_options }
       }) }
+  }
+
+  function resetEditingState() {
+    setEdits(EMPTY_EDITS)
+    setUndoStack([])
   }
 
   function undoLastEdit() {
@@ -93,8 +102,8 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     const previous = undoStack[undoStack.length - 1]
     setUndoStack(undoStack.slice(0, -1))
     setEdits(previous)
-    setPreviewVariant(applyEdits(previewVariant))
-    setAnswerKey(applyEdits(answerKey))
+    setPreviewVariant(applyEdits(previewSource, previous))
+    setAnswerKey(applyEdits(answerKeySource, previous))
   }
 
   async function createEditedDraftCopy () {
@@ -102,18 +111,20 @@ export default function ExamVariantPanel({ examId, examStatus }) {
     setCopying(true)
     setCopyMessage(null)
     try {
-      const response = await duplicateExam(examId, { keep_variants: false, edited_questions: edits.questions })
+      const title = edits.exam_title ? `${edits.exam_title.trim()} copy` : undefined
+      const response = await duplicateExam(examId, {
+        keep_variants: false,
+        exam_title: title,
+        instructions: edits.instructions != null ? edits.instructions.trim() : undefined,
+        edited_questions: edits.questions,
+      })
       const draft = response.data
-      const title = edits.exam_title ? `${edits.exam_title.trim()} copy` : draft.exam_title
-      const metadata = {}
-      if (title && title !== draft.exam_title) metadata.exam_title = title
-      if (edits.instructions != null) metadata.instructions = edits.instructions.trim()
-      if (Object.keys(metadata).length > 0) await updateExam(draft.exam_id, metadata)
-      setCopyMessage(`Created draft copy “${title}”.`)
-      setEdits({ exam_title: null, instructions: null, questions: {} })
-      setUndoStack([])
+      setCopyMessage(`Created draft copy “${draft.exam_title}”.`)
+      resetEditingState()
       setPreviewVariant(null)
       setAnswerKey(null)
+      setPreviewSource(null)
+      setAnswerKeySource(null)
       setPreviewOpen(false)
       setAnswerKeyOpen(false)
     } catch (err) {
@@ -226,13 +237,15 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
   async function openPreview(variantId) {
+    resetEditingState()
     setPreviewOpen(true)
     setPreviewLoading(true)
     setPreviewError(null)
     setPreviewVariant(null)
     try {
       const detail = await fetchVariantDetail(examId, variantId)
-      setPreviewVariant(applyEdits(detail))
+      setPreviewSource(detail)
+      setPreviewVariant(detail)
     } catch (err) {
       setPreviewError(getBackendErrorMessage(err, 'Failed to load variant preview.'))
     } finally {
@@ -241,19 +254,23 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
   function closePreview() {
+    resetEditingState()
     setPreviewOpen(false)
     setPreviewVariant(null)
+    setPreviewSource(null)
     setPreviewError(null)
   }
 
   async function openAnswerKey(variantId) {
+    resetEditingState()
     setAnswerKeyOpen(true)
     setAnswerKeyLoading(true)
     setAnswerKeyError(null)
     setAnswerKey(null)
     try {
       const data = await fetchVariantAnswerKey(examId, variantId)
-      setAnswerKey(applyEdits(data))
+      setAnswerKeySource(data)
+      setAnswerKey(data)
     } catch (err) {
       setAnswerKeyError(getBackendErrorMessage(err, 'Failed to load answer key.'))
     } finally {
@@ -262,8 +279,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
   function closeAnswerKey() {
+    resetEditingState()
     setAnswerKeyOpen(false)
     setAnswerKey(null)
+    setAnswerKeySource(null)
     setAnswerKeyError(null)
   }
 
@@ -485,6 +504,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               <div className={styles.answerKeyContent}>
                 <div className={styles.previewBanner}>
                   <div>
+                    <input
+                      aria-label="Exam name"
+                      className={styles.editInput}
+                      value={answerKey.exam_title || ''}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        recordEdit({ ...edits, exam_title: value })
+                        setAnswerKey({ ...answerKey, exam_title: value })
+                      }}
+                    />
                     <h4 className={styles.previewTitle}>
                       {answerKey.exam_title} — {formatVariantDisplayLabel(answerKey)}
                     </h4>
@@ -542,7 +571,54 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                         </span>
                       </div>
 
-                      <p className={styles.questionPrompt}>{question.question_text}</p>
+                      <textarea
+                        aria-label={`Question ${question.question_number}`}
+                        className={styles.editText}
+                        value={question.question_text}
+                        onChange={(e) => {
+                          const value = e.target.value
+                          const questionKey = question.exam_question_id ?? question.question_number
+                          updateQuestionEdit(questionKey, { question_text: value })
+                          setAnswerKey({
+                            ...answerKey,
+                            questions: answerKey.questions.map((q) => (
+                              (q.exam_question_id ?? q.question_number) === questionKey
+                                ? { ...q, question_text: value }
+                                : q
+                            )),
+                          })
+                        }}
+                      />
+
+                      <div className={styles.optionStack}>
+                        {(question.answer_options || question.correct_options || []).map((option) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
+                            <input
+                              aria-label={`Answer ${question.question_number} ${option.option_label}`}
+                              className={styles.editInput}
+                              value={option.option_text}
+                              onChange={(e) => {
+                                const questionKey = question.exam_question_id ?? question.question_number
+                                const optionKey = option.answer_option_id ?? option.option_label
+                                const answer_options = (question.answer_options || question.correct_options || []).map((o) => (
+                                  (o.answer_option_id ?? o.option_label) === optionKey
+                                    ? { ...o, option_text: e.target.value }
+                                    : o
+                                ))
+                                updateQuestionEdit(questionKey, { answer_options })
+                                setAnswerKey({
+                                  ...answerKey,
+                                  questions: answerKey.questions.map((q) => (
+                                    (q.exam_question_id ?? q.question_number) === questionKey
+                                      ? { ...q, answer_options }
+                                      : q
+                                  )),
+                                })
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
 
                       <div className={styles.answerKeySummary}>
                         <span className={styles.answerKeyLabel}>Correct label:</span>
@@ -638,13 +714,13 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                         <span className={styles.questionBadge}>Q{question.question_number}</span>
                       </div>
 
-                      <textarea aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; updateQuestionEdit(question.question_number, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => q.question_number === question.question_number ? { ...q, question_text: value } : q) }) }} />
+                      <textarea aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
 
                       <div className={styles.optionStack}>
                         {question.answer_options.map((option) => (
-                          <div key={option.option_label} className={styles.optionPreviewRow}>
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
                             <span className={styles.srOnly}>{option.option_label}. {option.option_text}</span>
-                            <input aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const answer_options = question.answer_options.map((o) => o.option_label === option.option_label ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(question.question_number, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => q.question_number === question.question_number ? { ...q, answer_options } : q) }) }} />
+                            <input aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
                           </div>
                         ))}
                       </div>

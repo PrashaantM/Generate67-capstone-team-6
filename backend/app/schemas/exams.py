@@ -40,6 +40,8 @@ class ExamDuplicateRequest(BaseModel):
     #: "analytics_available" — every other source status either predates
     #: variant generation or wouldn't have variants worth keeping.
     keep_variants: bool = False
+    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    instructions: Optional[str] = None
     edited_questions: dict[int, ExamDuplicateQuestionEdit] = Field(default_factory=dict)
 
 

@@ -1139,6 +1139,7 @@ class _DuplicateFakeDb:
     def __init__(self, source_row=None, taken_titles=()):
         self.source_row = source_row
         self.taken_titles = {t.lower() for t in taken_titles}
+        self.inserted_exam_args = None
 
     def transaction(self):
         return _fake_transaction()
@@ -1151,6 +1152,7 @@ class _DuplicateFakeDb:
             return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
         if "INSERT INTO exam (" in query:
             offering_id, user_id, exam_title, *_rest = args
+            self.inserted_exam_args = args
             return {
                 "exam_id": 42,
                 "offering_id": offering_id,
@@ -1176,6 +1178,27 @@ def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):
 
     assert response.status_code == 201
     assert response.json()["exam_title"] == "Midterm 1 (Copy)"
+
+
+def test_duplicate_accepts_metadata_in_the_same_transaction(client):
+    fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title="Midterm 1"))
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={
+                "exam_title": "Edited Midterm",
+                "instructions": "Read every question carefully.",
+            },
+        )
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Edited Midterm"
+    assert fake_db.inserted_exam_args[2:4] == (
+        "Edited Midterm",
+        "Read every question carefully.",
+    )
 
 
 def test_duplicate_numbers_copies_starting_at_one(client):

@@ -86,8 +86,10 @@ _VARIANT_DETAIL_SELECT = """
 
 _VARIANT_DETAIL_ROWS_SELECT = """
     SELECT
+        vq.exam_question_id AS exam_question_id,
         vq.question_number AS question_number,
         q.question_text AS question_text,
+        vao.answer_option_id AS answer_option_id,
         vao.option_label AS option_label,
         ao.option_text AS option_text
     FROM variant_question vq
@@ -105,8 +107,10 @@ _VARIANT_DETAIL_ROWS_SELECT = """
 _VARIANT_ANSWER_KEY_ROWS_SELECT = """
     SELECT
         vq.variant_question_id AS variant_question_id,
+        vq.exam_question_id AS exam_question_id,
         vq.question_number AS question_number,
         q.question_text AS question_text,
+        vao.answer_option_id AS answer_option_id,
         vao.option_label AS option_label,
         ao.option_text AS option_text,
         ao.is_correct AS is_correct
@@ -1111,9 +1115,11 @@ async def duplicate_exam(
 
     keep_variants = payload.keep_variants and source["status"] in ("completed", "analytics_available")
 
-    new_title = await _generate_duplicate_title(
+    requested_title = payload.exam_title.strip() if payload.exam_title else None
+    new_title = requested_title or await _generate_duplicate_title(
         db, source["offering_id"], user_id, source["exam_title"]
     )
+    new_instructions = payload.instructions if payload.instructions is not None else source["instructions"]
 
     # Retries with a freshly-regenerated title (in a fresh transaction, since
     # a failed statement aborts the current one) if two concurrent requests
@@ -1148,7 +1154,7 @@ async def duplicate_exam(
                     source["offering_id"],
                     user_id,
                     new_title,
-                    source["instructions"],
+                    new_instructions,
                     source["total_marks"],
                 )
 
@@ -1167,20 +1173,21 @@ async def duplicate_exam(
                 else:
                     source_questions = await db.fetch(
                     """
-                    SELECT eq.*, q.question_text, q.difficulty, q.topic, q.learning_outcome,
-                           qbq.bank_id
+                    SELECT eq.*, q.question_text, q.difficulty, q.topic, q.learning_outcome
                     FROM exam_question eq
                     JOIN question q ON q.question_id = eq.question_id
-                    LEFT JOIN question_bank_question qbq ON qbq.question_id = q.question_id
                     WHERE eq.exam_id = $1
-                    ORDER BY eq.question_number, qbq.bank_id NULLS LAST
+                    ORDER BY eq.question_number, eq.exam_question_id
                     """,
                     exam_id,
                 )
                 copied_ids = set()
                 for source_question in source_questions:
                     question_id = source_question["question_id"]
-                    edit = payload.edited_questions.get(int(source_question["question_number"]))
+                    source_exam_question_id = source_question.get(
+                        "exam_question_id", source_question["question_number"]
+                    )
+                    edit = payload.edited_questions.get(int(source_exam_question_id))
                     if edit and (edit.question_text is not None or edit.answer_options is not None):
                         cloned = await db.fetchrow(
                             """
@@ -1193,21 +1200,24 @@ async def duplicate_exam(
                         )
                         question_id = cloned["question_id"]
                         options = await db.fetch(
-                            "SELECT option_text, default_label, is_correct FROM answer_option WHERE question_id = $1 ORDER BY answer_option_id",
+                            "SELECT answer_option_id, option_text, default_label, is_correct FROM answer_option WHERE question_id = $1 ORDER BY answer_option_id",
                             source_question["question_id"],
                         )
                         edited_options = edit.answer_options or []
-                        for index, option in enumerate(options):
-                            replacement = edited_options[index] if index < len(edited_options) else {}
+                        edited_by_id = {
+                            int(option["answer_option_id"]): option
+                            for option in edited_options
+                            if option.get("answer_option_id") is not None
+                        }
+                        for option in options:
+                            replacement = edited_by_id.get(int(option["answer_option_id"]), {})
                             await db.execute(
                                 "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) VALUES ($1, $2, $3, $4)",
                                 question_id, replacement.get("option_text", option["option_text"]), option["default_label"], option["is_correct"],
                             )
-                        if source_question["bank_id"]:
-                            await db.execute("INSERT INTO question_bank_question (bank_id, question_id) VALUES ($1, $2)", source_question["bank_id"], question_id)
-                    if source_question["exam_question_id"] in copied_ids:
+                    if source_exam_question_id in copied_ids:
                         continue
-                    copied_ids.add(source_question["exam_question_id"])
+                    copied_ids.add(source_exam_question_id)
                     await db.execute(
                         "INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory, is_excluded) VALUES ($1, $2, $3, $4, $5, $6)",
                         new_exam_id, question_id, source_question["question_number"], source_question["marks"], source_question["is_mandatory"], source_question.get("is_excluded", False),
@@ -1234,7 +1244,7 @@ async def duplicate_exam(
         except asyncpg.UniqueViolationError as exc:
             if not _is_title_conflict(exc) or attempt == max_attempts - 1:
                 raise
-            new_title = await _generate_duplicate_title(
+            new_title = requested_title or await _generate_duplicate_title(
                 db, source["offering_id"], user_id, source["exam_title"]
             )
 
@@ -1337,6 +1347,7 @@ async def get_exam_variant_detail(
         question = by_number.get(row["question_number"])
         if question is None:
             question = {
+                "exam_question_id": row.get("exam_question_id"),
                 "question_number": row["question_number"],
                 "question_text": row["question_text"],
                 "answer_options": [],
@@ -1345,6 +1356,7 @@ async def get_exam_variant_detail(
             questions.append(question)
         question["answer_options"].append(
             {
+                "answer_option_id": row.get("answer_option_id"),
                 "option_label": row["option_label"],
                 "option_text": row["option_text"],
             }
@@ -1407,8 +1419,10 @@ async def get_variant_answer_key(
         question = questions_by_number.setdefault(
             question_number,
             {
+                "exam_question_id": row.get("exam_question_id"),
                 "question_number": question_number,
                 "question_text": row["question_text"],
+                "answer_options": [],
                 "correct_labels": [],
                 "correct_options": [],
                 "_has_any_option": False,
@@ -1417,11 +1431,19 @@ async def get_variant_answer_key(
 
         if row["option_label"] is not None:
             question["_has_any_option"] = True
+            question["answer_options"].append(
+                {
+                    "answer_option_id": row.get("answer_option_id"),
+                    "option_label": row["option_label"],
+                    "option_text": row["option_text"],
+                }
+            )
 
         if row["is_correct"] is True:
             question["correct_labels"].append(row["option_label"])
             question["correct_options"].append(
                 {
+                    "answer_option_id": row.get("answer_option_id"),
                     "option_label": row["option_label"],
                     "option_text": row["option_text"],
                 }
@@ -1447,8 +1469,10 @@ async def get_variant_answer_key(
 
         answer_key_questions.append(
             {
+                "exam_question_id": question["exam_question_id"],
                 "question_number": question["question_number"],
                 "question_text": question["question_text"],
+                "answer_options": question["answer_options"],
                 "correct_labels": question["correct_labels"],
                 "correct_options": question["correct_options"],
                 "is_valid": len(question_issues) == 0,

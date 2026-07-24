@@ -257,13 +257,15 @@ async def _fetch_exam_question_rows(
           ON e.exam_id = eq.exam_id
         JOIN question q
           ON q.question_id = eq.question_id
-        JOIN question_bank_question qbq
-          ON qbq.question_id = q.question_id
-        JOIN question_bank qb
-          ON qb.bank_id = qbq.bank_id
-        JOIN course_offering co
-          ON co.offering_id = e.offering_id
-         AND co.course_id = qb.course_id
+        LEFT JOIN LATERAL (
+            SELECT qb.bank_id, qb.bank_name
+            FROM question_bank_question qbq
+            JOIN question_bank qb ON qb.bank_id = qbq.bank_id
+            JOIN course_offering co ON co.offering_id = e.offering_id
+                                   AND co.course_id = qb.course_id
+            ORDER BY qb.bank_id
+            LIMIT 1
+        ) qb ON TRUE
         WHERE eq.exam_id = $1
           {id_filter}
         ORDER BY eq.exam_question_id, eq.question_number, qb.bank_id
