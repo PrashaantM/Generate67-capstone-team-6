@@ -50,7 +50,7 @@ With the second peer testing event approaching, the team shifted toward completi
 | Kohei Sawabe | 14:21:11 |
 | Prashaant Mudgala | *(See individual Clockify report)* |
 | Khushi Lakshmi Kishan | 19:01:08 |
-| Thanmay Gopal | *(Individual log not submitted)* |
+| Thanmay Gopal | 15:42:00 |
 
 ---
 
