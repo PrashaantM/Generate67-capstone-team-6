@@ -215,20 +215,31 @@ async def _fake_transaction():
 
 
 class ImportFakePool:
-    def __init__(self, *, existing_bank_name=False):
+    def __init__(self, *, existing_bank_name=False, bank_name_taken_after_lock=False):
         self.existing_bank_name = existing_bank_name
+        # Simulates a concurrent import committing the same bank name in the
+        # window between the pre-parse uniqueness check and the write
+        # transaction's row lock: the first uniqueness lookup reports the
+        # name as free, the one re-run under the lock reports it taken.
+        self.bank_name_taken_after_lock = bank_name_taken_after_lock
+        self._uniqueness_check_calls = 0
         self.execute_calls = []
+        self.fetchrow_calls = []
         self._next_question_id = 100
 
     def transaction(self):
         return _fake_transaction()
 
     async def fetchrow(self, query, *args):
+        self.fetchrow_calls.append((query, args))
         if "FROM course_offering" in query:
             return {"offering_id": args[0], "status": "active"}
         if "FROM course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         if "LOWER(TRIM(bank_name))" in query:
+            self._uniqueness_check_calls += 1
+            if self.bank_name_taken_after_lock:
+                return {"bank_id": 1} if self._uniqueness_check_calls > 1 else None
             return {"bank_id": 1} if self.existing_bank_name else None
         if "INSERT INTO question_bank" in query:
             course_id, user_id, bank_name = args
@@ -385,6 +396,23 @@ class TestImportQuestionBankEndpoint:
         response = _upload(client, course_id=1, bank_name="Existing Bank")
 
         assert response.status_code == 409
+
+    def test_duplicate_bank_name_committed_between_pre_check_and_lock_is_still_rejected(self):
+        # Regression: uniqueness was only checked before the file was parsed.
+        # Two concurrent imports of the same name could both pass that check
+        # and both commit. The name must be re-validated under the course
+        # row lock, inside the write transaction, right before the insert.
+        pool = ImportFakePool(bank_name_taken_after_lock=True)
+        client = _build_app(pool)
+
+        response = _upload(client, course_id=1, bank_name="Racing Bank")
+
+        assert response.status_code == 409
+        assert pool._uniqueness_check_calls == 2
+        assert not any(
+            "INSERT INTO question_bank" in query for query, _ in pool.fetchrow_calls
+        )
+        assert pool.execute_calls == []
 
     def test_blank_bank_name_is_rejected(self):
         pool = ImportFakePool()

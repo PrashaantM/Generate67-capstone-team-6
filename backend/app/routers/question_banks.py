@@ -556,6 +556,11 @@ async def import_question_bank(
         if offering_id is not None:
             await _verify_offering_for_course(db, offering_id, course_id, for_update=True)
 
+        # Re-check uniqueness under the lock: two concurrent imports of the
+        # same name could both pass the earlier pre-parse check before either
+        # commits its insert.
+        await ensure_question_bank_name_is_unique(db, course_id, user_id, trimmed_name)
+
         bank_row = await db.fetchrow(
             """
             INSERT INTO question_bank (course_id, created_by_user_id, bank_name, status)
