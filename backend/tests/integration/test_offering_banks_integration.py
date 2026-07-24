@@ -37,7 +37,8 @@ def _create_bank(db_connection, instructor_id, course_id, *, status="active", wi
         question_id = None
         if with_question:
             cursor.execute(
-                "INSERT INTO question (question_text, status) VALUES (%s, 'active') RETURNING question_id",
+                "INSERT INTO question (question_text, difficulty, status) "
+                "VALUES (%s, 'easy', 'active') RETURNING question_id",
                 (f"Question for {suffix}",),
             )
             question_id = cursor.fetchone()[0]

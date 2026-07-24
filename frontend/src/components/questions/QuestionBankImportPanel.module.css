@@ -18,9 +18,18 @@
 .headingRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.headingSide {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+}
+
+.headingCenter {
+  flex: 0 0 auto;
 }
 
 .sectionToggle {
@@ -264,7 +273,8 @@
   white-space: nowrap;
 }
 
-.bankNameField input {
+.bankNameField input,
+.bankNameField select {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 0.5rem 0.7rem;
@@ -293,20 +303,66 @@
 
 .table {
   width: 100%;
-  min-width: 48rem;
+  min-width: 60rem;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.85rem;
 }
 
-/* Sane defaults so the Issues column always has real estate visible without
-   scrolling; each can still be dragged wider/narrower via the resize handle
-   on its header. */
-.colQuestionNumber { width: 6%; }
+/* Q#, Answer, and Difficulty get fixed rem widths sized to their content
+   (three difficulty buttons must never wrap or overlap into Issues), so
+   they hold their ground under table-layout: fixed. Question/Options
+   share the remaining space by percentage and Issues takes whatever's
+   left; below the table's min-width the wrapper scrolls horizontally
+   instead of squeezing any column further. Still user-resizable via the
+   drag handle on each header. */
+.colQuestionNumber { width: 3rem; }
 .colQuestion { width: 24%; }
 .colOptions { width: 24%; }
-.colAnswer { width: 8%; }
-.colIssues { width: 38%; }
+.colAnswer { width: 5.5rem; }
+.colDifficulty { width: 13rem; }
+.colIssues { width: auto; }
+
+.difficultyButtonGroup {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.difficultyButton {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background-color 140ms ease;
+}
+
+.difficultyButton:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.difficultyButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.difficultyButtonActive {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.difficultyButtonActive:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.difficultyButtonGroupCompact .difficultyButton {
+  padding: 0.3rem 0.45rem;
+  font-size: 0.72rem;
+}
 
 .table th,
 .table td {
@@ -323,6 +379,7 @@
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   position: sticky;
   top: 0;
   padding: 0;

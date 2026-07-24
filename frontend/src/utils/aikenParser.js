@@ -94,7 +94,13 @@ function finalizeBlock (blockLines) {
     issues.push(`Correct answer ${correctLabel} does not match any option`)
   }
 
-  return { row: firstRow, questionText, options, correctLabel, issues }
+  return {
+    row: firstRow,
+    questionText,
+    options,
+    correctLabels: correctLabel === null ? [] : [correctLabel],
+    issues,
+  }
 }
 
 // Returns { questions, noQuestionsFound }. `questions` includes every located

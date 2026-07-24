@@ -50,7 +50,8 @@ def bank_with_mixed_questions(db_connection):
 
         for i in range(3):
             cursor.execute(
-                "INSERT INTO question (question_text, status) VALUES (%s, 'active') RETURNING question_id",
+                "INSERT INTO question (question_text, difficulty, status) "
+                "VALUES (%s, 'easy', 'active') RETURNING question_id",
                 (f"Active question {i + 1}",),
             )
             qid = cursor.fetchone()[0]
@@ -61,7 +62,8 @@ def bank_with_mixed_questions(db_connection):
             )
 
         cursor.execute(
-            "INSERT INTO question (question_text, status) VALUES (%s, 'archived') RETURNING question_id",
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'archived') RETURNING question_id",
             ("Archived question",),
         )
         archived_qid = cursor.fetchone()[0]
@@ -177,7 +179,7 @@ def test_import_rolls_back_entirely_when_bank_stat_recalculation_fails(
         api_client.post(
             "/api/v1/banks/import",
             headers=headers,
-            data={"course_id": course_id, "bank_name": "Recalc Failure Bank"},
+            data={"course_id": course_id, "bank_name": "Recalc Failure Bank", "difficulties": "{}"},
             files={"file": ("bank.txt", VALID_AIKEN, "text/plain")},
         )
 
@@ -195,7 +197,7 @@ def test_import_rolls_back_entirely_when_bank_stat_recalculation_fails(
     retry_response = api_client.post(
         "/api/v1/banks/import",
         headers=headers,
-        data={"course_id": course_id, "bank_name": "Recalc Failure Bank"},
+        data={"course_id": course_id, "bank_name": "Recalc Failure Bank", "difficulties": "{}"},
         files={"file": ("bank.txt", VALID_AIKEN, "text/plain")},
     )
     assert retry_response.status_code == 201, retry_response.text

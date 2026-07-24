@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS course_offering (
 CREATE TABLE IF NOT EXISTS question (
     question_id         SERIAL PRIMARY KEY,
     question_text       TEXT NOT NULL,
-    difficulty          VARCHAR(50)
+    difficulty          VARCHAR(50) NOT NULL
                             CHECK (difficulty IN ('easy', 'medium', 'hard')),
     topic               VARCHAR(100),
     learning_outcome      VARCHAR(255),

@@ -435,7 +435,7 @@ describe('QuestionBanksOverview import flow (global course/offering selectors)',
   // picks a file first.
   async function expandImportPanelAndSelectFile (user) {
     await user.click(screen.getByRole('button', { name: /Create Question Bank/ }))
-    const input = screen.getByLabelText('Question bank AIKEN file')
+    const input = screen.getByLabelText('Question bank import file')
     fireEvent.change(input, { target: { files: [makeAikenFile(AIKEN_CONTENT, 'algebra.txt')] } })
     await screen.findByText('1 question detected · 0 invalid')
   }
@@ -457,7 +457,7 @@ describe('QuestionBanksOverview import flow (global course/offering selectors)',
     await waitFor(() => {
       expect(importQuestionBank).toHaveBeenCalledWith(
         expect.any(File),
-        { courseId: 1, bankName: 'algebra', offeringId: 100 }
+        { courseId: 1, bankName: 'algebra', difficulties: { 1: 'medium' }, offeringId: 100 }
       )
     })
   })

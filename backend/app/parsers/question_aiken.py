@@ -24,9 +24,10 @@ only the invalid ones. The only case where nothing is returned for the whole
 file is when no question block could be located at all.
 """
 import re
-from typing import NamedTuple, Optional
+from typing import Literal, Optional
 
 from pydantic import ValidationError
+from app.parsers.common import ParsedQuestionBlock
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
@@ -39,18 +40,10 @@ _MALFORMED_ANSWER_RE = re.compile(r"^ANSWER\b", re.IGNORECASE)
 _UNRECOGNIZED_OPTION_RE = re.compile(r"^(?:[0-9]+|[a-z])[\.\)]\s+(.+)$")
 
 
-class AikenBlock(NamedTuple):
-    """One located question block. Invalid when issues is non-empty, in
-    which case payload/source_meta are None and the block should be
-    skipped rather than persisted."""
-
-    row: int
-    payload: Optional[QuestionCreate]
-    source_meta: Optional[dict[str, object]]
-    issues: list[str]
-
-
-def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
+def _finalize_block(
+    block_lines: list[tuple[int, str]],
+    difficulty: Literal["easy", "medium", "hard"],
+) -> ParsedQuestionBlock:
     first_row, question_text = block_lines[0]
     issues: list[str] = []
     options: list[tuple[str, str]] = []
@@ -108,11 +101,11 @@ def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
         issues.append(f"Correct answer {answer_label} does not match any option")
 
     if issues:
-        return AikenBlock(row=first_row, payload=None, source_meta=None, issues=issues)
+        return ParsedQuestionBlock(row=first_row, payload=None, source_meta=None, issues=issues)
 
     payload_data = {
         "question_text": question_text.strip(),
-        "difficulty": None,
+        "difficulty": difficulty,
         "topic": None,
         "learning_outcome": None,
         "status": "active",
@@ -123,7 +116,7 @@ def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
     try:
         payload = QuestionCreate.model_validate(payload_data)
     except ValidationError as exc:
-        return AikenBlock(
+        return ParsedQuestionBlock(
             row=first_row, payload=None, source_meta=None, issues=[exc.errors()[0]["msg"]]
         )
 
@@ -134,13 +127,23 @@ def _finalize_block(block_lines: list[tuple[int, str]]) -> AikenBlock:
         "notes": f"Imported from AIKEN file. Question starts on line {first_row}.",
     }
 
-    return AikenBlock(row=first_row, payload=payload, source_meta=source_meta, issues=[])
+    return ParsedQuestionBlock(row=first_row, payload=payload, source_meta=source_meta, issues=[])
 
 
 def parse_question_aiken(
     content: bytes,
-) -> tuple[list[AikenBlock], list[QuestionImportRowError]]:
+    difficulties: dict[int, Literal["easy", "medium", "hard"]],
+) -> tuple[list[ParsedQuestionBlock], list[QuestionImportRowError]]:
     """Returns (blocks, file_errors).
+
+    AIKEN has no per-question difficulty field, so the caller (the import
+    preview UI) resolves one per block ahead of time -- normally a single
+    bulk value applied to every row, individually overridden for some -- and
+    passes it here as `difficulties`, keyed by each block's 1-based position
+    among ALL located blocks (valid or not), matching the same numbering
+    the caller already uses for "skipped question" reporting. A block with
+    no entry in the map falls back to "medium" defensively; the UI is
+    expected to always send one per row.
 
     file_errors is only non-empty for whole-file problems (not valid UTF-8,
     empty, or no question block could be located at all) — in every other
@@ -173,5 +176,8 @@ def parse_question_aiken(
     if not raw_blocks:
         return [], [QuestionImportRowError(row=1, message="AIKEN file has no question rows")]
 
-    blocks = [_finalize_block(block_lines) for block_lines in raw_blocks]
+    blocks = [
+        _finalize_block(block_lines, difficulties.get(position, "medium"))
+        for position, block_lines in enumerate(raw_blocks, start=1)
+    ]
     return blocks, []

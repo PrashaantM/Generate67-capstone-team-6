@@ -404,7 +404,7 @@ export default function QuestionBankDetailPage () {
         wide
       >
         <p className={styles.importHint}>
-          Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct.
+          Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct, difficulty.
         </p>
         <CsvImportPanel
           fileInputId="question-csv-input"
