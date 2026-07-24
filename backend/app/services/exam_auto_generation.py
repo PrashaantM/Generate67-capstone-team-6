@@ -200,6 +200,35 @@ async def _fetch_mandatory_questions(
     return [dict(row) for row in rows]
 
 
+async def get_pool_capacity(db: asyncpg.Connection, exam_id: int) -> dict[str, int]:
+    """
+    Total active, non-permanently-excluded questions reachable through this
+    exam's linked pools at each difficulty: mandatory questions already
+    attached plus whatever else is still available in the pool.
+
+    This is the single source of truth for the default shown in the
+    parameter panels, the cap enforced on Save, and the reconciliation
+    shortfall math — computing it once here means those three can never
+    disagree with each other.
+    """
+    mandatory_rows = await _fetch_mandatory_questions(db, exam_id)
+    mandatory_ids = {row["question_id"] for row in mandatory_rows}
+    mandatory_by_difficulty = _empty_difficulty_counts()
+    for row in mandatory_rows:
+        difficulty = row.get("difficulty")
+        if difficulty in mandatory_by_difficulty:
+            mandatory_by_difficulty[difficulty] += 1
+
+    available_grouped = await _fetch_available_questions_from_pools(
+        db, exam_id, exclude_question_ids=mandatory_ids,
+    )
+
+    return {
+        level: mandatory_by_difficulty[level] + len(available_grouped.get(level, []))
+        for level in DIFFICULTY_LEVELS
+    }
+
+
 async def _fetch_available_questions_from_pools(
     db: asyncpg.Connection,
     exam_id: int,
@@ -642,4 +671,393 @@ async def auto_generate_exam_questions(
         "total_questions": len(selections),
         "total_marks": float(total_marks),
         "selected_question_ids": [s.question_id for s in selections],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Reconciliation: keep the attached-question set matching a new
+# questions_per_exam / difficulty_distribution target after the instructor
+# edits exam parameters, instead of leaving the two out of sync until the
+# next full auto-generate.
+# ---------------------------------------------------------------------------
+
+
+def _select_removal_candidates(
+    rows: list[dict[str, Any]],
+    count: int,
+    rng: random.Random,
+) -> list[dict[str, Any]]:
+    """
+    Pick `count` rows to soft-exclude when shrinking a difficulty level.
+
+    Non-mandatory rows are removed first (randomly, among themselves) since
+    they're the ones the instructor didn't specifically flag as required.
+    Mandatory rows are only reached once every non-mandatory row at that
+    level is already gone — this is the one place the app removes a
+    mandatory-flagged question, and it's a last resort, not a first choice.
+    """
+    if count <= 0:
+        return []
+    non_mandatory = [row for row in rows if not row.get("is_mandatory")]
+    mandatory = [row for row in rows if row.get("is_mandatory")]
+    rng.shuffle(non_mandatory)
+    rng.shuffle(mandatory)
+    return (non_mandatory + mandatory)[:count]
+
+
+@dataclass
+class ReconciliationPlan:
+    added_by_difficulty: dict[str, int] = field(default_factory=_empty_difficulty_counts)
+    removed_by_difficulty: dict[str, int] = field(default_factory=_empty_difficulty_counts)
+    # Rows already on the exam (currently excluded) that are used to cover
+    # part or all of a growth gap, keyed by difficulty.
+    reinclude_candidates_by_difficulty: dict[str, list[dict[str, Any]]] = field(
+        default_factory=lambda: {level: [] for level in DIFFICULTY_LEVELS}
+    )
+    # However much of a growth gap remains after reinclude candidates are
+    # used up — this is what must come from fresh pool picks.
+    fresh_needed_by_difficulty: dict[str, int] = field(default_factory=_empty_difficulty_counts)
+    # Currently-included rows chosen to be soft-excluded to shrink a level.
+    remove_candidates_by_difficulty: dict[str, list[dict[str, Any]]] = field(
+        default_factory=lambda: {level: [] for level in DIFFICULTY_LEVELS}
+    )
+    # How much of fresh_needed_by_difficulty the linked pools can't cover.
+    shortfall: dict[str, int] = field(default_factory=_empty_difficulty_counts)
+
+    @property
+    def has_shortfall(self) -> bool:
+        return any(amount > 0 for amount in self.shortfall.values())
+
+
+def _compute_reconciliation_plan(
+    target_distribution: dict[str, int],
+    included_by_difficulty: dict[str, int],
+    excluded_rows_by_difficulty: dict[str, list[dict[str, Any]]],
+    included_rows_by_difficulty: dict[str, list[dict[str, Any]]],
+    available_by_difficulty: dict[str, int],
+    rng: random.Random | None = None,
+) -> ReconciliationPlan:
+    """
+    Pure diff between the current attached set and a target distribution.
+
+    Takes plain in-memory data (no DB access) so it can be exercised
+    directly in unit tests; `preview_reconciliation`/`apply_reconciliation`
+    fetch this data from the database and hand it to this function.
+    """
+    rng = rng or random.Random()
+    plan = ReconciliationPlan()
+
+    for level in DIFFICULTY_LEVELS:
+        target = int(target_distribution.get(level, 0))
+        current = int(included_by_difficulty.get(level, 0))
+        diff = target - current
+
+        if diff > 0:
+            candidates = list(excluded_rows_by_difficulty.get(level, []))
+            reinclude_count = min(diff, len(candidates))
+            selected = candidates[:reinclude_count]
+            plan.reinclude_candidates_by_difficulty[level] = selected
+
+            remaining_needed = diff - reinclude_count
+            plan.fresh_needed_by_difficulty[level] = remaining_needed
+            plan.added_by_difficulty[level] = diff
+
+            available = int(available_by_difficulty.get(level, 0))
+            if remaining_needed > available:
+                plan.shortfall[level] = remaining_needed - available
+        elif diff < 0:
+            excess = -diff
+            plan.removed_by_difficulty[level] = excess
+            rows = list(included_rows_by_difficulty.get(level, []))
+            plan.remove_candidates_by_difficulty[level] = _select_removal_candidates(
+                rows, excess, rng
+            )
+
+    return plan
+
+
+async def _fetch_attached_questions_by_difficulty(
+    db: asyncpg.Connection,
+    exam_id: int,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    """
+    Every exam_question row attached to this exam (included and excluded
+    both), split into two dicts keyed by difficulty.
+    """
+    rows = await db.fetch(
+        """
+        SELECT
+            eq.exam_question_id,
+            eq.question_id,
+            eq.marks,
+            eq.is_mandatory,
+            eq.is_excluded,
+            eq.question_number,
+            q.difficulty,
+            q.question_text
+        FROM exam_question eq
+        JOIN question q ON q.question_id = eq.question_id
+        WHERE eq.exam_id = $1
+        ORDER BY eq.question_number
+        """,
+        exam_id,
+    )
+
+    included: dict[str, list[dict[str, Any]]] = {level: [] for level in DIFFICULTY_LEVELS}
+    excluded: dict[str, list[dict[str, Any]]] = {level: [] for level in DIFFICULTY_LEVELS}
+    for row in rows:
+        entry = dict(row)
+        level = entry.get("difficulty")
+        if level not in DIFFICULTY_LEVELS:
+            continue
+        if entry["is_excluded"]:
+            excluded[level].append(entry)
+        else:
+            included[level].append(entry)
+    return included, excluded
+
+
+async def preview_reconciliation(
+    db: asyncpg.Connection,
+    exam_id: int,
+    target_questions_per_exam: int,
+    target_distribution: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Read-only diff between the current attached set and a target
+    questions_per_exam / difficulty_distribution — no mutation happens here.
+    """
+    target = normalize_distribution(target_distribution)
+    included_rows, excluded_rows = await _fetch_attached_questions_by_difficulty(db, exam_id)
+    included_by_difficulty = {
+        level: len(included_rows[level]) for level in DIFFICULTY_LEVELS
+    }
+
+    all_attached_ids = {
+        row["question_id"] for rows in included_rows.values() for row in rows
+    }
+    all_attached_ids |= {
+        row["question_id"] for rows in excluded_rows.values() for row in rows
+    }
+
+    available_grouped = await _fetch_available_questions_from_pools(
+        db, exam_id, exclude_question_ids=all_attached_ids,
+    )
+    available_by_difficulty = {
+        level: len(available_grouped.get(level, [])) for level in DIFFICULTY_LEVELS
+    }
+
+    plan = _compute_reconciliation_plan(
+        target,
+        included_by_difficulty,
+        excluded_rows,
+        included_rows,
+        available_by_difficulty,
+    )
+
+    reincludable_excluded = [
+        row
+        for level in DIFFICULTY_LEVELS
+        for row in plan.reinclude_candidates_by_difficulty[level]
+    ]
+
+    return {
+        "exam_id": exam_id,
+        "current_questions_per_exam": sum(included_by_difficulty.values()),
+        "target_questions_per_exam": int(target_questions_per_exam),
+        "added_by_difficulty": plan.added_by_difficulty,
+        "removed_by_difficulty": plan.removed_by_difficulty,
+        "reincludable_excluded": reincludable_excluded,
+        "shortfall": plan.shortfall,
+        "has_shortfall": plan.has_shortfall,
+    }
+
+
+async def apply_reconciliation(
+    db: asyncpg.Connection,
+    exam_id: int,
+    target_questions_per_exam: int,
+    target_distribution: dict[str, Any],
+    reinclude_question_ids: list[int] | None,
+    current_user: dict[str, Any],
+    seed: str | int | None = None,
+    other_config_fields: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Reconcile attached questions to a new target, then persist the new
+    exam_construction_config, all inside one transaction.
+
+    The plan is always recomputed fresh from the database here (never
+    trusts a client-supplied diff from a prior preview call) — mirrors how
+    select_questions_by_criteria re-validates rather than trusting inputs,
+    protecting against a stale preview if state changed in between.
+
+    `other_config_fields` carries the non-reconciliation construction-config
+    fields (number_of_versions, shuffle_*, randomization_seed) so a single
+    "Save Preset" click can persist those alongside the reconciled
+    questions_per_exam/difficulty_distribution; any left unset default to
+    this codebase's usual blank-config defaults (see patch_exam_construction_config).
+    """
+    target = normalize_distribution(target_distribution)
+    reinclude_ids = set(reinclude_question_ids or [])
+    rng = random.Random(seed)
+
+    # Deferred import: app.routers.exam_questions imports this module at
+    # module load time, so importing it back here at module scope would be
+    # circular. By the time apply_reconciliation actually runs, that router
+    # module is already fully initialized.
+    from app.routers.exam_questions import save_exam_construction_config
+    from app.schemas.exam_questions import ExamConstructionConfigUpdate
+
+    async with db.transaction():
+        included_rows, excluded_rows = await _fetch_attached_questions_by_difficulty(db, exam_id)
+        included_by_difficulty = {
+            level: len(included_rows[level]) for level in DIFFICULTY_LEVELS
+        }
+
+        all_attached_ids = {
+            row["question_id"] for rows in included_rows.values() for row in rows
+        }
+        all_attached_ids |= {
+            row["question_id"] for rows in excluded_rows.values() for row in rows
+        }
+
+        available_grouped = await _fetch_available_questions_from_pools(
+            db, exam_id, exclude_question_ids=all_attached_ids,
+        )
+        available_by_difficulty = {
+            level: len(available_grouped.get(level, [])) for level in DIFFICULTY_LEVELS
+        }
+
+        # Only actually reinclude what the caller explicitly asked for (the
+        # instructor may have unchecked some candidates in the confirmation
+        # modal) — everything else about the plan is still recomputed fresh.
+        requested_excluded_rows = {
+            level: [
+                row for row in excluded_rows.get(level, [])
+                if row["question_id"] in reinclude_ids
+            ]
+            for level in DIFFICULTY_LEVELS
+        }
+
+        plan = _compute_reconciliation_plan(
+            target,
+            included_by_difficulty,
+            requested_excluded_rows,
+            included_rows,
+            available_by_difficulty,
+            rng=rng,
+        )
+
+        if plan.has_shortfall:
+            # Raised before any mutation below — nothing is applied on failure.
+            raise InsufficientQuestionsError(
+                dict(plan.fresh_needed_by_difficulty), available_by_difficulty
+            )
+
+        removed_mandatory_question_ids: list[int] = []
+
+        reincluded_ids = [
+            row["exam_question_id"]
+            for level in DIFFICULTY_LEVELS
+            for row in plan.reinclude_candidates_by_difficulty[level]
+        ]
+        if reincluded_ids:
+            await db.execute(
+                """
+                UPDATE exam_question
+                SET is_excluded = FALSE
+                WHERE exam_id = $1 AND exam_question_id = ANY($2::int[])
+                """,
+                exam_id,
+                reincluded_ids,
+            )
+
+        exclude_ids: list[int] = []
+        for level in DIFFICULTY_LEVELS:
+            for row in plan.remove_candidates_by_difficulty[level]:
+                exclude_ids.append(row["exam_question_id"])
+                if row.get("is_mandatory"):
+                    removed_mandatory_question_ids.append(row["question_id"])
+        if exclude_ids:
+            await db.execute(
+                """
+                UPDATE exam_question
+                SET is_excluded = TRUE
+                WHERE exam_id = $1 AND exam_question_id = ANY($2::int[])
+                """,
+                exam_id,
+                exclude_ids,
+            )
+
+        max_number_row = await db.fetchrow(
+            "SELECT COALESCE(MAX(question_number), 0) AS max_num FROM exam_question WHERE exam_id = $1",
+            exam_id,
+        )
+        next_number = int(max_number_row["max_num"]) + 1
+
+        inserted_ids: list[int] = []
+        offset = 0
+        for level in DIFFICULTY_LEVELS:
+            needed = plan.fresh_needed_by_difficulty[level]
+            if needed <= 0:
+                continue
+            pool = available_grouped.get(level, [])
+            sampled = rng.sample(pool, needed)
+            marks = calculate_marks_by_difficulty(level)
+            for row in sampled:
+                inserted = await db.fetchrow(
+                    """
+                    INSERT INTO exam_question (
+                        exam_id, question_id, question_number, marks, is_mandatory
+                    )
+                    VALUES ($1, $2, $3, $4, FALSE)
+                    ON CONFLICT (exam_id, question_id) DO NOTHING
+                    RETURNING question_id
+                    """,
+                    exam_id,
+                    row["question_id"],
+                    next_number + offset,
+                    marks,
+                )
+                if inserted is not None:
+                    inserted_ids.append(int(inserted["question_id"]))
+                    offset += 1
+
+        if inserted_ids:
+            await update_question_usage(db, inserted_ids, exam_id)
+
+        await _renumber_with_exclusions_last(db, exam_id)
+
+        # exam.total_marks is intentionally left untouched here — no
+        # endpoint in this codebase updates it except the frontend's own
+        # syncTotalMarksToQuestions, called after the fact once the caller
+        # has the reconciled question list. Stay consistent with that.
+
+        config_fields = dict(other_config_fields or {})
+        config_fields.setdefault("number_of_versions", 1)
+        config_fields.setdefault("shuffle_questions", True)
+        config_fields.setdefault("shuffle_answers", True)
+        config_fields.setdefault("shuffle_strategy", None)
+        config_fields.setdefault("randomization_seed", None)
+        config_fields["questions_per_exam"] = int(target_questions_per_exam)
+        config_fields["difficulty_distribution"] = target
+
+        config_payload = ExamConstructionConfigUpdate(**config_fields)
+        new_config = await save_exam_construction_config(
+            exam_id, config_payload, current_user, db
+        )
+
+    return {
+        "exam_id": exam_id,
+        "new_config": new_config,
+        "removed_mandatory_question_ids": removed_mandatory_question_ids,
+        "added_by_difficulty": plan.added_by_difficulty,
+        "removed_by_difficulty": plan.removed_by_difficulty,
+        "reincluded_question_ids": [
+            row["question_id"]
+            for level in DIFFICULTY_LEVELS
+            for row in plan.reinclude_candidates_by_difficulty[level]
+        ],
+        "inserted_question_ids": inserted_ids,
     }

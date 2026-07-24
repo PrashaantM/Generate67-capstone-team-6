@@ -22,6 +22,10 @@ from app.schemas.exam_questions import (
     PoolAvailabilityResponse,
     PoolInfoResponse,
     QuestionPreviewItem,
+    ReconcileApplyRequest,
+    ReconcilePreviewRequest,
+    ReconciliationApplyResponse,
+    ReconciliationPreviewResponse,
     SelectionPreviewResponse,
 )
 from app.services.audit_log import write_audit_log
@@ -29,7 +33,10 @@ from app.services.exam_auto_generation import (
     DIFFICULTY_LEVELS,
     InsufficientQuestionsError,
     MissingConstructionConfigError,
+    apply_reconciliation,
     auto_generate_exam_questions,
+    get_pool_capacity,
+    preview_reconciliation,
     select_questions_by_criteria,
     validate_question_pool,
 )
@@ -758,6 +765,7 @@ async def get_pool_availability(
     await _require_owned_exam(db, exam_id, current_user)
 
     validation = await validate_question_pool(db, exam_id)
+    capacity_by_difficulty = await get_pool_capacity(db, exam_id)
 
     config_row = await db.fetchrow(
         """
@@ -820,6 +828,7 @@ async def get_pool_availability(
         is_valid=validation.is_valid,
         warnings=validation.warnings,
         errors=validation.errors,
+        capacity_by_difficulty=capacity_by_difficulty,
     )
 
 
@@ -937,6 +946,106 @@ async def auto_generate_exam(
         total_marks=result["total_marks"],
         difficulty_breakdown=result["difficulty_breakdown"],
         questions=questions,
+    )
+
+
+@router.post(
+    "/{exam_id}/questions/reconcile-preview",
+    response_model=ReconciliationPreviewResponse,
+)
+async def reconcile_questions_preview(
+    exam_id: int,
+    payload: ReconcilePreviewRequest,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Read-only diff between the exam's currently attached questions and a
+    proposed questions_per_exam / difficulty_distribution target. Attaches
+    or excludes nothing — Save Preset calls this first so the instructor
+    (or the panel itself) can decide how to proceed before anything changes.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    result = await preview_reconciliation(
+        db,
+        exam_id,
+        payload.questions_per_exam,
+        payload.difficulty_distribution,
+    )
+    return result
+
+
+@router.post(
+    "/{exam_id}/questions/reconcile-apply",
+    response_model=ReconciliationApplyResponse,
+)
+async def reconcile_questions_apply(
+    exam_id: int,
+    payload: ReconcileApplyRequest,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Reconcile attached questions to a new target and persist the new
+    exam_construction_config in the same transaction.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    try:
+        result = await apply_reconciliation(
+            db,
+            exam_id,
+            payload.questions_per_exam,
+            payload.difficulty_distribution,
+            payload.reinclude_question_ids,
+            current_user,
+            seed=payload.randomization_seed,
+            other_config_fields={
+                "number_of_versions": payload.number_of_versions,
+                "shuffle_questions": payload.shuffle_questions,
+                "shuffle_answers": payload.shuffle_answers,
+                "shuffle_strategy": payload.shuffle_strategy,
+                "randomization_seed": payload.randomization_seed,
+            },
+        )
+    except (InsufficientQuestionsError, MissingConstructionConfigError, ValueError) as exc:
+        await write_audit_log(
+            db,
+            action="exam.reconcile_questions",
+            success=False,
+            actor_user_id=instructor_id,
+            target_type="exam",
+            target_id=exam_id,
+            details=str(exc),
+        )
+        await _raise_auto_generation_error(exc)
+
+    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+
+    await write_audit_log(
+        db,
+        action="exam.reconcile_questions",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam",
+        target_id=exam_id,
+        details=(
+            f"Added {sum(result['added_by_difficulty'].values())} question(s); "
+            f"removed {sum(result['removed_by_difficulty'].values())} question(s)"
+        ),
+    )
+
+    return ReconciliationApplyResponse(
+        exam_id=exam_id,
+        config=result["new_config"],
+        questions=questions,
+        removed_mandatory_question_ids=result["removed_mandatory_question_ids"],
+        added_by_difficulty=result["added_by_difficulty"],
+        removed_by_difficulty=result["removed_by_difficulty"],
     )
 
 

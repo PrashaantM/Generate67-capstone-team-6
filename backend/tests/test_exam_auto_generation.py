@@ -1,5 +1,6 @@
 """Tests for parametric exam auto-generation (Issue 5.2)."""
 
+import random
 from decimal import Decimal
 
 import pytest
@@ -7,7 +8,9 @@ import pytest
 from app.services.exam_auto_generation import (
     DEFAULT_MARKS_BY_DIFFICULTY,
     InsufficientQuestionsError,
+    _compute_reconciliation_plan,
     _mandatory_difficulty_errors,
+    _select_removal_candidates,
     apply_difficulty_distribution,
     calculate_marks_by_difficulty,
     normalize_distribution,
@@ -85,3 +88,190 @@ class TestApplyDifficultyDistribution:
         first = apply_difficulty_distribution(available, distribution, random.Random("seed-a"))
         second = apply_difficulty_distribution(available, distribution, random.Random("seed-a"))
         assert [row["question_id"] for row in first] == [row["question_id"] for row in second]
+
+
+def _row(question_id, difficulty=None, is_mandatory=False, exam_question_id=None):
+    return {
+        "exam_question_id": exam_question_id or question_id,
+        "question_id": question_id,
+        "difficulty": difficulty,
+        "is_mandatory": is_mandatory,
+        "marks": Decimal("1"),
+        "question_text": f"Q{question_id}",
+    }
+
+
+class TestSelectRemovalCandidates:
+    def test_prefers_non_mandatory_before_mandatory(self):
+        rows = [
+            _row(1, is_mandatory=True),
+            _row(2, is_mandatory=False),
+            _row(3, is_mandatory=True),
+            _row(4, is_mandatory=False),
+        ]
+        selected = _select_removal_candidates(rows, 2, random.Random(1))
+        assert len(selected) == 2
+        assert all(not row["is_mandatory"] for row in selected)
+
+    def test_falls_back_to_mandatory_when_non_mandatory_exhausted(self):
+        rows = [
+            _row(1, is_mandatory=True),
+            _row(2, is_mandatory=False),
+        ]
+        selected = _select_removal_candidates(rows, 2, random.Random(1))
+        assert {row["question_id"] for row in selected} == {1, 2}
+
+    def test_returns_empty_for_non_positive_count(self):
+        rows = [_row(1)]
+        assert _select_removal_candidates(rows, 0, random.Random(1)) == []
+
+
+class TestComputeReconciliationPlan:
+    def test_growth_covered_partly_by_reinclude_candidates(self):
+        # Target easy count grows from 1 -> 4: 3 more needed. Two excluded
+        # easy rows are already sitting there and should be used first;
+        # the remaining 1 must come from the pool.
+        target = {"easy": 4, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 1, "medium": 0, "hard": 0}
+        excluded_rows = {
+            "easy": [_row(10, "easy"), _row(11, "easy")],
+            "medium": [],
+            "hard": [],
+        }
+        included_rows = {"easy": [_row(1, "easy")], "medium": [], "hard": []}
+        available = {"easy": 5, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available
+        )
+
+        assert plan.added_by_difficulty["easy"] == 3
+        assert [row["question_id"] for row in plan.reinclude_candidates_by_difficulty["easy"]] == [10, 11]
+        assert plan.fresh_needed_by_difficulty["easy"] == 1
+        assert not plan.has_shortfall
+
+    def test_growth_uses_only_as_many_reincludes_as_needed(self):
+        target = {"easy": 2, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 1, "medium": 0, "hard": 0}
+        excluded_rows = {"easy": [_row(10, "easy"), _row(11, "easy"), _row(12, "easy")], "medium": [], "hard": []}
+        included_rows = {"easy": [_row(1, "easy")], "medium": [], "hard": []}
+        available = {"easy": 5, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available
+        )
+
+        assert len(plan.reinclude_candidates_by_difficulty["easy"]) == 1
+        assert plan.fresh_needed_by_difficulty["easy"] == 0
+
+    def test_shrink_removes_mandatory_when_non_mandatory_insufficient(self):
+        target = {"easy": 0, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 2, "medium": 0, "hard": 0}
+        included_rows = {
+            "easy": [_row(1, "easy", is_mandatory=True), _row(2, "easy", is_mandatory=False)],
+            "medium": [],
+            "hard": [],
+        }
+        excluded_rows = {"easy": [], "medium": [], "hard": []}
+        available = {"easy": 0, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available,
+            rng=random.Random(1),
+        )
+
+        assert plan.removed_by_difficulty["easy"] == 2
+        removed_ids = {row["question_id"] for row in plan.remove_candidates_by_difficulty["easy"]}
+        assert removed_ids == {1, 2}
+        assert any(row["is_mandatory"] for row in plan.remove_candidates_by_difficulty["easy"])
+
+    def test_shrink_never_touches_mandatory_when_non_mandatory_is_enough(self):
+        target = {"easy": 1, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 3, "medium": 0, "hard": 0}
+        included_rows = {
+            "easy": [
+                _row(1, "easy", is_mandatory=True),
+                _row(2, "easy", is_mandatory=False),
+                _row(3, "easy", is_mandatory=False),
+            ],
+            "medium": [],
+            "hard": [],
+        }
+        excluded_rows = {"easy": [], "medium": [], "hard": []}
+        available = {"easy": 0, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available,
+            rng=random.Random(1),
+        )
+
+        assert plan.removed_by_difficulty["easy"] == 2
+        assert all(not row["is_mandatory"] for row in plan.remove_candidates_by_difficulty["easy"])
+
+    def test_distribution_only_edit_with_same_total(self):
+        # Total stays 4 but shifts one slot from medium to hard.
+        target = {"easy": 2, "medium": 0, "hard": 2}
+        included_by_difficulty = {"easy": 2, "medium": 1, "hard": 1}
+        included_rows = {
+            "easy": [_row(1, "easy"), _row(2, "easy")],
+            "medium": [_row(3, "medium")],
+            "hard": [_row(4, "hard")],
+        }
+        excluded_rows = {"easy": [], "medium": [], "hard": []}
+        available = {"easy": 0, "medium": 0, "hard": 5}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available,
+            rng=random.Random(1),
+        )
+
+        assert plan.added_by_difficulty["hard"] == 1
+        assert plan.removed_by_difficulty["medium"] == 1
+        assert plan.added_by_difficulty["easy"] == 0
+        assert plan.removed_by_difficulty["easy"] == 0
+
+    def test_shortfall_detection_when_pool_cannot_cover_gap(self):
+        target = {"easy": 5, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 1, "medium": 0, "hard": 0}
+        included_rows = {"easy": [_row(1, "easy")], "medium": [], "hard": []}
+        excluded_rows = {"easy": [_row(10, "easy")], "medium": [], "hard": []}
+        available = {"easy": 1, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available
+        )
+
+        # Needs 4 more; 1 reinclude candidate covers 1, leaving 3 needed;
+        # only 1 available in the pool -> shortfall of 2.
+        assert plan.fresh_needed_by_difficulty["easy"] == 3
+        assert plan.shortfall["easy"] == 2
+        assert plan.has_shortfall
+
+    def test_no_shortfall_when_pool_exactly_covers_gap(self):
+        target = {"easy": 3, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 1, "medium": 0, "hard": 0}
+        included_rows = {"easy": [_row(1, "easy")], "medium": [], "hard": []}
+        excluded_rows = {"easy": [], "medium": [], "hard": []}
+        available = {"easy": 2, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available
+        )
+
+        assert plan.fresh_needed_by_difficulty["easy"] == 2
+        assert not plan.has_shortfall
+
+    def test_no_change_when_target_matches_current(self):
+        target = {"easy": 2, "medium": 0, "hard": 0}
+        included_by_difficulty = {"easy": 2, "medium": 0, "hard": 0}
+        included_rows = {"easy": [_row(1, "easy"), _row(2, "easy")], "medium": [], "hard": []}
+        excluded_rows = {"easy": [], "medium": [], "hard": []}
+        available = {"easy": 0, "medium": 0, "hard": 0}
+
+        plan = _compute_reconciliation_plan(
+            target, included_by_difficulty, excluded_rows, included_rows, available
+        )
+
+        assert plan.added_by_difficulty == {"easy": 0, "medium": 0, "hard": 0}
+        assert plan.removed_by_difficulty == {"easy": 0, "medium": 0, "hard": 0}
+        assert not plan.has_shortfall

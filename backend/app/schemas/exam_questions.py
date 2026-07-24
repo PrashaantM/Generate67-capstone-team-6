@@ -242,6 +242,7 @@ class PoolAvailabilityResponse(BaseModel):
     is_valid: bool
     warnings: list[str]
     errors: list[str]
+    capacity_by_difficulty: dict[str, int] = Field(default_factory=dict)
 
 
 class ExamAutoGenerateResponse(BaseModel):
@@ -252,3 +253,80 @@ class ExamAutoGenerateResponse(BaseModel):
     total_marks: float
     difficulty_breakdown: dict[str, int]
     questions: list[ExamQuestionResponse]
+
+
+def _validate_difficulty_distribution_dict(distribution: dict[str, int]) -> None:
+    allowed_difficulties = {"easy", "medium", "hard"}
+    unknown_difficulties = set(distribution) - allowed_difficulties
+    if unknown_difficulties:
+        raise ValueError(
+            "difficulty_distribution can only include easy, medium, and hard"
+        )
+    if any(count < 0 for count in distribution.values()):
+        raise ValueError("difficulty_distribution values must be non-negative")
+
+
+class ReconcilePreviewRequest(BaseModel):
+    questions_per_exam: int = Field(..., gt=0)
+    difficulty_distribution: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_difficulty_distribution(self):
+        _validate_difficulty_distribution_dict(self.difficulty_distribution)
+        if sum(self.difficulty_distribution.values()) > self.questions_per_exam:
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_per_exam"
+            )
+        return self
+
+
+class ReconcileApplyRequest(BaseModel):
+    number_of_versions: int = Field(default=1, gt=0, le=100)
+    questions_per_exam: int = Field(..., gt=0)
+    shuffle_questions: bool = True
+    shuffle_answers: bool = True
+    shuffle_strategy: Literal["both", "questions", "answers"] | None = None
+    randomization_seed: str | None = Field(
+        default=None, min_length=16, max_length=64,
+        pattern=r"^[0-9a-fA-F]+$",
+    )
+    difficulty_distribution: dict[str, int] = Field(default_factory=dict)
+    reinclude_question_ids: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_difficulty_distribution(self):
+        _validate_difficulty_distribution_dict(self.difficulty_distribution)
+        if sum(self.difficulty_distribution.values()) > self.questions_per_exam:
+            raise ValueError(
+                "difficulty_distribution total cannot exceed questions_per_exam"
+            )
+        return self
+
+
+class ReconcilableQuestionSummary(BaseModel):
+    exam_question_id: int
+    question_id: int
+    difficulty: Literal["easy", "medium", "hard"]
+    marks: float
+    is_mandatory: bool
+    question_text: str | None = None
+
+
+class ReconciliationPreviewResponse(BaseModel):
+    exam_id: int
+    current_questions_per_exam: int
+    target_questions_per_exam: int
+    added_by_difficulty: dict[str, int]
+    removed_by_difficulty: dict[str, int]
+    reincludable_excluded: list[ReconcilableQuestionSummary]
+    shortfall: dict[str, int]
+    has_shortfall: bool
+
+
+class ReconciliationApplyResponse(BaseModel):
+    exam_id: int
+    config: ExamConstructionConfigResponse
+    questions: list[ExamQuestionResponse]
+    removed_mandatory_question_ids: list[int]
+    added_by_difficulty: dict[str, int]
+    removed_by_difficulty: dict[str, int]

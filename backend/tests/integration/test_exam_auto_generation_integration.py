@@ -12,7 +12,10 @@ import pytest_asyncio
 from app.services.exam_auto_generation import (
     InsufficientQuestionsError,
     MissingConstructionConfigError,
+    apply_reconciliation,
     auto_generate_exam_questions,
+    get_pool_capacity,
+    preview_reconciliation,
     select_questions_by_criteria,
     validate_question_pool,
 )
@@ -712,3 +715,372 @@ async def test_auto_generate_rolls_back_when_mutation_fails_mid_transaction(
     )
     assert questions_after == questions_before
     assert marks_after == marks_before
+
+
+def _course_id_for_offering(db_connection, offering_id):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        return cursor.fetchone()[0]
+
+
+def _exam_question_rows(db_connection, exam_id):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT eq.exam_question_id, eq.question_id, q.difficulty, eq.marks,
+                   eq.is_mandatory, eq.is_excluded, eq.question_number
+            FROM exam_question eq
+            JOIN question q ON q.question_id = eq.question_id
+            WHERE eq.exam_id = %s
+            ORDER BY eq.question_number
+            """,
+            (exam_id,),
+        )
+        columns = [desc[0] for desc in cursor.description]
+        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+def _exclude_question(db_connection, exam_id, question_id, *, is_mandatory=False, marks=1.5):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT COALESCE(MAX(question_number), 0) + 1
+            FROM exam_question
+            WHERE exam_id = %s
+            """,
+            (exam_id,),
+        )
+        next_number = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO exam_question
+                (exam_id, question_id, question_number, marks, is_mandatory, is_excluded)
+            VALUES (%s, %s, %s, %s, %s, TRUE)
+            RETURNING exam_question_id
+            """,
+            (exam_id, question_id, next_number, marks, is_mandatory),
+        )
+        exam_question_id = cursor.fetchone()[0]
+    db_connection.commit()
+    return exam_question_id
+
+
+@pytest.mark.asyncio
+class TestReconciliation:
+    async def test_growth_reincludes_then_fills_from_pool(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        # 5 easy questions total in the bank.
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=1,
+            distribution={"easy": 1, "medium": 0, "hard": 0},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+        # Attach one included easy question, plus one excluded easy question
+        # (a reinclude candidate).
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT q.question_id
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+                  AND q.question_id NOT IN (
+                      SELECT question_id FROM exam_question WHERE exam_id = %s
+                  )
+                ORDER BY q.question_id
+                LIMIT 1
+                """,
+                (bank_id, exam_id),
+            )
+            reinclude_question_id = cursor.fetchone()[0]
+        _exclude_question(db_connection, exam_id, reinclude_question_id)
+
+        current_user = {"sub": str(instructor_user)}
+        # Grow easy from 1 -> 4: the excluded row covers 1, the remaining 2
+        # must come fresh from the pool (bank has 5 easy total, 2 attached).
+        result = await apply_reconciliation(
+            async_db,
+            exam_id,
+            4,
+            {"easy": 4, "medium": 0, "hard": 0},
+            [reinclude_question_id],
+            current_user,
+            seed=99,
+        )
+
+        assert result["removed_mandatory_question_ids"] == []
+        rows = _exam_question_rows(db_connection, exam_id)
+        included = [row for row in rows if not row["is_excluded"]]
+        assert len(included) == 4
+        assert all(row["difficulty"] == "easy" for row in included)
+        included_ids = {row["question_id"] for row in included}
+        assert reinclude_question_id in included_ids
+
+    async def test_shrink_can_exclude_a_mandatory_row(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=2,
+            distribution={"easy": 2, "medium": 0, "hard": 0},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT question_id FROM exam_question WHERE exam_id = %s AND is_mandatory = FALSE",
+                (exam_id,),
+            )
+            attached_ids = [row[0] for row in cursor.fetchall()]
+            cursor.execute(
+                "UPDATE exam_question SET is_mandatory = TRUE WHERE exam_id = %s AND question_id = %s",
+                (exam_id, attached_ids[0]),
+            )
+        db_connection.commit()
+
+        current_user = {"sub": str(instructor_user)}
+        # Shrink easy from 2 -> 0: both rows (one mandatory) must go.
+        result = await apply_reconciliation(
+            async_db,
+            exam_id,
+            1,
+            {"easy": 0, "medium": 0, "hard": 0},
+            [],
+            current_user,
+            seed=1,
+        )
+
+        assert attached_ids[0] in result["removed_mandatory_question_ids"]
+        rows = _exam_question_rows(db_connection, exam_id)
+        included = [row for row in rows if not row["is_excluded"]]
+        assert len(included) == 0
+
+    async def test_cap_shortfall_leaves_state_unchanged(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=6,
+            distribution={"easy": 2, "medium": 3, "hard": 1},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+
+        rows_before = _exam_question_rows(db_connection, exam_id)
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT questions_per_exam, difficulty_distribution FROM exam_construction_config WHERE exam_id = %s",
+                (exam_id,),
+            )
+            config_before = cursor.fetchone()
+
+        current_user = {"sub": str(instructor_user)}
+        # Bank only has 5 easy total; asking for 50 easy is infeasible.
+        with pytest.raises(InsufficientQuestionsError):
+            await apply_reconciliation(
+                async_db,
+                exam_id,
+                52,
+                {"easy": 50, "medium": 1, "hard": 1},
+                [],
+                current_user,
+                seed=1,
+            )
+
+        rows_after = _exam_question_rows(db_connection, exam_id)
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT questions_per_exam, difficulty_distribution FROM exam_construction_config WHERE exam_id = %s",
+                (exam_id,),
+            )
+            config_after = cursor.fetchone()
+
+        assert rows_after == rows_before
+        assert config_after == config_before
+
+    async def test_valid_subset_within_capacity_succeeds(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=6,
+            distribution={"easy": 2, "medium": 3, "hard": 1},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+
+        capacity = await get_pool_capacity(async_db, exam_id)
+        assert capacity["easy"] >= 5
+
+        current_user = {"sub": str(instructor_user)}
+        result = await apply_reconciliation(
+            async_db,
+            exam_id,
+            5,
+            {"easy": 5, "medium": 0, "hard": 0},
+            [],
+            current_user,
+            seed=1,
+        )
+
+        rows = _exam_question_rows(db_connection, exam_id)
+        included = [row for row in rows if not row["is_excluded"]]
+        assert len(included) == 5
+        assert all(row["difficulty"] == "easy" for row in included)
+        assert result["new_config"]["questions_per_exam"] == 5
+
+    async def test_renumbering_invariant_holds_after_reconciliation(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=6,
+            distribution={"easy": 2, "medium": 3, "hard": 1},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+
+        current_user = {"sub": str(instructor_user)}
+        await apply_reconciliation(
+            async_db,
+            exam_id,
+            4,
+            {"easy": 1, "medium": 2, "hard": 1},
+            [],
+            current_user,
+            seed=1,
+        )
+
+        rows = _exam_question_rows(db_connection, exam_id)
+        included_numbers = sorted(row["question_number"] for row in rows if not row["is_excluded"])
+        excluded_numbers = [row["question_number"] for row in rows if row["is_excluded"]]
+
+        assert included_numbers == list(range(1, len(included_numbers) + 1))
+        if excluded_numbers:
+            assert min(excluded_numbers) > max(included_numbers)
+
+    async def test_reincluded_rows_keep_prior_marks(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=1,
+            distribution={"easy": 1, "medium": 0, "hard": 0},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT q.question_id
+                FROM question q
+                JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+                  AND q.question_id NOT IN (
+                      SELECT question_id FROM exam_question WHERE exam_id = %s
+                  )
+                ORDER BY q.question_id
+                LIMIT 1
+                """,
+                (bank_id, exam_id),
+            )
+            reinclude_question_id = cursor.fetchone()[0]
+        custom_marks = 4.5
+        _exclude_question(db_connection, exam_id, reinclude_question_id, marks=custom_marks)
+
+        current_user = {"sub": str(instructor_user)}
+        await apply_reconciliation(
+            async_db,
+            exam_id,
+            2,
+            {"easy": 2, "medium": 0, "hard": 0},
+            [reinclude_question_id],
+            current_user,
+            seed=1,
+        )
+
+        rows = _exam_question_rows(db_connection, exam_id)
+        reincluded_row = next(row for row in rows if row["question_id"] == reinclude_question_id)
+        assert not reincluded_row["is_excluded"]
+        assert float(reincluded_row["marks"]) == custom_marks
+
+
+@pytest.mark.asyncio
+async def test_preview_reconciliation_reports_reincludable_and_shortfall(
+    async_db, db_connection, instructor_user, offering_id
+):
+    course_id = _course_id_for_offering(db_connection, offering_id)
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    exam_id = _create_exam_with_config(
+        db_connection,
+        instructor_user,
+        offering_id,
+        questions_per_exam=1,
+        distribution={"easy": 1, "medium": 0, "hard": 0},
+    )
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
+    await auto_generate_exam_questions(async_db, exam_id, seed=1)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT q.question_id
+            FROM question q
+            JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+            WHERE qbq.bank_id = %s AND q.difficulty = 'easy'
+              AND q.question_id NOT IN (
+                  SELECT question_id FROM exam_question WHERE exam_id = %s
+              )
+            ORDER BY q.question_id
+            LIMIT 1
+            """,
+            (bank_id, exam_id),
+        )
+        reinclude_question_id = cursor.fetchone()[0]
+    _exclude_question(db_connection, exam_id, reinclude_question_id)
+
+    # Bank has 5 easy total; asking for 50 makes the shortfall unmistakable.
+    preview = await preview_reconciliation(async_db, exam_id, 50, {"easy": 50, "medium": 0, "hard": 0})
+
+    assert preview["has_shortfall"] is True
+    assert preview["shortfall"]["easy"] > 0
+    reincludable_ids = {row["question_id"] for row in preview["reincludable_excluded"]}
+    assert reinclude_question_id in reincludable_ids
+
+    # Nothing was mutated by the read-only preview.
+    rows = _exam_question_rows(db_connection, exam_id)
+    excluded_rows = [row for row in rows if row["is_excluded"]]
+    assert any(row["question_id"] == reinclude_question_id for row in excluded_rows)
