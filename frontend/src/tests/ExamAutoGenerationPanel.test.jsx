@@ -193,7 +193,10 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
-  it('automatically saves starting defaults and refreshes availability', async () => {
+  it('uses pool capacity as starting defaults when no construction config is saved yet, and persists them on Generate', async () => {
+    // No config saved yet (questions_per_exam 0 / empty distribution is the
+    // GET endpoint's own "nothing saved" sentinel) — defaults must come
+    // from what the linked pools can actually supply, not a hardcoded guess.
     fetchExamConstructionConfig.mockResolvedValueOnce({
       data: {
         exam_id: 5,
@@ -206,29 +209,38 @@ describe('ExamAutoGenerationPanel', () => {
         difficulty_distribution: {},
       },
     })
+    fetchPoolAvailability.mockResolvedValueOnce({
+      data: { ...baseAvailability, capacity_by_difficulty: { easy: 4, medium: 6, hard: 2 } },
+    })
 
     renderPanel()
 
-    expect(await screen.findByText(/Question Availability updates automatically/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Question Availability refreshes the next time/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(12)
+    expect(document.getElementById('distribution-easy')).toHaveValue(4)
+    expect(document.getElementById('distribution-medium')).toHaveValue(6)
+    expect(document.getElementById('distribution-hard')).toHaveValue(2)
+
+    // Nothing is saved automatically in the background anymore — only an
+    // explicit Preview/Generate click persists the configuration.
+    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
         number_of_versions: 1,
-        questions_per_exam: 10,
+        questions_per_exam: 12,
         shuffle_questions: true,
         shuffle_answers: true,
         shuffle_strategy: 'both',
         randomization_seed: null,
-        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+        difficulty_distribution: { easy: 4, medium: 6, hard: 2 },
       })
     })
-
-    expect(await screen.findByRole('heading', { name: 'Question Availability' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Preview selection' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeEnabled()
   })
 
-  it('does not surface a top-level error from the automatic startup check, only from user edits', async () => {
+  it('does not surface a blocking error just from loading a known-invalid availability', async () => {
     const onError = vi.fn()
     fetchPoolAvailability.mockResolvedValue({
       data: { ...baseAvailability, is_valid: false, errors: ['Insufficient questions for difficulty distribution: need 1 more hard'] },
@@ -240,35 +252,35 @@ describe('ExamAutoGenerationPanel', () => {
     expect(onError).not.toHaveBeenCalledWith(
       'Fix the shortage shown in Question Availability before continuing.'
     )
-
-    fireEvent.change(document.getElementById('distribution-easy'), {
-      target: { value: '2' },
-    })
-    fireEvent.change(document.getElementById('distribution-medium'), {
-      target: { value: '6' },
-    })
-
-    await waitFor(() => {
-      expect(onError).toHaveBeenCalledWith(
-        'Fix the shortage shown in Question Availability before continuing.'
-      )
-    })
+    // A known-invalid availability (as opposed to one that just hasn't been
+    // re-checked yet after an edit) does disable the buttons directly.
+    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Preview selection' })).toBeDisabled()
   })
 
-  it('disables generation while edits are invalid and enables it after automatic refresh', async () => {
+  it('does not block Preview/Generate just because an edit has not been re-checked yet', async () => {
     renderPanel()
 
     const generateButton = await screen.findByRole('button', { name: 'Generate exam draft' })
     expect(generateButton).toBeEnabled()
 
+    // Editing only "easy" temporarily makes the distribution not add up to
+    // questions_per_exam — that (not the now-removed debounce) is what
+    // disables the button here.
     fireEvent.change(document.getElementById('distribution-easy'), {
       target: { value: '2' },
     })
     expect(generateButton).toBeDisabled()
 
+    // Once the counts add back up, the button re-enables immediately —
+    // there's no more background re-check to wait for.
     fireEvent.change(document.getElementById('distribution-medium'), {
       target: { value: '6' },
     })
+    expect(generateButton).toBeEnabled()
+    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(generateButton)
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
@@ -280,7 +292,6 @@ describe('ExamAutoGenerationPanel', () => {
         randomization_seed: '0123456789abcdef',
         difficulty_distribution: { easy: 2, medium: 6, hard: 2 },
       })
-      expect(generateButton).toBeEnabled()
     })
   })
 

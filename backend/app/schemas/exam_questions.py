@@ -302,6 +302,13 @@ class ReconcileApplyRequest(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def normalize_shuffle_strategy(self):
+        if self.shuffle_strategy is not None:
+            self.shuffle_questions = self.shuffle_strategy in {"both", "questions"}
+            self.shuffle_answers = self.shuffle_strategy in {"both", "answers"}
+        return self
+
 
 class ReconcilableQuestionSummary(BaseModel):
     exam_question_id: int

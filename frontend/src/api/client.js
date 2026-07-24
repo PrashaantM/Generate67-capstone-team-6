@@ -264,6 +264,14 @@ export function patchExamConstructionConfig(examId, payload) {
   return client.patch(`/exams/${examId}/construction-config`, payload)
 }
 
+export function fetchReconciliationPreview(examId, payload) {
+  return client.post(`/exams/${examId}/questions/reconcile-preview`, payload)
+}
+
+export function applyReconciliation(examId, payload) {
+  return client.post(`/exams/${examId}/questions/reconcile-apply`, payload)
+}
+
 export function generateExamRandomizationSeed(examId) {
   return client.post(`/exams/${examId}/construction-config/random-seed`)
 }

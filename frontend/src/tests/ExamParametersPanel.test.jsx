@@ -3,22 +3,28 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
+  applyReconciliation: vi.fn(),
   createExamPreset: vi.fn(),
   deleteExamPreset: vi.fn(),
   fetchExamConstructionConfig: vi.fn(),
   fetchExamParameterHistory: vi.fn(),
   fetchExamPresets: vi.fn(),
+  fetchPoolAvailability: vi.fn(),
+  fetchReconciliationPreview: vi.fn(),
   generateExamRandomizationSeed: vi.fn(),
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
   patchExamConstructionConfig: vi.fn(),
 }))
 
 import {
+  applyReconciliation,
   createExamPreset,
   deleteExamPreset,
   fetchExamConstructionConfig,
   fetchExamParameterHistory,
   fetchExamPresets,
+  fetchPoolAvailability,
+  fetchReconciliationPreview,
   patchExamConstructionConfig,
 } from '../api/client'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
@@ -43,6 +49,23 @@ beforeEach(() => {
   fetchExamParameterHistory.mockResolvedValue({ data: [] })
   fetchExamPresets.mockResolvedValue({ data: [] })
   patchExamConstructionConfig.mockResolvedValue({ data: BASE_CONFIG })
+  // Generous capacity by default so cap validation never blocks the
+  // existing 10 / 3-5-2 fixtures used throughout this file.
+  fetchPoolAvailability.mockResolvedValue({
+    data: { capacity_by_difficulty: { easy: 50, medium: 50, hard: 50 } },
+  })
+  fetchReconciliationPreview.mockResolvedValue({
+    data: {
+      added_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      reincludable_excluded: [],
+      shortfall: { easy: 0, medium: 0, hard: 0 },
+      has_shortfall: false,
+    },
+  })
+  applyReconciliation.mockResolvedValue({
+    data: { config: BASE_CONFIG, questions: [], removed_mandatory_question_ids: [] },
+  })
 })
 
 async function openEditing () {
@@ -400,6 +423,183 @@ describe('ExamParametersPanel Save Preset', () => {
   })
 })
 
+function makeAttachedQuestion (id, difficulty, opts = {}) {
+  return {
+    exam_question_id: id,
+    question_id: id,
+    question_number: id,
+    marks: 1,
+    is_mandatory: false,
+    is_excluded: false,
+    difficulty,
+    ...opts,
+  }
+}
+
+describe('ExamParametersPanel bank-aware capacity', () => {
+  it('derives starting defaults from capacity_by_difficulty instead of a hardcoded 10 when nothing is saved yet', async () => {
+    fetchExamConstructionConfig.mockResolvedValue({
+      data: {
+        exam_id: 5,
+        number_of_versions: 1,
+        questions_per_exam: 0,
+        shuffle_strategy: 'both',
+        randomization_seed: null,
+        difficulty_distribution: {},
+      },
+    })
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 4, medium: 6, hard: 2 } },
+    })
+
+    renderPanel()
+
+    expect(await screen.findByText('easy 4 · medium 6 · hard 2')).toBeInTheDocument()
+    expect(screen.getByText('12')).toBeInTheDocument()
+  })
+
+  it('defaults to all-zero (not 10 / 3-5-2) when no pools are linked yet', async () => {
+    fetchExamConstructionConfig.mockResolvedValue({
+      data: {
+        exam_id: 5,
+        number_of_versions: 1,
+        questions_per_exam: 0,
+        shuffle_strategy: 'both',
+        randomization_seed: null,
+        difficulty_distribution: {},
+      },
+    })
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 0, medium: 0, hard: 0 } },
+    })
+
+    renderPanel()
+
+    expect(await screen.findByText('easy 0 · medium 0 · hard 0')).toBeInTheDocument()
+    expect(screen.getByText('0')).toBeInTheDocument()
+  })
+
+  it('blocks Save with the cap message when a difficulty count exceeds capacity', async () => {
+    fetchPoolAvailability.mockResolvedValue({
+      data: { capacity_by_difficulty: { easy: 2, medium: 50, hard: 50 } },
+    })
+
+    await openEditing()
+
+    expect(await screen.findByText('Only 2 easy questions available across linked banks.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+  })
+})
+
+describe('ExamParametersPanel stat cards reflect attached questions', () => {
+  it('updates the stat cards when attachedQuestions changes, without a new backend call', async () => {
+    const { rerender } = renderPanel({ attachedQuestions: [] })
+    await screen.findByRole('button', { name: 'Edit Parameters' })
+    expect(screen.getByText('easy 3 · medium 5 · hard 2')).toBeInTheDocument()
+
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'),
+      makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium', { is_excluded: true }),
+    ]
+    const fetchCallsBefore = fetchExamConstructionConfig.mock.calls.length
+
+    rerender(
+      <ExamParametersPanel examId="5" examStatus="draft" attachedQuestions={attachedQuestions} />
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('easy 2 · medium 0 · hard 0')).toBeInTheDocument()
+    })
+    expect(screen.getByText('2')).toBeInTheDocument()
+    expect(fetchExamConstructionConfig.mock.calls.length).toBe(fetchCallsBefore)
+  })
+})
+
+describe('ExamParametersPanel reconciliation on Save', () => {
+  it('previews then applies reconciliation when attached questions differ from the new target', async () => {
+    const attachedQuestions = [
+      makeAttachedQuestion(1, 'easy'),
+      makeAttachedQuestion(2, 'easy'),
+      makeAttachedQuestion(3, 'medium'),
+    ]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    await waitFor(() => {
+      expect(fetchReconciliationPreview).toHaveBeenCalledWith('5', {
+        questions_per_exam: 10,
+        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+      })
+    })
+    await waitFor(() => expect(applyReconciliation).toHaveBeenCalled())
+    expect(patchExamConstructionConfig).not.toHaveBeenCalled()
+  })
+
+  it('skips reconciliation and saves directly when nothing is attached yet', async () => {
+    await openEditing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
+    expect(fetchReconciliationPreview).not.toHaveBeenCalled()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+  })
+
+  it('blocks save and shows the shared shortage guidance text when the preview reports a shortfall', async () => {
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 2, medium: 0, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [],
+        shortfall: { easy: 2, medium: 0, hard: 0 },
+        has_shortfall: true,
+      },
+    })
+    const attachedQuestions = [makeAttachedQuestion(1, 'easy')]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    expect(await screen.findByText(/Not enough questions: need 2 more easy/i)).toBeInTheDocument()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+  })
+
+  it('opens the reinclude modal when growth can be partly covered by previously excluded questions', async () => {
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 2, medium: 0, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [
+          { exam_question_id: 9, question_id: 9, difficulty: 'easy', marks: 1, is_mandatory: false, question_text: 'Old Excluded Question' },
+        ],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+      },
+    })
+    const attachedQuestions = [makeAttachedQuestion(1, 'easy')]
+    renderPanel({ attachedQuestions })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+
+    expect(await screen.findByRole('heading', { name: 'Re-include previously excluded questions?' })).toBeInTheDocument()
+    expect(screen.getByText(/Old Excluded Question/)).toBeInTheDocument()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => {
+      expect(applyReconciliation).toHaveBeenCalledWith('5', expect.objectContaining({
+        reinclude_question_ids: [9],
+      }))
+    })
+  })
+})
+
 describe('ExamParametersPanel stale draft handling', () => {
   it('does not restore edit mode from a stale sessionStorage draft once the exam is no longer a draft', async () => {
     const { unmount } = renderPanel({ examStatus: 'draft' })
@@ -409,6 +609,10 @@ describe('ExamParametersPanel stale draft handling', () => {
 
     renderPanel({ examStatus: 'finalized' })
     await screen.findByText('Finalized exams cannot edit parameters or generate seeds.')
-    expect(screen.queryByLabelText('easy')).not.toBeInTheDocument()
+    // The editable form stays mounted (toggled via the `hidden` attribute
+    // rather than an unmount) so switching between view/edit mode never
+    // re-renders the whole panel — see ExamParametersPanel's `editing`
+    // sections. It must still be genuinely inaccessible, just not absent.
+    expect(screen.getByLabelText('easy')).not.toBeVisible()
   })
 })

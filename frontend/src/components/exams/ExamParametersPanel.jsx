@@ -1,16 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  applyReconciliation,
   createExamPreset,
   deleteExamPreset,
   fetchExamConstructionConfig,
   fetchExamParameterHistory,
   fetchExamPresets,
+  fetchPoolAvailability,
+  fetchReconciliationPreview,
   generateExamRandomizationSeed,
   getBackendErrorMessage,
   patchExamConstructionConfig,
 } from '../../api/client'
+import {
+  getAvailabilityErrorGuidance,
+  hasSavedConstructionConfig,
+  isIncludedQuestion,
+  shortfallToErrorMessage,
+} from './autoGenerationUtils'
 import InfoTooltip from '../common/InfoTooltip'
 import PopoverCard from '../common/PopoverCard'
+import ReincludeQuestionsModal from './ReincludeQuestionsModal'
 import styles from './ExamParametersPanel.module.css'
 
 const PARAM_EXPLANATIONS = {
@@ -21,12 +31,16 @@ const PARAM_EXPLANATIONS = {
   seed: 'A fixed value that makes the shuffle reproducible — generating with the same seed again produces identical versions. Leave unset for a fresh random shuffle.',
 }
 
+// Used before the real config/capacity has loaded, and as the fallback when
+// no pools are linked yet — all-zero rather than a hardcoded guess, since a
+// nonzero placeholder here would misrepresent what the linked banks can
+// actually supply.
 const DEFAULTS = {
   number_of_versions: 1,
-  questions_per_exam: 10,
+  questions_per_exam: 0,
   shuffle_strategy: 'both',
   randomization_seed: null,
-  difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+  difficulty_distribution: { easy: 0, medium: 0, hard: 0 },
 }
 
 // Used for "Clear All" — every field starts blank so the instructor fills
@@ -181,7 +195,7 @@ function formatPresetSummary (configuration) {
   return parts.length ? parts.join(' · ') : 'Blank template'
 }
 
-export default function ExamParametersPanel({ examId, examStatus }) {
+export default function ExamParametersPanel({ examId, examStatus, attachedQuestions = [], onReconciled = () => {} }) {
   const [config, setConfig] = useState(DEFAULTS)
   const [draft, setDraft] = useState(DEFAULTS)
   const [history, setHistory] = useState([])
@@ -199,6 +213,16 @@ export default function ExamParametersPanel({ examId, examStatus }) {
   const [presetsPopoverOpen, setPresetsPopoverOpen] = useState(false)
   const [loadPresetOpen, setLoadPresetOpen] = useState(false)
   const [previewPresetId, setPreviewPresetId] = useState(null)
+  // Bank-aware cap: mandatory questions already on the exam plus whatever
+  // else the linked pools can still supply, per difficulty. Both the
+  // starting defaults (when nothing is saved yet) and Save's cap validation
+  // are derived from this same number so they can never disagree.
+  const [capacity, setCapacity] = useState({ easy: 0, medium: 0, hard: 0 })
+  const [noPoolsLinked, setNoPoolsLinked] = useState(false)
+  const [reconcileModalOpen, setReconcileModalOpen] = useState(false)
+  const [reconcileCandidates, setReconcileCandidates] = useState([])
+  const [pendingConfigPayload, setPendingConfigPayload] = useState(null)
+  const [reconciling, setReconciling] = useState(false)
   const fileRef = useRef(null)
   const viewPresetsButtonRef = useRef(null)
   const loadPresetButtonRef = useRef(null)
@@ -207,15 +231,42 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     setBusy(true)
     setLoadError('')
     try {
-      const [configResponse, historyResponse, presetsResponse] = await Promise.all([
+      const [configResponse, historyResponse, presetsResponse, availabilityResponse] = await Promise.all([
         fetchExamConstructionConfig(examId),
         fetchExamParameterHistory(examId),
         fetchExamPresets(),
+        fetchPoolAvailability(examId),
       ])
-      const next = { ...DEFAULTS, ...configResponse.data, difficulty_distribution: {
-        ...DEFAULTS.difficulty_distribution,
-        ...(configResponse.data.difficulty_distribution || {}),
-      } }
+
+      const rawCapacity = availabilityResponse.data.capacity_by_difficulty || {}
+      const capacityValues = {
+        easy: Number(rawCapacity.easy) || 0,
+        medium: Number(rawCapacity.medium) || 0,
+        hard: Number(rawCapacity.hard) || 0,
+      }
+      setCapacity(capacityValues)
+
+      const savedConfig = configResponse.data
+      const hasSavedConfig = hasSavedConstructionConfig(savedConfig)
+      const baseDefaults = hasSavedConfig
+        ? DEFAULTS
+        : {
+            ...DEFAULTS,
+            questions_per_exam: capacityValues.easy + capacityValues.medium + capacityValues.hard,
+            difficulty_distribution: { ...capacityValues },
+          }
+      setNoPoolsLinked(!hasSavedConfig && capacityValues.easy + capacityValues.medium + capacityValues.hard === 0)
+
+      // When nothing is saved yet, `savedConfig` is just the GET endpoint's
+      // own zero/empty sentinel — merging it in would overwrite the
+      // capacity-derived defaults right back to 0. Only spread it in once
+      // it actually carries the instructor's real saved values.
+      const next = hasSavedConfig
+        ? { ...baseDefaults, ...savedConfig, difficulty_distribution: {
+            ...baseDefaults.difficulty_distribution,
+            ...(savedConfig.difficulty_distribution || {}),
+          } }
+        : baseDefaults
       setConfig(next)
 
       const storedDraft = readStoredDraft(examId)
@@ -292,12 +343,40 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     [draft.difficulty_distribution]
   )
   const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
+  // The first difficulty level (in display order) whose requested count
+  // exceeds what the linked banks can actually supply, so Save can be
+  // blocked with the exact same number instructors would see if they tried
+  // anyway — this is the single source of truth (get_pool_capacity on the
+  // backend) for the default shown, the cap enforced here, and the
+  // reconciliation shortfall math, so those three can never disagree.
+  const capViolation = DIFFICULTY_LEVELS
+    .map((level) => ({ level, requested: Number(draft.difficulty_distribution[level] || 0), cap: capacity[level] ?? 0 }))
+    .find(({ requested, cap }) => requested > cap)
   const validationError = requiredFieldsBlank
     ? 'Versions and Questions per exam are required.'
     : distributionTotal !== Number(draft.questions_per_exam)
       ? `Difficulty distribution totals ${distributionTotal}; expected ${draft.questions_per_exam}.`
-      : null
+      : capViolation
+        ? `Only ${capViolation.cap} ${capViolation.level} questions available across linked banks.`
+        : null
   const finalized = examStatus !== 'draft'
+
+  // Stat cards (view mode) reflect the actual included-question count/split
+  // rather than the last-saved target, so Save Draft in the question list
+  // retroactively updates the cards without a dedicated backend call — the
+  // same idea as the existing total-marks sync. Falls back to the saved
+  // config's own numbers until questions are actually attached.
+  const attachedStats = useMemo(() => {
+    const included = (attachedQuestions || []).filter(isIncludedQuestion)
+    const breakdown = { easy: 0, medium: 0, hard: 0 }
+    included.forEach((question) => {
+      if (breakdown[question.difficulty] !== undefined) breakdown[question.difficulty] += 1
+    })
+    return { total: included.length, breakdown }
+  }, [attachedQuestions])
+  const hasAttachedQuestions = (attachedQuestions || []).length > 0
+  const displayQuestionsPerExam = hasAttachedQuestions ? attachedStats.total : config.questions_per_exam
+  const displayDistribution = hasAttachedQuestions ? attachedStats.breakdown : config.difficulty_distribution
 
   function update(field, value) {
     setDraft((current) => ({ ...current, [field]: value }))
@@ -428,16 +507,133 @@ export default function ExamParametersPanel({ examId, examStatus }) {
     return Math.round((percent / 100) * total)
   }
 
+  // Once questions are attached, "Save Preset" may need to reconcile the
+  // actual attached-question set to the new target (add/remove questions)
+  // instead of just rewriting the config row — this decides whether that's
+  // necessary for the given payload.
+  function reconciliationTargetDiffers(payload) {
+    const included = (attachedQuestions || []).filter(isIncludedQuestion)
+    if (Number(payload.questions_per_exam) !== included.length) return true
+    const currentBreakdown = { easy: 0, medium: 0, hard: 0 }
+    included.forEach((question) => {
+      if (currentBreakdown[question.difficulty] !== undefined) currentBreakdown[question.difficulty] += 1
+    })
+    return DIFFICULTY_LEVELS.some(
+      (level) => Number(payload.difficulty_distribution[level] || 0) !== currentBreakdown[level]
+    )
+  }
+
+  // Shared by both save paths below — runs only after the exam-level save
+  // has actually succeeded, and its own failure is reported without
+  // implying the (already-successful) save failed.
+  async function maybeCreatePreset(payload) {
+    const presetName = window.prompt('Also save these parameters as a reusable preset? Enter a name, or leave blank to skip.')
+    if (!presetName?.trim()) return
+    try {
+      await createExamPreset({ name: presetName.trim(), configuration: payload })
+      // Refresh only the preset list — createExamPreset already succeeded,
+      // so a hiccup in this follow-up fetch must not blame the save itself.
+      await loadPresets()
+      setMessage('Parameters saved and preset created.')
+    } catch (err) {
+      setMessage('')
+      setError(getBackendErrorMessage(err, 'Parameters saved, but the preset could not be created.'))
+    }
+  }
+
+  async function finalizeReconciliation(payload, reincludeQuestionIds) {
+    setReconciling(true)
+    setSaving(true)
+    setError('')
+    try {
+      const response = await applyReconciliation(examId, {
+        ...payload,
+        questions_per_exam: Number(payload.questions_per_exam),
+        reinclude_question_ids: reincludeQuestionIds,
+      })
+      const newConfig = response.data.config
+      setConfig(newConfig)
+      applyDraft(newConfig)
+      setEditing(false)
+      setReconcileModalOpen(false)
+      setPendingConfigPayload(null)
+      setReconcileCandidates([])
+      const removedMandatoryCount = response.data.removed_mandatory_question_ids?.length || 0
+      setMessage(
+        removedMandatoryCount > 0
+          ? `Parameters saved and questions reconciled. ${removedMandatoryCount} mandatory question${removedMandatoryCount === 1 ? '' : 's'} removed to fit the new target.`
+          : 'Parameters saved and questions reconciled.'
+      )
+      await loadHistory()
+      onReconciled(response.data)
+      setSaving(false)
+      setReconciling(false)
+      await maybeCreatePreset(payload)
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to save exam parameters.'))
+      setSaving(false)
+      setReconciling(false)
+    }
+  }
+
+  async function startReconciliation(payload) {
+    setSaving(true)
+    setError('')
+    try {
+      const previewResponse = await fetchReconciliationPreview(examId, {
+        questions_per_exam: Number(payload.questions_per_exam),
+        difficulty_distribution: payload.difficulty_distribution,
+      })
+      const preview = previewResponse.data
+      if (preview.has_shortfall) {
+        setError(getAvailabilityErrorGuidance(shortfallToErrorMessage(preview.shortfall)))
+        setSaving(false)
+        return
+      }
+      if (preview.reincludable_excluded?.length > 0) {
+        setPendingConfigPayload(payload)
+        setReconcileCandidates(preview.reincludable_excluded)
+        setReconcileModalOpen(true)
+        setSaving(false)
+        return
+      }
+      await finalizeReconciliation(payload, [])
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Unable to preview parameter changes.'))
+      setSaving(false)
+    }
+  }
+
+  function handleReincludeConfirm(selectedIds) {
+    if (!pendingConfigPayload) return
+    finalizeReconciliation(pendingConfigPayload, selectedIds)
+  }
+
+  function handleReincludeCancel() {
+    setReconcileModalOpen(false)
+    setPendingConfigPayload(null)
+    setReconcileCandidates([])
+  }
+
   // "Save Preset" both commits the draft to the exam (the old "Confirm and
   // Save") and, if the instructor names one, saves those same values as a
   // reusable preset (the old "Save as Preset") — one click instead of two
-  // separately-labeled but usually-paired actions. The preset half runs
-  // only after the exam save has actually succeeded, and its own failure
-  // is reported without implying the (already-successful) exam save failed.
+  // separately-labeled but usually-paired actions. Once questions are
+  // attached and the new target actually differs from what's currently
+  // included, the save goes through reconciliation (preview -> maybe
+  // confirm re-includes -> apply) instead of a plain config rewrite, so the
+  // attached-question set never silently drifts out of sync with the saved
+  // target.
   async function saveAndPreset() {
     if (validationError || finalized) return
     if (!window.confirm('Save these parameter changes? Existing variants may need regeneration.')) return
     const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+
+    if ((attachedQuestions || []).length > 0 && reconciliationTargetDiffers(payload)) {
+      await startReconciliation(payload)
+      return
+    }
+
     setSaving(true)
     setError('')
     try {
@@ -453,19 +649,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       return
     }
     setSaving(false)
-
-    const presetName = window.prompt('Also save these parameters as a reusable preset? Enter a name, or leave blank to skip.')
-    if (!presetName?.trim()) return
-    try {
-      await createExamPreset({ name: presetName.trim(), configuration: payload })
-      // Refresh only the preset list — createExamPreset already succeeded,
-      // so a hiccup in this follow-up fetch must not blame the save itself.
-      await loadPresets()
-      setMessage('Parameters saved and preset created.')
-    } catch (err) {
-      setMessage('')
-      setError(getBackendErrorMessage(err, 'Parameters saved, but the preset could not be created.'))
-    }
+    await maybeCreatePreset(payload)
   }
 
   async function generateSeed() {
@@ -624,7 +808,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           </div>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} /></span>
-            <strong className={styles.statValue}>{config.questions_per_exam}</strong>
+            <strong className={styles.statValue}>{displayQuestionsPerExam}</strong>
           </div>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Shuffle strategy<InfoTooltip text={PARAM_EXPLANATIONS.shuffle} /></span>
@@ -633,7 +817,7 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} /></span>
             <strong className={styles.statValue}>
-              {Object.entries(config.difficulty_distribution || {}).map(([key, value]) => `${key} ${value}`).join(' · ')}
+              {Object.entries(displayDistribution || {}).map(([key, value]) => `${key} ${value}`).join(' · ')}
             </strong>
           </div>
           <div className={styles.statCard}>
@@ -643,6 +827,12 @@ export default function ExamParametersPanel({ examId, examStatus }) {
         </div>
 
       <div className={editing ? `${styles.form} ${styles.formAccent}` : styles.hidden} hidden={!editing}>
+          {noPoolsLinked && (
+            <p className={styles.warning}>
+              No question bank is linked to this exam yet, so there's nothing to base a default on
+              — link a bank first, or fill in these fields yourself.
+            </p>
+          )}
           <div className={styles.paramGrid}>
             <div className={styles.quadrant}>
               <h3 className={styles.quadrantTitle}>Versions &amp; Questions</h3>
@@ -880,6 +1070,14 @@ export default function ExamParametersPanel({ examId, examStatus }) {
           )}
         </div>
       </PopoverCard>
+
+      <ReincludeQuestionsModal
+        open={reconcileModalOpen}
+        candidates={reconcileCandidates}
+        busy={reconciling}
+        onClose={handleReincludeCancel}
+        onConfirm={handleReincludeConfirm}
+      />
     </section>
   )
 }

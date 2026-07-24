@@ -996,33 +996,39 @@ async def apply_reconciliation(
         )
         next_number = int(max_number_row["max_num"]) + 1
 
-        inserted_ids: list[int] = []
-        offset = 0
+        to_insert: list[tuple[str, dict[str, Any]]] = []
         for level in DIFFICULTY_LEVELS:
             needed = plan.fresh_needed_by_difficulty[level]
             if needed <= 0:
                 continue
             pool = available_grouped.get(level, [])
             sampled = rng.sample(pool, needed)
+            to_insert.extend((level, row) for row in sampled)
+
+        inserted_ids: list[int] = []
+        # `offset` advances every iteration (not just on a successful
+        # insert) so two inserts in the same batch can never be attempted
+        # with the same question_number, even in the (normally unreachable,
+        # since candidates are already filtered against everything attached)
+        # case where an ON CONFLICT DO NOTHING skip occurs.
+        for offset, (level, row) in enumerate(to_insert):
             marks = calculate_marks_by_difficulty(level)
-            for row in sampled:
-                inserted = await db.fetchrow(
-                    """
-                    INSERT INTO exam_question (
-                        exam_id, question_id, question_number, marks, is_mandatory
-                    )
-                    VALUES ($1, $2, $3, $4, FALSE)
-                    ON CONFLICT (exam_id, question_id) DO NOTHING
-                    RETURNING question_id
-                    """,
-                    exam_id,
-                    row["question_id"],
-                    next_number + offset,
-                    marks,
+            inserted = await db.fetchrow(
+                """
+                INSERT INTO exam_question (
+                    exam_id, question_id, question_number, marks, is_mandatory
                 )
-                if inserted is not None:
-                    inserted_ids.append(int(inserted["question_id"]))
-                    offset += 1
+                VALUES ($1, $2, $3, $4, FALSE)
+                ON CONFLICT (exam_id, question_id) DO NOTHING
+                RETURNING question_id
+                """,
+                exam_id,
+                row["question_id"],
+                next_number + offset,
+                marks,
+            )
+            if inserted is not None:
+                inserted_ids.append(int(inserted["question_id"]))
 
         if inserted_ids:
             await update_question_usage(db, inserted_ids, exam_id)
