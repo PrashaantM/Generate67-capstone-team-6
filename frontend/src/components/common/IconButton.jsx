@@ -11,6 +11,8 @@ const ICONS = {
   remove: 'M4 6h12M8 6V4a1 1 0 011-1h2a1 1 0 011 1v2m4 0l-.7 10.1a1 1 0 01-1 .9H6.7a1 1 0 01-1-.9L5 6h10z',
   edit: 'M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z M11.5 5.5l3 3',
   export: 'M10 12V3m0 9l-3-3m3 3l3-3M4 14v2a2 2 0 002 2h8a2 2 0 002-2v-2',
+  exclude: 'M10 2a8 8 0 100 16 8 8 0 000-16z M6.5 10h7',
+  include: 'M10 2a8 8 0 100 16 8 8 0 000-16z M10 6.5v7 M6.5 10h7',
 }
 
 export default function IconButton ({

@@ -20,6 +20,7 @@ import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import ExamQuestionSelectionPanel from '../components/exams/ExamQuestionSelectionPanel'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import FinalizeExamModal from '../components/exams/FinalizeExamModal'
+import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './ExamDetailPage.module.css'
 
@@ -41,10 +42,20 @@ function getTomorrowDateString () {
   return formatDateInputValue(tomorrow)
 }
 
+// Finalization requires included (non-excluded) questions to form a gapless
+// 1..N sequence. Numbering everything by raw array position would let an
+// excluded question anywhere but the end "use up" a number and leave a gap
+// in that sequence, so included questions are numbered first and excluded
+// questions are pushed after them — order within each group is preserved.
 function renumberQuestions (questions) {
-  return questions.map((question, index) => ({
+  const included = questions.filter(isIncludedQuestion)
+  const excluded = questions.filter(question => !isIncludedQuestion(question))
+  const numberById = new Map(
+    [...included, ...excluded].map((question, index) => [question.exam_question_id, index + 1])
+  )
+  return questions.map(question => ({
     ...question,
-    question_number: index + 1,
+    question_number: numberById.get(question.exam_question_id),
   }))
 }
 
@@ -167,7 +178,9 @@ export default function ExamDetailPage () {
   }, [totalMarksJustSynced])
 
   const totalMarks = useMemo(
-    () => attachedQuestions.reduce((total, question) => total + Number(question.marks || 0), 0),
+    () => attachedQuestions
+      .filter(isIncludedQuestion)
+      .reduce((total, question) => total + Number(question.marks || 0), 0),
     [attachedQuestions]
   )
 
@@ -186,11 +199,12 @@ export default function ExamDetailPage () {
   }, [totalMarks, targetTotalMarks, totalMarksSyncError])
 
   const finalizationRequirements = useMemo(() => {
-    const hasQuestions = attachedQuestions.length > 0
-    const hasValidQuestions = hasQuestions && attachedQuestions.every(
+    const includedQuestions = attachedQuestions.filter(isIncludedQuestion)
+    const hasQuestions = includedQuestions.length > 0
+    const hasValidQuestions = hasQuestions && includedQuestions.every(
       question => question.status === 'active' && Number(question.marks) > 0
     )
-    const hasCompleteOrder = hasQuestions && attachedQuestions.every(
+    const hasCompleteOrder = hasQuestions && includedQuestions.every(
       (question, index) => Number(question.question_number) === index + 1
     )
     const hasMatchingTotalMarks = hasQuestions && Math.abs(totalMarks - targetTotalMarks) < 0.005
@@ -313,7 +327,9 @@ export default function ExamDetailPage () {
   // reconcile a stuck mismatch.
   async function syncTotalMarksToQuestions (nextQuestions) {
     if (!isDraft) return
-    const nextTotal = nextQuestions.reduce((total, question) => total + Number(question.marks || 0), 0)
+    const nextTotal = nextQuestions
+      .filter(isIncludedQuestion)
+      .reduce((total, question) => total + Number(question.marks || 0), 0)
     if (Math.abs(nextTotal - Number(exam.total_marks || 0)) < 0.005) {
       setTotalMarksSyncError('')
       return
@@ -464,6 +480,18 @@ export default function ExamDetailPage () {
     setSuccess('')
   }
 
+  function updateLocalExcluded (examQuestionId, isExcluded) {
+    // is_mandatory is left untouched here: the mandatory checkbox is hidden
+    // while a question is excluded and every mandatory-aware query already
+    // filters on is_excluded, so there's no need to clear it — doing so
+    // would silently lose a question's mandatory status if it's re-included.
+    setAttachedQuestions(current => current.map(question => question.exam_question_id === examQuestionId
+      ? { ...question, is_excluded: isExcluded }
+      : question))
+    setDraftDirty(true)
+    setSuccess('')
+  }
+
   function handleReorderWithinBank (nextIdsForBank, bankId) {
     setAttachedQuestions(current => {
       const bankItemsById = new Map(current.map(question => [question.exam_question_id, question]))
@@ -510,6 +538,7 @@ export default function ExamDetailPage () {
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
             is_mandatory: Boolean(question.is_mandatory),
+            is_excluded: Boolean(question.is_excluded),
           })
         )
       )
@@ -688,6 +717,7 @@ export default function ExamDetailPage () {
           onRemoveQuestion={handleRemoveQuestion}
           onUpdateMarks={updateLocalMarks}
           onUpdateMandatory={updateLocalMandatory}
+          onUpdateExcluded={updateLocalExcluded}
           onReorderWithinBank={handleReorderWithinBank}
           onSaveDraft={handleSaveDraft}
           onOpenFinalizePreview={handleOpenFinalizePreview}
@@ -705,7 +735,7 @@ export default function ExamDetailPage () {
       {showFinalizePreview && (
         <FinalizeExamModal
           open={showFinalizePreview}
-          attachedQuestions={attachedQuestions}
+          attachedQuestions={attachedQuestions.filter(isIncludedQuestion)}
           totalMarks={totalMarks}
           targetTotalMarks={targetTotalMarks}
           finalizeAcknowledged={finalizeAcknowledged}

@@ -118,6 +118,22 @@ const SECOND_ATTACHED_QUESTION = {
   answer_options: ['A', 'B'],
 }
 
+const THIRD_ATTACHED_QUESTION = {
+  exam_question_id: 902,
+  exam_id: 5,
+  question_id: 13,
+  question_number: 3,
+  marks: 1,
+  is_mandatory: false,
+  question_text: 'Third attached question',
+  difficulty: 'hard',
+  topic: 'sorting',
+  bank_id: 1,
+  bank_name: 'Question1',
+  status: 'active',
+  answer_options: ['A', 'B'],
+}
+
 const AVAILABLE_QUESTION = {
   question_id: 11,
   bank_id: 1,
@@ -314,9 +330,41 @@ describe('ExamDetailPage', () => {
       expect(updateExamQuestion).toHaveBeenCalledWith('5', 900, {
         marks: 5,
         is_mandatory: false,
+        is_excluded: false,
       })
     })
     expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+  })
+
+  it('keeps included questions numbered contiguously from 1 when a middle question is excluded', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    await screen.findByText('Second attached question')
+    await screen.findByText('Third attached question')
+
+    const middleRow = screen.getByText('Second attached question').closest('tr')
+    fireEvent.click(within(middleRow).getByRole('button', { name: 'Exclude this question' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+    await waitFor(() => {
+      expect(reorderExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [
+          { exam_question_id: 900, question_number: 1 },
+          { exam_question_id: 901, question_number: 3 },
+          { exam_question_id: 902, question_number: 2 },
+        ],
+      })
+    })
+    expect(updateExamQuestion).toHaveBeenCalledWith('5', 901, {
+      marks: 1,
+      is_mandatory: false,
+      is_excluded: true,
+    })
   })
 
   it('shows the question bank picker and lists its attached and available questions', async () => {

@@ -96,6 +96,7 @@ _VARIANT_DETAIL_ROWS_SELECT = """
     JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
     JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
     WHERE vq.variant_id = $1
+      AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
 """
 
@@ -115,6 +116,7 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
     LEFT JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
     LEFT JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
     WHERE vq.variant_id = $1
+      AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
 """
 
@@ -394,6 +396,7 @@ async def _validate_exam_ready_for_finalization(
         FROM exam_question eq
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
+          AND eq.is_excluded = FALSE
         """,
         exam_id,
     )
@@ -479,6 +482,7 @@ async def list_exams(
             c.status AS course_status,
             co.status AS offering_status,
             COALESCE(qc.question_count, 0) AS question_count,
+            COALESCE(vc.variant_count, 0) AS variant_count,
             COALESCE(bl.banks, '[]') AS banks
         FROM exam e
         JOIN course_offering co
@@ -489,7 +493,13 @@ async def list_exams(
             SELECT COUNT(*)::int AS question_count
             FROM exam_question eq
             WHERE eq.exam_id = e.exam_id
+              AND eq.is_excluded = FALSE
         ) qc ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*)::int AS variant_count
+            FROM exam_variant ev
+            WHERE ev.exam_id = e.exam_id
+        ) vc ON TRUE
         LEFT JOIN LATERAL (
             SELECT json_agg(
                 DISTINCT jsonb_build_object('bank_id', qb.bank_id, 'bank_name', qb.bank_name)

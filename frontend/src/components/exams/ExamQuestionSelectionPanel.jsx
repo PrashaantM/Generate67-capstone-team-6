@@ -6,6 +6,7 @@ import IconButton from '../common/IconButton'
 import useDragReorder from '../../hooks/useDragReorder'
 import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
+import { isIncludedQuestion } from './autoGenerationUtils'
 import QuestionBankSelect from './QuestionBankSelect'
 import BankPreviewPopover from './BankPreviewPopover'
 import QuestionOptionsPopover from './QuestionOptionsPopover'
@@ -41,6 +42,7 @@ export default function ExamQuestionSelectionPanel ({
   onRemoveQuestion,
   onUpdateMarks,
   onUpdateMandatory,
+  onUpdateExcluded,
   onReorderWithinBank,
   onSaveDraft,
   onOpenFinalizePreview,
@@ -96,11 +98,18 @@ export default function ExamQuestionSelectionPanel ({
     return () => { cancelled = true }
   }, [offeringId])
 
+  // Restore the bank context for already-attached questions, but never pick an
+  // arbitrary first bank for a new exam. This keeps existing drafts readable
+  // while requiring instructors to choose a bank when no context exists.
   useEffect(() => {
-    if (!bankSelectionTouchedRef.current && !selectedBankId && availableBanks.length > 0) {
-      setSelectedBankId(String(availableBanks[0].bank_id))
-    }
-  }, [availableBanks, selectedBankId])
+    if (bankSelectionTouchedRef.current || selectedBankId || availableBanks.length === 0) return
+    const attachedBankIds = new Set(attachedQuestions.map(question => String(question.bank_id)).filter(Boolean))
+    if (attachedBankIds.size !== 1 && availableBanks.length !== 1) return
+    const matchingBank = availableBanks.length === 1
+      ? availableBanks[0]
+      : availableBanks.find(bank => attachedBankIds.has(String(bank.bank_id)))
+    if (matchingBank) setSelectedBankId(String(matchingBank.bank_id))
+  }, [attachedQuestions, availableBanks, selectedBankId])
 
   function handleBankSelectionChange (value) {
     bankSelectionTouchedRef.current = true
@@ -152,6 +161,16 @@ export default function ExamQuestionSelectionPanel ({
   const bankAvailableQuestions = useMemo(
     () => availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
     [availableQuestions, selectedBankId]
+  )
+
+  const bankIncludedQuestions = useMemo(
+    () => bankAttachedQuestions.filter(isIncludedQuestion),
+    [bankAttachedQuestions]
+  )
+
+  const includedAttachedCount = useMemo(
+    () => attachedQuestions.filter(isIncludedQuestion).length,
+    [attachedQuestions]
   )
 
   // A question can leave the available list without going through the
@@ -300,13 +319,13 @@ export default function ExamQuestionSelectionPanel ({
                     label="Edit this question bank"
                     onClick={() => navigate(`/banks/${selectedBank.bank_id}`)}
                   />
-                  <span className={styles.muted}>Click to edit this bank</span>
+                  <span className={styles.muted}>{selectedBank.question_count ?? 0} questions available</span>
                 </>
               )}
             </div>
             <div className={styles.tableToolbarActions}>
               <span className={styles.tableMeta}>
-                {attachedQuestions.length} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
+                {includedAttachedCount} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
                 {draftDirty ? 'Unsaved changes' : 'Saved'}
               </span>
               {bankAvailableQuestions.length > 0 && (
@@ -328,6 +347,20 @@ export default function ExamQuestionSelectionPanel ({
                     Add Selected ({selectedAvailableIds.size})
                   </button>
                 </>
+              )}
+              {bankIncludedQuestions.length > 0 && (
+                <label className={styles.selectAllLabel}>
+                  <input
+                    type="checkbox"
+                    checked={bankIncludedQuestions.every(question => question.is_mandatory)}
+                    onChange={() => {
+                      const allMandatory = bankIncludedQuestions.every(question => question.is_mandatory)
+                      bankIncludedQuestions.forEach(question => onUpdateMandatory(question.exam_question_id, !allMandatory))
+                    }}
+                    disabled={saving}
+                  />
+                  Select all mandatory
+                </label>
               )}
               <button
                 type="button"
@@ -382,6 +415,7 @@ export default function ExamQuestionSelectionPanel ({
                       <tr
                         key={question.exam_question_id}
                         className={[
+                          question.is_excluded ? styles.excludedRow : '',
                           draggedId === question.exam_question_id ? styles.dragging : '',
                           dragOverId === question.exam_question_id
                             ? (dragOverPosition === 'after' ? styles.dragOverAfter : styles.dragOverBefore)
@@ -426,13 +460,23 @@ export default function ExamQuestionSelectionPanel ({
                           />
                         </td>
                         <td style={columnStyle('mandatory')}>
-                          <input
-                            type="checkbox"
-                            checked={Boolean(question.is_mandatory)}
-                            onChange={event => onUpdateMandatory(question.exam_question_id, event.target.checked)}
-                          />
+                          {question.is_excluded ? (
+                            <span className={styles.excludedMark} aria-label="Excluded from exam" title="Excluded from exam">✕</span>
+                          ) : (
+                            <input
+                              type="checkbox"
+                              checked={Boolean(question.is_mandatory)}
+                              onChange={event => onUpdateMandatory(question.exam_question_id, event.target.checked)}
+                            />
+                          )}
                         </td>
                         <td style={columnStyle('actions')}>
+                          <IconButton
+                            icon={question.is_excluded ? 'include' : 'exclude'}
+                            label={question.is_excluded ? 'Include this question' : 'Exclude this question'}
+                            onClick={() => onUpdateExcluded(question.exam_question_id, !question.is_excluded)}
+                            disabled={saving}
+                          />
                           <IconButton
                             icon="edit"
                             label="View in question bank"
@@ -515,6 +559,10 @@ export default function ExamQuestionSelectionPanel ({
           </div>
         </>
       ) : (
+        // Pass the full (unfiltered) list here: ExamAutoGenerationPanel needs
+        // excluded rows' question_numbers to pick a start number that can't
+        // collide with them, and filters internally wherever exclusion
+        // actually matters (e.g. the mandatory-question set).
         <ExamAutoGenerationPanel
           examId={examId}
           offeringId={offeringId}

@@ -192,6 +192,7 @@ async def _fetch_mandatory_questions(
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
           AND eq.is_mandatory = TRUE
+          AND eq.is_excluded = FALSE
         ORDER BY eq.question_number
         """,
         exam_id,
@@ -223,6 +224,12 @@ async def _fetch_available_questions_from_pools(
         WHERE ep.exam_id = $1
           AND q.status = 'active'
           AND q.difficulty IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM exam_question excluded_eq
+              WHERE excluded_eq.exam_id = $1
+                AND excluded_eq.question_id = q.question_id
+                AND excluded_eq.is_excluded = TRUE
+          )
           AND q.question_id != ALL($2::int[])
         ORDER BY q.question_id, q.usage_count ASC, q.question_id ASC
         """,
@@ -441,7 +448,7 @@ async def clear_non_mandatory_questions(
     result = await db.execute(
         """
         DELETE FROM exam_question
-        WHERE exam_id = $1 AND is_mandatory = FALSE
+        WHERE exam_id = $1 AND is_mandatory = FALSE AND is_excluded = FALSE
         """,
         exam_id,
     )
@@ -482,6 +489,56 @@ async def clear_non_mandatory_questions(
         )
 
     return int(result.split()[-1]) if result else 0
+
+
+async def _renumber_with_exclusions_last(db: asyncpg.Connection, exam_id: int) -> None:
+    """
+    Reassign question_number so included (is_excluded = FALSE) rows always
+    occupy a gapless 1..N range and excluded rows sit after them.
+
+    Finalization requires the included subset to be numbered 1..N with no
+    gaps. Excluded rows are never deleted, so if they were left interleaved
+    with included rows (e.g. because they held a low question_number before
+    being excluded) they'd permanently break that contiguity. Called after
+    any auto-generation step that can add, remove, or otherwise reshuffle
+    exam_question rows.
+    """
+    rows = await db.fetch(
+        """
+        SELECT exam_question_id
+        FROM exam_question
+        WHERE exam_id = $1
+        ORDER BY is_excluded ASC, question_number ASC, exam_question_id ASC
+        """,
+        exam_id,
+    )
+    ids = [int(row["exam_question_id"]) for row in rows]
+    if not ids:
+        return
+
+    # Move every row out of the positive numbering range first so the
+    # per-exam unique constraint cannot collide while gaps are closed.
+    await db.execute(
+        """
+        UPDATE exam_question
+        SET question_number = -exam_question_id
+        WHERE exam_id = $1
+        """,
+        exam_id,
+    )
+    await db.execute(
+        """
+        UPDATE exam_question AS eq
+        SET question_number = numbering.question_number
+        FROM unnest($2::int[], $3::int[])
+            AS numbering(exam_question_id, question_number)
+        WHERE eq.exam_id = $1
+          AND eq.exam_question_id = numbering.exam_question_id
+        """,
+        exam_id,
+        ids,
+        list(range(1, len(ids) + 1)),
+    )
 
 
 async def auto_generate_exam_questions(
@@ -551,11 +608,14 @@ async def auto_generate_exam_questions(
         if attached_ids:
             await update_question_usage(db, attached_ids, exam_id)
 
+        await _renumber_with_exclusions_last(db, exam_id)
+
         total_marks_row = await db.fetchrow(
             """
             SELECT COALESCE(SUM(marks), 0) AS total_marks
             FROM exam_question
             WHERE exam_id = $1
+              AND is_excluded = FALSE
             """,
             exam_id,
         )

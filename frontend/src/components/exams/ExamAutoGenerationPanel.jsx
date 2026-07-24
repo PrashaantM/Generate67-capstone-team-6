@@ -20,6 +20,7 @@ import {
   DEFAULT_MARKS_BY_DIFFICULTY,
   distributionTotal,
   emptyDistribution,
+  isIncludedQuestion,
   validateDistribution,
   validateMarksByDifficulty,
 } from './autoGenerationUtils'
@@ -130,16 +131,22 @@ export default function ExamAutoGenerationPanel({
     [availability]
   )
 
+  // Excluded questions are filtered out here to match the backend's own
+  // mandatory-question semantics (an excluded question never counts as
+  // "mandatory" for auto-generation, even if the flag is still set on it) —
+  // otherwise re-syncing mandatory questions after opening this panel could
+  // delete an excluded-but-still-flagged-mandatory row that the user never
+  // asked to remove.
   const attachedMandatoryIds = useMemo(
     () =>
       attachedQuestions
-        .filter((question) => question.is_mandatory)
+        .filter((question) => question.is_mandatory && isIncludedQuestion(question))
         .map((question) => question.question_id),
     [attachedQuestions]
   )
 
   const nonMandatoryAttachedCount = useMemo(
-    () => attachedQuestions.filter((question) => !question.is_mandatory).length,
+    () => attachedQuestions.filter((question) => !question.is_mandatory && isIncludedQuestion(question)).length,
     [attachedQuestions]
   )
 
@@ -426,10 +433,14 @@ export default function ExamAutoGenerationPanel({
     )
     const toRemove = attachedQuestions.filter(
       (question) =>
-        question.is_mandatory && !desiredMandatoryIds.has(question.question_id)
+        question.is_mandatory && isIncludedQuestion(question) && !desiredMandatoryIds.has(question.question_id)
     )
 
     if (toAttach.length > 0) {
+      // Use every attached row here, excluded ones included: the backend's
+      // per-exam question_number uniqueness constraint doesn't care whether
+      // a row is excluded, so the new numbers must clear the highest number
+      // in use by any row, not just the ones currently shown as included.
       const startNumber =
         attachedQuestions.reduce(
           (max, question) => Math.max(max, Number(question.question_number || 0)),

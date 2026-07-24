@@ -508,6 +508,21 @@
   background: var(--surface-2);
 }
 
+.excludedRow {
+  opacity: 0.55;
+  background: var(--surface-2);
+}
+
+.excludedMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
 .availableSelectCell {
   display: inline-flex;
   align-items: center;

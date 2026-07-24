@@ -74,6 +74,7 @@ export default function ExamListView () {
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [completionBlockedExam, setCompletionBlockedExam] = useState(null)
   const [examsOpen, setExamsOpen] = useState(true)
 
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
@@ -490,8 +491,12 @@ export default function ExamListView () {
     }
   }
 
-  async function handleExamComplete (examId) {
+  async function handleExamComplete (exam) {
     if (saving) return
+    if (exam.variant_count === 0) {
+      setCompletionBlockedExam(exam)
+      return
+    }
     if (!window.confirm('Mark this exam as complete?')) return
 
     setSaving(true)
@@ -499,7 +504,7 @@ export default function ExamListView () {
     setSuccess('')
 
     try {
-      await updateExam(examId, { status: 'completed' })
+      await updateExam(exam.exam_id, { status: 'completed' })
       setSuccess('Exam marked complete.')
       await loadExams()
     } catch (requestError) {
@@ -923,7 +928,7 @@ export default function ExamListView () {
                                   icon="finalize"
                                   label="Exam Complete"
                                   disabled={saving}
-                                  onClick={() => handleExamComplete(exam.exam_id)}
+                                  onClick={() => handleExamComplete(exam)}
                                 />
                                 <IconButton
                                   icon="duplicate"
@@ -1010,6 +1015,23 @@ export default function ExamListView () {
         )}
       </section>
 
+      <Modal
+        open={Boolean(completionBlockedExam)}
+        onClose={() => setCompletionBlockedExam(null)}
+        title="Generate a variant first"
+        footer={(
+          <>
+            <button type="button" className={styles.secondary} onClick={() => setCompletionBlockedExam(null)}>Close</button>
+            <button type="button" className={styles.primary} onClick={() => {
+              const examId = completionBlockedExam?.exam_id
+              setCompletionBlockedExam(null)
+              if (examId) navigate(`/exams/${examId}`)
+            }}>Open Exam</button>
+          </>
+        )}
+      >
+        <p>At least one exam variant must be generated before this exam can be marked complete.</p>
+      </Modal>
       <Modal
         open={Boolean(duplicateDialogExam)}
         onClose={() => setDuplicateDialogExam(null)}
