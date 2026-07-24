@@ -237,7 +237,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   border: none;
   background: transparent;
   padding: 0;
@@ -246,6 +246,10 @@
   color: var(--text);
   cursor: pointer;
   text-align: left;
+}
+
+.headerSpacer {
+  flex: 1 1 auto;
 }
 
 .chevron {
@@ -506,6 +510,17 @@
 
 .availableRow {
   background: var(--surface-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.availableRow:hover {
+  background: var(--surface-hover);
+}
+
+.availableRowSelected,
+.availableRowSelected:hover {
+  background: var(--surface-selected);
 }
 
 .excludedRow {
@@ -529,6 +544,15 @@
   gap: 0.4rem;
 }
 
+/* Mouse clicks are handled by the row (drag-select), never by the checkbox
+   itself -- letting the browser treat it as a real click target triggers its
+   native pre-click toggle/revert dance against React's controlled `checked`,
+   which visibly lags a click behind. Keyboard activation (Tab + Space) still
+   works since pointer-events doesn't affect focus or synthetic clicks. */
+.availableCheckbox {
+  pointer-events: none;
+}
+
 .selectAllLabel {
   display: inline-flex;
   align-items: center;
@@ -536,6 +560,31 @@
   font-size: 0.85rem;
   color: var(--text-2);
   white-space: nowrap;
+}
+
+.toggleChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.toggleChip:hover {
+  background: var(--surface-hover);
+}
+
+.toggleChip:has(input:checked) {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary-h);
 }
 
 .addButton {

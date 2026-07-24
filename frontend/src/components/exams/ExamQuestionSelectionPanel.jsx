@@ -60,7 +60,11 @@ export default function ExamQuestionSelectionPanel ({
   const bankSelectionTouchedRef = useRef(false)
 
   const [selectedAvailableIds, setSelectedAvailableIds] = useState(() => new Set())
+  // Anchor row for shift-click / drag range selection, kept in sync across
+  // both so they don't disagree about where a range starts (mirrors the
+  // Manage Exams table's drag-select).
   const lastClickedAvailableIndexRef = useRef(null)
+  const availableDragRef = useRef({ dragging: false, moved: false })
 
   const [bankQuestionDetails, setBankQuestionDetails] = useState(new Map())
   const [optionsPopover, setOptionsPopover] = useState({ question: null, anchor: null })
@@ -213,25 +217,54 @@ export default function ExamQuestionSelectionPanel ({
     })
   }, [bankAvailableQuestions])
 
-  function toggleAvailableSelection (question, index, event) {
-    const id = question.question_id
+  // Mouse released anywhere on the page ends a drag, even if the pointer
+  // left the table first.
+  useEffect(() => {
+    function handleMouseUp () {
+      availableDragRef.current.dragging = false
+    }
+    document.addEventListener('mouseup', handleMouseUp)
+    return () => document.removeEventListener('mouseup', handleMouseUp)
+  }, [])
+
+  function handleAvailableRowMouseDown (event, index) {
+    if (event.button !== 0) return
+    if (event.target.closest('[data-row-selection-ignore]')) return
+    if (event.shiftKey) {
+      // Shift-click is a discrete range selection, not a drag -- its
+      // mousedown fires before its click handler, so don't clobber the
+      // anchor the click handler needs to read.
+      availableDragRef.current = { dragging: false, moved: false }
+      return
+    }
+    availableDragRef.current = { dragging: true, moved: false }
+    lastClickedAvailableIndexRef.current = index
+  }
+
+  function handleAvailableRowMouseEnter (index) {
+    if (!availableDragRef.current.dragging) return
+    availableDragRef.current.moved = true
+    const [start, end] = [lastClickedAvailableIndexRef.current, index].sort((a, b) => a - b)
+    setSelectedAvailableIds(new Set(bankAvailableQuestions.slice(start, end + 1).map(question => question.question_id)))
+  }
+
+  function handleAvailableRowClick (event, question, index) {
+    if (event.target.closest('[data-row-selection-ignore]')) return
+    if (availableDragRef.current.moved) {
+      availableDragRef.current.moved = false
+      return
+    }
+    if (event.shiftKey) {
+      const anchor = lastClickedAvailableIndexRef.current ?? index
+      const [start, end] = [anchor, index].sort((a, b) => a - b)
+      setSelectedAvailableIds(new Set(bankAvailableQuestions.slice(start, end + 1).map(item => item.question_id)))
+      lastClickedAvailableIndexRef.current = anchor
+      return
+    }
     setSelectedAvailableIds(current => {
       const next = new Set(current)
-      if (event?.shiftKey && lastClickedAvailableIndexRef.current !== null) {
-        const start = Math.min(lastClickedAvailableIndexRef.current, index)
-        const end = Math.max(lastClickedAvailableIndexRef.current, index)
-        const shouldSelect = !next.has(id)
-        for (let i = start; i <= end; i += 1) {
-          const rangeId = bankAvailableQuestions[i]?.question_id
-          if (rangeId == null) continue
-          if (shouldSelect) next.add(rangeId)
-          else next.delete(rangeId)
-        }
-      } else if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
+      if (next.has(question.question_id)) next.delete(question.question_id)
+      else next.add(question.question_id)
       return next
     })
     lastClickedAvailableIndexRef.current = index
@@ -281,6 +314,8 @@ export default function ExamQuestionSelectionPanel ({
           <span className={styles.chevron} aria-hidden="true">{panelCollapsed ? '▸' : '▾'}</span>
           Select Your Questions
         </button>
+
+        <div className={styles.headerSpacer} aria-hidden="true" />
 
         <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
           <button
@@ -347,7 +382,7 @@ export default function ExamQuestionSelectionPanel ({
                 {draftDirty ? 'Unsaved changes' : 'Saved'}
               </span>
               {bankAttachedQuestions.length > 0 && (
-                <label className={styles.selectAllLabel}>
+                <label className={styles.toggleChip}>
                   <input
                     type="checkbox"
                     checked={flaggedOnTop}
@@ -377,7 +412,7 @@ export default function ExamQuestionSelectionPanel ({
                 </>
               )}
               {bankIncludedQuestions.length > 0 && (
-                <label className={styles.selectAllLabel}>
+                <label className={styles.toggleChip}>
                   <input
                     type="checkbox"
                     checked={bankIncludedQuestions.every(question => question.is_mandatory)}
@@ -516,17 +551,23 @@ export default function ExamQuestionSelectionPanel ({
                     ))}
 
                     {bankAvailableQuestions.map((question, index) => (
-                      <tr key={question.question_id} className={styles.availableRow}>
+                      <tr
+                        key={question.question_id}
+                        className={[
+                          styles.availableRow,
+                          selectedAvailableIds.has(question.question_id) ? styles.availableRowSelected : '',
+                        ].filter(Boolean).join(' ')}
+                        onMouseDown={event => handleAvailableRowMouseDown(event, index)}
+                        onMouseEnter={() => handleAvailableRowMouseEnter(index)}
+                        onClick={event => handleAvailableRowClick(event, question, index)}
+                      >
                         <td style={columnStyle('order')}>
                           <span className={styles.availableSelectCell}>
                             <input
                               type="checkbox"
+                              className={styles.availableCheckbox}
                               aria-label={`Select ${question.question_text}`}
                               checked={selectedAvailableIds.has(question.question_id)}
-                              onClick={event => {
-                                event.preventDefault()
-                                toggleAvailableSelection(question, index, event)
-                              }}
                               onChange={() => {}}
                             />
                             <button
@@ -535,6 +576,7 @@ export default function ExamQuestionSelectionPanel ({
                               aria-label={`Add ${question.question_text}`}
                               onClick={() => onAddQuestion(question)}
                               disabled={saving}
+                              data-row-selection-ignore
                             >
                               +
                             </button>
@@ -548,6 +590,7 @@ export default function ExamQuestionSelectionPanel ({
                             type="button"
                             className={styles.optionsButton}
                             onClick={event => openOptionsPopover(question, event.currentTarget)}
+                            data-row-selection-ignore
                           >
                             {question.option_count ?? '—'} options
                           </button>
