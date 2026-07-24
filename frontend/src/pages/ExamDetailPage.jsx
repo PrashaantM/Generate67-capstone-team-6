@@ -472,11 +472,14 @@ export default function ExamDetailPage () {
     }
   }
 
+  // Returns the exam_question_ids that were actually removed (server-
+  // confirmed), which may be a strict subset of examQuestionIds if some
+  // deletes failed — callers must not assume all-or-nothing.
   async function handleBulkRemoveQuestions (examQuestionIds) {
-    if (saving || examQuestionIds.length === 0) return false
+    if (saving || examQuestionIds.length === 0) return []
 
     const count = examQuestionIds.length
-    if (!window.confirm(`Remove ${count} question${count === 1 ? '' : 's'} from the exam draft?`)) return false
+    if (!window.confirm(`Remove ${count} question${count === 1 ? '' : 's'} from the exam draft?`)) return []
 
     // Same reasoning as handleRemoveQuestion above: capture before this
     // batch's own setDraftDirty(true) so a total-marks sync doesn't treat
@@ -487,26 +490,44 @@ export default function ExamDetailPage () {
     setSuccess('')
 
     try {
-      await Promise.all(examQuestionIds.map(id => deleteExamQuestion(examId, id)))
-      const removedIds = new Set(examQuestionIds)
-      const removedQuestions = attachedQuestions.filter(question => removedIds.has(question.exam_question_id))
-      const nextAttached = renumberQuestions(
-        attachedQuestions.filter(question => !removedIds.has(question.exam_question_id))
+      // allSettled (not all) so one failed delete doesn't stop us from
+      // reflecting the others' server-confirmed success in local state —
+      // with Promise.all, a single rejection left every already-deleted
+      // row still rendered as attached, out of sync with the database.
+      const results = await Promise.allSettled(examQuestionIds.map(id => deleteExamQuestion(examId, id)))
+      const removedIds = new Set(
+        examQuestionIds.filter((_, index) => results[index].status === 'fulfilled')
       )
-      setAvailableQuestions(current => [
-        ...current,
-        ...removedQuestions.map(question => ({ ...question, option_count: question.answer_options?.length ?? 0 })),
-      ])
-      setAttachedQuestions(nextAttached)
-      setDraftDirty(true)
-      setSuccess(`${count} question${count === 1 ? '' : 's'} removed.`)
-      if (!hadUnsavedEdits) {
-        await syncTotalMarksToQuestions(nextAttached)
+      const failedCount = count - removedIds.size
+
+      if (removedIds.size > 0) {
+        const removedQuestions = attachedQuestions.filter(question => removedIds.has(question.exam_question_id))
+        const nextAttached = renumberQuestions(
+          attachedQuestions.filter(question => !removedIds.has(question.exam_question_id))
+        )
+        setAvailableQuestions(current => [
+          ...current,
+          ...removedQuestions.map(question => ({ ...question, option_count: question.answer_options?.length ?? 0 })),
+        ])
+        setAttachedQuestions(nextAttached)
+        setDraftDirty(true)
+        if (!hadUnsavedEdits) {
+          await syncTotalMarksToQuestions(nextAttached)
+        }
       }
-      return true
-    } catch (err) {
-      setError(getErrorMessage(err, 'Unable to remove the selected questions.'))
-      return false
+
+      if (failedCount > 0) {
+        const firstFailure = results.find(result => result.status === 'rejected')
+        setError(getErrorMessage(
+          firstFailure?.reason,
+          removedIds.size > 0
+            ? `${failedCount} of ${count} questions could not be removed.`
+            : 'Unable to remove the selected questions.'
+        ))
+      } else {
+        setSuccess(`${count} question${count === 1 ? '' : 's'} removed.`)
+      }
+      return Array.from(removedIds)
     } finally {
       setSaving(false)
     }

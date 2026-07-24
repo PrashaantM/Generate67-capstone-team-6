@@ -520,10 +520,11 @@ async def patch_exam_construction_config(
     if payload.shuffle_strategy:
         current["shuffle_questions"] = payload.shuffle_strategy in {"both", "questions"}
         current["shuffle_answers"] = payload.shuffle_strategy in {"both", "answers"}
-    if sum((current.get("difficulty_distribution") or {}).values()) > current["questions_per_exam"]:
+    merged_distribution = current.get("difficulty_distribution") or {}
+    if merged_distribution and sum(merged_distribution.values()) != current["questions_per_exam"]:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="difficulty_distribution total cannot exceed questions_per_exam",
+            detail="difficulty_distribution total must equal questions_per_exam",
         )
     full = ExamConstructionConfigUpdate(**current)
     return await save_exam_construction_config(exam_id, full, current_user, db)
