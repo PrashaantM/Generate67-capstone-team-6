@@ -200,7 +200,7 @@ function formatPresetSummary (configuration) {
   return parts.length ? parts.join(' · ') : 'Blank template'
 }
 
-export default function ExamParametersPanel({ examId, examStatus, attachedQuestions = [], onReconciled = () => {} }) {
+export default function ExamParametersPanel({ examId, examStatus, attachedQuestions = [], poolsVersion = 0, onReconciled = () => {} }) {
   const [config, setConfig] = useState(DEFAULTS)
   const [draft, setDraft] = useState(DEFAULTS)
   const [history, setHistory] = useState([])
@@ -407,7 +407,11 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   // array reference) so a marks-only or mandatory-only edit doesn't trigger
   // a pointless refetch.
   useEffect(() => {
-    const signature = `${attachedStats.total}:${attachedStats.breakdown.easy}:${attachedStats.breakdown.medium}:${attachedStats.breakdown.hard}`
+    // `poolsVersion` folded into the signature (rather than compared
+    // separately) so linking/unlinking a question bank forces a refetch even
+    // when attachedStats hasn't changed at all -- a bank link changes what
+    // the pools can supply without attaching any question itself.
+    const signature = `${poolsVersion}:${attachedStats.total}:${attachedStats.breakdown.easy}:${attachedStats.breakdown.medium}:${attachedStats.breakdown.hard}`
     if (busy) {
       attachedCompositionRef.current = signature
       return
@@ -427,7 +431,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         // Non-critical: the stale capacity stays in place, same as before
         // this refresh existed.
       })
-  }, [examId, busy, attachedStats.total, attachedStats.breakdown.easy, attachedStats.breakdown.medium, attachedStats.breakdown.hard])
+  }, [examId, busy, poolsVersion, attachedStats.total, attachedStats.breakdown.easy, attachedStats.breakdown.medium, attachedStats.breakdown.hard])
 
   const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
   // rebalanceError takes priority over the generic mismatch/cap checks

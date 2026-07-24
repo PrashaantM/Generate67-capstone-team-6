@@ -18,12 +18,14 @@ import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
 import {
   DEFAULT_MARKS_BY_DIFFICULTY,
+  computeParameterValidationError,
   distributionTotal,
   emptyDistribution,
   getAvailabilityErrorGuidance,
   getNoSpareQuestionWarning,
   hasSavedConstructionConfig,
   isIncludedQuestion,
+  mandatoryCountsByDifficulty,
   validateDistribution,
   validateMarksByDifficulty,
 } from './autoGenerationUtils'
@@ -41,6 +43,18 @@ const BLANK_CONFIG = {
 
 const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
 
+// Normalizes a pool-availability response's capacity_by_difficulty into a
+// plain { easy, medium, hard } number map -- shared by every call site that
+// reads it (initial load and every capacity refresh below) so they can't
+// drift into reading raw/undefined values differently.
+function normalizeCapacity (rawCapacity = {}) {
+  return {
+    easy: Number(rawCapacity.easy) || 0,
+    medium: Number(rawCapacity.medium) || 0,
+    hard: Number(rawCapacity.hard) || 0,
+  }
+}
+
 export default function ExamAutoGenerationPanel({
   examId,
   offeringId,
@@ -49,6 +63,7 @@ export default function ExamAutoGenerationPanel({
   attachedQuestions,
   onGenerated,
   onError,
+  onPoolsChanged = () => {},
   targetTotalMarks = 0,
   disabled = false,
   onPeekNextQuestionNumberBase,
@@ -59,6 +74,16 @@ export default function ExamAutoGenerationPanel({
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
   const [availability, setAvailability] = useState(null)
+  // Bank-supplied capacity per difficulty (attached + still-available in
+  // linked pools) -- unlike `availability`, this is NOT nulled out on every
+  // config edit, since it depends only on which pools are linked, not on
+  // the currently-edited-but-unsaved questions_per_exam/distribution. Used
+  // to block Preview/Generate from persisting a target the linked banks
+  // can't actually supply (see the capacityIssue check below) -- otherwise
+  // the invalid numbers get written to exam_construction_config before
+  // availability is re-checked, corrupting the saved config even though
+  // generation itself correctly refuses to run.
+  const [capacity, setCapacity] = useState({ easy: 0, medium: 0, hard: 0 })
   const [mandatoryQuestionIds, setMandatoryQuestionIds] = useState([])
   const [preview, setPreview] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -125,6 +150,27 @@ export default function ExamAutoGenerationPanel({
     [config]
   )
 
+  const mandatoryCounts = useMemo(
+    () => mandatoryCountsByDifficulty(attachedQuestions),
+    [attachedQuestions]
+  )
+
+  // Same capacity/mandatory-floor rule ExamParametersPanel's Save Preset
+  // already enforces, applied here too so Preview/Generate can refuse
+  // *before* persistConfig() writes the target to exam_construction_config
+  // -- without this, a count the linked banks can't supply gets saved
+  // unconditionally (the backend intentionally doesn't cap it either; see
+  // get_pool_capacity's docstring), and only the later is_valid check
+  // blocks actual generation, leaving the exam's saved config corrupted
+  // even though nothing visibly errored.
+  const capacityIssue = useMemo(
+    () => computeParameterValidationError(config.difficulty_distribution, config.questions_per_exam, {
+      capacity,
+      mandatoryCounts,
+    }),
+    [config, capacity, mandatoryCounts]
+  )
+
   const markErrors = useMemo(
     () => validateMarksByDifficulty(marksByDifficulty),
     [marksByDifficulty]
@@ -147,14 +193,29 @@ export default function ExamAutoGenerationPanel({
   const refreshAvailability = useCallback(async () => {
     const response = await fetchPoolAvailability(examId)
     setAvailability(response.data)
+    setCapacity(normalizeCapacity(response.data.capacity_by_difficulty))
     return response.data
   }, [examId])
 
   async function refreshPoolsAfterChange() {
     const poolsResponse = await fetchExamQuestionPools(examId)
     setLinkedPools(poolsResponse.data)
+    onPoolsChanged()
 
     if (configNeedsSaving) {
+      // `is_valid`/`required`/`available` would still reflect the OLD saved
+      // config, not the unsaved edits in progress, so those stay unknown --
+      // but capacity depends only on the pools that just changed, so it's
+      // safe (and necessary) to refresh on its own. Best-effort: a failure
+      // here must not break the pool link/unlink that triggered this
+      // refresh, so the stale capacity is left in place, same as
+      // ExamParametersPanel's equivalent refresh.
+      try {
+        const response = await fetchPoolAvailability(examId)
+        setCapacity(normalizeCapacity(response.data.capacity_by_difficulty))
+      } catch {
+        // Non-critical.
+      }
       setAvailability(null)
       return
     }
@@ -190,6 +251,8 @@ export default function ExamAutoGenerationPanel({
 
       const savedConfig = configResponse.data
       const hasSavedConfig = hasSavedConstructionConfig(savedConfig)
+      const capacityFromLoad = normalizeCapacity(availabilityResponse.data.capacity_by_difficulty)
+      setCapacity(capacityFromLoad)
 
       if (hasSavedConfig) {
         setConfig({
@@ -213,16 +276,10 @@ export default function ExamAutoGenerationPanel({
         // actually supply (mandatory + available, per difficulty) instead
         // of a hardcoded guess, so the starting numbers are never
         // misleading. All-zero when nothing is linked yet.
-        const rawCapacity = availabilityResponse.data.capacity_by_difficulty || {}
-        const capacity = {
-          easy: Number(rawCapacity.easy) || 0,
-          medium: Number(rawCapacity.medium) || 0,
-          hard: Number(rawCapacity.hard) || 0,
-        }
         setConfig({
           ...BLANK_CONFIG,
-          questions_per_exam: capacity.easy + capacity.medium + capacity.hard,
-          difficulty_distribution: capacity,
+          questions_per_exam: capacityFromLoad.easy + capacityFromLoad.medium + capacityFromLoad.hard,
+          difficulty_distribution: capacityFromLoad,
         })
         setConfigNeedsSaving(true)
         setAvailability(null)
@@ -400,6 +457,11 @@ export default function ExamAutoGenerationPanel({
       return
     }
 
+    if (capacityIssue) {
+      onError(capacityIssue)
+      return
+    }
+
     setPreviewLoading(true)
     setPreview(null)
     onError('')
@@ -431,6 +493,11 @@ export default function ExamAutoGenerationPanel({
 
     if (linkedPools.length === 0) {
       onError('Link at least one question bank before generating.')
+      return false
+    }
+
+    if (capacityIssue) {
+      onError(capacityIssue)
       return false
     }
 
@@ -592,6 +659,8 @@ export default function ExamAutoGenerationPanel({
         </section>
       )}
 
+      {capacityIssue && <p className={styles.errorText} role="alert">{capacityIssue}</p>}
+
       {nonMandatoryAttachedCount > 0 && (
         <p className={styles.warningText}>
           Generating replaces non-mandatory draft questions.
@@ -610,7 +679,8 @@ export default function ExamAutoGenerationPanel({
             linkedPools.length === 0 ||
             availabilityKnownInvalid ||
             configErrors.length > 0 ||
-            markErrors.length > 0
+            markErrors.length > 0 ||
+            Boolean(capacityIssue)
           }
         >
           {previewLoading ? 'Previewing...' : 'Preview selection'}
@@ -627,6 +697,7 @@ export default function ExamAutoGenerationPanel({
             availabilityKnownInvalid ||
             configErrors.length > 0 ||
             markErrors.length > 0 ||
+            Boolean(capacityIssue) ||
             distributionTotal(config.difficulty_distribution) !== config.questions_per_exam ||
             !targetMarksSatisfied
           }

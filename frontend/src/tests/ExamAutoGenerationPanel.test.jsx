@@ -44,6 +44,7 @@ const baseAvailability = {
   total_available: 20,
   available_by_difficulty: { easy: 8, medium: 8, hard: 4 },
   required_by_difficulty: { easy: 3, medium: 5, hard: 2 },
+  capacity_by_difficulty: { easy: 8, medium: 8, hard: 4 },
   is_valid: true,
   warnings: [],
   errors: [],
