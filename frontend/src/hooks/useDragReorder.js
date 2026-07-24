@@ -1,5 +1,15 @@
 import { useState } from 'react'
 
+// Smallest index among the group's members, used as a stable anchor for
+// deciding drag direction — independent of which specific row was grabbed.
+function groupAnchorIndex(ids, groupIdSet) {
+  let anchor = -1
+  ids.forEach((id, index) => {
+    if (groupIdSet.has(id) && (anchor === -1 || index < anchor)) anchor = index
+  })
+  return anchor
+}
+
 // getGroupIds(draggedItem) is optional -- when it returns more than one id
 // (e.g. a multi-row selection that includes the dragged row), the whole
 // group is moved together as a contiguous block, keeping each member's
@@ -48,15 +58,18 @@ export default function useDragReorder(items, idKey, onReorder, getGroupIds) {
         const groupIdSet = resolveGroupIdSet(draggedItem)
         if (groupIdSet.has(item[idKey])) return
         const ids = items.map((i) => i[idKey])
-        const draggedIndex = ids.indexOf(draggedId)
+        const anchorIndex = groupAnchorIndex(ids, groupIdSet)
         const targetIndex = ids.indexOf(item[idKey])
         setDragOverId(item[idKey])
         // The reorder below removes the dragged group first, then re-inserts
         // it at the target's index within the shortened array — for a
         // downward move that lands the group AFTER the target (the removal
         // shifts everything past the source back), not before it. Point the
-        // indicator at whichever edge actually matches that.
-        setDragOverPosition(draggedIndex < targetIndex ? 'after' : 'before')
+        // indicator at whichever edge actually matches that. Anchor on the
+        // group's leading (smallest-index) member rather than whichever
+        // specific row was grabbed, so a straddling multi-row selection
+        // gives the same direction no matter which member started the drag.
+        setDragOverPosition(anchorIndex < targetIndex ? 'after' : 'before')
       },
       onDragLeave: () => {
         setDragOverId((current) => (current === item[idKey] ? null : current))
@@ -73,16 +86,16 @@ export default function useDragReorder(items, idKey, onReorder, getGroupIds) {
           return
         }
         const ids = items.map((i) => i[idKey])
-        const draggedIndex = ids.indexOf(draggedId)
+        const anchorIndex = groupAnchorIndex(ids, groupIdSet)
         const targetIndex = ids.indexOf(item[idKey])
-        if (draggedIndex === -1 || targetIndex === -1) {
+        if (anchorIndex === -1 || targetIndex === -1) {
           setDraggedId(null)
           return
         }
         const groupIds = ids.filter((id) => groupIdSet.has(id))
         const remaining = ids.filter((id) => !groupIdSet.has(id))
         const targetIndexInRemaining = remaining.indexOf(item[idKey])
-        const insertAt = draggedIndex < targetIndex ? targetIndexInRemaining + 1 : targetIndexInRemaining
+        const insertAt = anchorIndex < targetIndex ? targetIndexInRemaining + 1 : targetIndexInRemaining
         const next = [...remaining]
         next.splice(insertAt, 0, ...groupIds)
         onReorder(next)
