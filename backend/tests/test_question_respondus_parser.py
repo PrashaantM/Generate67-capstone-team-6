@@ -132,8 +132,8 @@ class TestParseQuestionRespondusTF:
 class TestParseQuestionRespondusMR:
     def test_type_mr_allows_multiple_starred_choices(self):
         content = _rd(
-            "1. Type: MR",
-            "Select all primes.",
+            "Type: MR",
+            "1. Select all primes.",
             "*A. 2",
             "*B. 3",
             "C. 4",
@@ -149,8 +149,8 @@ class TestParseQuestionRespondusMR:
 
     def test_type_ma_is_a_synonym_for_mr(self):
         content = _rd(
-            "1. Type: MA",
-            "Select all primes.",
+            "Type: MA",
+            "1. Select all primes.",
             "*A. 2",
             "*B. 3",
             "C. 4",
@@ -162,8 +162,8 @@ class TestParseQuestionRespondusMR:
 
     def test_mr_with_a_single_starred_choice_is_valid(self):
         content = _rd(
-            "1. Type: MR",
-            "Select the prime.",
+            "Type: MR",
+            "1. Select the prime.",
             "*A. 2",
             "B. 4",
         )
@@ -174,8 +174,8 @@ class TestParseQuestionRespondusMR:
 
     def test_mr_with_no_stars_and_no_answers_list_defaults_to_choice_a(self):
         content = _rd(
-            "1. Type: MR",
-            "Select all primes.",
+            "Type: MR",
+            "1. Select all primes.",
             "A. 2",
             "B. 4",
         )
@@ -186,8 +186,8 @@ class TestParseQuestionRespondusMR:
 
     def test_mr_answers_list_accepts_space_separated_letters(self):
         content = _rd(
-            "1. Type: MR",
-            "Select all primes.",
+            "Type: MR",
+            "1. Select all primes.",
             "A. 2",
             "B. 3",
             "C. 4",
@@ -201,8 +201,8 @@ class TestParseQuestionRespondusMR:
 
     def test_mr_answers_list_accepts_comma_separated_letters_with_space(self):
         content = _rd(
-            "1. Type: MR",
-            "Select all primes.",
+            "Type: MR",
+            "1. Select all primes.",
             "A. 2",
             "B. 3",
             "C. 4",
@@ -215,8 +215,8 @@ class TestParseQuestionRespondusMR:
 
     def test_mr_answers_list_accepts_comma_separated_letters_without_space(self):
         content = _rd(
-            "1. Type: MR",
-            "Select all primes.",
+            "Type: MR",
+            "1. Select all primes.",
             "A. 2",
             "B. 3",
             "C. 4",
@@ -229,8 +229,8 @@ class TestParseQuestionRespondusMR:
 
     def test_mr_answers_list_entry_not_matching_any_option_is_reported(self):
         content = _rd(
-            "1. Type: MR",
-            "Select all primes.",
+            "Type: MR",
+            "1. Select all primes.",
             "A. 2",
             "B. 3",
             "Answers:",
@@ -408,8 +408,8 @@ class TestParseQuestionRespondusDiscardedContent:
 class TestParseQuestionRespondusUnsupportedTypes:
     def test_declared_type_not_yet_supported_is_skipped_and_reported(self):
         content = _rd(
-            "1. Type: MT",
-            "Match these.",
+            "Type: MT",
+            "1. Match these.",
             "A. left",
             "B. right",
         )
@@ -425,8 +425,8 @@ class TestParseQuestionRespondusUnsupportedTypes:
             "1. What is 2+2?",
             "A. 3",
             "*B. 4",
-            "2. Type: ES",
-            "Write an essay.",
+            "Type: ES",
+            "2. Write an essay.",
             "3. What is the capital of France?",
             "*A. Paris",
             "B. London",

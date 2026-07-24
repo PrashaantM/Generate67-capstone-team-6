@@ -50,7 +50,7 @@ describe('parseRespondusText', () => {
 
   it('parses Type: MR with multiple starred choices', () => {
     const { questions } = parseRespondusText(
-      '1. Type: MR\nSelect all primes.\n*A. 2\n*B. 3\nC. 4\n'
+      'Type: MR\n1. Select all primes.\n*A. 2\n*B. 3\nC. 4\n'
     )
 
     expect(questions[0].issues).toEqual([])
@@ -59,7 +59,7 @@ describe('parseRespondusText', () => {
 
   it('treats Type: MA as a synonym for MR', () => {
     const { questions } = parseRespondusText(
-      '1. Type: MA\nSelect all primes.\n*A. 2\n*B. 3\nC. 4\n'
+      'Type: MA\n1. Select all primes.\n*A. 2\n*B. 3\nC. 4\n'
     )
 
     expect(questions[0].correctLabels).toEqual(['A', 'B'])
@@ -87,12 +87,12 @@ describe('parseRespondusText', () => {
 
   it('accepts space and comma separated MR answers in the list', () => {
     const spaceCase = parseRespondusText(
-      '1. Type: MR\nSelect all primes.\nA. 2\nB. 3\nC. 4\nAnswers:\n1. A B\n'
+      'Type: MR\n1. Select all primes.\nA. 2\nB. 3\nC. 4\nAnswers:\n1. A B\n'
     )
     expect(spaceCase.questions[0].correctLabels).toEqual(['A', 'B'])
 
     const commaCase = parseRespondusText(
-      '1. Type: MR\nSelect all primes.\nA. 2\nB. 3\nC. 4\nAnswers:\n1. A,B\n'
+      'Type: MR\n1. Select all primes.\nA. 2\nB. 3\nC. 4\nAnswers:\n1. A,B\n'
     )
     expect(commaCase.questions[0].correctLabels).toEqual(['A', 'B'])
   })
@@ -127,7 +127,7 @@ describe('parseRespondusText', () => {
 
   it('reports an unsupported declared type without blocking other questions', () => {
     const { questions } = parseRespondusText(
-      '1. What is 2+2?\nA. 3\n*B. 4\n2. Type: MT\nMatch these.\nA. left\nB. right\n'
+      '1. What is 2+2?\nA. 3\n*B. 4\nType: MT\n2. Match these.\nA. left\nB. right\n'
     )
 
     expect(questions).toHaveLength(2)
