@@ -1133,9 +1133,8 @@ def test_list_exams_rejects_negative_offset(client):
 
 class _DuplicateFakeDb:
     """Dispatches on query content so the collision-check loop inside
-    `_generate_duplicate_title`/`_generate_blank_exam_title` (variable
-    number of `fetchrow` calls) can be exercised without hardcoding a
-    call count via `side_effect`."""
+    `_generate_duplicate_title` (variable number of `fetchrow` calls) can be
+    exercised without hardcoding a call count via `side_effect`."""
 
     def __init__(self, source_row=None, taken_titles=()):
         self.source_row = source_row
@@ -1242,116 +1241,6 @@ def test_duplicate_truncates_title_when_numbered_copy_needed(client):
     new_title = response.json()["exam_title"]
     assert len(new_title) <= 255
     assert new_title == "A" * 246 + " (Copy 1)"
-
-
-class _BlankExamFakeDb:
-    """Same query-content dispatch as `_DuplicateFakeDb`, but for the
-    offering-ownership lookup + blank-title loop used by `POST /exams/blank`."""
-
-    def __init__(self, offering_row, taken_titles=(), insert_conflicts=0):
-        self.offering_row = offering_row
-        self.taken_titles = {t.lower() for t in taken_titles}
-        self.insert_conflicts = insert_conflicts
-
-    async def execute(self, query, *args):
-        return None
-
-    async def fetchrow(self, query, *args):
-        if "FROM course_offering co" in query:
-            return self.offering_row
-        if "LOWER(TRIM(exam_title))" in query:
-            candidate = args[2]
-            return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
-        if "INSERT INTO exam (" in query:
-            if self.insert_conflicts > 0:
-                self.insert_conflicts -= 1
-                raise _title_unique_violation()
-            offering_id, user_id, exam_title = args
-            return {
-                "exam_id": 7,
-                "offering_id": offering_id,
-                "created_by_user_id": user_id,
-                "exam_title": exam_title,
-                "exam_date": None,
-                "instructions": None,
-                "total_marks": 0,
-                "status": "draft",
-                "created_at": datetime(2026, 6, 8, 12, 0, 0),
-            }
-        raise AssertionError(f"Unexpected fetchrow query: {query}")
-
-
-def test_create_blank_exam_defaults_to_untitled(client):
-    fake_db = _BlankExamFakeDb(
-        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
-    )
-
-    with db_override(fake_db):
-        response = client.post(
-            "/api/v1/exams/blank",
-            headers=auth_headers(),
-            json={"offering_id": 2},
-        )
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["exam_title"] == "Untitled Exam"
-    assert body["status"] == "draft"
-    assert body["exam_date"] is None
-    assert body["total_marks"] == 0
-
-
-def test_create_blank_exam_numbers_further_untitled_drafts(client):
-    fake_db = _BlankExamFakeDb(
-        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
-        taken_titles=["Untitled Exam"],
-    )
-
-    with db_override(fake_db):
-        response = client.post(
-            "/api/v1/exams/blank",
-            headers=auth_headers(),
-            json={"offering_id": 2},
-        )
-
-    assert response.json()["exam_title"] == "Untitled Exam (2)"
-
-
-def test_create_blank_exam_retries_after_a_concurrent_title_conflict(client):
-    """Simulates another request grabbing the auto-generated title in the
-    race window between the pre-check and the INSERT: the first INSERT
-    attempt hits the DB-level unique index, and the endpoint should retry
-    instead of surfacing a 409 to the user for a title they never typed."""
-    fake_db = _BlankExamFakeDb(
-        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
-        insert_conflicts=1,
-    )
-
-    with db_override(fake_db):
-        response = client.post(
-            "/api/v1/exams/blank",
-            headers=auth_headers(),
-            json={"offering_id": 2},
-        )
-
-    assert response.status_code == 201
-    assert response.json()["exam_title"] == "Untitled Exam"
-
-
-def test_create_blank_exam_gives_up_after_repeated_title_conflicts(client):
-    fake_db = _BlankExamFakeDb(
-        offering_row={"offering_id": 2, "course_id": 10, "offering_status": "active", "course_status": "active"},
-        insert_conflicts=5,
-    )
-
-    with db_override(fake_db):
-        response = client.post(
-            "/api/v1/exams/blank",
-            headers=auth_headers(),
-            json={"offering_id": 2},
-        )
-
-    assert response.status_code >= 500
 
 
 class _VariantCopyFakeDb:

@@ -612,8 +612,12 @@ export default function ExamParametersPanel({ examId, examStatus }) {
       {message && <p className={styles.success} role="status">{message}</p>}
       {finalized && <p className={styles.warning}>Finalized exams cannot edit parameters or generate seeds.</p>}
 
-      {!editing ? (
-        <div className={styles.statGrid}>
+      {/* Both views stay mounted and are toggled with CSS rather than an
+          unmount/remount JSX conditional — applying a preset (which flips
+          `editing` from false to true) would otherwise tear down and
+          rebuild this entire section, reading as the whole panel reloading
+          instead of just its values updating. */}
+      <div className={editing ? styles.hidden : styles.statGrid} hidden={editing}>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Versions<InfoTooltip text={PARAM_EXPLANATIONS.versions} /></span>
             <strong className={styles.statValue}>{config.number_of_versions}</strong>
@@ -637,8 +641,8 @@ export default function ExamParametersPanel({ examId, examStatus }) {
             <strong className={styles.statValue}>{config.randomization_seed || 'Not set'}</strong>
           </div>
         </div>
-      ) : (
-        <div className={`${styles.form} ${styles.formAccent}`}>
+
+      <div className={editing ? `${styles.form} ${styles.formAccent}` : styles.hidden} hidden={!editing}>
           <div className={styles.paramGrid}>
             <div className={styles.quadrant}>
               <h3 className={styles.quadrantTitle}>Versions &amp; Questions</h3>
@@ -735,7 +739,6 @@ export default function ExamParametersPanel({ examId, examStatus }) {
             </div>
           </div>
         </div>
-      )}
 
       {showHistory && (
         <>

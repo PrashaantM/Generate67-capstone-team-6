@@ -53,6 +53,7 @@ export default function ExamQuestionSelectionPanel ({
 
   const [selectionMode, setSelectionMode] = useState('manual')
   const [panelCollapsed, setPanelCollapsed] = useState(false)
+  const [flaggedOnTop, setFlaggedOnTop] = useState(false)
 
   const [availableBanks, setAvailableBanks] = useState([])
   const [selectedBankId, setSelectedBankId] = useState('')
@@ -78,6 +79,7 @@ export default function ExamQuestionSelectionPanel ({
   useEffect(() => {
     setSelectionMode('manual')
     setPanelCollapsed(false)
+    setFlaggedOnTop(false)
     setSelectedAvailableIds(new Set())
     lastClickedAvailableIndexRef.current = null
     bankSelectionTouchedRef.current = false
@@ -157,6 +159,22 @@ export default function ExamQuestionSelectionPanel ({
     () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
     [attachedQuestions, selectedBankId]
   )
+
+  // Display-only ordering — excluded questions surface first (they need the
+  // most attention), then mandatory ones, then everything else, each group
+  // keeping its existing relative order (Array#sort is stable). This never
+  // touches question_number by itself; it only changes what's rendered
+  // (and, if the instructor then drags a row, what the drag operates on —
+  // same as dragging within the unsorted view today).
+  const displayedAttachedQuestions = useMemo(() => {
+    if (!flaggedOnTop) return bankAttachedQuestions
+    function rank (question) {
+      if (question.is_excluded) return 0
+      if (question.is_mandatory) return 1
+      return 2
+    }
+    return [...bankAttachedQuestions].sort((left, right) => rank(left) - rank(right))
+  }, [bankAttachedQuestions, flaggedOnTop])
 
   const bankAvailableQuestions = useMemo(
     () => availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
@@ -246,7 +264,7 @@ export default function ExamQuestionSelectionPanel ({
   }
 
   const { handleProps: dragHandleProps, dropProps: dragDropProps, draggedId, dragOverId, dragOverPosition } = useDragReorder(
-    bankAttachedQuestions,
+    displayedAttachedQuestions,
     'exam_question_id',
     handleReorderWithinBank
   )
@@ -328,6 +346,16 @@ export default function ExamQuestionSelectionPanel ({
                 {includedAttachedCount} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
                 {draftDirty ? 'Unsaved changes' : 'Saved'}
               </span>
+              {bankAttachedQuestions.length > 0 && (
+                <label className={styles.selectAllLabel}>
+                  <input
+                    type="checkbox"
+                    checked={flaggedOnTop}
+                    onChange={() => setFlaggedOnTop(current => !current)}
+                  />
+                  Excluded/mandatory on top
+                </label>
+              )}
               {bankAvailableQuestions.length > 0 && (
                 <>
                   <label className={styles.selectAllLabel}>
@@ -411,7 +439,7 @@ export default function ExamQuestionSelectionPanel ({
                     </tr>
                   </thead>
                   <tbody>
-                    {bankAttachedQuestions.map(question => (
+                    {displayedAttachedQuestions.map(question => (
                       <tr
                         key={question.exam_question_id}
                         className={[

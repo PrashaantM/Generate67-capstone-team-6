@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  createBlankExam,
   deleteExam,
   duplicateExam,
   fetchExams,
@@ -82,7 +81,6 @@ export default function ExamListView () {
   const [offeringsLoading, setOfferingsLoading] = useState(false)
   const [offeringsError, setOfferingsError] = useState('')
   const [selectedOfferingId, setSelectedOfferingId] = useState('')
-  const [creatingExam, setCreatingExam] = useState(false)
   const createButtonRef = useRef(null)
 
   const [duplicateDialogExam, setDuplicateDialogExam] = useState(null)
@@ -413,21 +411,16 @@ export default function ExamListView () {
     }
   }
 
-  async function handleCreateBlankExam () {
-    if (creatingExam || !selectedOfferingId) return
-
-    setCreatingExam(true)
-    setOfferingsError('')
-
-    try {
-      const response = await createBlankExam(Number(selectedOfferingId))
-      setCreateMenuOpen(false)
-      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
-    } catch (requestError) {
-      setOfferingsError(getErrorMessage(requestError, 'Unable to create a new exam. Please try again.'))
-    } finally {
-      setCreatingExam(false)
-    }
+  function handleStartNewExam () {
+    if (!selectedOfferingId) return
+    const offering = offeringOptions.find(option => String(option.offering_id) === selectedOfferingId)
+    setCreateMenuOpen(false)
+    navigate('/exams/new', {
+      state: {
+        offeringId: Number(selectedOfferingId),
+        offeringLabel: offering ? formatOfferingLabel(offering) : '',
+      },
+    })
   }
 
   async function handleDuplicate (examId, keepVariants = false) {
@@ -608,7 +601,7 @@ export default function ExamListView () {
             <div className={styles.createExamPopover}>
               <h3>Create a New Exam</h3>
               <p className={styles.muted}>
-                Choose a course offering — the exam is created as a blank draft you can fill in on the Exam Details page.
+                Choose a course offering, then fill in the exam details on the next page. Nothing is saved until you save those details.
               </p>
               {offeringsError && (
                 <p className={styles.error} role="alert">{offeringsError}</p>
@@ -638,10 +631,10 @@ export default function ExamListView () {
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={creatingExam || !selectedOfferingId}
-                  onClick={handleCreateBlankExam}
+                  disabled={!selectedOfferingId}
+                  onClick={handleStartNewExam}
                 >
-                  {creatingExam ? 'Creating...' : 'Create Draft'}
+                  Create Draft
                 </button>
               </div>
             </div>

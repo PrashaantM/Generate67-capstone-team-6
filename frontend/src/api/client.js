@@ -198,10 +198,6 @@ export function unarchiveExam (examId) {
   return client.post(`/exams/${examId}/unarchive`)
 }
 
-export function createBlankExam (offeringId) {
-  return client.post('/exams/blank', { offering_id: offeringId })
-}
-
 export function fetchVariants (examId) {
   return client.get(`/exams/${examId}/variants`)
 }

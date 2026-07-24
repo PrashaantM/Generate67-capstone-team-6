@@ -22,24 +22,11 @@ import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import FinalizeExamModal from '../components/exams/FinalizeExamModal'
 import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
+import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
-}
-
-function formatDateInputValue (date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function getTomorrowDateString () {
-  const tomorrow = new Date()
-  tomorrow.setHours(0, 0, 0, 0)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  return formatDateInputValue(tomorrow)
 }
 
 // Finalization requires included (non-excluded) questions to form a gapless
@@ -295,13 +282,15 @@ export default function ExamDetailPage () {
     navigate('/exams')
   }
 
-  // Duplicating or blank-creating an exam persists the new draft row
-  // immediately (same as any other draft), so "Cancel" here is just a
-  // convenience shortcut to undo that specific action, not a save gate.
-  // Leaving a freshly created draft any other way (breadcrumb, back button,
-  // another route) intentionally leaves it in place — identical to how any
-  // other draft exam behaves once it exists. It can still be removed later
-  // from Manage Exams via "Delete Permanently".
+  // Duplicating an exam persists the new draft row immediately (same as any
+  // other draft), so "Cancel" here is just a convenience shortcut to undo
+  // that specific action, not a save gate. Leaving a freshly duplicated
+  // draft any other way (breadcrumb, back button, another route)
+  // intentionally leaves it in place — identical to how any other draft
+  // exam behaves once it exists. It can still be removed later from Manage
+  // Exams via "Delete Permanently". (Fresh blank creation, by contrast, has
+  // no row to leave behind — see NewExamPage, which only calls the create
+  // API once the instructor explicitly saves exam details.)
   async function handleCancelDraft () {
     if (deletingDraft) return
     if (!window.confirm('Discard this draft exam? It will be permanently deleted.')) return
