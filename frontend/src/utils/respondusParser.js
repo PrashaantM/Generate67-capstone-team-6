@@ -281,3 +281,11 @@ export function parseRespondusText (text) {
 
   return { questions, noQuestionsFound: false }
 }
+
+// Replaces each question's line-number `row` with its 1-based position
+// among all questions. Used after parsing text extracted from a binary
+// source (.rtf/.docx), where the extracted text's line numbers don't
+// correspond to anything the user can see in the original file.
+export function renumberQuestionsByPosition (questions) {
+  return questions.map((question, index) => ({ ...question, row: index + 1 }))
+}

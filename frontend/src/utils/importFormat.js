@@ -20,3 +20,18 @@ export function detectImportFormat (text) {
   }
   return 'aiken'
 }
+
+// Extension-based dispatch for the formats that can't be content-sniffed
+// (CSV is ambiguous with AIKEN/Blackboard's own delimiters, and RTF/DOC/DOCX
+// are binary, not plain text). Mirrors the backend's _extension_of + branch
+// in app/routers/question_banks.py. Any other extension (including .txt)
+// falls back to detectImportFormat on the file's decoded text content.
+export function getRespondusExtensionCategory (filename) {
+  const match = /\.([^./\\]+)$/.exec(filename || '')
+  if (!match) return null
+  const extension = match[1].toLowerCase()
+  if (extension === 'csv' || extension === 'rtf' || extension === 'doc' || extension === 'docx') {
+    return extension
+  }
+  return null
+}
