@@ -3,6 +3,68 @@
 <br><br>
 # Cycle Date Range: July 17, 2026 - July 23, 2026
 
+![Clockify report](gabriel_clockify_july17_23.png)
+
+* **Total Hours this Cycle:** 34:45:00
+
+## Cycle Summary
+
+This cycle focused on exam-variant workflow improvements, teammate branch reviews, CI stabilization, and preserving edited content when creating draft copies from finalized variants. Work included rebasing branches onto current `dev`, reviewing question-bank import and exam-completion workflows, moving draft-copy actions into both variant views, cloning edited questions and answer options into draft-owned records, and validating backend and frontend behavior.
+
+### Cycle Goal Review
+
+* **What went well:** Finalized exams remain unchanged while edited draft copies receive their own question content.
+* **What was completed:** Variant preview editing, Answer Key parity, draft-copy feedback, content cloning, CI repair, branch rebasing, teammate review, and PR preparation.
+* **What did not go well:** Existing frontend tests initially assumed read-only option text and needed compatibility updates after editable controls were introduced.
+* **Process retrospective:** Keeping finalized records immutable and testing the duplicate path separately reduced the risk of edits leaking into existing variants.
+
+### Next Cycle Goals
+
+* Complete end-to-end review of generated draft variants.
+* Address remaining CI or UI feedback on variant editing.
+* Continue reviewing teammate import and exam-management branches.
+
+---
+
+## July 23, 2026 daily log
+
+### Time Reporting
+* **Total Hours:** 07:30:00
+
+| Task Description | Time Spent | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| Implemented draft-copy content cloning and validated generated variants | 04:00:00 | Completed | Edited question text and answer options now belong to the draft while finalized variants remain unchanged. |
+| Prepared PR documentation and integration checks | 01:30:00 | Completed | Updated the project-format description and checked branch scope. |
+| CI follow-up | 02:00:00 | Completed | Re-ran focused tests and fixed compatibility failures. |
+
+---
+
+## July 22, 2026 daily log
+
+### Time Reporting
+* **Total Hours:** 06:15:00
+
+| Task Description | Time Spent | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| Reviewed teammate question-bank import branch | 02:15:00 | Completed | Checked parser behavior, partial imports, preview flow, offering assignment, and frontend integration. |
+| Rebased and validated exam workflow branches | 02:00:00 | Completed | Rebased branches against current `dev` and resolved integration concerns. |
+| Exam completion and exclusion verification | 02:00:00 | Completed | Tested variant availability, excluded-question behavior, finalization totals, and builder feedback. |
+
+---
+
+## July 21, 2026 daily log
+
+### Time Reporting
+* **Total Hours:** 05:00:00
+
+| Task Description | Time Spent | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| Fixed excluded-question placement | 02:00:00 | Completed | Excluded questions return to the lower available pool for re-inclusion. |
+| Repaired finalization after exclusions | 01:45:00 | Completed | Included-question totals and generated variant filtering now stay consistent. |
+| Regression verification and commits | 01:15:00 | Completed | Ran focused backend suites and committed the corrections. |
+
+---
+
 ## July 20, 2026 daily log
 
 ### Time Reporting
