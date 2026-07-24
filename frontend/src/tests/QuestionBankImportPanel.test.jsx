@@ -425,6 +425,26 @@ describe('QuestionBankImportPanel', () => {
     expect(screen.getByText('1 question detected · 0 invalid')).toBeInTheDocument()
   })
 
+  it('shows a warning (not an invalid row) for a Respondus question with no indicated answer', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile('1. What is 2+2?\nA. 3\nB. 4\n')
+
+    expect(screen.getByText('1 question detected · 0 invalid')).toBeInTheDocument()
+    expect(screen.getByText(/No correct answer indicated; defaulted to A/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Question' })).not.toBeDisabled()
+  })
+
+  it('shows a file-level notice for a blank line inside a Respondus Answers: list', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(
+      '1. Q1?\nA. 3\nB. 4\n2. Q2?\nA. 3\nB. 4\nAnswers:\n1. B\n\n2. A\n'
+    )
+
+    expect(screen.getByText(/Blank line in Answers: list/)).toBeInTheDocument()
+  })
+
   it('dispatches a .csv file to the Respondus CSV parser by extension, and omits the line prefix for its issues', async () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 

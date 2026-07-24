@@ -23,13 +23,25 @@
 // stars on an undeclared question are an MC question with more than one
 // correct answer, and are reported as an error.
 //
+// A line that is none of the above (a question number, an option, a
+// Type:/Title:/Points: line, or a feedback line) is unrecognized content. If
+// it is immediately followed by one or more answer option lines while the
+// current question already has options of its own, it is treated as
+// starting a NEW question that is missing its number -- reported as
+// "Missing question number" -- rather than having its options silently
+// merged into the preceding question. Otherwise it is reported on the
+// current question as unexpected content.
+//
 // Correct choices may instead be given in a trailing "Answers:" list, keyed
 // by question number, one entry per line, with no blank lines inside the
-// list; any text after the list is ignored. A TF answer in that list may be
-// written as True/T/A or False/F/B. An MR answer in that list may be
-// written as "B D", "B, D", or "B,D". If a question has no correct answer
-// indicated by either method, choice A is treated as correct, matching
-// Respondus behavior.
+// list. A blank line there ends the list early and is reported, since it
+// isn't otherwise visible that later entries were never read. Any other
+// text after the list is ignored. A TF answer in that list may be written
+// as True/T/A or False/F/B. An MR answer in that list may be written as
+// "B D", "B, D", or "B,D". If a question has no correct answer indicated by
+// either method, choice A is treated as correct, matching Respondus
+// behavior -- reported as a warning, since Respondus itself warns about
+// this before completing an import, and the question remains importable.
 //
 // Title:/Points: lines, feedback lines (starting with ~ or @), [img: ...]
 // tags and [HTML]...[/HTML] blocks are recognized and discarded without
@@ -60,10 +72,31 @@ const TF_FALSE_VALUES = new Set(['false', 'f'])
 const ANSWER_LIST_TRUE_VALUES = new Set(['true', 't', 'a'])
 const ANSWER_LIST_FALSE_VALUES = new Set(['false', 'f', 'b'])
 
+const MISSING_ANSWER_WARNING = 'No correct answer indicated; defaulted to A'
+
+// Splits like Python's str.splitlines(): every line terminator splits, but a
+// terminator at the very end of the string does not produce a trailing
+// empty element. Matters here because a blank line inside "Answers:" is now
+// reported -- without this, a file's own closing newline would look like a
+// blank line ending the list and produce a spurious warning.
+function splitLines (text) {
+  const lines = text.split(/\r\n|\r|\n/)
+  if (lines.length > 0 && lines[lines.length - 1] === '' && /\r\n$|\r$|\n$/.test(text)) {
+    lines.pop()
+  }
+  return lines
+}
+
 function stripHtmlBlocks (text) {
   // Replaced with only the newlines the block contained, so stripping it
   // never shifts the line numbers of anything that follows.
   return text.replace(HTML_BLOCK_RE, (match) => '\n'.repeat((match.match(/\n/g) || []).length))
+}
+
+function isDiscardableContentLine (stripped) {
+  if (!stripped) return true
+  if (TITLE_RE.test(stripped) || POINTS_RE.test(stripped)) return true
+  return stripped.startsWith('~') || stripped.startsWith('@')
 }
 
 function isTfChoiceSet (options) {
@@ -73,19 +106,21 @@ function isTfChoiceSet (options) {
   return TF_TRUE_VALUES.has(firstText) && TF_FALSE_VALUES.has(secondText)
 }
 
+// Returns { correctLabels, issue, warning }.
 function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questionNumber) {
   if (starredLabels.length > 0) {
-    return { correctLabels: starredLabels, issue: null }
+    return { correctLabels: starredLabels, issue: null, warning: null }
   }
 
   if (answerEntry != null) {
     if (qType === 'TF') {
       const value = answerEntry.trim().toLowerCase()
-      if (ANSWER_LIST_TRUE_VALUES.has(value)) return { correctLabels: ['A'], issue: null }
-      if (ANSWER_LIST_FALSE_VALUES.has(value)) return { correctLabels: ['B'], issue: null }
+      if (ANSWER_LIST_TRUE_VALUES.has(value)) return { correctLabels: ['A'], issue: null, warning: null }
+      if (ANSWER_LIST_FALSE_VALUES.has(value)) return { correctLabels: ['B'], issue: null, warning: null }
       return {
         correctLabels: null,
         issue: `Answer for question ${questionNumber} must be True/T/A or False/F/B`,
+        warning: null,
       }
     }
 
@@ -98,12 +133,15 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
           return {
             correctLabels: null,
             issue: `Answer ${letter} for question ${questionNumber} does not match any option`,
+            warning: null,
           }
         }
         indices.push(letter)
       }
-      if (indices.length === 0) return { correctLabels: ['A'], issue: null }
-      return { correctLabels: [...new Set(indices)].sort(), issue: null }
+      if (indices.length > 0) {
+        return { correctLabels: [...new Set(indices)].sort(), issue: null, warning: null }
+      }
+      return { correctLabels: ['A'], issue: null, warning: MISSING_ANSWER_WARNING }
     }
 
     const letter = answerEntry.trim().toUpperCase()
@@ -111,19 +149,23 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
       return {
         correctLabels: null,
         issue: `Answer ${letter} for question ${questionNumber} does not match any option`,
+        warning: null,
       }
     }
-    return { correctLabels: [letter], issue: null }
+    return { correctLabels: [letter], issue: null, warning: null }
   }
 
   // Neither method indicated a correct answer -- Respondus defaults to
-  // treating choice A as correct.
-  return { correctLabels: ['A'], issue: null }
+  // treating choice A as correct, but warns about it rather than silently
+  // accepting the question.
+  return { correctLabels: ['A'], issue: null, warning: MISSING_ANSWER_WARNING }
 }
 
 function finalizeBlock (block, answerEntry) {
   const { questionNumber, firstRow, declaredTypeRaw, wording, restLines } = block
   const issues = []
+
+  if (questionNumber === null) issues.push('Missing question number')
 
   let declaredType = null
   if (declaredTypeRaw !== null) {
@@ -135,6 +177,7 @@ function finalizeBlock (block, answerEntry) {
         options: [],
         correctLabels: [],
         issues: [`Unsupported question type (${declaredTypeRaw})`],
+        warnings: [],
       }
     }
     declaredType = normalized
@@ -198,38 +241,61 @@ function finalizeBlock (block, answerEntry) {
   const displayOptions = options.map(({ label, text }) => ({ label, text }))
 
   if (issues.length > 0) {
-    return { row: firstRow, questionText, options: displayOptions, correctLabels: [], issues }
+    return { row: firstRow, questionText, options: displayOptions, correctLabels: [], issues, warnings: [] }
   }
 
-  const { correctLabels, issue } = resolveCorrectLabels(
+  const { correctLabels, issue, warning } = resolveCorrectLabels(
     qType, labels, starredLabels, answerEntry, questionNumber
   )
   if (issue) {
-    return { row: firstRow, questionText, options: displayOptions, correctLabels: [], issues: [issue] }
+    return {
+      row: firstRow, questionText, options: displayOptions, correctLabels: [], issues: [issue], warnings: [],
+    }
   }
 
-  return { row: firstRow, questionText, options: displayOptions, correctLabels, issues: [] }
+  return {
+    row: firstRow,
+    questionText,
+    options: displayOptions,
+    correctLabels,
+    issues: [],
+    warnings: warning ? [warning] : [],
+  }
 }
 
-function parseAnswersSection (answerLines) {
+// Returns { answersMap, warning }. `warning` is a { row, message } file-level
+// notice, non-null only when a blank line ended the list early.
+function parseAnswersSection (numberedAnswerLines) {
   const answersMap = {}
-  for (const rawLine of answerLines) {
-    if (!rawLine.trim()) break
+  for (const [row, rawLine] of numberedAnswerLines) {
+    if (!rawLine.trim()) {
+      return {
+        answersMap,
+        warning: {
+          row,
+          message: 'Blank line in Answers: list; entries after this line were not read',
+        },
+      }
+    }
     const match = rawLine.trim().match(ANSWERS_ENTRY_RE)
     if (!match) break
     answersMap[Number(match[1])] = match[2].trim()
   }
-  return answersMap
+  return { answersMap, warning: null }
 }
 
 function buildRawBlocks (bodyLines) {
   const rawBlocks = []
   let current = null
+  let currentSeenOption = false
   let pendingTypeRaw = null
   let pendingTypeRow = null
 
-  bodyLines.forEach((rawLine, index) => {
+  const total = bodyLines.length
+  let index = 0
+  while (index < total) {
     const offset = index + 1
+    const rawLine = bodyLines[index]
     const stripped = rawLine.trim()
 
     const typeMatch = stripped ? stripped.match(TYPE_DECL_RE) : null
@@ -242,7 +308,8 @@ function buildRawBlocks (bodyLines) {
       }
       pendingTypeRaw = typeMatch[1].toUpperCase()
       pendingTypeRow = offset
-      return
+      index += 1
+      continue
     }
 
     const numMatch = stripped ? stripped.match(QUESTION_START_RE) : null
@@ -255,34 +322,73 @@ function buildRawBlocks (bodyLines) {
         wording: numMatch[2],
         restLines: [],
       }
+      currentSeenOption = false
       pendingTypeRaw = null
       pendingTypeRow = null
-      return
+      index += 1
+      continue
     }
 
-    if (current) {
-      current.restLines.push([offset, rawLine])
+    if (isDiscardableContentLine(stripped)) {
+      if (current) current.restLines.push([offset, rawLine])
+      index += 1
+      continue
     }
-    // Stray content before any block has started (or between a "Type:" line
-    // and its question number line) is ignored, same as content before the
-    // first question in a file with no declarations at all.
-  })
+
+    if (OPTION_RE.test(stripped)) {
+      if (current) {
+        current.restLines.push([offset, rawLine])
+        currentSeenOption = true
+      }
+      // else: an option line with no block open at all is ignored, same as
+      // any other stray content before the first question.
+      index += 1
+      continue
+    }
+
+    // A genuine stray content line: not blank/title/points/feedback, not an
+    // option, not a type/number delimiter.
+    const nextIsOption = index + 1 < total && OPTION_RE.test(bodyLines[index + 1].trim())
+
+    if (current && currentSeenOption && nextIsOption) {
+      // Immediately followed by option lines, after the current question
+      // already had options of its own -- this starts a NEW question
+      // missing its number, rather than becoming unattributed trailing
+      // content that merges its options into the current one.
+      rawBlocks.push(current)
+      current = {
+        declaredTypeRaw: null,
+        firstRow: offset,
+        questionNumber: null,
+        wording: stripped,
+        restLines: [],
+      }
+      currentSeenOption = false
+      index += 1
+      continue
+    }
+
+    if (current) current.restLines.push([offset, rawLine])
+    index += 1
+  }
 
   if (current) rawBlocks.push(current)
   return rawBlocks
 }
 
-// Returns { questions, noQuestionsFound }. `questions` includes every located
-// question, valid or not — check `issues.length === 0` per question for validity.
+// Returns { questions, noQuestionsFound, fileWarnings }. `questions` includes
+// every located question, valid or not — check `issues.length === 0` per
+// question for validity. `fileWarnings` holds file-level (not per-question)
+// notices, e.g. `{ row, message }` for a blank line inside "Answers:".
 export function parseRespondusText (text) {
   let cleaned = stripHtmlBlocks(text)
   cleaned = cleaned.replace(IMG_TAG_RE, '')
 
   if (!cleaned.trim()) {
-    return { questions: [], noQuestionsFound: true }
+    return { questions: [], noQuestionsFound: true, fileWarnings: [] }
   }
 
-  const lines = cleaned.split(/\r\n|\r|\n/)
+  const lines = splitLines(cleaned)
 
   let answersHeaderIndex = null
   for (let index = 0; index < lines.length; index += 1) {
@@ -294,9 +400,15 @@ export function parseRespondusText (text) {
 
   let bodyLines
   let answersMap
+  const fileWarnings = []
   if (answersHeaderIndex !== null) {
     bodyLines = lines.slice(0, answersHeaderIndex)
-    answersMap = parseAnswersSection(lines.slice(answersHeaderIndex + 1))
+    const numberedAnswerLines = lines
+      .map((rawLine, index) => [index + 1, rawLine])
+      .filter(([index]) => index - 1 > answersHeaderIndex)
+    const result = parseAnswersSection(numberedAnswerLines)
+    answersMap = result.answersMap
+    if (result.warning) fileWarnings.push(result.warning)
   } else {
     bodyLines = lines
     answersMap = {}
@@ -305,12 +417,12 @@ export function parseRespondusText (text) {
   const rawBlocks = buildRawBlocks(bodyLines)
 
   if (rawBlocks.length === 0) {
-    return { questions: [], noQuestionsFound: true }
+    return { questions: [], noQuestionsFound: true, fileWarnings: [] }
   }
 
   const questions = rawBlocks.map((block) => finalizeBlock(block, answersMap[block.questionNumber]))
 
-  return { questions, noQuestionsFound: false }
+  return { questions, noQuestionsFound: false, fileWarnings }
 }
 
 // Replaces each question's line-number `row` with its 1-based position

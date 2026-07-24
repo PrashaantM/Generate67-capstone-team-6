@@ -268,6 +268,8 @@ export default function QuestionBankImportPanel ({
         bankName: result.bank_name,
         questionCount: result.question_count,
         skipped: result.skipped || [],
+        warnings: result.warnings || [],
+        fileWarnings: result.file_warnings || [],
         positionIsLine,
       })
       resetImportState()
@@ -420,6 +422,17 @@ export default function QuestionBankImportPanel ({
             </div>
           )}
 
+          {hasPreview && preview.fileWarnings?.length > 0 && (
+            <div className={styles.errorBox} role="status">
+              <strong>Note:</strong>
+              <ul className={styles.errorList}>
+                {preview.fileWarnings.map((warning) => (
+                  <li key={`${warning.row}-${warning.message}`}>{warning.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {hasPreview && (
             <div className={styles.previewSection}>
               <div className={styles.bankNameGroup}>
@@ -519,7 +532,9 @@ export default function QuestionBankImportPanel ({
                             <td className={isInvalid ? styles.issueCell : undefined}>
                               {isInvalid
                                 ? `${preview.positionIsLine ? `Line ${question.row}: ` : ''}${question.issues.join('; ')}`
-                                : '—'}
+                                : question.warnings?.length > 0
+                                  ? question.warnings.join('; ')
+                                  : '—'}
                             </td>
                           </tr>
                         )
@@ -602,6 +617,29 @@ export default function QuestionBankImportPanel ({
                     Question {skip.question_number}
                     {importResult.positionIsLine ? ` (line ${skip.row})` : ''}: {skip.message}
                   </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {importResult.warnings.length > 0 && (
+            <div className={styles.errorBox} role="status">
+              <strong>{importResult.warnings.length} question(s) imported with a warning:</strong>
+              <ul className={styles.errorList}>
+                {importResult.warnings.map((warning) => (
+                  <li key={`${warning.question_number}-${warning.message}`}>
+                    Question {warning.question_number}
+                    {importResult.positionIsLine ? ` (line ${warning.row})` : ''}: {warning.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {importResult.fileWarnings.length > 0 && (
+            <div className={styles.errorBox} role="status">
+              <strong>Note:</strong>
+              <ul className={styles.errorList}>
+                {importResult.fileWarnings.map((warning) => (
+                  <li key={`${warning.row}-${warning.message}`}>{warning.message}</li>
                 ))}
               </ul>
             </div>

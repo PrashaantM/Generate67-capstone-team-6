@@ -18,11 +18,20 @@ describe('parseRespondusText', () => {
     expect(questions[0].correctLabels).toEqual(['B'])
   })
 
-  it('defaults to choice A when no star or Answers list is present', () => {
+  it('defaults to choice A when no star or Answers list is present, and warns about it', () => {
     const { questions } = parseRespondusText('1. What is 2+2?\nA. 3\nB. 4\n')
 
     expect(questions[0].issues).toEqual([])
     expect(questions[0].correctLabels).toEqual(['A'])
+    expect(questions[0].warnings).toEqual(['No correct answer indicated; defaulted to A'])
+  })
+
+  it('does not warn when an inline star or an Answers list entry indicates the answer', () => {
+    const starred = parseRespondusText('1. What is 2+2?\nA. 3\n*B. 4\n')
+    expect(starred.questions[0].warnings).toEqual([])
+
+    const listed = parseRespondusText('1. What is 2+2?\nA. 3\nB. 4\nAnswers:\n1. B\n')
+    expect(listed.questions[0].warnings).toEqual([])
   })
 
   it('flags multiple stars without a Type: MR declaration as invalid', () => {
@@ -161,5 +170,74 @@ describe('parseRespondusText', () => {
     )
 
     expect(questions.map((question) => question.row)).toEqual([1, 4])
+  })
+
+  it('splits a stray line followed by more options into a new question missing its number, instead of merging', () => {
+    const { questions } = parseRespondusText(
+      '1. First question?\nA. 3\n*B. 4\nStray line with no number\nA. left\n*B. right\n'
+    )
+
+    expect(questions).toHaveLength(2)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].options).toEqual([
+      { label: 'A', text: '3' },
+      { label: 'B', text: '4' },
+    ])
+    expect(questions[1].issues).toEqual(['Missing question number'])
+  })
+
+  it('never lets a missing-number split merge into a duplicate-label error on the preceding question', () => {
+    const { questions } = parseRespondusText(
+      '1. First question?\nA. 3\n*B. 4\nSecond question stem with no number\n*A. left\nB. right\n'
+    )
+
+    expect(questions[0].issues).not.toContain('Duplicate answer option label')
+  })
+
+  it('keeps a stray line with no following options as unexpected content on the current question', () => {
+    const { questions } = parseRespondusText(
+      '1. First question?\nA. 3\n*B. 4\nSome trailing note with no following options\n'
+    )
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues.some((issue) => issue.includes('Unexpected content'))).toBe(true)
+  })
+
+  it('treats a stray line before any option as ordinary multi-line question text', () => {
+    const { questions } = parseRespondusText(
+      '1. First line of the question\ncontinues on a second line\nA. 3\n*B. 4\n'
+    )
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionText).toBe('First line of the question continues on a second line')
+  })
+
+  it('reports a blank line inside the Answers list as a file-level warning', () => {
+    const { fileWarnings } = parseRespondusText(
+      '1. Q1?\nA. 3\nB. 4\n2. Q2?\nA. 3\nB. 4\nAnswers:\n1. B\n\n2. A\n'
+    )
+
+    expect(fileWarnings).toHaveLength(1)
+    expect(fileWarnings[0].message).toContain('Blank line')
+    expect(fileWarnings[0].message).toContain('were not read')
+  })
+
+  it('does not read Answers list entries after the blank line, defaulting them with a per-question warning', () => {
+    const { questions } = parseRespondusText(
+      '1. Q1?\nA. 3\nB. 4\n2. Q2?\nA. 3\nB. 4\nAnswers:\n1. B\n\n2. A\n'
+    )
+
+    expect(questions[0].correctLabels).toEqual(['B'])
+    expect(questions[1].correctLabels).toEqual(['A'])
+    expect(questions[1].warnings).toEqual(['No correct answer indicated; defaulted to A'])
+  })
+
+  it('produces no file warning when the Answers list has no blank line', () => {
+    const { fileWarnings } = parseRespondusText(
+      '1. Q1?\nA. 3\nB. 4\nAnswers:\n1. B\n'
+    )
+
+    expect(fileWarnings).toEqual([])
   })
 })
