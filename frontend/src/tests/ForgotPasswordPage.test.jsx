@@ -10,9 +10,9 @@ vi.mock('../api/client', () => ({
   setUnauthorizedHandler: vi.fn(),
 }))
 
-function renderPage() {
+function renderPage(initialEntry = '/forgot-password') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ForgotPasswordPage />
     </MemoryRouter>
   )
@@ -29,17 +29,21 @@ it('renders the email step first', () => {
   expect(screen.queryByLabelText('Verification Code')).not.toBeInTheDocument()
 })
 
+it('prefills email from the convenience link query param', () => {
+  renderPage('/forgot-password?email=instructor%40example.com')
+  expect(screen.getByLabelText('Email')).toHaveValue('instructor@example.com')
+})
+
 it('validates missing email', async () => {
   renderPage()
   fireEvent.submit(screen.getByRole('button', { name: 'Send Verification Code' }).closest('form'))
   expect(await screen.findByText('Email is required')).toBeInTheDocument()
 })
 
-it('requests a code and reveals the verification step', async () => {
+it('requests a code and reveals the verification step without showing an OTP', async () => {
   client.post.mockResolvedValueOnce({
     data: {
-      message: 'If an active instructor account exists for that email, password reset instructions have been sent.',
-      dev_otp: '123456',
+      message: 'If an active account exists for that email, password reset instructions have been sent.',
     },
   })
 
@@ -54,7 +58,7 @@ it('requests a code and reveals the verification step', async () => {
   })
 
   expect(await screen.findByRole('status')).toHaveTextContent('password reset instructions')
-  expect(screen.getByText('123456')).toBeInTheDocument()
+  expect(screen.queryByText(/Development code/i)).not.toBeInTheDocument()
   expect(screen.getByLabelText('Verification Code')).toBeInTheDocument()
   expect(screen.getByLabelText('New Password')).toBeInTheDocument()
   expect(screen.getByLabelText('Confirm Password')).toBeInTheDocument()
@@ -70,7 +74,7 @@ it('shows server error on request failure', async () => {
 
 async function goToVerificationStep() {
   client.post.mockResolvedValueOnce({
-    data: { message: 'Code sent.', dev_otp: null },
+    data: { message: 'Code sent.' },
   })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'instructor@example.com' } })
   fireEvent.submit(screen.getByRole('button', { name: 'Send Verification Code' }).closest('form'))
@@ -133,7 +137,7 @@ it('resends a code when requested', async () => {
   await goToVerificationStep()
 
   client.post.mockResolvedValueOnce({
-    data: { message: 'Code resent.', dev_otp: '654321' },
+    data: { message: 'Code resent.' },
   })
 
   fireEvent.click(screen.getByText('Resend code'))
@@ -143,5 +147,6 @@ it('resends a code when requested', async () => {
       email: 'instructor@example.com',
     })
   })
-  expect(await screen.findByText('654321')).toBeInTheDocument()
+  expect(await screen.findByText('Code resent.')).toBeInTheDocument()
+  expect(screen.queryByText(/Development code/i)).not.toBeInTheDocument()
 })

@@ -2,8 +2,6 @@
 Tests for instructor password recovery (UR2.1 — Issue #283).
 """
 
-import os
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,7 +16,32 @@ def client():
         yield test_client
 
 
-def test_password_reset_request_success_returns_dev_otp(client, monkeypatch):
+def _insert_reset_otp(db_cursor, email: str, otp_code: str = "123456") -> str:
+    token_hash = hash_otp_code(otp_code)
+    db_cursor.execute(
+        """
+        DELETE FROM password_reset_token
+        WHERE user_id = (SELECT user_id FROM "user" WHERE email = %s)
+          AND used_at IS NULL
+        """,
+        (email,),
+    )
+    db_cursor.execute(
+        """
+        INSERT INTO password_reset_token (user_id, token_hash, expires_at)
+        VALUES (
+            (SELECT user_id FROM "user" WHERE email = %s),
+            %s,
+            NOW() + INTERVAL '15 minutes'
+        )
+        """,
+        (email, token_hash),
+    )
+    db_cursor.connection.commit()
+    return otp_code
+
+
+def test_password_reset_request_success_generic_response(client, monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "development")
     response = client.post(
         "/api/v1/auth/password-reset/request",
@@ -28,11 +51,7 @@ def test_password_reset_request_success_returns_dev_otp(client, monkeypatch):
     assert response.status_code == 200
     body = response.json()
     assert "password reset instructions" in body["message"].lower()
-
-    if os.getenv("ENVIRONMENT", "development") == "development":
-        assert body["dev_otp"]
-        assert len(body["dev_otp"]) == 6
-        assert body["dev_otp"].isdigit()
+    assert "dev_otp" not in body
 
 
 def test_password_reset_request_unknown_email_same_response(client):
@@ -44,38 +63,38 @@ def test_password_reset_request_unknown_email_same_response(client):
     assert response.status_code == 200
     body = response.json()
     assert "password reset instructions" in body["message"].lower()
-    assert body.get("dev_otp") is None
+    assert "dev_otp" not in body
 
 
-def test_password_reset_request_admin_email_no_otp(client):
-    response = client.post(
+def test_password_reset_admin_and_unknown_responses_indistinguishable(client):
+    admin_response = client.post(
         "/api/v1/auth/password-reset/request",
         json={"email": "admin@example.com"},
     )
+    unknown_response = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": "missing@example.com"},
+    )
 
-    assert response.status_code == 200
-    assert response.json().get("dev_otp") is None
+    assert admin_response.status_code == 200
+    assert unknown_response.status_code == 200
+    assert admin_response.json() == unknown_response.json()
+    assert "dev_otp" not in admin_response.json()
 
 
-def test_password_reset_request_inactive_instructor_no_otp(client):
+def test_password_reset_request_inactive_instructor_same_response(client):
     response = client.post(
         "/api/v1/auth/password-reset/request",
         json={"email": "deactivated@example.com"},
     )
 
     assert response.status_code == 200
-    assert response.json().get("dev_otp") is None
+    assert "dev_otp" not in response.json()
+    assert "password reset instructions" in response.json()["message"].lower()
 
 
-def test_password_reset_confirm_success_and_login_with_new_password(client, db_cursor, monkeypatch):
-    monkeypatch.setenv("ENVIRONMENT", "development")
-    request_response = client.post(
-        "/api/v1/auth/password-reset/request",
-        json={"email": "instructor@example.com"},
-    )
-    otp_code = request_response.json().get("dev_otp")
-    assert otp_code
-
+def test_password_reset_confirm_success_and_login_with_new_password(client, db_cursor):
+    otp_code = _insert_reset_otp(db_cursor, "instructor@example.com")
     new_password = "newSecurePass456"
 
     try:
@@ -170,13 +189,8 @@ def test_password_reset_confirm_expired_code(client, db_cursor):
     assert response.json()["detail"] == "Invalid or expired verification code"
 
 
-def test_password_reset_confirm_locks_out_after_max_attempts(client, db_cursor, monkeypatch):
-    monkeypatch.setenv("ENVIRONMENT", "development")
-    request_response = client.post(
-        "/api/v1/auth/password-reset/request",
-        json={"email": "instructor@example.com"},
-    )
-    otp_code = request_response.json()["dev_otp"]
+def test_password_reset_confirm_locks_out_after_max_attempts(client, db_cursor):
+    otp_code = _insert_reset_otp(db_cursor, "instructor@example.com", "654321")
 
     for _ in range(MAX_OTP_ATTEMPTS):
         wrong_response = client.post(

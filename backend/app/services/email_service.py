@@ -5,7 +5,8 @@ Two backends are supported, selected via EMAIL_BACKEND:
   - "console": logs the message instead of sending it. Used by default in
     development so local/dev/test runs never need a real SMTP server.
   - "smtp": sends via SMTP using SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD.
-    Used by default outside development.
+    Used by default outside development. For free local testing, enable the
+    compose ``dev`` profile (Mailpit) and point SMTP at mailpit:1025.
 """
 
 import logging
@@ -17,6 +18,8 @@ from app.services.password_reset import is_development_environment
 
 
 logger = logging.getLogger(__name__)
+
+_BLOCKED_SMTP_HOSTS = frozenset({"", "mailpit", "localhost", "127.0.0.1"})
 
 
 def _email_backend() -> str:
@@ -35,9 +38,31 @@ def _smtp_config() -> dict:
         "username": os.getenv("SMTP_USERNAME") or None,
         "password": os.getenv("SMTP_PASSWORD") or None,
         "use_tls": os.getenv("SMTP_USE_TLS", "true").lower() == "true",
-        "from_email": os.getenv("SMTP_FROM_EMAIL", "no-reply@examforge.local"),
+        "from_email": os.getenv("SMTP_FROM_EMAIL", "no-reply@localhost"),
         "timeout": int(os.getenv("SMTP_TIMEOUT_SECONDS", "10")),
     }
+
+
+def validate_email_config() -> None:
+    """
+    Outside development, require real SMTP (not Mailpit/localhost).
+    Call from application startup.
+    """
+    if is_development_environment():
+        return
+
+    backend = _email_backend()
+    if backend != "smtp":
+        raise RuntimeError(
+            "EMAIL_BACKEND must be 'smtp' outside development "
+            f"(got {backend!r})"
+        )
+
+    host = (os.getenv("SMTP_HOST") or "").strip().lower()
+    if host in _BLOCKED_SMTP_HOSTS:
+        raise RuntimeError(
+            "SMTP_HOST must be a real external SMTP server outside development"
+        )
 
 
 def _send_via_smtp(to_email: str, subject: str, text_body: str) -> None:
@@ -81,23 +106,40 @@ def send_email(to_email: str, subject: str, text_body: str) -> bool:
         return False
 
 
-def send_password_reset_email(to_email: str, otp_code: str, expiry_minutes: int) -> bool:
-    subject = "Reset your ExamForge password"
+def send_password_reset_email(
+    to_email: str,
+    otp_code: str,
+    expiry_minutes: int,
+    reset_url: str | None = None,
+) -> bool:
+    subject = "Reset your password"
+    link_line = (
+        f"Open {reset_url} and enter the code above with your new password.\n\n"
+        if reset_url
+        else ""
+    )
     body = (
-        "We received a request to reset your ExamForge password.\n\n"
+        "We received a request to reset your password.\n\n"
         f"Your verification code is: {otp_code}\n\n"
         f"This code expires in {expiry_minutes} minutes.\n\n"
+        f"{link_line}"
         "If you did not request a password reset, you can safely ignore this email."
     )
     return send_email(to_email, subject, body)
 
 
 def send_account_activation_email(
-    to_email: str, otp_code: str, expiry_minutes: int, activation_url: str
+    to_email: str,
+    otp_code: str,
+    expiry_minutes: int,
+    activation_url: str,
+    *,
+    account_role: str = "account",
 ) -> bool:
-    subject = "Activate your ExamForge account"
+    role_label = account_role if account_role in {"instructor", "admin"} else "account"
+    subject = "Activate your account"
     body = (
-        "An ExamForge instructor account has been created for you.\n\n"
+        f"An {role_label} account has been created for you.\n\n"
         f"Your activation code is: {otp_code}\n\n"
         f"This code expires in {expiry_minutes} minutes.\n\n"
         f"Go to {activation_url} and enter the code above along with a new "

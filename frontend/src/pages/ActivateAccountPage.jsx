@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
+import { PASSWORD_RULES_MESSAGE, validateNewPassword } from '../utils/passwordRules'
 import styles from './LoginPage.module.css'
 
 export default function ActivateAccountPage() {
@@ -23,8 +24,9 @@ export default function ActivateAccountPage() {
     if (!otpCode) newErrors.otpCode = 'Activation code is required'
     else if (!/^\d{6}$/.test(otpCode)) newErrors.otpCode = 'Enter the 6-digit code'
     if (!password) newErrors.password = 'New password is required'
-    if (password && password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters'
+    else {
+      const passwordError = validateNewPassword(password)
+      if (passwordError) newErrors.password = passwordError
     }
     if (!confirmPassword) newErrors.confirmPassword = 'Please confirm your password'
     if (password && confirmPassword && password !== confirmPassword) {
@@ -53,7 +55,7 @@ export default function ActivateAccountPage() {
           `${err.response.data.detail || 'Invalid or expired activation code'}. Contact your administrator for a new one.`
         )
       } else if (err.response?.status === 422) {
-        setServerError('Please enter a valid email, code, and password of at least 8 characters.')
+        setServerError(`Please enter a valid email, code, and ${PASSWORD_RULES_MESSAGE.toLowerCase()}.`)
       } else {
         setServerError('Server error. Please try again.')
       }
@@ -65,14 +67,15 @@ export default function ActivateAccountPage() {
       <div className={styles.bgCircles} />
       <div className={styles.loginCard}>
         <div className={styles.loginLogo}>
-          <div className={styles.loginLogoIcon}>EF</div>
+          <div className={styles.loginLogoIcon}>C</div>
           <div className={styles.loginLogoName}>
-            Exam<span>Forge</span>
+            Capstone
           </div>
         </div>
 
         <p className={styles.loginSubtitle}>
-          Enter the activation code sent to your email along with a new password to finish setting up your account.
+          Enter the activation code sent to your email along with a new password
+          (at least 8 characters, including a letter and a number) to finish setting up your account.
         </p>
 
         <form onSubmit={handleSubmit}>

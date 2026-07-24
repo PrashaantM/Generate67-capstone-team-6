@@ -22,7 +22,7 @@ from app.routers import (
     roster,
     variant_assignments,
 )
-from app.database import close_db_pool, create_db_pool
+from app.database import close_db_pool, create_db_pool, get_pool
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,7 +38,15 @@ async def lifespan(app: FastAPI):
         os.getenv("ENVIRONMENT", "development"),
     )
 
+    from app.services.email_service import validate_email_config
+    from app.services.god_admin import validate_god_admin_config, validate_god_admin_user
+
+    validate_god_admin_config()
+    validate_email_config()
+
     await create_db_pool()
+    async with get_pool().acquire() as conn:
+        await validate_god_admin_user(conn)
 
     try:
         yield

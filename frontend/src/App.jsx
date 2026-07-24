@@ -11,6 +11,7 @@ import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorDashboard from './pages/InstructorDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
+import AdminAccounts from './pages/AdminAccounts'
 import Permissions from './pages/Permissions'
 import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
@@ -112,6 +113,7 @@ export function AppRoutes() {
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
+            <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/permissions" element={<Permissions />} />
           </Route>
         </Route>

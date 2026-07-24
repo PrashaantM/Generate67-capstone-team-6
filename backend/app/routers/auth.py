@@ -23,9 +23,10 @@ from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
 from app.services.email_service import send_password_reset_email
+from app.services.god_admin import is_god_admin_email
 from app.services.otp import generate_otp_code, hash_otp_code, verify_and_lock_otp
 from app.services.password_reset import (
-    is_development_environment,
+    build_password_reset_url,
     reset_token_expires_at,
     reset_token_expiry_minutes,
 )
@@ -36,7 +37,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _PASSWORD_RESET_REQUEST_MESSAGE = (
-    "If an active instructor account exists for that email, "
+    "If an active account exists for that email, "
     "password reset instructions have been sent."
 )
 _INVALID_RESET_CODE_MESSAGE = "Invalid or expired verification code"
@@ -158,6 +159,9 @@ async def login(
             "first_name": user["first_name"],
             "last_name": user["last_name"],
             "role": user["role"],
+            "is_god_admin": bool(
+                user["role"] == "admin" and is_god_admin_email(user["email"])
+            ),
         },
     }
 
@@ -179,13 +183,13 @@ async def request_password_reset(
         SELECT user_id
         FROM "user"
         WHERE email = $1
-          AND role = 'instructor'
+          AND role IN ('instructor', 'admin')
           AND is_active = TRUE
+          AND activated_at IS NOT NULL
         """,
         payload.email,
     )
 
-    dev_otp = None
     if user is not None:
         otp_code = generate_otp_code()
         token_hash = hash_otp_code(otp_code)
@@ -213,6 +217,7 @@ async def request_password_reset(
             payload.email,
             otp_code,
             reset_token_expiry_minutes(),
+            build_password_reset_url(payload.email),
         )
         if not email_sent:
             logger.error(
@@ -220,12 +225,8 @@ async def request_password_reset(
                 user["user_id"],
             )
 
-        if is_development_environment():
-            dev_otp = otp_code
-
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
-        "dev_otp": dev_otp,
     }
 
 
@@ -251,7 +252,9 @@ async def confirm_password_reset(
         email=payload.email,
         otp_code=payload.otp_code,
         now=now,
-        extra_valid=lambda row: row["role"] == "instructor" and row["is_active"],
+        extra_valid=lambda row: (
+            row["role"] in ("instructor", "admin") and row["is_active"]
+        ),
     )
 
     if not otp_matches:
@@ -297,8 +300,8 @@ async def confirm_account_activation(
     db=Depends(get_db),
 ):
     """
-    Complete activation of an admin-created instructor account: verify the
-    emailed code and set the instructor's own password.
+    Complete activation of an invited account (instructor or admin): verify the
+    emailed code and let the user set their own password.
     """
     now = datetime.utcnow()
 
@@ -314,7 +317,7 @@ async def confirm_account_activation(
         otp_code=payload.otp_code,
         now=now,
         extra_valid=lambda row: (
-            row["role"] == "instructor"
+            row["role"] in ("instructor", "admin")
             and row["is_active"]
             and row["activated_at"] is None
         ),
