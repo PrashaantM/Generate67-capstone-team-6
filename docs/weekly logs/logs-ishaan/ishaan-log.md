@@ -1,5 +1,75 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Student Reporting, PR Review, and Feature Set 2 Cycle: July 21 - July 23, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-july23.png)
+
+Total tracked time: **10:22:46**
+
+| Date | Task / Activity | Time |
+|---|---|---:|
+| Tue, July 21 | PR review | 00:30:29 |
+| Tue, July 21 | Team meeting, PR review, and Feature Set 2 planning/work | 02:34:33 |
+| Wed, July 22 | Team meeting, PR review, and Feature Set 2 planning/work | 02:57:44 |
+| Thu, July 23 | Student-level reporting feature and PR reviews | 04:20:00 |
+| **Total** |  | **10:22:46** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Reviewed and re-reviewed teammate pull requests.
+- Continued Feature Set 2 planning and requirements review.
+- Started the Student-Level Reporting and Export feature.
+- Planned the overall and individual student-report workflow from the course-offering roster.
+- Worked on report statistics, CSV/PDF export, anonymization, and frontend report pages.
+
+---
+
+### Completed Since Last Reporting Date
+
+- Reviewed roster and results-import pull requests and checked updated fixes.
+- Verified current PR heads, CI results, tests, and merge status before review decisions.
+- Reviewed the existing backend, frontend, database, analytics, roster, and export architecture.
+- Created the Student-Level Reporting and Export implementation branch.
+- Implemented the first backend and frontend reporting workflow.
+- Added focused tests and ran the full backend and frontend test suites.
+- Continued coordinating Feature Set 2 priorities with the team.
+
+---
+
+### Testing / Verification
+
+- Focused student-report backend tests passed.
+- Focused student-report frontend tests passed.
+- Full backend suite passed.
+- Full frontend suite passed.
+- Frontend production build passed.
+- Verified the feature branch against the current `dev` state.
+
+---
+
+### Work In Progress
+
+Current WIP: **2**
+
+- Student-Level Reporting and Export feature.
+- Continued teammate PR review and follow-up.
+
+---
+
+### Next Cycle Goals
+
+- Finish the roster entry points and report-page workflow.
+- Complete individual and bulk CSV/PDF export verification.
+- Verify anonymized exports and student-level calculations.
+- Finish testing and push the completed feature branch by Friday night.
+- Continue reviewing teammate pull requests and requested changes.
+
 ## Backend Review, Requirements Audit, and Planning Cycle: July 17 - July 20, 2026
 
 ### Timesheet
