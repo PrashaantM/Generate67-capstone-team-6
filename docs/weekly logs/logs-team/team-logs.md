@@ -12,11 +12,9 @@ July 21st, 2026 - July 23rd, 2026
 
 ## Testing Reports
 
-Backend Testing Report
-![Testing Report](./Testing_Report/backend-ci-summary.pdf)
+[Backend Testing Report](./Testing_Report/backend-ci-summary.pdf)
 
-Frontend Testing Report
-![Testing Report](./Testing_Report/frontend-ci-summary.pdf)
+[Frontend Testing Report](./Testing_Report/frontend-ci-summary.pdf)
 
 ---
 
