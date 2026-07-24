@@ -11,15 +11,17 @@
 // ")", a space, then the choice wording. A correct choice is marked with "*"
 // directly before its letter, with no space.
 //
-// A "Type: X" declaration, when present, occupies the entirety of the
-// question's first line (in place of the question wording, which then
-// starts on the following line). MC and TF need no declaration -- TF is
-// recognized by its choices being True/T followed by False/F, in that
-// order; if False is listed first it is an MC question instead. MR
-// (multiple response) is declared with "Type: MR" or "Type: MA" -- both are
-// treated the same way -- and is the only type where more than one choice
-// may be starred; multiple stars on an undeclared question are an MC
-// question with more than one correct answer, and are reported as an error.
+// A "Type: X" declaration, when present, appears on its own line immediately
+// above the question number line -- it belongs to the question that follows
+// it, never to the one before it, and it starts a new question block on its
+// own (the question number line right after it is part of that same block,
+// not a fresh one). MC and TF need no declaration -- TF is recognized by its
+// choices being True/T followed by False/F, in that order; if False is
+// listed first it is an MC question instead. MR (multiple response) is
+// declared with "Type: MR" or "Type: MA" -- both are treated the same way --
+// and is the only type where more than one choice may be starred; multiple
+// stars on an undeclared question are an MC question with more than one
+// correct answer, and are reported as an error.
 //
 // Correct choices may instead be given in a trailing "Answers:" list, keyed
 // by question number, one entry per line, with no blank lines inside the
@@ -119,31 +121,26 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
   return { correctLabels: ['A'], issue: null }
 }
 
-function finalizeBlock (questionNumber, firstRow, wording, restLines, answerEntry) {
+function finalizeBlock (block, answerEntry) {
+  const { questionNumber, firstRow, declaredTypeRaw, wording, restLines } = block
   const issues = []
 
-  const typeMatch = wording.trim().match(TYPE_DECL_RE)
   let declaredType = null
-  let questionTextParts
-
-  if (typeMatch) {
-    const rawCode = typeMatch[1].toUpperCase()
-    const normalized = rawCode === 'MA' ? 'MR' : rawCode
+  if (declaredTypeRaw !== null) {
+    const normalized = declaredTypeRaw === 'MA' ? 'MR' : declaredTypeRaw
     if (!SUPPORTED_DECLARED_TYPES.has(normalized)) {
       return {
         row: firstRow,
         questionText: '',
         options: [],
         correctLabels: [],
-        issues: [`Unsupported question type (${rawCode})`],
+        issues: [`Unsupported question type (${declaredTypeRaw})`],
       }
     }
     declaredType = normalized
-    questionTextParts = []
-  } else {
-    questionTextParts = [wording.trim()]
   }
 
+  const questionTextParts = [wording.trim()]
   const options = []
   let seenOption = false
 
@@ -225,6 +222,56 @@ function parseAnswersSection (answerLines) {
   return answersMap
 }
 
+function buildRawBlocks (bodyLines) {
+  const rawBlocks = []
+  let current = null
+  let pendingTypeRaw = null
+  let pendingTypeRow = null
+
+  bodyLines.forEach((rawLine, index) => {
+    const offset = index + 1
+    const stripped = rawLine.trim()
+
+    const typeMatch = stripped ? stripped.match(TYPE_DECL_RE) : null
+    if (typeMatch) {
+      // A "Type:" line always starts a new question block -- it is never
+      // trailing content of whatever came before it.
+      if (current) {
+        rawBlocks.push(current)
+        current = null
+      }
+      pendingTypeRaw = typeMatch[1].toUpperCase()
+      pendingTypeRow = offset
+      return
+    }
+
+    const numMatch = stripped ? stripped.match(QUESTION_START_RE) : null
+    if (numMatch) {
+      if (current) rawBlocks.push(current)
+      current = {
+        declaredTypeRaw: pendingTypeRaw,
+        firstRow: pendingTypeRaw !== null ? pendingTypeRow : offset,
+        questionNumber: Number(numMatch[1]),
+        wording: numMatch[2],
+        restLines: [],
+      }
+      pendingTypeRaw = null
+      pendingTypeRow = null
+      return
+    }
+
+    if (current) {
+      current.restLines.push([offset, rawLine])
+    }
+    // Stray content before any block has started (or between a "Type:" line
+    // and its question number line) is ignored, same as content before the
+    // first question in a file with no declarations at all.
+  })
+
+  if (current) rawBlocks.push(current)
+  return rawBlocks
+}
+
 // Returns { questions, noQuestionsFound }. `questions` includes every located
 // question, valid or not — check `issues.length === 0` per question for validity.
 export function parseRespondusText (text) {
@@ -255,29 +302,13 @@ export function parseRespondusText (text) {
     answersMap = {}
   }
 
-  const rawBlocks = []
-  let current = null
-
-  bodyLines.forEach((rawLine, index) => {
-    const offset = index + 1
-    const match = rawLine.trim().match(QUESTION_START_RE)
-    if (match) {
-      if (current) rawBlocks.push(current)
-      current = { questionNumber: Number(match[1]), firstRow: offset, wording: match[2], restLines: [] }
-    } else if (current) {
-      current.restLines.push([offset, rawLine])
-    }
-  })
-  if (current) rawBlocks.push(current)
+  const rawBlocks = buildRawBlocks(bodyLines)
 
   if (rawBlocks.length === 0) {
     return { questions: [], noQuestionsFound: true }
   }
 
-  const questions = rawBlocks.map((block) => finalizeBlock(
-    block.questionNumber, block.firstRow, block.wording, block.restLines,
-    answersMap[block.questionNumber]
-  ))
+  const questions = rawBlocks.map((block) => finalizeBlock(block, answersMap[block.questionNumber]))
 
   return { questions, noQuestionsFound: false }
 }

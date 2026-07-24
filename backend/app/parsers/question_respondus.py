@@ -13,15 +13,17 @@ the next. An answer choice begins with a letter (A-Z) followed by "." or
 ")", a space, then the choice wording. A correct choice is marked with "*"
 directly before its letter, with no space.
 
-A "Type: X" declaration, when present, occupies the entirety of the
-question's first line (in place of the question wording, which then starts
-on the following line). MC and TF need no declaration -- TF is recognized
-by its choices being True/T followed by False/F, in that order; if False is
-listed first it is an MC question instead, matching Respondus behavior.
-MR (multiple response) is declared with "Type: MR" or "Type: MA" -- both
-are treated the same way -- and is the only type where more than one
-choice may be starred; multiple stars on an undeclared question are an MC
-question with more than one correct answer, and are reported as an error.
+A "Type: X" declaration, when present, appears on its own line immediately
+above the question number line -- it belongs to the question that follows
+it, never to the one before it, and it starts a new question block on its
+own (the question number line right after it is part of that same block,
+not a fresh one). MC and TF need no declaration -- TF is recognized by its
+choices being True/T followed by False/F, in that order; if False is listed
+first it is an MC question instead, matching Respondus behavior. MR
+(multiple response) is declared with "Type: MR" or "Type: MA" -- both are
+treated the same way -- and is the only type where more than one choice may
+be starred; multiple stars on an undeclared question are an MC question
+with more than one correct answer, and are reported as an error.
 
 Correct choices may instead be given in a trailing "Answers:" list, keyed by
 question number, one entry per line, with no blank lines inside the list;
@@ -69,6 +71,17 @@ _TF_TRUE_VALUES = ("true", "t")
 _TF_FALSE_VALUES = ("false", "f")
 _ANSWER_LIST_TRUE_VALUES = ("true", "t", "a")
 _ANSWER_LIST_FALSE_VALUES = ("false", "f", "b")
+
+
+class _RawBlock:
+    __slots__ = ("declared_type_raw", "first_row", "question_number", "wording", "rest_lines")
+
+    def __init__(self, declared_type_raw, first_row, question_number, wording):
+        self.declared_type_raw = declared_type_raw
+        self.first_row = first_row
+        self.question_number = question_number
+        self.wording = wording
+        self.rest_lines: list[tuple[int, str]] = []
 
 
 def _strip_html_blocks(text: str) -> str:
@@ -135,37 +148,28 @@ def _resolve_correct_indices(
     return [0], None
 
 
-def _finalize_block(
-    question_number: int,
-    first_row: int,
-    wording: str,
-    rest_lines: list[tuple[int, str]],
-    difficulty: Literal["easy", "medium", "hard"],
-    answer_entry: Optional[str],
-) -> ParsedQuestionBlock:
+def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "hard"], answer_entry: Optional[str]) -> ParsedQuestionBlock:
     issues: list[str] = []
 
-    type_match = _TYPE_DECL_RE.match(wording.strip())
     declared_type: Optional[str] = None
-    if type_match:
-        raw_code = type_match.group(1).upper()
+    if block.declared_type_raw is not None:
+        raw_code = block.declared_type_raw
         normalized = "MR" if raw_code in ("MR", "MA") else raw_code
         if normalized not in _SUPPORTED_DECLARED_TYPES:
             return ParsedQuestionBlock(
-                row=first_row,
+                row=block.first_row,
                 payload=None,
                 source_meta=None,
                 issues=[f"Unsupported question type ({raw_code})"],
             )
         declared_type = normalized
-        question_text_parts: list[str] = []
-    else:
-        question_text_parts = [wording.strip()]
+
+    question_text_parts: list[str] = [block.wording.strip()]
 
     options: list[tuple[str, str, bool]] = []
     seen_option = False
 
-    for row, raw_line in rest_lines:
+    for row, raw_line in block.rest_lines:
         line = raw_line.strip()
         if not line:
             continue
@@ -219,14 +223,14 @@ def _finalize_block(
         q_type = "MC"
 
     if issues:
-        return ParsedQuestionBlock(row=first_row, payload=None, source_meta=None, issues=issues)
+        return ParsedQuestionBlock(row=block.first_row, payload=None, source_meta=None, issues=issues)
 
     correct_indices, resolve_issue = _resolve_correct_indices(
-        q_type, labels, star_indices, answer_entry, question_number
+        q_type, labels, star_indices, answer_entry, block.question_number
     )
     if resolve_issue:
         return ParsedQuestionBlock(
-            row=first_row, payload=None, source_meta=None, issues=[resolve_issue]
+            row=block.first_row, payload=None, source_meta=None, issues=[resolve_issue]
         )
 
     payload_data = {
@@ -243,17 +247,17 @@ def _finalize_block(
         payload = QuestionCreate.model_validate(payload_data)
     except ValidationError as exc:
         return ParsedQuestionBlock(
-            row=first_row, payload=None, source_meta=None, issues=[exc.errors()[0]["msg"]]
+            row=block.first_row, payload=None, source_meta=None, issues=[exc.errors()[0]["msg"]]
         )
 
     source_meta = {
         "source_label": "Respondus",
         "source_exam_name": None,
         "source_year": None,
-        "notes": f"Imported from Respondus file. Question starts on line {first_row}.",
+        "notes": f"Imported from Respondus file. Question starts on line {block.first_row}.",
     }
 
-    return ParsedQuestionBlock(row=first_row, payload=payload, source_meta=source_meta, issues=[])
+    return ParsedQuestionBlock(row=block.first_row, payload=payload, source_meta=source_meta, issues=[])
 
 
 def _parse_answers_section(answer_lines: list[str]) -> dict[int, str]:
@@ -266,6 +270,52 @@ def _parse_answers_section(answer_lines: list[str]) -> dict[int, str]:
             break
         answers_map[int(match.group(1))] = match.group(2).strip()
     return answers_map
+
+
+def _build_raw_blocks(body_lines: list[str]) -> list[_RawBlock]:
+    raw_blocks: list[_RawBlock] = []
+    current: Optional[_RawBlock] = None
+    pending_type_raw: Optional[str] = None
+    pending_type_row: Optional[int] = None
+
+    for offset, raw_line in enumerate(body_lines, start=1):
+        stripped = raw_line.strip()
+
+        type_match = _TYPE_DECL_RE.match(stripped) if stripped else None
+        if type_match:
+            # A "Type:" line always starts a new question block -- it is
+            # never trailing content of whatever came before it.
+            if current is not None:
+                raw_blocks.append(current)
+                current = None
+            pending_type_raw = type_match.group(1).upper()
+            pending_type_row = offset
+            continue
+
+        num_match = _QUESTION_START_RE.match(stripped) if stripped else None
+        if num_match:
+            if current is not None:
+                raw_blocks.append(current)
+            current = _RawBlock(
+                declared_type_raw=pending_type_raw,
+                first_row=pending_type_row if pending_type_raw is not None else offset,
+                question_number=int(num_match.group(1)),
+                wording=num_match.group(2),
+            )
+            pending_type_raw = None
+            pending_type_row = None
+            continue
+
+        if current is not None:
+            current.rest_lines.append((offset, raw_line))
+        # Stray content before any block has started (or between a "Type:"
+        # line and its question number line) is ignored, same as content
+        # before the first question in a file with no declarations at all.
+
+    if current is not None:
+        raw_blocks.append(current)
+
+    return raw_blocks
 
 
 def parse_question_respondus(
@@ -310,35 +360,17 @@ def parse_question_respondus(
         body_lines = lines
         answers_map = {}
 
-    raw_blocks: list[tuple[int, int, str, list[tuple[int, str]]]] = []
-    current: Optional[tuple[int, int, str, list[tuple[int, str]]]] = None
-
-    for offset, raw_line in enumerate(body_lines, start=1):
-        match = _QUESTION_START_RE.match(raw_line.strip())
-        if match:
-            if current is not None:
-                raw_blocks.append(current)
-            current = (int(match.group(1)), offset, match.group(2), [])
-        elif current is not None:
-            current[3].append((offset, raw_line))
-
-    if current is not None:
-        raw_blocks.append(current)
+    raw_blocks = _build_raw_blocks(body_lines)
 
     if not raw_blocks:
         return [], [QuestionImportRowError(row=1, message="Respondus file has no question rows")]
 
     blocks = [
         _finalize_block(
-            question_number,
-            first_row,
-            wording,
-            rest_lines,
+            block,
             difficulties.get(position, "medium"),
-            answers_map.get(question_number),
+            answers_map.get(block.question_number),
         )
-        for position, (question_number, first_row, wording, rest_lines) in enumerate(
-            raw_blocks, start=1
-        )
+        for position, block in enumerate(raw_blocks, start=1)
     ]
     return blocks, []

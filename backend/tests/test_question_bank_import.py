@@ -511,7 +511,7 @@ class TestImportQuestionBankEndpoint:
     def test_respondus_file_with_unsupported_declared_type_is_skipped_and_reported(self):
         content = (
             "1. What is 2+2?\nA. 3\n*B. 4\n"
-            "2. Type: MT\nMatch these.\nA. left\nB. right\n"
+            "Type: MT\n2. Match these.\nA. left\nB. right\n"
         )
         pool = ImportFakePool()
         client = _build_app(pool)
