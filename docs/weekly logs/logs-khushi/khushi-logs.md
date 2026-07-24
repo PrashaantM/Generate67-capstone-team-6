@@ -68,7 +68,7 @@
     </tr>
     <tr>
         <td><a href="https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/513">UBCO-COSC499-S2026/capstone-team-6#513</a></td>
-        <td>Completed</td>
+        <td>In Progress</td>
         <td>L</td>
     </tr>
     <tr>
