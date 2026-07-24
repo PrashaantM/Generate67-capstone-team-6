@@ -26,6 +26,8 @@ import CourseDetail from './pages/CourseDetail'
 import CourseOfferingDetail from './pages/CourseOfferingDetail'
 import ExamAnalysisPage from "./pages/ExamAnalysisPage";
 import ResultsUploadPage from "./pages/ResultsUploadPage";
+import StudentReportsPage from "./pages/StudentReportsPage";
+import StudentReportPage from "./pages/StudentReportPage";
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */
@@ -107,6 +109,11 @@ export function AppRoutes() {
           <Route path="/exams/new" element={<NewExamPage />} />
           <Route path="/exams/:examId/edit" element={<RedirectToExamDetails />} />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
+          <Route path="/offerings/:offeringId/reports" element={<StudentReportsPage />} />
+          <Route
+            path="/offerings/:offeringId/reports/students/:studentId"
+            element={<StudentReportPage />}
+          />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
           <Route path="/exams/:examId/build" element={<RedirectToExamDetails />} />
           <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />

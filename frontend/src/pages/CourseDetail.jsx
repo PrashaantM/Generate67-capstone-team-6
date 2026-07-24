@@ -19,6 +19,7 @@ import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
+import ReportIconButton from '../components/common/ReportIconButton'
 import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
 import EditableText from '../components/common/EditableText'
@@ -338,6 +339,25 @@ export default function CourseDetail() {
     )
   }, [exams, selectedOffering])
 
+  const reportReadyExams = useMemo(
+    () =>
+      offeringExams.filter(
+        (exam) =>
+          exam.status === 'analytics_available' ||
+          exam.status === 'results_uploaded' ||
+          exam.status === 'archived'
+      ),
+    [offeringExams]
+  )
+  const hasStudentReports = reportReadyExams.length > 0
+
+  function openStudentReports(studentId = null) {
+    if (!selectedOffering) return
+    const basePath = `/offerings/${selectedOffering.offering_id}/reports`
+    const studentPath = studentId ? `/students/${studentId}` : ''
+    navigate(`${basePath}${studentPath}?courseId=${courseId}`)
+  }
+
   function handleSelectOffering(offeringId) {
     setRosterLoading(true)
     setSelectedOfferingId(offeringId)
@@ -536,6 +556,12 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
+                  {hasStudentReports && (
+                    <ReportIconButton
+                      label="View student reports"
+                      onClick={() => openStudentReports()}
+                    />
+                  )}
                   {canMutateOffering && (
                     <PlusIconButton
                       label="Add/import students"
@@ -572,17 +598,29 @@ export default function CourseDetail() {
                         </div>
                         <div className={styles.rosterSub}>{student.student_number}</div>
                       </button>
-                      {canMutateOffering && (
-                        <button
-                          type="button"
-                          className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
-                          onClick={() => handleRemoveStudent(student.student_id)}
-                          disabled={removingStudentId === student.student_id}
-                          aria-label={`Remove ${student.first_name} ${student.last_name}`}
-                        >
-                          {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
-                        </button>
-                      )}
+                      <div className={styles.rowActionGroup}>
+                        {hasStudentReports && (
+                          <button
+                            type="button"
+                            className={styles.rowActionBtn}
+                            onClick={() => openStudentReports(student.student_id)}
+                            aria-label={`View report for ${student.first_name} ${student.last_name}`}
+                          >
+                            View report
+                          </button>
+                        )}
+                        {canMutateOffering && (
+                          <button
+                            type="button"
+                            className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
+                            onClick={() => handleRemoveStudent(student.student_id)}
+                            disabled={removingStudentId === student.student_id}
+                            aria-label={`Remove ${student.first_name} ${student.last_name}`}
+                          >
+                            {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
