@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
+import mammoth from 'mammoth'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import {
@@ -8,8 +9,10 @@ import {
   suggestBankNameFromFilename,
 } from '../../utils/aikenParser'
 import { parseBlackboardText } from '../../utils/blackboardParser'
-import { parseRespondusText } from '../../utils/respondusParser'
-import { detectImportFormat } from '../../utils/importFormat'
+import { parseRespondusText, renumberQuestionsByPosition } from '../../utils/respondusParser'
+import { parseRespondusCsvText } from '../../utils/respondusCsvParser'
+import { rtfToPlainText } from '../../utils/rtfText'
+import { detectImportFormat, getRespondusExtensionCategory } from '../../utils/importFormat'
 import Modal from '../common/Modal'
 import styles from './QuestionBankImportPanel.module.css'
 
@@ -17,6 +20,12 @@ const MAX_FILE_SIZE_MB = Math.round(MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024))
 
 const DEFAULT_DIFFICULTY = 'medium'
 const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
+
+// Mirrors DOC_UNSUPPORTED_MESSAGE in backend/app/parsers/respondus_binary.py.
+const DOC_UNSUPPORTED_MESSAGE = (
+  'Legacy .doc files are not supported. Please save the file as .docx or ' +
+  '.txt and try again.'
+)
 
 function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact = false }) {
   return (
@@ -44,11 +53,15 @@ function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact 
 // Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
 //
-// The format (AIKEN, Blackboard tab-delimited, or Respondus standard text)
-// is auto-detected from the file's content, not its extension — see
-// detectImportFormat. All three parsers return the same preview shape (row,
-// questionText, options, correctLabels, issues), so everything below this
-// point is format-independent.
+// The format is chosen by file extension first — .csv is Respondus CSV;
+// .rtf and .docx are Respondus text extracted from the document; .doc is
+// rejected outright (see getRespondusExtensionCategory) — and any other
+// extension (including .txt) falls back to content-based detection between
+// AIKEN, Blackboard, and Respondus text (see detectImportFormat). Every
+// parser returns the same preview shape (row, questionText, options,
+// correctLabels, issues), so everything below this point is
+// format-independent, aside from the `positionIsLine` flag that decides
+// whether a row's position is a meaningful file line number to display.
 //
 // Parsing is lenient: the preview always shows every question that could be
 // located in the file (valid or not) as a table row, and invalid questions are
@@ -81,6 +94,7 @@ export default function QuestionBankImportPanel ({
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
   const [importResult, setImportResult] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [fileFormatCategory, setFileFormatCategory] = useState(null)
 
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
@@ -97,6 +111,7 @@ export default function QuestionBankImportPanel ({
     setPendingBulkDifficulty(null)
     setDifficultyOverrides({})
     setSubmitError('')
+    setFileFormatCategory(null)
   }
 
   function handleFileSelect (event) {
@@ -105,6 +120,7 @@ export default function QuestionBankImportPanel ({
     if (!selected) return
 
     const generation = ++readGenerationRef.current
+    const category = getRespondusExtensionCategory(selected.name)
 
     setImportResult(null)
     setSubmitError('')
@@ -112,6 +128,7 @@ export default function QuestionBankImportPanel ({
     setPreview(null)
     setPreviewLoading(true)
     setDifficultyOverrides({})
+    setFileFormatCategory(category)
 
     if (!bankNameTouched) {
       setBankName(suggestBankNameFromFilename(selected.name))
@@ -123,15 +140,42 @@ export default function QuestionBankImportPanel ({
       return
     }
 
-    selected.text().then((text) => {
+    if (category === 'doc') {
+      setPreviewLoading(false)
+      setSubmitError(DOC_UNSUPPORTED_MESSAGE)
+      return
+    }
+
+    const readPromise = category === 'docx'
+      ? selected.arrayBuffer()
+        .then((buffer) => mammoth.extractRawText({ arrayBuffer: buffer }))
+        .then((result) => result.value)
+      : selected.text()
+
+    readPromise.then((text) => {
       if (readGenerationRef.current !== generation) return // superseded by a later file selection
 
-      const format = detectImportFormat(text)
-      const parsed = format === 'blackboard'
-        ? parseBlackboardText(text)
-        : format === 'respondus'
-          ? parseRespondusText(text)
-          : parseAikenText(text)
+      let parsed
+      if (category === 'csv') {
+        parsed = { ...parseRespondusCsvText(text), positionIsLine: false }
+      } else if (category === 'rtf' || category === 'docx') {
+        const plainText = category === 'rtf' ? rtfToPlainText(text) : text
+        const result = parseRespondusText(plainText)
+        parsed = {
+          questions: renumberQuestionsByPosition(result.questions),
+          noQuestionsFound: result.noQuestionsFound,
+          positionIsLine: false,
+        }
+      } else {
+        const format = detectImportFormat(text)
+        const result = format === 'blackboard'
+          ? parseBlackboardText(text)
+          : format === 'respondus'
+            ? parseRespondusText(text)
+            : parseAikenText(text)
+        parsed = { ...result, positionIsLine: true }
+      }
+
       if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
         setPreviewLoading(false)
         setSubmitError(
@@ -207,6 +251,7 @@ export default function QuestionBankImportPanel ({
     setSubmitting(true)
     setSubmitError('')
 
+    const positionIsLine = preview.positionIsLine
     const difficulties = {}
     preview.questions.forEach((question, questionIndex) => {
       difficulties[questionIndex + 1] = difficultyForRow(questionIndex + 1)
@@ -223,6 +268,7 @@ export default function QuestionBankImportPanel ({
         bankName: result.bank_name,
         questionCount: result.question_count,
         skipped: result.skipped || [],
+        positionIsLine,
       })
       resetImportState()
       onImported?.(result)
@@ -306,10 +352,11 @@ export default function QuestionBankImportPanel ({
             <span className={styles.glossaryTerm} tabIndex={0}>
               Respondus format
               <span className={styles.glossaryTooltip} role="tooltip">
-                Plain text (.txt). Each question starts with a number ("1.") followed by
-                the question text, and options labelled "A.", "B.", … A correct option is
-                marked with a "*" directly before its letter (e.g. "*B."), or listed in a
-                trailing "Answers:" section. The format is detected automatically.
+                Plain text (.txt), CSV (.csv), or Word (.rtf/.docx). Each question starts
+                with a number ("1.") followed by the question text, and options labelled
+                "A.", "B.", … A correct option is marked with a "*" directly before its
+                letter (e.g. "*B."), or listed in a trailing "Answers:" section. The
+                format is detected automatically — no need to choose it.
               </span>
             </span>
           </p>
@@ -321,7 +368,7 @@ export default function QuestionBankImportPanel ({
             <input
               id="bank-import-file"
               type="file"
-              accept=".txt,.aiken,.tsv,text/plain,text/tab-separated-values"
+              accept=".txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,text/csv,application/rtf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               aria-label="Question bank import file"
               className={styles.hiddenInput}
               onChange={handleFileSelect}
@@ -353,6 +400,13 @@ export default function QuestionBankImportPanel ({
               {submitting ? 'Importing…' : submitLabel}
             </button>
           </div>
+
+          {(fileFormatCategory === 'rtf' || fileFormatCategory === 'doc' || fileFormatCategory === 'docx') && (
+            <p className={styles.hint} role="note">
+              Formatting such as bold, italics, and embedded images is not preserved
+              when importing a {fileFormatCategory.toUpperCase()} file.
+            </p>
+          )}
 
           {preview?.noQuestionsFound && (
             <div className={styles.errorBox} role="alert">
@@ -463,7 +517,9 @@ export default function QuestionBankImportPanel ({
                               />
                             </td>
                             <td className={isInvalid ? styles.issueCell : undefined}>
-                              {isInvalid ? `Line ${question.row}: ${question.issues.join('; ')}` : '—'}
+                              {isInvalid
+                                ? `${preview.positionIsLine ? `Line ${question.row}: ` : ''}${question.issues.join('; ')}`
+                                : '—'}
                             </td>
                           </tr>
                         )
@@ -543,7 +599,8 @@ export default function QuestionBankImportPanel ({
               <ul className={styles.errorList}>
                 {importResult.skipped.map((skip) => (
                   <li key={`${skip.question_number}-${skip.message}`}>
-                    Question {skip.question_number} (line {skip.row}): {skip.message}
+                    Question {skip.question_number}
+                    {importResult.positionIsLine ? ` (line ${skip.row})` : ''}: {skip.message}
                   </li>
                 ))}
               </ul>
