@@ -7,11 +7,11 @@ from statistics import median, pstdev
 
 
 SCORE_DISTRIBUTION_BUCKETS = (
-    ("0-49%", 0, 49),
-    ("50-59%", 50, 59),
-    ("60-69%", 60, 69),
-    ("70-79%", 70, 79),
-    ("80-89%", 80, 89),
+    ("0-49%", 0, 50),
+    ("50-59%", 50, 60),
+    ("60-69%", 60, 70),
+    ("70-79%", 70, 80),
+    ("80-89%", 80, 90),
     ("90-100%", 90, 100),
 )
 
@@ -46,9 +46,27 @@ def calculate_standard_deviation(values: list[float]) -> float:
 
 def build_score_distribution(percentages: list[float]) -> list[dict]:
     buckets = []
-    for label, lower, upper in SCORE_DISTRIBUTION_BUCKETS:
-        count = sum(1 for value in percentages if lower <= value <= upper)
+
+    for index, (label, lower, upper) in enumerate(
+        SCORE_DISTRIBUTION_BUCKETS
+    ):
+        is_last_bucket = index == len(SCORE_DISTRIBUTION_BUCKETS) - 1
+
+        if is_last_bucket:
+            count = sum(
+                1
+                for value in percentages
+                if lower <= value <= upper
+            )
+        else:
+            count = sum(
+                1
+                for value in percentages
+                if lower <= value < upper
+            )
+
         buckets.append({"label": label, "count": count})
+
     return buckets
 
 
