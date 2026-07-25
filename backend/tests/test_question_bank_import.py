@@ -219,6 +219,89 @@ class TestParseQuestionAiken:
         assert invalid_count == 8
 
 
+AIKEN_TEST_FIXTURES_DIR = Path(__file__).parent / "fixtures" / "AIKEN_test"
+
+
+class TestParseQuestionAikenSampleBankFixtures:
+    def test_sample_bank_aiken_is_ten_valid_questions(self):
+        # Every block is a well-formed question + A.-D. options + ANSWER: X
+        # -- all ten must import cleanly.
+        fixture_path = AIKEN_TEST_FIXTURES_DIR / "sample_bank_aiken.txt"
+        blocks, file_errors = parse_question_aiken(fixture_path.read_bytes(), {})
+
+        assert file_errors == []
+        assert len(blocks) == 10
+        assert all(block.payload is not None for block in blocks)
+        assert all(block.issues == [] for block in blocks)
+
+        # correct_option_indices is 0-based; B/B/C/A/D/C/B/B/D/A per question.
+        expected_correct_indices = [1, 1, 2, 0, 3, 2, 1, 1, 3, 0]
+        assert [block.payload.correct_option_indices for block in blocks] == [
+            [index] for index in expected_correct_indices
+        ]
+
+    def test_sample_bank_aiken_broken_is_ten_questions_two_valid(self):
+        fixture_path = AIKEN_TEST_FIXTURES_DIR / "sample_bank_aiken_broken.txt"
+        blocks, file_errors = parse_question_aiken(fixture_path.read_bytes(), {})
+
+        assert file_errors == []
+        assert len(blocks) == 10
+
+        valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
+        assert valid_indices == [0, 9]
+
+        # Question 1: normal, valid, correct answer B.
+        assert blocks[0].issues == []
+        assert blocks[0].payload.correct_option_indices == [1]
+
+        # Question 2: ANSWER: E, but only options A-C exist.
+        assert blocks[1].payload is None
+        assert blocks[1].issues == ["Correct answer E does not match any option"]
+
+        # Question 3: "ANSWER" alone, no colon or letter.
+        assert blocks[2].payload is None
+        assert blocks[2].issues == ["Malformed ANSWER line"]
+
+        # Question 4: no options at all, just "ANSWER: D".
+        assert blocks[3].payload is None
+        assert blocks[3].issues == [
+            "At least two answer options are required",
+            "Correct answer D does not match any option",
+        ]
+
+        # Question 5: options present, but no ANSWER: line.
+        assert blocks[4].payload is None
+        assert blocks[4].issues == ["Missing ANSWER line"]
+
+        # Question 6: option prefixes are "1." "2." "3." -- not letters.
+        assert blocks[5].payload is None
+        assert blocks[5].issues == [
+            "Unrecognized option format (line 27)",
+            "Unrecognized option format (line 28)",
+            "Unrecognized option format (line 29)",
+            "At least two answer options are required",
+            "Correct answer B does not match any option",
+        ]
+
+        # Question 7: two ANSWER lines (B and C).
+        assert blocks[6].payload is None
+        assert blocks[6].issues == ["Multiple ANSWER lines"]
+
+        # Question 8: a well-formed block followed by a stray line
+        # ("This line should not be here") before the blank line.
+        assert blocks[7].payload is None
+        assert blocks[7].issues == ["Unexpected text after ANSWER line (line 45)"]
+
+        # Question 9: options present, but no ANSWER: line (same shape as
+        # question 5).
+        assert blocks[8].payload is None
+        assert blocks[8].issues == ["Missing ANSWER line"]
+
+        # Question 10: normal, valid, correct answer A.
+        assert blocks[9].issues == []
+        assert blocks[9].payload.correct_option_indices == [0]
+
+
 @asynccontextmanager
 async def _fake_transaction():
     yield

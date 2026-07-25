@@ -1,0 +1,57 @@
+What is the time complexity of binary search on a sorted array of size n?
+A. O(1)
+B. O(log n)
+C. O(n)
+D. O(n log n)
+ANSWER: B
+
+Which data structure uses LIFO ordering?
+A. Queue
+B. Stack
+C. Linked List
+ANSWER: E
+
+What does SQL stand for?
+A. Structured Query Language
+B. Sequential Query Language
+ANSWER
+
+Which sorting algorithm has the best average-case time complexity?
+ANSWER: D
+
+In object-oriented programming, what is the term for a class inheriting properties from another class?
+A. Encapsulation
+B. Polymorphism
+
+Which HTTP method is idempotent and used to update an existing resource?
+1. POST
+2. PUT
+3. DELETE
+ANSWER: B
+
+What is the purpose of a foreign key in a relational database?
+A. To speed up queries
+B. To enforce a link between two tables
+C. To encrypt sensitive data
+ANSWER: B
+ANSWER: C
+
+Which of the following is NOT a valid Big-O complexity class?
+A. O(1)
+B. O(n!)
+C. O(n^n)
+D. O(log log log n)
+ANSWER: D
+This line should not be here
+
+A question with no answer key at all
+A. Option one
+B. Option two
+C. Option three
+
+What does REST stand for in the context of web APIs?
+A. Representational State Transfer
+B. Remote State Transfer
+C. Representational Server Transfer
+D. Reliable State Transfer
+ANSWER: A

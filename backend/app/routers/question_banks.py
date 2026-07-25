@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.routers.courses import ensure_course_is_active
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.parsers.common import detect_import_format
+from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
 from app.parsers.question_respondus import parse_question_respondus
@@ -480,6 +480,7 @@ def _extension_of(filename: Optional[str]) -> str:
 
 
 _DIFFICULTY_VALUES = ("easy", "medium", "hard")
+_MANUAL_FORMAT_VALUES = ("aiken", "blackboard", "respondus")
 
 
 def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "hard"]]:
@@ -520,13 +521,14 @@ def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "
 # and .docx are Respondus text extracted from the document (formatting is
 # not preserved); .doc is rejected outright, since there is no reliable way
 # to extract text from the legacy binary Word format. Any other extension
-# (including .txt) falls back to content-based detection, exactly as
-# before: a Blackboard file's first non-blank line starts with a type code
-# immediately followed by a tab; a Respondus text file's first non-blank
-# line starts with a number followed by "." or ")" and a space; anything
-# else is parsed as AIKEN. An import always creates a brand new question
-# bank; it never appends to an existing one. Nothing is written to the
-# database when the file fails to parse.
+# (including .txt) uses the caller-supplied `format` field when present
+# (the client's own detection may have come back ambiguous and asked the
+# user to pick manually); otherwise it falls back to content-based
+# detection (see detect_import_format). Either way, "unknown"/an
+# unrecognized manual value is rejected outright rather than silently
+# guessed as AIKEN. An import always creates a brand new question bank; it
+# never appends to an existing one. Nothing is written to the database when
+# the file fails to parse.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),
@@ -534,6 +536,7 @@ async def import_question_bank(
     bank_name: str = Form(...),
     difficulties: str = Form(...),
     offering_id: Optional[int] = Form(default=None),
+    manual_format: Optional[str] = Form(default=None, alias="format"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -603,11 +606,33 @@ async def import_question_bank(
         if not file_errors:
             blocks = renumber_blocks_by_position(blocks)
     else:
-        detected_format = detect_import_format(content)
+        if manual_format is not None:
+            normalized_manual_format = manual_format.strip().lower()
+            if normalized_manual_format not in _MANUAL_FORMAT_VALUES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="format must be aiken, blackboard, or respondus",
+                )
+            detected_format = normalized_manual_format
+        else:
+            detected_format = detect_import_format(content)
+
         if detected_format == "blackboard":
             blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
         elif detected_format == "respondus":
             blocks, file_errors, file_warnings = parse_question_respondus(content, parsed_difficulties)
+        elif detected_format == "unknown":
+            # An empty file has no signal for any format -- there's nothing
+            # to disambiguate, so say so directly rather than asking the
+            # user to pick a format that can't change the outcome.
+            message = "File is empty" if not content.strip() else UNKNOWN_FORMAT_MESSAGE
+            return JSONResponse(
+                status_code=400,
+                content=QuestionImportResponse(
+                    added=0,
+                    errors=[QuestionImportRowError(row=1, message=message)],
+                ).model_dump(),
+            )
         else:
             blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
 

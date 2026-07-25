@@ -3,10 +3,12 @@ Integration tests for GET /api/v1/banks/{course_id} question counts.
 """
 
 import uuid
+from pathlib import Path
 
 import pytest
 
 import app.routers.question_banks as question_banks_router
+from app.parsers.common import UNKNOWN_FORMAT_MESSAGE
 from tests.integration.conftest import auth_headers
 
 VALID_AIKEN = (
@@ -15,6 +17,8 @@ VALID_AIKEN = (
     "B. 4\n"
     "ANSWER: B\n"
 )
+
+TRICKY_FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "txt_format_tricky_tests"
 
 
 @pytest.fixture
@@ -201,3 +205,58 @@ def test_import_rolls_back_entirely_when_bank_stat_recalculation_fails(
         files={"file": ("bank.txt", VALID_AIKEN, "text/plain")},
     )
     assert retry_response.status_code == 201, retry_response.text
+
+
+@pytest.mark.parametrize(
+    "fixture_name",
+    [
+        # Meant to be AIKEN, but "ANSWER:" is misspelled "Answers:" -- no
+        # valid signal for any format.
+        "tricky_4_aiken_mistyped_answers.txt",
+        # Meant to be Blackboard, but the delimiter is spaces, not real TAB
+        # characters -- no valid signal for any format.
+        "tricky_6_blackboard_spaces_not_tabs.txt",
+        # Plain question + lettered options: not valid AIKEN (no ANSWER:
+        # line) and not valid Respondus (no numbering or markers).
+        "tricky_8_ambiguous.txt",
+    ],
+)
+def test_import_txt_with_undetectable_format_is_rejected_without_creating_a_bank(
+    db_connection, api_client, instructor_user, offering_id, fixture_name
+):
+    """detect_import_format returns "unknown" for a .txt file that matches
+    none of AIKEN/Blackboard/Respondus's signals. Previously this silently
+    fell through to the AIKEN parser regardless, producing a garbled
+    preview with no indication anything was wrong. It must instead be
+    rejected outright with a clear message, and no bank should be created.
+    """
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    headers = auth_headers(instructor_user)
+    content = (TRICKY_FIXTURES_DIR / fixture_name).read_bytes()
+    bank_name = f"Undetectable Format Bank {fixture_name}"
+
+    response = api_client.post(
+        "/api/v1/banks/import",
+        headers=headers,
+        data={"course_id": course_id, "bank_name": bank_name, "difficulties": "{}"},
+        files={"file": ("bank.txt", content, "text/plain")},
+    )
+
+    assert response.status_code == 400, response.text
+    body = response.json()
+    assert body["errors"] == [{"row": 1, "message": UNKNOWN_FORMAT_MESSAGE}]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT bank_id FROM question_bank WHERE course_id = %s AND bank_name = %s",
+            (course_id, bank_name),
+        )
+        assert cursor.fetchone() is None, (
+            "An undetectable-format import must not create a bank"
+        )
