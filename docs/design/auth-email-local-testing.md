@@ -18,12 +18,13 @@ Outside development, `GOD_ADMIN_EMAIL` is **required**. The API will not start i
 
 Docker Compose passes the value through as blank when unset (`GOD_ADMIN_EMAIL: ${GOD_ADMIN_EMAIL:-}`). It does **not** inject `admin@example.com`, so a production-style compose start without the variable fails closed in the backend rather than silently promoting the seed account.
 
-## Seed logins (from `02_seed.sql`)
+## Seed logins (from `02_seed.sql` + `18_course_member_and_anonymous_id.sql`)
 
 | Email | Password | Notes |
 |-------|----------|--------|
 | `admin@example.com` | `password123` | Default god admin when `GOD_ADMIN_EMAIL=admin@example.com` |
 | `instructor@example.com` | `password123` | Active instructor |
+| `instructor2@example.com` | `password123` | Second active instructor for UR2.20 co-instructor testing |
 | `deactivated@example.com` | `password123` | Inactive (cannot log in) |
 
 ## Local email = Mailpit (dev profile only)
