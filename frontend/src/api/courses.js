@@ -43,3 +43,15 @@ export function unarchiveCourseOffering(courseId, offeringId) {
 export function updateCourseOffering(courseId, offeringId, data) {
   return client.patch(`/courses/${courseId}/offerings/${offeringId}`, data)
 }
+
+export function fetchCourseMembers(courseId) {
+  return client.get(`/courses/${courseId}/members`)
+}
+
+export function addCourseMember(courseId, email) {
+  return client.post(`/courses/${courseId}/members`, { email })
+}
+
+export function removeCourseMember(courseId, userId) {
+  return client.delete(`/courses/${courseId}/members/${userId}`)
+}

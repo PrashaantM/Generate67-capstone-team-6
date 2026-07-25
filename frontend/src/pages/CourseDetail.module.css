@@ -487,3 +487,32 @@
   font-weight: 500 !important;
   margin-top: 0.5rem;
 }
+
+.panelHint {
+  margin: 0 0 0.85rem;
+  color: var(--text-3);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.collaboratorForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+
+.collaboratorForm input {
+  min-width: 16rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+}
+
+.memberRole {
+  font-weight: 500;
+  color: var(--text-3);
+  text-transform: capitalize;
+}
