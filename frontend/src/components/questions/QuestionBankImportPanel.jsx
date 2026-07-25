@@ -27,6 +27,12 @@ const DOC_UNSUPPORTED_MESSAGE = (
   '.txt and try again.'
 )
 
+const MANUAL_FORMAT_OPTIONS = [
+  { value: 'aiken', label: 'AIKEN' },
+  { value: 'blackboard', label: 'Blackboard' },
+  { value: 'respondus', label: 'Respondus' },
+]
+
 function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact = false }) {
   return (
     <div
@@ -95,6 +101,15 @@ export default function QuestionBankImportPanel ({
   const [importResult, setImportResult] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [fileFormatCategory, setFileFormatCategory] = useState(null)
+  // formatUnknown: client-side detection (see detectImportFormat) couldn't
+  // tell AIKEN/Blackboard/Respondus apart for this .txt-like file -- the
+  // user must pick one manually before a preview can be generated.
+  // manualFormat is that pick; pendingFileText is the file's text, held
+  // onto so a pick (or a change of mind) can (re-)generate the preview
+  // without re-reading the file.
+  const [formatUnknown, setFormatUnknown] = useState(false)
+  const [manualFormat, setManualFormat] = useState(null)
+  const [pendingFileText, setPendingFileText] = useState(null)
 
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
@@ -112,6 +127,9 @@ export default function QuestionBankImportPanel ({
     setDifficultyOverrides({})
     setSubmitError('')
     setFileFormatCategory(null)
+    setFormatUnknown(false)
+    setManualFormat(null)
+    setPendingFileText(null)
   }
 
   function handleFileSelect (event) {
@@ -129,6 +147,9 @@ export default function QuestionBankImportPanel ({
     setPreviewLoading(true)
     setDifficultyOverrides({})
     setFileFormatCategory(category)
+    setFormatUnknown(false)
+    setManualFormat(null)
+    setPendingFileText(null)
 
     if (!bankNameTouched) {
       setBankName(suggestBankNameFromFilename(selected.name))
@@ -167,7 +188,17 @@ export default function QuestionBankImportPanel ({
           positionIsLine: false,
         }
       } else {
-        const format = detectImportFormat(text)
+        // An empty file has no signal for any format -- there's nothing to
+        // disambiguate, so skip the picker and let AIKEN's own "no question
+        // blocks found" handling produce the result, same as before.
+        const format = text.trim() ? detectImportFormat(text) : 'aiken'
+        if (format === 'unknown') {
+          setFormatUnknown(true)
+          setManualFormat(null)
+          setPendingFileText(text)
+          setPreviewLoading(false)
+          return
+        }
         const result = format === 'blackboard'
           ? parseBlackboardText(text)
           : format === 'respondus'
@@ -176,16 +207,7 @@ export default function QuestionBankImportPanel ({
         parsed = { ...result, positionIsLine: true }
       }
 
-      if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
-        setPreviewLoading(false)
-        setSubmitError(
-          `This file has ${parsed.questions.length} question blocks, which exceeds the ` +
-          `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
-        )
-        return
-      }
-
-      setPreview(parsed)
+      applyParsedPreview(parsed)
       setPreviewLoading(false)
     }).catch(() => {
       if (readGenerationRef.current !== generation) return // superseded by a later file selection
@@ -193,6 +215,35 @@ export default function QuestionBankImportPanel ({
       setPreviewLoading(false)
       setSubmitError('Could not read the selected file. Please try again.')
     })
+  }
+
+  // Shared by the normal auto-detected flow and the manual-format-pick flow
+  // below: enforces the question-count limit, then commits the preview.
+  function applyParsedPreview (parsed) {
+    if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
+      setSubmitError(
+        `This file has ${parsed.questions.length} question blocks, which exceeds the ` +
+        `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
+      )
+      setPreview(null)
+      return
+    }
+    setSubmitError('')
+    setPreview(parsed)
+  }
+
+  // The user picked a format manually because client-side detection came
+  // back ambiguous (see formatUnknown) -- (re-)generate the preview with
+  // the chosen parser. Picking again (changing their mind) simply re-runs
+  // this against the same stored file text.
+  function handleManualFormatSelect (format) {
+    setManualFormat(format)
+    const result = format === 'blackboard'
+      ? parseBlackboardText(pendingFileText)
+      : format === 'respondus'
+        ? parseRespondusText(pendingFileText)
+        : parseAikenText(pendingFileText)
+    applyParsedPreview({ ...result, positionIsLine: true })
   }
 
   function difficultyForRow (questionNumber) {
@@ -263,6 +314,7 @@ export default function QuestionBankImportPanel ({
         bankName: trimmedBankName,
         difficulties,
         offeringId: offeringId || undefined,
+        format: formatUnknown ? manualFormat : undefined,
       })
       setImportResult({
         bankName: result.bank_name,
@@ -408,6 +460,34 @@ export default function QuestionBankImportPanel ({
               Formatting such as bold, italics, and embedded images is not preserved
               when importing a {fileFormatCategory.toUpperCase()} file.
             </p>
+          )}
+
+          {formatUnknown && (
+            <div className={styles.noteBox} role="alert">
+              <strong>Could not automatically detect this file&apos;s format.</strong>
+              <p className={styles.manualFormatPrompt}>
+                Please choose the format that matches this file:
+              </p>
+              <div
+                className={styles.manualFormatChoices}
+                role="radiogroup"
+                aria-label="Select the import format"
+              >
+                {MANUAL_FORMAT_OPTIONS.map((option) => (
+                  <label key={option.value} className={styles.manualFormatOption}>
+                    <input
+                      type="radio"
+                      name="manual-format"
+                      value={option.value}
+                      checked={manualFormat === option.value}
+                      onChange={() => handleManualFormatSelect(option.value)}
+                      disabled={submitting}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </div>
           )}
 
           {preview?.noQuestionsFound && (

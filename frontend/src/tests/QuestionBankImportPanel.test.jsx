@@ -88,7 +88,10 @@ describe('QuestionBankImportPanel', () => {
   it('disables the confirm button when the file has no valid questions', async () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
-    await selectFile('Broken question with no answer line\nA. only one option\n')
+    // Keeps an unambiguous AIKEN "ANSWER:" signal so the file is still
+    // auto-detected (not routed to the manual-format picker) while
+    // remaining invalid for having only one option.
+    await selectFile('Broken question with no answer line\nA. only one option\nANSWER: A\n')
 
     const submit = screen.getByRole('button', { name: /Import 0 of 1 Questions/ })
     expect(submit).toBeDisabled()

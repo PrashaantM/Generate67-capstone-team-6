@@ -62,6 +62,12 @@ def _is_respondus_signal_line(line: str) -> bool:
     )
 
 
+UNKNOWN_FORMAT_MESSAGE = (
+    "Could not automatically determine this file's format (AIKEN, "
+    "Blackboard, or Respondus). Please check the file and try again."
+)
+
+
 def detect_import_format(content: bytes) -> str:
     """Returns "blackboard", "aiken", "respondus", or "unknown".
 
