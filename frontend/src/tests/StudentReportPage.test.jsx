@@ -164,8 +164,38 @@ describe("StudentReportPage", () => {
     expect(screen.getByText("B — Selected answer")).toBeInTheDocument();
     expect(screen.getByText("A — Correct answer")).toBeInTheDocument();
     expect(screen.getByText("0.5000")).toBeInTheDocument();
-    expect(screen.getByText("0.2500")).toBeInTheDocument();
+    expect(screen.getAllByText("0.2500")).toHaveLength(2);
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("img", { name: "Percentile position 75.00%" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Topic and question-group performance",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Item-Level Analysis" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Detailed Item-Level Analysis",
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Average point-biserial")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "0 correct and 1 incorrect answers",
+      })
+    ).toBeInTheDocument();
+    const unavailableMetrics = screen.getAllByText("Unavailable");
+    expect(
+      unavailableMetrics.some(
+        (element) =>
+          element.getAttribute("title") ===
+          "Requires at least 8 completed results."
+      )
+    ).toBe(true);
   });
 
   it("exports the individual report with the chosen privacy options", async () => {

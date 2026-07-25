@@ -33,6 +33,145 @@ function answerText(answer) {
 }
 
 
+function clampPercentage(value) {
+  return Math.min(100, Math.max(0, Number(value) || 0));
+}
+
+
+function HelpPopover({ label, children }) {
+  return (
+    <details className={styles.helpPopover}>
+      <summary aria-label={label} title={label}>
+        ?
+      </summary>
+      <div className={styles.helpPopoverPanel} role="note">
+        {children || label}
+      </div>
+    </details>
+  );
+}
+
+
+function MetricValue({ value, unavailableReason }) {
+  if (value === null || value === undefined) {
+    return (
+      <span
+        className={styles.unavailableMetric}
+        title={unavailableReason || "Metric unavailable"}
+      >
+        Unavailable
+      </span>
+    );
+  }
+
+  return metric(value);
+}
+
+
+function ComparisonBar({ label, value, emphasized = false }) {
+  const safeValue = clampPercentage(value);
+
+  return (
+    <div className={styles.comparisonRow}>
+      <div className={styles.comparisonLabel}>
+        <span>{label}</span>
+        <strong>{percent(value)}</strong>
+      </div>
+      <div className={styles.comparisonTrack}>
+        <span
+          className={`${styles.comparisonFill} ${
+            emphasized ? styles.comparisonFillEmphasized : ""
+          }`}
+          style={{ width: `${safeValue}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function average(values) {
+  if (!values.length) return null;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+
+function scalePosition(value, minimum, maximum) {
+  if (value === null || value === undefined || maximum === minimum) return 0;
+  return Math.min(
+    100,
+    Math.max(0, ((Number(value) - minimum) / (maximum - minimum)) * 100)
+  );
+}
+
+
+function ItemMetricVisual({
+  label,
+  value,
+  values,
+  scaleMinimum,
+  scaleMaximum,
+  displayValue,
+  scaleLabels,
+  totalQuestions,
+}) {
+  const available = values.length;
+  const rangeMinimum = available ? Math.min(...values) : null;
+  const rangeMaximum = available ? Math.max(...values) : null;
+  const rangeStart = scalePosition(
+    rangeMinimum,
+    scaleMinimum,
+    scaleMaximum
+  );
+  const rangeEnd = scalePosition(
+    rangeMaximum,
+    scaleMinimum,
+    scaleMaximum
+  );
+  const markerPosition = scalePosition(
+    value,
+    scaleMinimum,
+    scaleMaximum
+  );
+
+  return (
+    <article className={styles.itemMetricCard}>
+      <span className={styles.itemMetricLabel}>{label}</span>
+      <strong>
+        {value === null || value === undefined
+          ? "Unavailable"
+          : displayValue(value)}
+      </strong>
+      <div className={styles.itemMetricScale} aria-hidden="true">
+        {available > 0 && (
+          <>
+            <span
+              className={styles.itemMetricRange}
+              style={{
+                left: `${rangeStart}%`,
+                width: `${Math.max(2, rangeEnd - rangeStart)}%`,
+              }}
+            />
+            <span
+              className={styles.itemMetricMarker}
+              style={{ left: `${markerPosition}%` }}
+            />
+          </>
+        )}
+      </div>
+      <div className={styles.itemMetricScaleLabels}>
+        <span>{scaleLabels[0]}</span>
+        <span>{scaleLabels[1]}</span>
+        <span>{scaleLabels[2]}</span>
+      </div>
+      <small>
+        {available} of {totalQuestions} questions
+      </small>
+    </article>
+  );
+}
+
+
+
 export default function StudentReportPage() {
   const { offeringId, studentId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -153,6 +292,30 @@ export default function StudentReportPage() {
     };
   }, [selectedExamId, studentId]);
 
+  const correctQuestionCount =
+    report?.questions?.filter((question) => question.is_correct).length ?? 0;
+  const questionCount = report?.questions?.length ?? 0;
+  const questionAccuracy =
+    questionCount > 0 ? (correctQuestionCount / questionCount) * 100 : 0;
+  const incorrectQuestionCount = questionCount - correctQuestionCount;
+  const incorrectOutcomePercentage =
+    questionCount > 0 ? 100 - questionAccuracy : 0;
+  const itemDifficultyValues = (report?.questions ?? [])
+    .map((question) => question.item_difficulty)
+    .filter((value) => value !== null && value !== undefined)
+    .map(Number);
+  const pointBiserialValues = (report?.questions ?? [])
+    .map((question) => question.point_biserial)
+    .filter((value) => value !== null && value !== undefined)
+    .map(Number);
+  const discriminationValues = (report?.questions ?? [])
+    .map((question) => question.discrimination_index)
+    .filter((value) => value !== null && value !== undefined)
+    .map(Number);
+  const averageItemDifficulty = average(itemDifficultyValues);
+  const averagePointBiserial = average(pointBiserialValues);
+  const averageDiscrimination = average(discriminationValues);
+
   const courseId =
     courseIdFromUrl || availability?.course_id || report?.context?.course_id;
   const reportsUrl = `/offerings/${offeringId}/reports?courseId=${courseId}${
@@ -227,10 +390,6 @@ export default function StudentReportPage() {
               ? `${report.student.first_name} ${report.student.last_name}`
               : "Student Report"}
           </h1>
-          <p>
-            Student information, exam performance, topic breakdown, answers,
-            and cohort item statistics.
-          </p>
         </div>
 
         {availableStudentExams.length > 0 && (
@@ -282,11 +441,11 @@ export default function StudentReportPage() {
               <strong>{report.context.exam_title}</strong>
             </div>
             <div>
-              <span>Variant</span>
+              <span>Exam version</span>
               <strong>
-                {report.student.variant_label}
+                Version {report.student.variant_label}
                 {report.student.generation_id
-                  ? ` · Generation ${report.student.generation_id}`
+                  ? ` · Batch ${report.student.generation_id}`
                   : ""}
               </strong>
             </div>
@@ -340,30 +499,42 @@ export default function StudentReportPage() {
             aria-label="Student performance summary"
           >
             <article className={styles.summaryCard}>
-              <span>Score</span>
+              <div className={styles.metricLabel}>
+                <span>Score</span>
+              </div>
               <strong>
                 {Number(report.performance.total_score).toFixed(2)} /{" "}
                 {Number(report.performance.total_marks).toFixed(2)}
               </strong>
             </article>
             <article className={styles.summaryCard}>
-              <span>Percentage</span>
+              <div className={styles.metricLabel}>
+                <span>Percentage</span>
+              </div>
               <strong>{percent(report.performance.percentage)}</strong>
             </article>
             <article className={styles.summaryCard}>
-              <span>Percentile</span>
+              <div className={styles.metricLabel}>
+                <span>Percentile</span>
+              </div>
               <strong>{percent(report.performance.percentile)}</strong>
             </article>
             <article className={styles.summaryCard}>
-              <span>Cohort mean</span>
+              <div className={styles.metricLabel}>
+                <span>Cohort mean</span>
+              </div>
               <strong>{percent(report.cohort.mean_percentage)}</strong>
             </article>
             <article className={styles.summaryCard}>
-              <span>Cohort median</span>
+              <div className={styles.metricLabel}>
+                <span>Cohort median</span>
+              </div>
               <strong>{percent(report.cohort.median_percentage)}</strong>
             </article>
             <article className={styles.summaryCard}>
-              <span>Population SD</span>
+              <div className={styles.metricLabel}>
+                <span>Population SD</span>
+              </div>
               <strong>
                 {report.cohort.population_sd === null
                   ? "Unavailable"
@@ -372,59 +543,173 @@ export default function StudentReportPage() {
             </article>
           </section>
 
-          <section className={styles.reportCard}>
-            <div className={styles.cardHeader}>
-              <div>
-                <h2>Topic Breakdown</h2>
-                <p>
-                  Topic values use current question tags and topic metadata.
+          <section className={styles.visualGrid}>
+            <article className={styles.insightCard}>
+              <div className={styles.visualHeader}>
+                <h2>Performance Position</h2>
+                <span className={styles.outcomeBadge}>
+                  {correctQuestionCount} / {questionCount} correct
+                </span>
+              </div>
+
+              <div className={styles.performanceVisual}>
+                <div
+                  className={styles.percentileDial}
+                  style={{
+                    "--progress": `${clampPercentage(
+                      report.performance.percentile
+                    ) * 3.6}deg`,
+                  }}
+                  role="img"
+                  aria-label={`Percentile position ${percent(
+                    report.performance.percentile
+                  )}`}
+                >
+                  <div className={styles.percentileDialInner}>
+                    <strong>{percent(report.performance.percentile)}</strong>
+                    <span>Percentile</span>
+                  </div>
+                </div>
+
+                <div className={styles.comparisonList}>
+                  <ComparisonBar
+                    label="Student"
+                    value={report.performance.percentage}
+                    emphasized
+                  />
+                  <ComparisonBar
+                    label="Cohort mean"
+                    value={report.cohort.mean_percentage}
+                  />
+                  <ComparisonBar
+                    label="Cohort median"
+                    value={report.cohort.median_percentage}
+                  />
+                  <div className={styles.accuracySummary}>
+                    <span>Question accuracy</span>
+                    <strong>{percent(questionAccuracy)}</strong>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article className={styles.insightCard}>
+              <div className={styles.visualHeader}>
+                <h2>Topic / Group Performance</h2>
+              </div>
+
+              {report.topics.length ? (
+                <div
+                  className={styles.topicBars}
+                  role="img"
+                  aria-label="Topic and question-group performance"
+                >
+                  {report.topics.map((topic) => (
+                    <div className={styles.topicBarRow} key={topic.topic}>
+                      <div className={styles.topicBarLabel}>
+                        <span>{topic.topic}</span>
+                        <strong>{percent(topic.percentage)}</strong>
+                      </div>
+                      <div className={styles.topicBarTrack}>
+                        <span
+                          className={styles.topicBarFill}
+                          style={{
+                            width: `${clampPercentage(topic.percentage)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className={styles.compactEmpty}>
+                  No topic metadata is available.
                 </p>
+              )}
+            </article>
+          </section>
+
+          <section
+            className={styles.itemAnalysisCard}
+            aria-labelledby="item-analysis-title"
+          >
+            <div className={styles.itemAnalysisHeader}>
+              <div>
+                <p className={styles.sectionEyebrow}>
+                  UR2.17 · Item diagnostics
+                </p>
+                <div className={styles.headingWithHelp}>
+                  <h2 id="item-analysis-title">Item-Level Analysis</h2>
+                  <HelpPopover label="About item-level analysis">
+                    Item difficulty is the cohort correct rate for each
+                    question. Point-biserial measures the relationship
+                    between item correctness and total score.
+                    Discrimination compares the upper and lower 27 percent
+                    groups. The visual markers show the average and observed
+                    range; the detailed table below shows every question.
+                  </HelpPopover>
+                </div>
+              </div>
+              <div className={styles.itemOutcomeSummary}>
+                <strong>{correctQuestionCount}</strong>
+                <span>correct</span>
+                <strong>{incorrectQuestionCount}</strong>
+                <span>incorrect</span>
               </div>
             </div>
-            {report.topics.length ? (
-              <div className={styles.tableScroll}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Topic</th>
-                      <th>Correct</th>
-                      <th>Questions</th>
-                      <th>Marks</th>
-                      <th>Percentage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.topics.map((topic) => (
-                      <tr key={topic.topic}>
-                        <td>{topic.topic}</td>
-                        <td>{topic.correct_count}</td>
-                        <td>{topic.question_count}</td>
-                        <td>
-                          {Number(topic.marks_awarded).toFixed(2)} /{" "}
-                          {Number(topic.marks_possible).toFixed(2)}
-                        </td>
-                        <td>{percent(topic.percentage)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className={styles.tableEmpty}>
-                No topic metadata is available.
-              </p>
-            )}
+
+            <div
+              className={styles.outcomeTrack}
+              role="img"
+              aria-label={`${correctQuestionCount} correct and ${incorrectQuestionCount} incorrect answers`}
+            >
+              <span
+                className={styles.outcomeCorrect}
+                style={{ width: `${questionAccuracy}%` }}
+              />
+              <span
+                className={styles.outcomeIncorrect}
+                style={{ width: `${incorrectOutcomePercentage}%` }}
+              />
+            </div>
+
+            <div className={styles.itemMetricGrid}>
+              <ItemMetricVisual
+                label="Average item difficulty"
+                value={averageItemDifficulty}
+                values={itemDifficultyValues}
+                scaleMinimum={0}
+                scaleMaximum={1}
+                displayValue={(value) => percent(value * 100)}
+                scaleLabels={["0%", "50%", "100%"]}
+                totalQuestions={questionCount}
+              />
+              <ItemMetricVisual
+                label="Average point-biserial"
+                value={averagePointBiserial}
+                values={pointBiserialValues}
+                scaleMinimum={-1}
+                scaleMaximum={1}
+                displayValue={metric}
+                scaleLabels={["-1", "0", "1"]}
+                totalQuestions={questionCount}
+              />
+              <ItemMetricVisual
+                label="Average discrimination"
+                value={averageDiscrimination}
+                values={discriminationValues}
+                scaleMinimum={-1}
+                scaleMaximum={1}
+                displayValue={metric}
+                scaleLabels={["-1", "0", "1"]}
+                totalQuestions={questionCount}
+              />
+            </div>
           </section>
 
           <section className={styles.reportCard}>
             <div className={styles.cardHeader}>
-              <div>
-                <h2>Question-Level Report</h2>
-                <p>
-                  Item difficulty is the cohort correct rate. Point-biserial
-                  and discrimination are cohort-level item statistics.
-                </p>
-              </div>
+              <h2>Detailed Item-Level Analysis</h2>
             </div>
 
             <div className={styles.tableScroll}>
@@ -432,14 +717,20 @@ export default function StudentReportPage() {
                 <thead>
                   <tr>
                     <th>Question</th>
-                    <th>Topic</th>
+                    <th>Topic / group</th>
                     <th>Selected answer</th>
                     <th>Correct answer</th>
                     <th>Result</th>
                     <th>Marks</th>
-                    <th>Item difficulty</th>
-                    <th>Point-biserial</th>
-                    <th>Discrimination</th>
+                    <th>
+                      Item difficulty
+                    </th>
+                    <th>
+                      Point-biserial
+                    </th>
+                    <th>
+                      Discrimination
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -473,22 +764,69 @@ export default function StudentReportPage() {
                         {Number(question.marks_awarded).toFixed(2)} /{" "}
                         {Number(question.marks_possible).toFixed(2)}
                       </td>
-                      <td>{metric(question.item_difficulty)}</td>
-                      <td title={question.point_biserial_unavailable_reason || ""}>
-                        {metric(question.point_biserial)}
+                      <td>
+                        <MetricValue value={question.item_difficulty} />
                       </td>
-                      <td
-                        title={
-                          question.discrimination_unavailable_reason || ""
-                        }
-                      >
-                        {metric(question.discrimination_index)}
+                      <td>
+                        <MetricValue
+                          value={question.point_biserial}
+                          unavailableReason={
+                            question.point_biserial_unavailable_reason
+                          }
+                        />
+                      </td>
+                      <td>
+                        <MetricValue
+                          value={question.discrimination_index}
+                          unavailableReason={
+                            question.discrimination_unavailable_reason
+                          }
+                        />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          </section>
+
+          <section className={styles.reportCard}>
+            <div className={styles.cardHeader}>
+              <h2>Topic / Question Group Breakdown</h2>
+            </div>
+            {report.topics.length ? (
+              <div className={styles.tableScroll}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Topic / group</th>
+                      <th>Correct</th>
+                      <th>Questions</th>
+                      <th>Marks</th>
+                      <th>Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.topics.map((topic) => (
+                      <tr key={topic.topic}>
+                        <td>{topic.topic}</td>
+                        <td>{topic.correct_count}</td>
+                        <td>{topic.question_count}</td>
+                        <td>
+                          {Number(topic.marks_awarded).toFixed(2)} /{" "}
+                          {Number(topic.marks_possible).toFixed(2)}
+                        </td>
+                        <td>{percent(topic.percentage)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className={styles.tableEmpty}>
+                No topic metadata is available.
+              </p>
+            )}
           </section>
         </>
       ) : null}
