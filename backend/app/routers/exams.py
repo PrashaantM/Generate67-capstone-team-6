@@ -7,7 +7,7 @@ from typing import Literal, Optional
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.auth_utils import get_current_user, require_instructor, require_owner
+from app.auth_utils import get_current_user, require_instructor
 from app.database import get_db
 from app.schemas.exams import (
     ExamBlankCreate,
@@ -54,6 +54,7 @@ _EXAM_OWNER_SELECT = """
     JOIN course_offering co ON co.offering_id = e.offering_id
     JOIN course c ON c.course_id = co.course_id
     WHERE e.exam_id = $1
+      AND user_can_access_course(c.course_id, $2)
 """
 
 _VARIANT_SELECT = """
@@ -129,7 +130,11 @@ async def _require_owned_offering(
     *,
     require_active: bool = False,
 ) -> dict:
-    """Validate the instructor -> course -> offering relationship chain."""
+    """
+    Validate the instructor -> course -> offering access chain (UR2.20: the
+    course owner or any co-instructor added as a course_member). Despite the
+    name, this is an access check, not an ownership check.
+    """
     row = await db.fetchrow(
         """
         SELECT
@@ -140,7 +145,7 @@ async def _require_owned_offering(
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         offering_id,
         user_id,
@@ -171,13 +176,18 @@ async def _require_owned_offering(
 
 
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
-    row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
+    """
+    Fetch an exam, requiring the current instructor can access its course
+    (UR2.20: owner or course_member) rather than requiring they created the
+    exam itself — exams are shared collaboration territory like the rest of
+    the course.
+    """
+    row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id, int(current_user["sub"]))
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Exam not found",
         )
-    require_owner(row["created_by_user_id"], current_user)
     return dict(row)
 
 
@@ -196,13 +206,12 @@ async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> di
     archive. See `lock_exam_history` for the same pattern applied to
     variant history mutations.
     """
-    row = await db.fetchrow(_EXAM_OWNER_SELECT_FOR_UPDATE, exam_id)
+    row = await db.fetchrow(_EXAM_OWNER_SELECT_FOR_UPDATE, exam_id, int(current_user["sub"]))
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Exam not found",
         )
-    require_owner(row["created_by_user_id"], current_user)
     return dict(row)
 
 
@@ -453,7 +462,8 @@ async def list_exams(
     db=Depends(get_db),
 ):
     """
-    List exams owned by the current user.
+    List exams for every course the current user can access (UR2.20: courses
+    they created plus any they were added to as a co-instructor).
 
     Optional course and offering filters support reverse lookup from the
     connected course workflow. Pagination is opt-in so existing callers keep
@@ -511,7 +521,7 @@ async def list_exams(
               ON qb.bank_id = qbq.bank_id
             WHERE eq.exam_id = e.exam_id
         ) bl ON TRUE
-        WHERE e.created_by_user_id = $1
+        WHERE user_can_access_course(c.course_id, $1)
           AND ($2::text IS NULL OR e.status = $2::text)
           AND ($3::int IS NULL OR co.course_id = $3::int)
           AND ($4::int IS NULL OR e.offering_id = $4::int)
@@ -712,7 +722,7 @@ async def get_exam(
         FROM exam
         JOIN course_offering ON course_offering.offering_id = exam.offering_id
         JOIN course ON course.course_id = course_offering.course_id
-        WHERE exam.exam_id = $1 AND exam.created_by_user_id = $2
+        WHERE exam.exam_id = $1 AND user_can_access_course(course.course_id, $2)
         """,
         exam_id,
         user_id,
@@ -821,10 +831,10 @@ async def update_exam(
                         ELSE status
                     END,
                     previous_status = CASE
-                        WHEN $13::boolean THEN $14::text
+                        WHEN $12::boolean THEN $13::text
                         ELSE previous_status
                     END
-                WHERE exam_id = $11 AND created_by_user_id = $12
+                WHERE exam_id = $11
                 RETURNING
                     exam_id,
                     offering_id,
@@ -847,7 +857,6 @@ async def update_exam(
                 "status" in fields_set,
                 exam_update.status,
                 exam_id,
-                user_id,
                 archiving,
                 existing_exam["status"],
             )
@@ -935,9 +944,8 @@ async def delete_exam(
             )
 
         await db.execute(
-            "DELETE FROM exam WHERE exam_id = $1 AND created_by_user_id = $2",
+            "DELETE FROM exam WHERE exam_id = $1",
             exam_id,
-            user_id,
         )
 
         await write_audit_log(
@@ -988,7 +996,7 @@ async def unarchive_exam(
                 """
                 UPDATE exam
                 SET status = $1, previous_status = NULL
-                WHERE exam_id = $2 AND created_by_user_id = $3
+                WHERE exam_id = $2
                 RETURNING
                     exam_id,
                     offering_id,
@@ -1002,7 +1010,6 @@ async def unarchive_exam(
                 """,
                 restored_status,
                 exam_id,
-                user_id,
             )
     except asyncpg.UniqueViolationError as exc:
         if not _is_title_conflict(exc):

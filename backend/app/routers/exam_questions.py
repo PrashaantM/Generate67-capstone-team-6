@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth_utils import require_instructor, require_owner
+from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.exam_questions import (
     AvailableQuestionResponse,
@@ -42,23 +42,29 @@ router = APIRouter(prefix="/exams", tags=["exam-questions"])
 
 _EXAM_OWNER_SELECT = """
     SELECT
-        exam_id,
-        offering_id,
-        created_by_user_id,
-        status
-    FROM exam
-    WHERE exam_id = $1
+        e.exam_id,
+        e.offering_id,
+        e.created_by_user_id,
+        e.status,
+        c.course_id
+    FROM exam e
+    JOIN course_offering co ON co.offering_id = e.offering_id
+    JOIN course c ON c.course_id = co.course_id
+    WHERE e.exam_id = $1
+      AND user_can_access_course(c.course_id, $2)
 """
 
 
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     """
-    Return an exam only when it exists and belongs to the current instructor.
+    Return an exam only when it exists and the current instructor can access
+    its course (UR2.20: owner or course_member), not only when they created
+    the exam itself.
 
     Feature 11 should not reveal whether another instructor's exam exists, so
-    missing exams and non-owned exams both end up as 404 responses.
+    missing exams and inaccessible exams both end up as 404 responses.
     """
-    exam = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
+    exam = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id, int(current_user["sub"]))
 
     if not exam:
         raise HTTPException(
@@ -66,7 +72,6 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
             detail="Exam not found",
         )
 
-    require_owner(exam["created_by_user_id"], current_user)
     return dict(exam)
 
 
@@ -191,14 +196,19 @@ async def _raise_auto_generation_error(exc: Exception) -> None:
 async def _fetch_exam_question_rows(
     db,
     exam_id: int,
-    instructor_id: int,
     exam_question_ids: list[int] | None = None,
 ) -> list[dict]:
+    """
+    Callers must already hold access to `exam_id`'s course (via
+    `_require_owned_exam`) before calling this — the query below only
+    re-scopes by exam_id, not by creator, so any course collaborator's
+    exam_question rows are returned (UR2.20).
+    """
     id_filter = ""
-    args = [exam_id, instructor_id]
+    args = [exam_id]
 
     if exam_question_ids is not None:
-        id_filter = "AND eq.exam_question_id = ANY($3::int[])"
+        id_filter = "AND eq.exam_question_id = ANY($2::int[])"
         args.append(exam_question_ids)
 
     rows = await db.fetch(
@@ -237,7 +247,6 @@ async def _fetch_exam_question_rows(
           ON co.offering_id = e.offering_id
          AND co.course_id = qb.course_id
         WHERE eq.exam_id = $1
-          AND e.created_by_user_id = $2
           {id_filter}
         ORDER BY eq.exam_question_id, eq.question_number, qb.bank_id
         """,
@@ -271,8 +280,6 @@ async def list_available_questions(
     - only active question banks for that same course are searched
     - only active questions are returned
     """
-    instructor_id = int(current_user["sub"])
-
     await _require_owned_exam(db, exam_id, current_user)
 
     rows = await db.fetch(
@@ -302,8 +309,6 @@ async def list_available_questions(
         LEFT JOIN answer_option ao
           ON ao.question_id = q.question_id
         WHERE e.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND qb.created_by_user_id = $2
           AND qb.status = 'active'
           AND q.status = 'active'
         GROUP BY
@@ -914,7 +919,7 @@ async def auto_generate_exam(
         )
         await _raise_auto_generation_error(exc)
 
-    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    questions = await _fetch_exam_question_rows(db, exam_id)
 
     await write_audit_log(
         db,
@@ -955,11 +960,9 @@ async def list_exam_questions(
     Questions are returned in exam order and include their source bank metadata
     so the frontend can show where each attached question came from.
     """
-    instructor_id = int(current_user["sub"])
-
     await _require_owned_exam(db, exam_id, current_user)
 
-    return await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    return await _fetch_exam_question_rows(db, exam_id)
 
 
 @router.post(
@@ -980,7 +983,6 @@ async def bulk_add_exam_questions(
     questions and does not copy question text, create answer keys, generate
     variants, update marks later, or reorder existing exam questions.
     """
-    instructor_id = int(current_user["sub"])
     exam = await _require_owned_exam(db, exam_id, current_user)
     _require_draft_exam(exam)
 
@@ -1014,14 +1016,11 @@ async def bulk_add_exam_questions(
         JOIN question q
           ON q.question_id = qbq.question_id
         WHERE e.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND qb.created_by_user_id = $2
           AND qb.status = 'active'
           AND q.status = 'active'
-          AND q.question_id = ANY($3::int[])
+          AND q.question_id = ANY($2::int[])
         """,
         exam_id,
-        instructor_id,
         question_ids,
     )
 
@@ -1100,7 +1099,6 @@ async def bulk_add_exam_questions(
     return await _fetch_exam_question_rows(
         db,
         exam_id,
-        instructor_id,
         exam_question_ids=created_ids,
     )
 

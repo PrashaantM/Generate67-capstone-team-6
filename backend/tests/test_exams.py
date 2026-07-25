@@ -807,7 +807,7 @@ class _LockedExamDB:
             (
                 _title_set, _title, _date_set, _exam_date,
                 _marks_set, _marks, _instr_set, _instructions,
-                status_set, new_status, _exam_id, _user_id,
+                status_set, new_status, _exam_id,
                 archiving, prev_status_value,
             ) = args
             if status_set:
@@ -873,7 +873,7 @@ class _LockedDeleteDB:
         if "LOWER(TRIM(exam_title))" in query:
             return None
         if "UPDATE exam" in query:
-            restored_status, _exam_id, _user_id = args
+            restored_status, _exam_id = args
             self.exam["status"] = restored_status
             self.exam["previous_status"] = None
             return dict(self.exam)
