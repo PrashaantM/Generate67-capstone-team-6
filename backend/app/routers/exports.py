@@ -54,7 +54,7 @@ _VARIANT_META_SQL = """
     JOIN exam e ON e.exam_id = ev.exam_id
     WHERE ev.variant_id = $1
       AND e.exam_id     = $2
-      AND e.created_by_user_id = $3
+      AND user_can_access_course(c.course_id, $3)
 """
 
 _VARIANT_QUESTIONS_SQL = """

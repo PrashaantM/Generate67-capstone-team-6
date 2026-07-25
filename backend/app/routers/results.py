@@ -283,7 +283,7 @@ async def _verify_exam_owner(
         JOIN course c
           ON c.course_id = co.course_id
         WHERE e.exam_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         exam_id,
         instructor_id,

@@ -157,10 +157,12 @@ async def get_exam_similarity(
 async def _verify_owned_exam(db, exam_id: int, user_id: int):
     exam = await db.fetchrow(
         """
-        SELECT exam_id
-        FROM exam
-        WHERE exam_id = $1
-        AND created_by_user_id = $2
+        SELECT e.exam_id
+        FROM exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
+        JOIN course c ON c.course_id = co.course_id
+        WHERE e.exam_id = $1
+          AND user_can_access_course(c.course_id, $2)
         """,
         exam_id,
         user_id,
