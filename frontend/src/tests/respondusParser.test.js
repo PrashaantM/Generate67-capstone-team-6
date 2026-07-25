@@ -122,7 +122,7 @@ describe('parseRespondusText', () => {
     expect(questions[0].correctLabels).toEqual(['B'])
   })
 
-  it('discards Title:/Points: lines, feedback, img tags, and HTML blocks', () => {
+  it('discards Title:/Points: lines and feedback lines', () => {
     const { questions } = parseRespondusText(
       '1. What is 2+2?\nTitle: Basic Math\nPoints: 5\nA. 3\n~Nope.\n*B. 4\n@Good job!\n'
     )
@@ -132,6 +132,65 @@ describe('parseRespondusText', () => {
       { label: 'A', text: '3' },
       { label: 'B', text: '4' },
     ])
+  })
+
+  it('removes an inline [img: ...] tag with no alt text and warns', () => {
+    const { questions } = parseRespondusText(
+      '1. Look at [img: "diagram.jpg"] and answer.\nA. 3\n*B. 4\n'
+    )
+
+    expect(questions[0].questionText).toBe('Look at  and answer.')
+    expect(questions[0].warnings).toEqual(['⚠ Image skipped'])
+  })
+
+  it('replaces an inline [img: ...] tag with its alt text and warns', () => {
+    const { questions } = parseRespondusText(
+      '1. Look at [img: "diagram.jpg" "A diagram"] and answer.\nA. 3\n*B. 4\n'
+    )
+
+    expect(questions[0].questionText).toBe('Look at A diagram and answer.')
+    expect(questions[0].warnings).toEqual(['⚠ Image skipped; replaced with alt text'])
+  })
+
+  it('extracts the text content of a [HTML]/[/HTML] block, stripping its tags', () => {
+    const { questions } = parseRespondusText(
+      '6) [HTML] <b>Which</b> data structure uses FIFO ordering? [/HTML]\na. Stack\n*b. Queue\nc. Hash Table\n'
+    )
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionText).toBe('Which data structure uses FIFO ordering?')
+    expect(questions[0].options).toEqual([
+      { label: 'A', text: 'Stack' },
+      { label: 'B', text: 'Queue' },
+      { label: 'C', text: 'Hash Table' },
+    ])
+  })
+
+  it('does not merge the question after an inline-tagged question into it', () => {
+    const text = [
+      '5) The interferometer, shown here [img: "interferometer.jpg" "Picture of an interferometer"], was used by which scientist?',
+      'a. Albert Einstein',
+      '*b. Albert Michelson',
+      'c. Thomas Edison',
+      '',
+      '6) [HTML] <b>Which</b> data structure uses FIFO ordering? [/HTML]',
+      'a. Stack',
+      '*b. Queue',
+      'c. Hash Table',
+      '',
+    ].join('\n')
+
+    const { questions } = parseRespondusText(text)
+
+    expect(questions).toHaveLength(2)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionText).toBe(
+      'The interferometer, shown here Picture of an interferometer, was used by which scientist?'
+    )
+    expect(questions[0].warnings).toEqual(['⚠ Image skipped; replaced with alt text'])
+    expect(questions[1].issues).toEqual([])
+    expect(questions[1].questionText).toBe('Which data structure uses FIFO ordering?')
   })
 
   it('reports an unsupported declared type without blocking other questions', () => {

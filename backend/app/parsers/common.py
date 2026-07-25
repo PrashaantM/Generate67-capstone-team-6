@@ -26,32 +26,78 @@ class ParsedQuestionBlock(NamedTuple):
     warnings: list[str] = []
 
 
-_BLACKBOARD_LINE_RE = re.compile(r"^[A-Z][A-Z_]*\t")
-_RESPONDUS_LINE_RE = re.compile(r"^\d+[\.\)]\s")
+# Every type code Blackboard's tab-delimited export format uses, whether or
+# not question_blackboard.py can actually import it yet -- a file made
+# entirely of a not-yet-supported type (e.g. ESS) must still be *detected*
+# as Blackboard, so the parser can report "Unsupported question type"
+# per-row instead of the file being misdetected as something else entirely.
+_BLACKBOARD_TYPE_CODES = (
+    "MC", "MA", "TF", "ESS", "SR", "FIB_PLUS", "FIB", "MAT", "ORD", "NUM", "OP",
+)
+_BLACKBOARD_LINE_RE = re.compile(
+    r"^(?:" + "|".join(_BLACKBOARD_TYPE_CODES) + r")\t"
+)
+
+# Kept in sync with question_aiken._ANSWER_RE. Deliberately excludes
+# Respondus's plural "Answers:" section header -- the trailing "s" before
+# the colon means that header can never match this.
+_AIKEN_ANSWER_LINE_RE = re.compile(r"^ANSWER:\s*[A-Z]\s*$", re.IGNORECASE)
+
+_RESPONDUS_TYPE_RE = re.compile(r"^Type:", re.IGNORECASE)
+_RESPONDUS_TITLE_RE = re.compile(r"^Title:", re.IGNORECASE)
+_RESPONDUS_POINTS_RE = re.compile(r"^Points:", re.IGNORECASE)
+_RESPONDUS_ANSWERS_HEADER_RE = re.compile(r"^Answers:\s*$", re.IGNORECASE)
+_RESPONDUS_STARRED_OPTION_RE = re.compile(r"^\*[A-Za-z][\.\)]\s")
+_RESPONDUS_NUMBERED_QUESTION_RE = re.compile(r"^\d+[\.\)]\s")
+
+
+def _is_respondus_signal_line(line: str) -> bool:
+    return bool(
+        _RESPONDUS_TYPE_RE.match(line)
+        or _RESPONDUS_TITLE_RE.match(line)
+        or _RESPONDUS_POINTS_RE.match(line)
+        or _RESPONDUS_ANSWERS_HEADER_RE.match(line)
+        or _RESPONDUS_STARRED_OPTION_RE.match(line)
+        or _RESPONDUS_NUMBERED_QUESTION_RE.match(line)
+    )
 
 
 def detect_import_format(content: bytes) -> str:
-    """Returns "blackboard", "respondus", or "aiken" based on the file's
-    first non-blank line.
+    """Returns "blackboard", "aiken", "respondus", or "unknown".
 
-    A Blackboard line starts with an all-caps type code immediately followed
-    by a tab (e.g. "MC\\t..."). A Respondus line starts with a number
-    followed by "." or ")" and a space (e.g. "1. ..."). Anything else —
-    including an undecodable file, handled downstream by the chosen parser —
-    is treated as AIKEN, matching this importer's long-standing default.
+    Scans every line of the file (not just the first non-blank one), since
+    a Respondus file commonly opens with "Title:"/"Points:" lines that carry
+    no signal of their own, and a signal may otherwise sit anywhere in the
+    file. Checked in this order, first match wins:
+
+    1. Blackboard: any line starts with a known type code (e.g. "MC")
+       immediately followed by a tab. A tab anywhere else in the file is
+       not a signal on its own -- Blackboard's format guarantees a tab
+       right after the type code, so nothing weaker is needed or safe to
+       accept.
+    2. AIKEN: any line is exactly "ANSWER:" followed by a single letter,
+       e.g. "ANSWER: B".
+    3. Respondus: any line starts with "Type:", "Title:", "Points:", is a
+       standalone "Answers:" section header, is a starred option (e.g.
+       "*B. ..."), or is a numbered question line (e.g. "1. ..." / "1) ...").
+
+    If nothing matches, "unknown" is returned -- the file could not be
+    matched to any format, and the caller must ask the user rather than
+    silently guessing (previously this always defaulted to AIKEN, which
+    produced a garbled preview whenever it guessed wrong).
     """
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return "aiken"
+        return "unknown"
 
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if _BLACKBOARD_LINE_RE.match(line):
-            return "blackboard"
-        if _RESPONDUS_LINE_RE.match(line):
-            return "respondus"
-        return "aiken"
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
 
-    return "aiken"
+    if any(_BLACKBOARD_LINE_RE.match(line) for line in lines):
+        return "blackboard"
+    if any(_AIKEN_ANSWER_LINE_RE.match(line) for line in lines):
+        return "aiken"
+    if any(_is_respondus_signal_line(line) for line in lines):
+        return "respondus"
+
+    return "unknown"
