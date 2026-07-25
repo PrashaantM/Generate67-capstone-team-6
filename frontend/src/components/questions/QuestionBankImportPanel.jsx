@@ -423,7 +423,7 @@ export default function QuestionBankImportPanel ({
           )}
 
           {hasPreview && preview.fileWarnings?.length > 0 && (
-            <div className={styles.errorBox} role="status">
+            <div className={styles.noteBox} role="status">
               <strong>Note:</strong>
               <ul className={styles.errorList}>
                 {preview.fileWarnings.map((warning) => (
@@ -446,6 +446,11 @@ export default function QuestionBankImportPanel ({
                     required
                     disabled={submitting}
                   />
+                  <div className={styles.fieldErrorSlot} aria-live="polite">
+                    {submitError && (
+                      <p className={styles.error} role="alert">{submitError}</p>
+                    )}
+                  </div>
                 </label>
                 <label className={styles.bankNameField}>
                   Difficulty (bulk — overridable per question below)
@@ -459,11 +464,6 @@ export default function QuestionBankImportPanel ({
                     <option value="hard">Hard</option>
                   </select>
                 </label>
-                <div className={styles.fieldErrorSlot} aria-live="polite">
-                  {submitError && (
-                    <p className={styles.error} role="alert">{submitError}</p>
-                  )}
-                </div>
               </div>
 
               {!courseId && (
@@ -635,7 +635,7 @@ export default function QuestionBankImportPanel ({
             </div>
           )}
           {importResult.fileWarnings.length > 0 && (
-            <div className={styles.errorBox} role="status">
+            <div className={styles.noteBox} role="status">
               <strong>Note:</strong>
               <ul className={styles.errorList}>
                 {importResult.fileWarnings.map((warning) => (
