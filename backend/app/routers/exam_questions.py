@@ -281,6 +281,7 @@ async def list_available_questions(
     - only active questions are returned
     """
     await _require_owned_exam(db, exam_id, current_user)
+    instructor_id = int(current_user["sub"])
 
     rows = await db.fetch(
         """
@@ -309,6 +310,8 @@ async def list_available_questions(
         LEFT JOIN answer_option ao
           ON ao.question_id = q.question_id
         WHERE e.exam_id = $1
+          AND user_can_access_course(co.course_id, $2)
+          AND user_can_access_course(qb.course_id, $2)
           AND qb.status = 'active'
           AND q.status = 'active'
         GROUP BY
@@ -1354,7 +1357,6 @@ async def update_exam_question(
     rows = await _fetch_exam_question_rows(
         db,
         exam_id,
-        instructor_id,
         exam_question_ids=[exam_question_id],
     )
 

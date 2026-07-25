@@ -691,7 +691,7 @@ class TestUpdateRosterEntry:
             )
 
         assert response.status_code == 409
-        assert "another" in response.json()["detail"]
+        assert "cannot access" in response.json()["detail"]
 
 
 class TestRemoveRosterEntry:
