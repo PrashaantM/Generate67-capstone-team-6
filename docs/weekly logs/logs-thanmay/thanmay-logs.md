@@ -3,7 +3,7 @@
 ### Timesheet
 Clockify report
 ![alt text](thanmay-11-clockify.png)
-- Total hours this cycle: _(Clockify screenshot to be added)_
+- Total hours this cycle: 10:38:00
 
 ### Current Tasks (Provide sufficient detail)
 
@@ -114,11 +114,10 @@ Clockify report
 
 This cycle centered on auth/onboarding for admins (PR #511) and high-volume teammate review while Feature Set 2 closed. What went well: landing #483 into `dev`, getting through two rounds of security review on #511 (especially removing `dev_otp` and the Compose seed fail-open), and catching real correctness bugs in analysis buckets/upload scope and import uniqueness/difficulty null handling before merge. Reviews were evidence-based (Docker focused suites + reading the exact join/schema paths), which made re-reviews faster once authors pushed fixes.
 
-What was harder: #511 overlapped with other large Feature Set 2 merges, so staying rebase-clean on latest `dev` and keeping CI green after the `ENVIRONMENT=testing` lifespan change mattered as much as the feature code. Local QB sharing/interop remains unpushed by design so reviewable PRs stay small. Clockify screenshot for this cycle still needs attaching (`thanmay-11-clockify.png`).
+What was harder: #511 overlapped with other large Feature Set 2 merges, so staying rebase-clean on latest `dev` and keeping CI green after the `ENVIRONMENT=testing` lifespan change mattered as much as the feature code. Local QB sharing/interop remains unpushed by design so reviewable PRs stay small. Clockify for this cycle is attached (`thanmay-11-clockify.png`, 10:38:00).
 
 ### Next Cycle Goals (What are you going to accomplish during the next cycle)
 
-  * Add the Clockify screenshot (`thanmay-11-clockify.png`) and total hours for this cycle
   * Land PR #511 after final approval (confirm Compose blank `GOD_ADMIN_EMAIL` fail-closed behavior in production-style config)
   * Split and open reviewable PRs from local question-bank sharing / import-export / archive / templates work
   * Continue teammate PR reviews (2 approvals for `dev`) and support Peer Testing event prep / regression passes on auth + results + exam completion paths
@@ -130,7 +129,7 @@ What was harder: #511 overlapped with other large Feature Set 2 merges, so stayi
 ### Timesheet
 Clockify report
 ![alt text](thanmay-10-clockify.png)
-- Total hours this cycle: _(Clockify screenshot to be added)_
+- Total hours this cycle: 31:30:22
 
 ### Current Tasks (Provide sufficient detail)
 
@@ -295,7 +294,6 @@ Reviews took a large share of time and were useful — especially REQUEST CHANGE
 
 ### Next Cycle Goals (What are you going to accomplish during the next cycle)
 
-  * Add the Clockify screenshot (`thanmay-10-clockify.png`) and total hours for this cycle
   * Land PR #483 (Results Import Validation Summary) after teammate approvals
   * Re-review PR #479 once draft lifecycle / results upload / Save & Continue Later blockers are fixed
   * After #479 merges, revive Issue #454 exam workflow tabs on the redesigned exam detail page
