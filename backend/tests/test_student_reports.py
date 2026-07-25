@@ -122,6 +122,20 @@ def test_midpoint_percentile_gives_tied_scores_the_same_value():
     assert percentiles[14] == 87.5
 
 
+def test_midpoint_percentile_handles_large_tied_cohorts():
+    scores = {
+        result_id: float(result_id // 2)
+        for result_id in range(2_000)
+    }
+
+    percentiles = calculate_midpoint_percentiles(scores)
+
+    assert percentiles[0] == 0.05
+    assert percentiles[1] == 0.05
+    assert percentiles[1_000] == 50.05
+    assert percentiles[1_999] == 99.95
+
+
 def test_percentile_is_unavailable_for_one_result():
     assert calculate_midpoint_percentiles({11: 80}) == {11: None}
 
