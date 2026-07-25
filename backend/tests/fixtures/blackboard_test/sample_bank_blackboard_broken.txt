@@ -1,0 +1,20 @@
+MC	What is the time complexity of binary search on a sorted array of size n?	O(1)	incorrect	O(log n)	correct	O(n)	incorrect	O(n log n)	incorrect
+MC	Which data structure uses LIFO ordering?	Queue	incorrect	Stack	correct	Deque	correct
+MC	What does SQL stand for?	Structured Query Language	incorrect	Sequential Query Language	incorrect
+MC	Which sorting algorithm has the best average-case complexity?	Merge Sort	correct
+MA	Which of the following are valid HTTP methods?	GET	incorrect	FETCH	incorrect	SEND	incorrect
+MA	Which of the following are prime numbers?	7	correct
+MC	What is the purpose of a foreign key?	To speed up queries	wrong	To enforce a link between two tables	correct	To encrypt data	incorrect
+TF	A stack uses FIFO ordering.	maybe
+TF	Every binary tree is a binary search tree.
+MC	Which of these is NOT a valid Big-O class?	O(1)	incorrect	O(n!)	incorrect	O(log log log n)
+ESS	Explain the tradeoffs between normalization and denormalization.	A strong answer discusses write cost versus read cost.
+FIB	A stack uses _____ ordering.	LIFO	lifo	Last In First Out
+MAT	Match the city to its country.	Paris	France	Berlin	Germany	Tokyo	Japan
+ORD	Order these by year.	Industrial Revolution	French Revolution	World War II
+NUM	What is the area of a circle with radius 3?	28.27	0.01
+OP	This lecture was easy to follow.
+XYZ	Something the parser has never seen.	Option A	correct
+MC
+Which planet is closest to the sun?	Mercury	correct	Venus	incorrect
+TF	A foreign key enforces a link between two tables.	true
