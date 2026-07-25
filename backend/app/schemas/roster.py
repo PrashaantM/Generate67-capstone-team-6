@@ -70,6 +70,7 @@ class RosterEntryResponse(BaseModel):
     first_name: str
     last_name: str
     email: str
+    anonymous_id: str
     enrolled_at: datetime
 
 
