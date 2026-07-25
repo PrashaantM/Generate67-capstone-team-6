@@ -100,8 +100,10 @@ def _default_db():
 
 def _owner_side_effect(owner_id=2):
     async def side(query, *args):
-        if "FROM exam" in query and "created_by_user_id" in query:
-            return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+        if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
+            if len(args) > 1 and int(args[1]) != int(owner_id):
+                return None
+            return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
         if "FROM exam_variant" in query:
             return []
         return None
@@ -306,8 +308,10 @@ class TestListVariants:
 class TestVariantDetail:
     def _detail_side_effect(self, owner_id=2, variant_exists=True):
         async def side(query, *args):
-            if "FROM exam" in query and "created_by_user_id" in query:
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
+                if len(args) > 1 and int(args[1]) != int(owner_id):
+                    return None
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "FROM exam_variant" in query and "variant_id = $1" in query:
                 if not variant_exists:
                     return None
@@ -387,8 +391,10 @@ class TestWorkerEntryPoint:
 class TestVariantAnswerKey:
     def _answer_key_side_effect(self, owner_id=2, variant_exists=True):
         async def side(query, *args):
-            if "FROM exam" in query and "created_by_user_id" in query:
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
+                if len(args) > 1 and int(args[1]) != int(owner_id):
+                    return None
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "FROM exam_variant" in query and "variant_id" in query:
                 if not variant_exists:
                     return None

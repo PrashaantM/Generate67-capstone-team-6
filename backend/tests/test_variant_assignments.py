@@ -125,7 +125,7 @@ def _owner_side_effect(owner_id=2, has_result=False):
         if "FROM exam_variant" in query:
             return {"variant_id": args[0] if args else 3}
 
-        if "FROM exam e" in query and "created_by_user_id" in query:
+        if "FROM exam e" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
             requested_user_id = args[1]
 
             if requested_user_id != owner_id:
@@ -213,7 +213,7 @@ class TestUpsertVariantAssignment:
         async def side(query, *args):
             if "FROM exam_variant" in query:
                 return {"variant_id": 3}
-            if "FROM exam" in query and "created_by_user_id" in query:
+            if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
                 return OWNED_EXAM
             if "FROM offering_roster" in query:
                 return None
@@ -236,7 +236,7 @@ class TestUpsertVariantAssignment:
         async def side(query, *args):
             if "FROM exam_variant" in query:
                 return None
-            if "FROM exam" in query and "created_by_user_id" in query:
+            if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
                 return OWNED_EXAM
             if "FROM offering_roster" in query:
                 return {"offering_roster_id": 1}

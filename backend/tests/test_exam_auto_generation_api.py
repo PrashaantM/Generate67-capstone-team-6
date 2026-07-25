@@ -50,11 +50,14 @@ class FakeAutoGenerationDB:
                 return None
             if "construction_config" in query:
                 return self.construction_config
+            if len(args) > 1 and int(args[1]) != int(self.exam_owner_id):
+                return None
             return {
                 "exam_id": args[0],
                 "offering_id": 1,
                 "created_by_user_id": self.exam_owner_id,
                 "status": self.exam_status,
+                "course_id": 1,
             }
         return None
 

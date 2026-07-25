@@ -33,7 +33,9 @@ describe('roster api client', () => {
 
     const result = await fetchRoster(9)
 
-    expect(mockGet).toHaveBeenCalledWith('/offerings/9/roster')
+    expect(mockGet).toHaveBeenCalledWith('/offerings/9/roster', {
+      params: undefined,
+    })
     expect(result).toEqual([{ student_number: '1' }])
   })
 
