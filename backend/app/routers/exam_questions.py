@@ -602,7 +602,7 @@ async def list_exam_question_pools(
         JOIN offering_question_bank oqb
           ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
-          AND user_can_access_course(c.course_id, $2)
+          AND user_can_access_course(co.course_id, $2)
           AND qb.status = 'active'
         ORDER BY qb.bank_name, p.pool_id
         """,
@@ -647,7 +647,7 @@ async def add_exam_question_pool(
         JOIN offering_question_bank oqb
           ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE e.exam_id = $1
-          AND user_can_access_course(c.course_id, $2)
+          AND user_can_access_course(co.course_id, $2)
           AND user_can_access_course(qb.course_id, $2)
           AND qb.bank_id = $3
           AND qb.status = 'active'
@@ -728,10 +728,11 @@ async def remove_exam_question_pool(
         """
         DELETE FROM exam_question_pool p
         USING exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE p.exam_id = e.exam_id
           AND p.exam_id = $1
           AND p.pool_id = $2
-          AND user_can_access_course(c.course_id, $3)
+          AND user_can_access_course(co.course_id, $3)
         RETURNING p.pool_id
         """,
         exam_id,
@@ -796,7 +797,7 @@ async def get_pool_availability(
         JOIN offering_question_bank oqb
           ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
-          AND user_can_access_course(c.course_id, $2)
+          AND user_can_access_course(co.course_id, $2)
           AND qb.status = 'active'
         ORDER BY qb.bank_name, p.pool_id
         """,
@@ -1150,8 +1151,9 @@ async def reorder_exam_questions(
         FROM exam_question eq
         JOIN exam e
           ON e.exam_id = eq.exam_id
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = $1
-          AND user_can_access_course(c.course_id, $2)
+          AND user_can_access_course(co.course_id, $2)
           AND eq.exam_question_id = ANY($3::int[])
         """,
         exam_id,
@@ -1234,9 +1236,10 @@ async def reorder_exam_questions(
                 ELSE eq.question_number
             END
             FROM exam e
+            JOIN course_offering co ON co.offering_id = e.offering_id
             WHERE eq.exam_id = e.exam_id
               AND eq.exam_id = $1
-              AND user_can_access_course(c.course_id, $2)
+              AND user_can_access_course(co.course_id, $2)
               AND eq.exam_question_id = ANY(${temporary_ids_index}::int[])
             RETURNING eq.exam_question_id
             """,
@@ -1251,9 +1254,10 @@ async def reorder_exam_questions(
                 ELSE eq.question_number
             END
             FROM exam e
+            JOIN course_offering co ON co.offering_id = e.offering_id
             WHERE eq.exam_id = e.exam_id
               AND eq.exam_id = $1
-              AND user_can_access_course(c.course_id, $2)
+              AND user_can_access_course(co.course_id, $2)
               AND eq.exam_question_id = ANY(${final_ids_index}::int[])
             RETURNING eq.exam_question_id
             """,
@@ -1325,10 +1329,11 @@ async def update_exam_question(
             is_mandatory = COALESCE($6, eq.is_mandatory)
             , is_excluded = COALESCE($7, eq.is_excluded)
         FROM exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
           AND eq.exam_question_id = $2
-          AND user_can_access_course(c.course_id, $3)
+          AND user_can_access_course(co.course_id, $3)
         RETURNING eq.exam_question_id
         """,
         exam_id,
@@ -1381,10 +1386,11 @@ async def remove_exam_question(
         """
         DELETE FROM exam_question eq
         USING exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
           AND eq.exam_question_id = $2
-          AND user_can_access_course(c.course_id, $3)
+          AND user_can_access_course(co.course_id, $3)
         RETURNING eq.exam_question_id
         """,
         exam_id,
