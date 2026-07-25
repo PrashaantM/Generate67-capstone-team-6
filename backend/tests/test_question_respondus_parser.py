@@ -375,7 +375,7 @@ class TestParseQuestionRespondusDiscardedContent:
         assert blocks[0].payload is not None
         assert [o.option_text for o in blocks[0].payload.answer_options] == ["3", "4"]
 
-    def test_img_tag_is_discarded(self):
+    def test_img_tag_without_alt_is_removed_and_warns(self):
         content = _rd(
             '1. Look at [img: "diagram.jpg"] and answer.',
             "A. 3",
@@ -385,8 +385,21 @@ class TestParseQuestionRespondusDiscardedContent:
 
         assert blocks[0].payload is not None
         assert blocks[0].payload.question_text == "Look at  and answer."
+        assert blocks[0].warnings == ["⚠ Image skipped"]
 
-    def test_html_block_is_discarded_without_shifting_line_numbers(self):
+    def test_img_tag_with_alt_is_replaced_by_alt_text_and_warns(self):
+        content = _rd(
+            '1. Look at [img: "diagram.jpg" "A labeled diagram"] and answer.',
+            "A. 3",
+            "*B. 4",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.question_text == "Look at A labeled diagram and answer."
+        assert blocks[0].warnings == ["⚠ Image skipped; replaced with alt text"]
+
+    def test_html_block_text_is_extracted_without_shifting_line_numbers(self):
         content = (
             "1. What is 2+2?\n"
             "[HTML]\n"
@@ -403,8 +416,27 @@ class TestParseQuestionRespondusDiscardedContent:
         assert file_errors == []
         assert len(blocks) == 2
         assert blocks[0].payload is not None
+        assert blocks[0].payload.question_text == "What is 2+2? bold"
         assert blocks[1].payload is not None
         assert blocks[1].row == 7
+
+    def test_inline_html_tags_around_question_wording_are_stripped(self):
+        content = (
+            "6) [HTML] <b>Which</b> data structure uses FIFO ordering? [/HTML]\n"
+            "a. Stack\n"
+            "*b. Queue\n"
+            "c. Hash Table\n"
+        )
+        blocks, file_errors, _ = parse_question_respondus(content.encode("utf-8"), {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.question_text == "Which data structure uses FIFO ordering?"
+        assert [o.option_text for o in blocks[0].payload.answer_options] == [
+            "Stack", "Queue", "Hash Table",
+        ]
 
 
 class TestParseQuestionRespondusUnsupportedTypes:

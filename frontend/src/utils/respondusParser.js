@@ -43,9 +43,16 @@
 // behavior -- reported as a warning, since Respondus itself warns about
 // this before completing an import, and the question remains importable.
 //
-// Title:/Points: lines, feedback lines (starting with ~ or @), [img: ...]
-// tags and [HTML]...[/HTML] blocks are recognized and discarded without
-// being treated as question text or reported as an issue.
+// Title:/Points: lines and feedback lines (starting with ~ or @) are
+// recognized and discarded without being treated as question text or
+// reported as an issue. [HTML]...[/HTML] blocks are replaced by their
+// extracted text content (HTML tags stripped) in a preprocessing pass over
+// the raw text, before any question or block parsing, since the block may
+// sit inline within a question or option line rather than on a line of its
+// own. [img: "file"] tags are removed and [img: "file" "alt text"] tags are
+// replaced with their alt text, each reported as a warning on the question
+// it appears in ("Image skipped" / "Image skipped; replaced with alt text")
+// since the image itself is lost.
 //
 // Parsing is lenient: every question that can be located is returned,
 // whether or not it's valid, so a full preview can always be rendered and
@@ -64,8 +71,11 @@ const TITLE_RE = /^Title:/i
 const POINTS_RE = /^Points:/i
 const ANSWERS_HEADER_RE = /^Answers:\s*$/i
 const ANSWERS_ENTRY_RE = /^(\d+)[.)]\s+(.*)$/
-const IMG_TAG_RE = /\[img:[^\]]*\]/gi
-const HTML_BLOCK_RE = /\[HTML\][\s\S]*?\[\/HTML\]/gi
+const IMG_TAG_RE = /\[img:\s*"([^"]*)"(?:\s+"([^"]*)")?\s*\]/gi
+const HTML_BLOCK_RE = /\[HTML\]([\s\S]*?)\[\/HTML\]/gi
+
+const IMG_NO_ALT_WARNING = '⚠ Image skipped'
+const IMG_ALT_WARNING = '⚠ Image skipped; replaced with alt text'
 
 const TF_TRUE_VALUES = new Set(['true', 't'])
 const TF_FALSE_VALUES = new Set(['false', 'f'])
@@ -87,10 +97,33 @@ function splitLines (text) {
   return lines
 }
 
+function htmlFragmentToText (fragment) {
+  return new DOMParser().parseFromString(fragment, 'text/html').body.textContent ?? ''
+}
+
 function stripHtmlBlocks (text) {
-  // Replaced with only the newlines the block contained, so stripping it
-  // never shifts the line numbers of anything that follows.
-  return text.replace(HTML_BLOCK_RE, (match) => '\n'.repeat((match.match(/\n/g) || []).length))
+  // Each [HTML]...[/HTML] block is replaced by its extracted text content
+  // (tags stripped), not discarded -- the newlines it contained are part of
+  // that extracted text, so line numbers of anything after it are
+  // unaffected.
+  return text.replace(HTML_BLOCK_RE, (_match, inner) => htmlFragmentToText(inner))
+}
+
+// Strips [img: ...] tags from a single line. A tag with alt text is
+// replaced by the alt text; one without is removed outright. Either way the
+// image itself is lost, so each occurrence returns a warning to attach to
+// whichever question the line belongs to.
+function stripImgTags (line) {
+  const warnings = []
+  const newLine = line.replace(IMG_TAG_RE, (_match, _file, alt) => {
+    if (alt) {
+      warnings.push(IMG_ALT_WARNING)
+      return alt
+    }
+    warnings.push(IMG_NO_ALT_WARNING)
+    return ''
+  })
+  return { line: newLine, warnings }
 }
 
 function isDiscardableContentLine (stripped) {
@@ -162,7 +195,7 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
 }
 
 function finalizeBlock (block, answerEntry) {
-  const { questionNumber, firstRow, declaredTypeRaw, wording, restLines } = block
+  const { questionNumber, firstRow, declaredTypeRaw, wording, restLines, warnings: blockWarnings } = block
   const issues = []
 
   if (questionNumber === null) issues.push('Missing question number')
@@ -259,7 +292,7 @@ function finalizeBlock (block, answerEntry) {
     options: displayOptions,
     correctLabels,
     issues: [],
-    warnings: warning ? [warning] : [],
+    warnings: warning ? [...blockWarnings, warning] : [...blockWarnings],
   }
 }
 
@@ -284,7 +317,18 @@ function parseAnswersSection (numberedAnswerLines) {
   return { answersMap, warning: null }
 }
 
-function buildRawBlocks (bodyLines) {
+function buildRawBlocks (rawBodyLines) {
+  // [img: ...] tags are stripped per line (rather than in one global pass
+  // over the whole file) so each occurrence's warning can be attached to
+  // whichever question the line ends up belonging to.
+  const bodyLines = []
+  const lineWarnings = new Map()
+  rawBodyLines.forEach((rawLine, lineIndex) => {
+    const { line, warnings } = stripImgTags(rawLine)
+    bodyLines.push(line)
+    if (warnings.length > 0) lineWarnings.set(lineIndex + 1, warnings)
+  })
+
   const rawBlocks = []
   let current = null
   let currentSeenOption = false
@@ -321,6 +365,7 @@ function buildRawBlocks (bodyLines) {
         questionNumber: Number(numMatch[1]),
         wording: numMatch[2],
         restLines: [],
+        warnings: lineWarnings.get(offset) ?? [],
       }
       currentSeenOption = false
       pendingTypeRaw = null
@@ -330,7 +375,10 @@ function buildRawBlocks (bodyLines) {
     }
 
     if (isDiscardableContentLine(stripped)) {
-      if (current) current.restLines.push([offset, rawLine])
+      if (current) {
+        current.restLines.push([offset, rawLine])
+        current.warnings.push(...(lineWarnings.get(offset) ?? []))
+      }
       index += 1
       continue
     }
@@ -338,6 +386,7 @@ function buildRawBlocks (bodyLines) {
     if (OPTION_RE.test(stripped)) {
       if (current) {
         current.restLines.push([offset, rawLine])
+        current.warnings.push(...(lineWarnings.get(offset) ?? []))
         currentSeenOption = true
       }
       // else: an option line with no block open at all is ignored, same as
@@ -362,13 +411,17 @@ function buildRawBlocks (bodyLines) {
         questionNumber: null,
         wording: stripped,
         restLines: [],
+        warnings: lineWarnings.get(offset) ?? [],
       }
       currentSeenOption = false
       index += 1
       continue
     }
 
-    if (current) current.restLines.push([offset, rawLine])
+    if (current) {
+      current.restLines.push([offset, rawLine])
+      current.warnings.push(...(lineWarnings.get(offset) ?? []))
+    }
     index += 1
   }
 
@@ -381,8 +434,7 @@ function buildRawBlocks (bodyLines) {
 // question for validity. `fileWarnings` holds file-level (not per-question)
 // notices, e.g. `{ row, message }` for a blank line inside "Answers:".
 export function parseRespondusText (text) {
-  let cleaned = stripHtmlBlocks(text)
-  cleaned = cleaned.replace(IMG_TAG_RE, '')
+  const cleaned = stripHtmlBlocks(text)
 
   if (!cleaned.trim()) {
     return { questions: [], noQuestionsFound: true, fileWarnings: [] }

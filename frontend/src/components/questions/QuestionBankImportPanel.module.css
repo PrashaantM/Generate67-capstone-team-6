@@ -429,6 +429,16 @@
   white-space: normal;
 }
 
+.warningRow td {
+  background: var(--amber-light);
+}
+
+.warningCell {
+  color: var(--amber-h, var(--amber));
+  font-weight: 600;
+  white-space: normal;
+}
+
 .tableMeta {
   margin: 0;
   padding: 0.6rem 0.85rem;

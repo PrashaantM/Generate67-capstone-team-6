@@ -496,9 +496,19 @@ export default function QuestionBankImportPanel ({
                     <tbody>
                       {preview.questions.map((question, questionIndex) => {
                         const isInvalid = question.issues.length > 0
+                        const hasWarning = !isInvalid && question.warnings?.length > 0
                         const questionNumber = questionIndex + 1
                         return (
-                          <tr key={question.row} className={isInvalid ? styles.invalidRow : undefined}>
+                          <tr
+                            key={question.row}
+                            className={
+                              isInvalid
+                                ? styles.invalidRow
+                                : hasWarning
+                                  ? styles.warningRow
+                                  : undefined
+                            }
+                          >
                             <td>{questionNumber}</td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
@@ -529,10 +539,18 @@ export default function QuestionBankImportPanel ({
                                 compact
                               />
                             </td>
-                            <td className={isInvalid ? styles.issueCell : undefined}>
+                            <td
+                              className={
+                                isInvalid
+                                  ? styles.issueCell
+                                  : hasWarning
+                                    ? styles.warningCell
+                                    : undefined
+                              }
+                            >
                               {isInvalid
                                 ? `${preview.positionIsLine ? `Line ${question.row}: ` : ''}${question.issues.join('; ')}`
-                                : question.warnings?.length > 0
+                                : hasWarning
                                   ? question.warnings.join('; ')
                                   : '—'}
                             </td>

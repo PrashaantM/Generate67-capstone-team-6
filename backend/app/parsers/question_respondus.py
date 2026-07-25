@@ -45,9 +45,15 @@ choice A is treated as correct, matching Respondus behavior -- reported as
 a warning, since Respondus itself warns about this before completing an
 import, and the question remains importable.
 
-Title:/Points: lines, feedback lines (starting with ~ or @), [img: ...] tags
-and [HTML]...[/HTML] blocks are recognized and discarded without being
-treated as question text or reported as an issue.
+Title:/Points: lines and feedback lines (starting with ~ or @) are recognized
+and discarded without being treated as question text or reported as an
+issue. [HTML]...[/HTML] blocks are replaced by their extracted text content
+(HTML tags stripped) in a preprocessing pass over the raw text, before any
+question or block parsing, since the block may sit inline within a question
+or option line rather than on a line of its own. [img: "file"] tags are
+removed and [img: "file" "alt text"] tags are replaced with their alt text,
+each reported as a warning on the question it appears in ("Image skipped" /
+"Image skipped; replaced with alt text") since the image itself is lost.
 
 Parsing is lenient: every question that can be located is returned, whether
 or not it's valid, so the caller can render a full preview and skip only
@@ -55,6 +61,7 @@ the invalid ones. The only case where nothing is returned for the whole
 file is when no question could be located at all.
 """
 import re
+from html.parser import HTMLParser
 from typing import Literal, Optional
 
 from pydantic import ValidationError
@@ -77,8 +84,13 @@ _TITLE_RE = re.compile(r"^Title:", re.IGNORECASE)
 _POINTS_RE = re.compile(r"^Points:", re.IGNORECASE)
 _ANSWERS_HEADER_RE = re.compile(r"^Answers:\s*$", re.IGNORECASE)
 _ANSWERS_ENTRY_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
-_IMG_TAG_RE = re.compile(r"\[img:[^\]]*\]", re.IGNORECASE)
-_HTML_BLOCK_RE = re.compile(r"\[HTML\].*?\[/HTML\]", re.IGNORECASE | re.DOTALL)
+_IMG_TAG_RE = re.compile(
+    r'\[img:\s*"(?P<file>[^"]*)"(?:\s+"(?P<alt>[^"]*)")?\s*\]', re.IGNORECASE
+)
+_HTML_BLOCK_RE = re.compile(r"\[HTML\](.*?)\[/HTML\]", re.IGNORECASE | re.DOTALL)
+
+_IMG_NO_ALT_WARNING = "⚠ Image skipped"
+_IMG_ALT_WARNING = "⚠ Image skipped; replaced with alt text"
 
 _TF_TRUE_VALUES = ("true", "t")
 _TF_FALSE_VALUES = ("false", "f")
@@ -89,20 +101,67 @@ _MISSING_ANSWER_WARNING = "No correct answer indicated; defaulted to A"
 
 
 class _RawBlock:
-    __slots__ = ("declared_type_raw", "first_row", "question_number", "wording", "rest_lines")
+    __slots__ = (
+        "declared_type_raw", "first_row", "question_number", "wording", "rest_lines", "warnings",
+    )
 
-    def __init__(self, declared_type_raw, first_row, question_number, wording):
+    def __init__(self, declared_type_raw, first_row, question_number, wording, warnings=None):
         self.declared_type_raw = declared_type_raw
         self.first_row = first_row
         self.question_number = question_number
         self.wording = wording
         self.rest_lines: list[tuple[int, str]] = []
+        self.warnings: list[str] = warnings if warnings is not None else []
+
+
+class _HtmlTextExtractor(HTMLParser):
+    """Collects only the text data of an HTML fragment, dropping all tags."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self._parts.append(data)
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
+def _html_fragment_to_text(fragment: str) -> str:
+    extractor = _HtmlTextExtractor()
+    extractor.feed(fragment)
+    extractor.close()
+    return extractor.get_text()
 
 
 def _strip_html_blocks(text: str) -> str:
-    # Replaced with only the newlines the block contained, so stripping it
-    # never shifts the line numbers of anything that follows.
-    return _HTML_BLOCK_RE.sub(lambda match: "\n" * match.group(0).count("\n"), text)
+    # Each [HTML]...[/HTML] block is replaced by its extracted text content
+    # (tags stripped), not discarded -- the newlines it contained are part
+    # of that extracted text, so line numbers of anything after it are
+    # unaffected.
+    return _HTML_BLOCK_RE.sub(lambda match: _html_fragment_to_text(match.group(1)), text)
+
+
+def _strip_img_tags(line: str) -> tuple[str, list[str]]:
+    """Strips [img: ...] tags from a single line.
+
+    A tag with alt text is replaced by the alt text; one without is removed
+    outright. Either way the image itself is lost, so each occurrence is
+    reported as a warning to attach to whichever question the line belongs
+    to.
+    """
+    warnings: list[str] = []
+
+    def _replace(match: re.Match) -> str:
+        alt = match.group("alt")
+        if alt:
+            warnings.append(_IMG_ALT_WARNING)
+            return alt
+        warnings.append(_IMG_NO_ALT_WARNING)
+        return ""
+
+    return _IMG_TAG_RE.sub(_replace, line), warnings
 
 
 def _is_discardable_content_line(stripped: str) -> bool:
@@ -285,12 +344,16 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
         "notes": f"Imported from Respondus file. Question starts on line {block.first_row}.",
     }
 
+    warnings = list(block.warnings)
+    if resolve_warning:
+        warnings.append(resolve_warning)
+
     return ParsedQuestionBlock(
         row=block.first_row,
         payload=payload,
         source_meta=source_meta,
         issues=[],
-        warnings=[resolve_warning] if resolve_warning else [],
+        warnings=warnings,
     )
 
 
@@ -314,7 +377,18 @@ def _parse_answers_section(
     return answers_map, None
 
 
-def _build_raw_blocks(body_lines: list[str]) -> list[_RawBlock]:
+def _build_raw_blocks(raw_body_lines: list[str]) -> list[_RawBlock]:
+    # [img: ...] tags are stripped per line (rather than in one global pass
+    # over the whole file) so each occurrence's warning can be attached to
+    # whichever question the line ends up belonging to.
+    body_lines: list[str] = []
+    line_warnings: dict[int, list[str]] = {}
+    for line_index, raw_line in enumerate(raw_body_lines):
+        stripped_line, warnings = _strip_img_tags(raw_line)
+        body_lines.append(stripped_line)
+        if warnings:
+            line_warnings[line_index + 1] = warnings
+
     raw_blocks: list[_RawBlock] = []
     current: Optional[_RawBlock] = None
     current_seen_option = False
@@ -349,6 +423,7 @@ def _build_raw_blocks(body_lines: list[str]) -> list[_RawBlock]:
                 first_row=pending_type_row if pending_type_raw is not None else offset,
                 question_number=int(num_match.group(1)),
                 wording=num_match.group(2),
+                warnings=line_warnings.get(offset, []),
             )
             current_seen_option = False
             pending_type_raw = None
@@ -359,12 +434,14 @@ def _build_raw_blocks(body_lines: list[str]) -> list[_RawBlock]:
         if _is_discardable_content_line(stripped):
             if current is not None:
                 current.rest_lines.append((offset, raw_line))
+                current.warnings.extend(line_warnings.get(offset, []))
             index += 1
             continue
 
         if _OPTION_RE.match(stripped):
             if current is not None:
                 current.rest_lines.append((offset, raw_line))
+                current.warnings.extend(line_warnings.get(offset, []))
                 current_seen_option = True
             # else: an option line with no block open at all is ignored,
             # same as any other stray content before the first question.
@@ -388,6 +465,7 @@ def _build_raw_blocks(body_lines: list[str]) -> list[_RawBlock]:
                 first_row=offset,
                 question_number=None,
                 wording=stripped,
+                warnings=line_warnings.get(offset, []),
             )
             current_seen_option = False
             index += 1
@@ -395,6 +473,7 @@ def _build_raw_blocks(body_lines: list[str]) -> list[_RawBlock]:
 
         if current is not None:
             current.rest_lines.append((offset, raw_line))
+            current.warnings.extend(line_warnings.get(offset, []))
         index += 1
 
     if current is not None:
@@ -428,7 +507,6 @@ def parse_question_respondus(
         return [], [QuestionImportRowError(row=1, message="Respondus file is not valid UTF-8")], []
 
     text = _strip_html_blocks(text)
-    text = _IMG_TAG_RE.sub("", text)
 
     if not text.strip():
         return [], [QuestionImportRowError(row=1, message="Respondus file is empty")], []

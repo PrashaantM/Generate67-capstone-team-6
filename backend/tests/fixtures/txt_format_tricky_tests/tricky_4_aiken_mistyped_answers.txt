@@ -1,0 +1,10 @@
+Who determined the exact speed of light?
+A. Albert Einstein
+B. Albert Michelson
+C. Thomas Edison
+Answers: B
+
+A stack uses which ordering?
+A. LIFO
+B. FIFO
+Answers: A
