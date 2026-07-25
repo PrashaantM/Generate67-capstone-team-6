@@ -41,7 +41,7 @@ export default function CourseDetail() {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { user } = useAuth()
+  const { user } = useAuth() || {}
 
   const [course, setCourse] = useState(null)
   const [offerings, setOfferings] = useState([])

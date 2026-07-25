@@ -6,7 +6,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
-import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseMembers, fetchCourseOfferings } from '../api/courses'
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { createBlankExam, fetchExams } from '../api/client'
@@ -18,6 +18,13 @@ vi.mock('../api/courses', () => ({
   updateCourseOffering: vi.fn(),
   archiveCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
+  fetchCourseMembers: vi.fn(),
+  addCourseMember: vi.fn(),
+  removeCourseMember: vi.fn(),
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { user_id: 1, email: 'instructor@example.com' } }),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -40,6 +47,7 @@ vi.mock('../api/client', () => ({
 
 const COURSE = {
   course_id: 1,
+  created_by_user_id: 1,
   course_code: 'COSC499',
   course_name: 'Capstone Project',
   course_description: 'ExamForge course',
@@ -96,6 +104,7 @@ beforeEach(() => {
   fetchOfferingBanks.mockResolvedValue([])
   fetchExams.mockResolvedValue({ data: [] })
   fetchRoster.mockResolvedValue([])
+  fetchCourseMembers.mockResolvedValue({ data: [] })
   removeRosterStudent.mockResolvedValue(undefined)
   updateBankStatus.mockResolvedValue({ data: {} })
 })
