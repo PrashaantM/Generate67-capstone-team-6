@@ -1,6 +1,12 @@
 import api from "./client";
 
 
+export async function getReportFilterOptions() {
+  const response = await api.get("/reports/filters");
+  return response.data;
+}
+
+
 export async function getOfferingReportAvailability(offeringId) {
   const response = await api.get(
     `/reports/offerings/${offeringId}/availability`

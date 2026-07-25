@@ -15,6 +15,9 @@ from reportlab.lib.pagesizes import LETTER, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
+    CondPageBreak,
+    Flowable,
+    LongTable,
     PageBreak,
     Paragraph,
     SimpleDocTemplate,
@@ -30,6 +33,7 @@ from app.schemas.reports import (
     BulkStudentReportExportRequest,
     ExamReportOverview,
     OfferingReportAvailability,
+    ReportFilterOptions,
     StudentReport,
 )
 from app.services.student_reports import (
@@ -42,6 +46,33 @@ from app.services.student_reports import (
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
+PDF_PAGE_WIDTH = landscape(LETTER)[0]
+PDF_HORIZONTAL_MARGINS = 0.9 * inch
+PDF_CONTENT_WIDTH = PDF_PAGE_WIDTH - PDF_HORIZONTAL_MARGINS
+QUESTION_TABLE_COLUMN_WIDTHS = [
+    0.30 * inch,
+    0.78 * inch,
+    2.18 * inch,
+    2.48 * inch,
+    0.66 * inch,
+    0.66 * inch,
+    0.80 * inch,
+    0.96 * inch,
+    1.06 * inch,
+]
+
+PDF_PRIMARY = colors.HexColor("#315f8f")
+PDF_PRIMARY_DARK = colors.HexColor("#1f3a5f")
+PDF_PRIMARY_LIGHT = colors.HexColor("#eaf1f8")
+PDF_TEXT = colors.HexColor("#1f2937")
+PDF_MUTED = colors.HexColor("#667085")
+PDF_BORDER = colors.HexColor("#d0d5dd")
+PDF_SURFACE = colors.HexColor("#f8fafc")
+PDF_SUCCESS = colors.HexColor("#18794e")
+PDF_SUCCESS_BG = colors.HexColor("#e9f7ef")
+PDF_DANGER = colors.HexColor("#b42318")
+PDF_DANGER_BG = colors.HexColor("#fef0ef")
+
 
 def _to_float(value: Any) -> float:
     return float(value or 0)
@@ -50,6 +81,55 @@ def _to_float(value: Any) -> float:
 def _safe_filename(value: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip())
     return cleaned.strip("._") or "report"
+
+
+def _filename_component(value: Any, *, max_length: int = 64) -> str:
+    component = _safe_filename(str(value or ""))
+    return component[:max_length].rstrip("._-") or "report"
+
+
+def _report_context_filename_prefix(report: dict[str, Any]) -> str:
+    context = report["context"]
+    parts = [
+        _filename_component(context["course_code"], max_length=24),
+        _filename_component(context["term"], max_length=20),
+        _filename_component(context["year"], max_length=8),
+        f"Section_{_filename_component(context['section'], max_length=16)}",
+        _filename_component(context["exam_title"], max_length=64),
+    ]
+    return "_".join(parts)
+
+
+def _individual_report_filename(
+    report: dict[str, Any],
+    *,
+    anonymize: bool,
+) -> str:
+    prefix = _report_context_filename_prefix(report)
+    if anonymize:
+        return _safe_filename(f"{prefix}_Student_001_anonymized_report")
+
+    student = report["student"]
+    identity = "_".join(
+        [
+            _filename_component(student["first_name"], max_length=32),
+            _filename_component(student["last_name"], max_length=32),
+            _filename_component(student["student_number"], max_length=32),
+        ]
+    )
+    return _safe_filename(f"{prefix}_{identity}_student_report")
+
+
+def _bulk_report_filename(
+    reports: list[dict[str, Any]],
+    *,
+    anonymize: bool,
+) -> str:
+    prefix = _report_context_filename_prefix(reports[0])
+    privacy = "anonymized_" if anonymize else ""
+    return _safe_filename(
+        f"{prefix}_{len(reports)}_{privacy}student_reports"
+    )
 
 
 async def _load_accessible_offering(
@@ -489,6 +569,102 @@ async def _build_student_report_from_bundle(
     }
 
 
+@router.get("/filters", response_model=ReportFilterOptions)
+async def get_report_filter_options(
+    current_user: dict[str, Any] = Depends(require_instructor),
+    db: Any = Depends(get_db),
+):
+    """Return every reportable course offering owned by the instructor.
+
+    Course and year filtering is performed by the client against this compact
+    list. Only offerings with at least one processed student result are
+    returned, so every option leads to an available reporting context.
+    """
+
+    user_id = int(current_user["sub"])
+    rows = await db.fetch(
+        """
+        SELECT
+            co.offering_id,
+            co.course_id,
+            c.course_code,
+            c.course_name,
+            co.term,
+            co.year,
+            co.section,
+            e.exam_id,
+            e.exam_title,
+            e.exam_date,
+            e.status,
+            COUNT(DISTINCT ser.student_id) AS result_count
+        FROM course c
+        JOIN course_offering co
+          ON co.course_id = c.course_id
+        JOIN exam e
+          ON e.offering_id = co.offering_id
+         AND e.created_by_user_id = $1
+        JOIN result_upload ru
+          ON ru.exam_id = e.exam_id
+         AND ru.status = 'processed'
+        JOIN student_exam_result ser
+          ON ser.upload_id = ru.upload_id
+        WHERE c.created_by_user_id = $1
+        GROUP BY
+            co.offering_id,
+            co.course_id,
+            c.course_code,
+            c.course_name,
+            co.term,
+            co.year,
+            co.section,
+            e.exam_id,
+            e.exam_title,
+            e.exam_date,
+            e.status
+        ORDER BY
+            c.course_code,
+            c.course_name,
+            co.year DESC,
+            co.term,
+            co.section,
+            e.exam_date DESC NULLS LAST,
+            e.exam_id DESC
+        """,
+        user_id,
+    )
+
+    offerings: list[dict[str, Any]] = []
+    offering_by_id: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        offering_id = int(row["offering_id"])
+        offering = offering_by_id.get(offering_id)
+        if offering is None:
+            offering = {
+                "offering_id": offering_id,
+                "course_id": int(row["course_id"]),
+                "course_code": row["course_code"],
+                "course_name": row["course_name"],
+                "term": row["term"],
+                "year": int(row["year"]),
+                "section": row["section"],
+                "exams": [],
+            }
+            offering_by_id[offering_id] = offering
+            offerings.append(offering)
+
+        offering["exams"].append(
+            {
+                "exam_id": int(row["exam_id"]),
+                "exam_title": row["exam_title"],
+                "exam_date": row["exam_date"],
+                "status": row["status"],
+                "result_count": int(row["result_count"]),
+            }
+        )
+
+    return {"offerings": offerings}
+
+
 @router.get(
     "/offerings/{offering_id}/availability",
     response_model=OfferingReportAvailability,
@@ -757,7 +933,229 @@ def _metric_text(value: Any, *, percent: bool = False) -> str:
     number = float(value)
     if percent:
         return f"{number:.2f}%"
-    return f"{number:.4f}"
+    return f"{number:.2f}"
+
+
+class _PerformanceOverview(Flowable):
+    def __init__(
+        self,
+        *,
+        percentage: float,
+        percentile: float | None,
+        mean: float | None,
+        median: float | None,
+        correct_count: int,
+        question_count: int,
+        width: float,
+    ) -> None:
+        super().__init__()
+        self.width = width
+        self.height = 1.55 * inch
+        self.percentage = max(0.0, min(100.0, float(percentage or 0)))
+        self.percentile = (
+            None
+            if percentile is None
+            else max(0.0, min(100.0, float(percentile)))
+        )
+        self.mean = None if mean is None else float(mean)
+        self.median = None if median is None else float(median)
+        self.correct_count = correct_count
+        self.question_count = question_count
+
+    def _draw_bar(
+        self,
+        canvas: Any,
+        *,
+        x: float,
+        y: float,
+        width: float,
+        label: str,
+        value: float | None,
+        fill: Any,
+    ) -> None:
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(PDF_MUTED)
+        canvas.drawString(x, y + 11, label)
+        value_text = "Unavailable" if value is None else f"{value:.2f}%"
+        canvas.setFont("Helvetica-Bold", 7.5)
+        canvas.setFillColor(PDF_TEXT)
+        canvas.drawRightString(x + width, y + 11, value_text)
+        canvas.setFillColor(colors.HexColor("#e4eaf0"))
+        canvas.roundRect(x, y, width, 6, 3, fill=1, stroke=0)
+        if value is not None:
+            safe = max(0.0, min(100.0, value))
+            canvas.setFillColor(fill)
+            canvas.roundRect(x, y, width * safe / 100.0, 6, 3, fill=1, stroke=0)
+
+    def draw(self) -> None:
+        canvas = self.canv
+        canvas.saveState()
+
+        canvas.setFillColor(PDF_SURFACE)
+        canvas.setStrokeColor(PDF_BORDER)
+        canvas.roundRect(0, 0, self.width, self.height, 8, fill=1, stroke=1)
+
+        ring_x = 54
+        ring_y = self.height / 2
+        radius = 32
+        canvas.setLineWidth(8)
+        canvas.setStrokeColor(colors.HexColor("#dfe6ed"))
+        canvas.circle(ring_x, ring_y, radius, fill=0, stroke=1)
+        canvas.setStrokeColor(PDF_PRIMARY)
+        progress = self.percentile or 0
+        canvas.arc(
+            ring_x - radius,
+            ring_y - radius,
+            ring_x + radius,
+            ring_y + radius,
+            startAng=90,
+            extent=-(progress * 3.6),
+        )
+        canvas.setFillColor(PDF_TEXT)
+        canvas.setFont("Helvetica-Bold", 13)
+        canvas.drawCentredString(
+            ring_x,
+            ring_y + 1,
+            "-" if self.percentile is None else f"{self.percentile:.0f}%",
+        )
+        canvas.setFont("Helvetica-Bold", 6.5)
+        canvas.setFillColor(PDF_MUTED)
+        canvas.drawCentredString(ring_x, ring_y - 12, "PERCENTILE")
+
+        bars_x = 110
+        bars_width = self.width * 0.47
+        self._draw_bar(
+            canvas,
+            x=bars_x,
+            y=self.height - 32,
+            width=bars_width,
+            label="Student percentage",
+            value=self.percentage,
+            fill=PDF_PRIMARY,
+        )
+        self._draw_bar(
+            canvas,
+            x=bars_x,
+            y=self.height - 61,
+            width=bars_width,
+            label="Cohort mean",
+            value=self.mean,
+            fill=colors.HexColor("#7894af"),
+        )
+        self._draw_bar(
+            canvas,
+            x=bars_x,
+            y=self.height - 90,
+            width=bars_width,
+            label="Cohort median",
+            value=self.median,
+            fill=colors.HexColor("#9fb2c5"),
+        )
+
+        outcome_x = bars_x + bars_width + 35
+        outcome_width = self.width - outcome_x - 18
+        incorrect = max(0, self.question_count - self.correct_count)
+        accuracy = (
+            (self.correct_count / self.question_count) * 100
+            if self.question_count
+            else 0
+        )
+        canvas.setFont("Helvetica-Bold", 8)
+        canvas.setFillColor(PDF_TEXT)
+        canvas.drawString(outcome_x, self.height - 24, "Question outcome")
+        canvas.setFont("Helvetica-Bold", 17)
+        canvas.setFillColor(PDF_PRIMARY_DARK)
+        canvas.drawString(
+            outcome_x,
+            self.height - 49,
+            f"{self.correct_count} / {self.question_count}",
+        )
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(PDF_MUTED)
+        canvas.drawString(outcome_x, self.height - 61, f"{accuracy:.2f}% correct")
+
+        canvas.setFillColor(colors.HexColor("#e4eaf0"))
+        canvas.roundRect(outcome_x, 30, outcome_width, 10, 5, fill=1, stroke=0)
+        if self.question_count:
+            canvas.setFillColor(PDF_SUCCESS)
+            correct_width = outcome_width * self.correct_count / self.question_count
+            canvas.roundRect(outcome_x, 30, correct_width, 10, 5, fill=1, stroke=0)
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(PDF_SUCCESS)
+        canvas.drawString(outcome_x, 16, f"{self.correct_count} correct")
+        canvas.setFillColor(PDF_DANGER)
+        canvas.drawRightString(
+            outcome_x + outcome_width,
+            16,
+            f"{incorrect} incorrect",
+        )
+        canvas.restoreState()
+
+
+class _TopicPerformanceBar(Flowable):
+    def __init__(self, percentage: float, width: float = 2.65 * inch) -> None:
+        super().__init__()
+        self.width = width
+        self.height = 14
+        self.percentage = max(0.0, min(100.0, float(percentage or 0)))
+
+    def draw(self) -> None:
+        canvas = self.canv
+        track_width = self.width - 38
+        canvas.setFillColor(colors.HexColor("#e4eaf0"))
+        canvas.roundRect(0, 4, track_width, 6, 3, fill=1, stroke=0)
+        canvas.setFillColor(PDF_PRIMARY)
+        canvas.roundRect(
+            0,
+            4,
+            track_width * self.percentage / 100.0,
+            6,
+            3,
+            fill=1,
+            stroke=0,
+        )
+        canvas.setFillColor(PDF_TEXT)
+        canvas.setFont("Helvetica-Bold", 7.2)
+        canvas.drawRightString(self.width, 4, f"{self.percentage:.2f}%")
+
+
+def _detail_card(
+    title: str,
+    rows: list[tuple[str, str]],
+    *,
+    label_style: ParagraphStyle,
+    value_style: ParagraphStyle,
+    title_style: ParagraphStyle,
+) -> Table:
+    data: list[list[Any]] = [
+        [Paragraph(escape(title.upper()), title_style), ""]
+    ]
+    for label, value in rows:
+        data.append(
+            [
+                Paragraph(escape(label), label_style),
+                Paragraph(escape(value), value_style),
+            ]
+        )
+    table = Table(data, colWidths=[1.05 * inch, 3.7 * inch])
+    table.setStyle(
+        TableStyle(
+            [
+                ("SPAN", (0, 0), (-1, 0)),
+                ("BACKGROUND", (0, 0), (-1, 0), PDF_PRIMARY_LIGHT),
+                ("BOX", (0, 0), (-1, -1), 0.6, PDF_BORDER),
+                ("INNERGRID", (0, 1), (-1, -1), 0.25, colors.HexColor("#e4e7ec")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, 0), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+                ("TOPPADDING", (0, 1), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 1), (-1, -1), 4),
+            ]
+        )
+    )
+    return table
 
 
 def _student_reports_pdf(
@@ -767,48 +1165,136 @@ def _student_reports_pdf(
     include_answer_key: bool,
 ) -> bytes:
     buffer = io.BytesIO()
+    first_context = reports[0]["context"]
     doc = SimpleDocTemplate(
         buffer,
         pagesize=landscape(LETTER),
         leftMargin=0.45 * inch,
         rightMargin=0.45 * inch,
-        topMargin=0.45 * inch,
-        bottomMargin=0.45 * inch,
+        topMargin=0.42 * inch,
+        bottomMargin=0.48 * inch,
+        title=(
+            f"{first_context['course_code']} - "
+            f"{first_context['exam_title']} - Student reports"
+        ),
     )
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
         "ReportTitle",
         parent=styles["Title"],
-        fontSize=18,
+        fontName="Helvetica-Bold",
+        fontSize=19,
         leading=22,
-        spaceAfter=4,
+        alignment=0,
+        textColor=PDF_TEXT,
+        spaceAfter=0,
+    )
+    eyebrow_style = ParagraphStyle(
+        "ReportEyebrow",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7.5,
+        leading=9,
+        textColor=PDF_PRIMARY,
+        spaceAfter=2,
     )
     subtitle_style = ParagraphStyle(
         "ReportSubtitle",
         parent=styles["Normal"],
-        fontSize=9,
-        textColor=colors.HexColor("#667085"),
+        fontSize=8,
+        leading=10,
+        textColor=PDF_MUTED,
         spaceAfter=2,
     )
     section_style = ParagraphStyle(
         "ReportSection",
         parent=styles["Heading2"],
+        fontName="Helvetica-Bold",
         fontSize=12,
+        leading=15,
         spaceBefore=10,
         spaceAfter=5,
-        textColor=colors.HexColor("#1f2937"),
+        textColor=PDF_TEXT,
+    )
+    section_note_style = ParagraphStyle(
+        "ReportSectionNote",
+        parent=subtitle_style,
+        fontSize=7.3,
+        leading=9,
+        spaceAfter=5,
+    )
+    card_title_style = ParagraphStyle(
+        "ReportCardTitle",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7.2,
+        leading=8.5,
+        textColor=PDF_PRIMARY_DARK,
+    )
+    card_label_style = ParagraphStyle(
+        "ReportCardLabel",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7,
+        leading=8.5,
+        textColor=PDF_MUTED,
+    )
+    card_value_style = ParagraphStyle(
+        "ReportCardValue",
+        parent=styles["Normal"],
+        fontSize=7.6,
+        leading=9.2,
+        textColor=PDF_TEXT,
+        splitLongWords=True,
+    )
+    metric_label_style = ParagraphStyle(
+        "ReportMetricLabel",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=6.8,
+        leading=8,
+        textColor=PDF_MUTED,
+        alignment=1,
+    )
+    metric_value_style = ParagraphStyle(
+        "ReportMetricValue",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=11,
+        leading=13,
+        textColor=PDF_TEXT,
+        alignment=1,
     )
     cell_style = ParagraphStyle(
         "ReportCell",
         parent=styles["BodyText"],
-        fontSize=6.7,
-        leading=8.2,
+        fontSize=6.5,
+        leading=7.8,
+        splitLongWords=True,
+    )
+    compact_cell_style = ParagraphStyle(
+        "ReportCompactCell",
+        parent=cell_style,
+        fontSize=6.1,
+        leading=7.2,
+        alignment=1,
+    )
+    table_header_style = ParagraphStyle(
+        "ReportTableHeader",
+        parent=styles["BodyText"],
+        fontName="Helvetica-Bold",
+        fontSize=6.2,
+        leading=7.1,
+        textColor=colors.white,
+        alignment=1,
+        splitLongWords=True,
     )
     small_style = ParagraphStyle(
         "Small",
         parent=styles["BodyText"],
-        fontSize=8,
-        leading=10,
+        fontSize=7.2,
+        leading=9,
+        textColor=PDF_MUTED,
     )
 
     labels = (
@@ -820,6 +1306,32 @@ def _student_reports_pdf(
     )
     story: list[Any] = []
 
+    def draw_footer(canvas: Any, document: Any) -> None:
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#e4e7ec"))
+        canvas.line(
+            document.leftMargin,
+            0.34 * inch,
+            landscape(LETTER)[0] - document.rightMargin,
+            0.34 * inch,
+        )
+        canvas.setFillColor(PDF_MUTED)
+        canvas.setFont("Helvetica", 6.8)
+        canvas.drawString(
+            document.leftMargin,
+            0.19 * inch,
+            (
+                f"{first_context['course_code']} | "
+                f"{first_context['exam_title']} | ExamForge"
+            ),
+        )
+        canvas.drawRightString(
+            landscape(LETTER)[0] - document.rightMargin,
+            0.19 * inch,
+            f"Page {document.page}",
+        )
+        canvas.restoreState()
+
     for index, report in enumerate(reports):
         if index:
             story.append(PageBreak())
@@ -830,96 +1342,226 @@ def _student_reports_pdf(
         performance = report["performance"]
         anonymized_label = labels.get(student["student_id"])
         display_name = _display_name(report, anonymized_label)
+        question_count = len(report["questions"])
+        correct_count = sum(
+            1 for question in report["questions"] if question["is_correct"]
+        )
 
-        story.append(Paragraph("Student Performance Report", title_style))
-        story.append(
-            Paragraph(
-                escape(
-                    f"{context['course_code']} — {context['course_name']} | "
-                    f"{context['term']} {context['year']} · "
-                    f"Section {context['section']} | {context['exam_title']}"
-                ),
-                subtitle_style,
+        badge_text = "ANONYMIZED REPORT" if anonymize else "INSTRUCTOR REPORT"
+        heading = Table(
+            [
+                [
+                    [
+                        Paragraph("STUDENT-LEVEL REPORTING", eyebrow_style),
+                        Paragraph("Student Performance Report", title_style),
+                    ],
+                    Paragraph(
+                        escape(badge_text),
+                        ParagraphStyle(
+                            "PrivacyBadge",
+                            parent=card_title_style,
+                            alignment=1,
+                            textColor=PDF_PRIMARY_DARK,
+                        ),
+                    ),
+                ]
+            ],
+            colWidths=[PDF_CONTENT_WIDTH - 1.45 * inch, 1.45 * inch],
+        )
+        heading.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("BACKGROUND", (1, 0), (1, 0), PDF_PRIMARY_LIGHT),
+                    ("BOX", (1, 0), (1, 0), 0.5, colors.HexColor("#b7c9da")),
+                    ("LEFTPADDING", (0, 0), (0, 0), 0),
+                    ("RIGHTPADDING", (0, 0), (0, 0), 8),
+                    ("TOPPADDING", (1, 0), (1, 0), 7),
+                    ("BOTTOMPADDING", (1, 0), (1, 0), 7),
+                ]
             )
         )
-        story.append(
-            Paragraph(
-                escape(
-                    f"Student: {display_name}"
-                    + (
-                        ""
-                        if anonymize
-                        else (
-                            f" | Student #: {student['student_number']}"
-                            f" | Email: {student['email'] or '—'}"
-                        )
-                    )
-                ),
-                subtitle_style,
-            )
-        )
-        story.append(
-            Paragraph(
-                "Topic values use the current question metadata.",
-                subtitle_style,
-            )
-        )
+        story.append(heading)
         story.append(Spacer(1, 6))
 
-        summary_data = [
-            ["Score", "Percentage", "Percentile", "Cohort", "Mean", "Median", "Population SD"],
-            [
-                f"{performance['total_score']:.2f} / {performance['total_marks']:.2f}",
-                _metric_text(performance["percentage"], percent=True),
-                _metric_text(performance["percentile"], percent=True),
-                str(cohort["student_count"]),
-                _metric_text(cohort["mean_percentage"], percent=True),
-                _metric_text(cohort["median_percentage"], percent=True),
-                _metric_text(cohort["population_sd"]),
-            ],
+        student_rows = [("Name", display_name)]
+        if not anonymize:
+            student_rows.extend(
+                [
+                    ("Student number", str(student["student_number"])),
+                    ("Email", student["email"] or "Not provided"),
+                ]
+            )
+        else:
+            student_rows.extend(
+                [
+                    ("Identity", "Removed from this export"),
+                    ("Privacy", "No name, number, or email is included"),
+                ]
+            )
+
+        version_label = str(student.get("variant_label") or "Not recorded")
+        generation_id = student.get("generation_id")
+        assessment_rows = [
+            ("Course", f"{context['course_code']} - {context['course_name']}"),
+            (
+                "Offering",
+                f"{context['term']} {context['year']} - Section {context['section']}",
+            ),
+            ("Exam", context["exam_title"]),
+            ("Exam version", f"Version {version_label}"),
+            (
+                "Generation batch",
+                str(generation_id) if generation_id is not None else "Not recorded",
+            ),
         ]
-        summary_table = Table(summary_data, repeatRows=1)
+
+        details = Table(
+            [
+                [
+                    _detail_card(
+                        "Student information",
+                        student_rows,
+                        label_style=card_label_style,
+                        value_style=card_value_style,
+                        title_style=card_title_style,
+                    ),
+                    _detail_card(
+                        "Assessment information",
+                        assessment_rows,
+                        label_style=card_label_style,
+                        value_style=card_value_style,
+                        title_style=card_title_style,
+                    ),
+                ]
+            ],
+            colWidths=[PDF_CONTENT_WIDTH / 2 - 5, PDF_CONTENT_WIDTH / 2 - 5],
+            hAlign="LEFT",
+        )
+        details.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (0, 0), 0),
+                    ("RIGHTPADDING", (0, 0), (0, 0), 5),
+                    ("LEFTPADDING", (1, 0), (1, 0), 5),
+                    ("RIGHTPADDING", (1, 0), (1, 0), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        story.append(details)
+        story.append(
+            Paragraph(
+                "Exam version identifies the shuffled form assigned to the "
+                "student. Generation batch identifies the run that created "
+                "that set of versions.",
+                section_note_style,
+            )
+        )
+
+        metric_items = [
+            ("Score", f"{performance['total_score']:.2f} / {performance['total_marks']:.2f}"),
+            ("Percentage", _metric_text(performance["percentage"], percent=True)),
+            ("Percentile", _metric_text(performance["percentile"], percent=True)),
+            ("Cohort size", str(cohort["student_count"])),
+            ("Cohort mean", _metric_text(cohort["mean_percentage"], percent=True)),
+            ("Cohort median", _metric_text(cohort["median_percentage"], percent=True)),
+            ("Population SD", _metric_text(cohort["population_sd"])),
+        ]
+        metric_cells = [
+            [
+                Paragraph(escape(label), metric_label_style),
+                Paragraph(escape(value), metric_value_style),
+            ]
+            for label, value in metric_items
+        ]
+        summary_table = Table(
+            [metric_cells],
+            colWidths=[PDF_CONTENT_WIDTH / len(metric_cells)] * len(metric_cells),
+        )
         summary_table.setStyle(
             TableStyle(
                 [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8edf3")),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8),
-                    ("TOPPADDING", (0, 0), (-1, -1), 5),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ("BOX", (0, 0), (-1, -1), 0.6, PDF_BORDER),
+                    ("INNERGRID", (0, 0), (-1, -1), 0.4, PDF_BORDER),
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
                 ]
             )
         )
         story.append(summary_table)
+        story.append(Spacer(1, 7))
+        story.append(
+            _PerformanceOverview(
+                percentage=performance["percentage"],
+                percentile=performance["percentile"],
+                mean=cohort["mean_percentage"],
+                median=cohort["median_percentage"],
+                correct_count=correct_count,
+                question_count=question_count,
+                width=PDF_CONTENT_WIDTH,
+            )
+        )
 
-        story.append(Paragraph("Topic Breakdown", section_style))
+        story.append(
+            Paragraph("Topic / Question-group performance", section_style)
+        )
+        story.append(
+            Paragraph(
+                "Bars show the percentage of available marks earned in each "
+                "current topic or question-group tag.",
+                section_note_style,
+            )
+        )
         if report["topics"]:
-            topic_data = [["Topic", "Correct", "Questions", "Marks", "Percentage"]]
+            topic_data: list[list[Any]] = [
+                [
+                    Paragraph("Topic / group", card_title_style),
+                    Paragraph("Performance", card_title_style),
+                    Paragraph("Correct", card_title_style),
+                    Paragraph("Marks", card_title_style),
+                ]
+            ]
             topic_data.extend(
                 [
-                    topic["topic"],
-                    str(topic["correct_count"]),
-                    str(topic["question_count"]),
-                    f"{topic['marks_awarded']:.2f} / {topic['marks_possible']:.2f}",
-                    _metric_text(topic["percentage"], percent=True),
+                    Paragraph(escape(topic["topic"]), card_value_style),
+                    _TopicPerformanceBar(topic["percentage"]),
+                    Paragraph(
+                        f"{topic['correct_count']} / {topic['question_count']}",
+                        compact_cell_style,
+                    ),
+                    Paragraph(
+                        f"{topic['marks_awarded']:.2f} / {topic['marks_possible']:.2f}",
+                        compact_cell_style,
+                    ),
                 ]
                 for topic in report["topics"]
             )
             topic_table = Table(
                 topic_data,
-                colWidths=[2.1 * inch, 0.75 * inch, 0.8 * inch, 1.0 * inch, 0.9 * inch],
+                colWidths=[2.6 * inch, 3.05 * inch, 0.95 * inch, 1.15 * inch],
                 repeatRows=1,
+                hAlign="LEFT",
             )
             topic_table.setStyle(
                 TableStyle(
                     [
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f2f4f7")),
-                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#d0d5dd")),
-                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        ("BACKGROUND", (0, 0), (-1, 0), PDF_PRIMARY_LIGHT),
+                        ("BOX", (0, 0), (-1, -1), 0.5, PDF_BORDER),
+                        ("INNERGRID", (0, 0), (-1, -1), 0.3, PDF_BORDER),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, PDF_SURFACE]),
                         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("ALIGN", (2, 1), (-1, -1), "CENTER"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+                        ("TOPPADDING", (0, 0), (-1, -1), 5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                     ]
                 )
             )
@@ -927,79 +1569,139 @@ def _student_reports_pdf(
         else:
             story.append(Paragraph("No topic data is available.", small_style))
 
-        story.append(Paragraph("Question-Level Results", section_style))
+        story.append(CondPageBreak(0.85 * inch))
+        story.append(Paragraph("Item-level analysis", section_style))
+        story.append(
+            Paragraph(
+                "Each row shows the printed question, the student's selected "
+                "answer, the answer key, marks, item difficulty, point-biserial "
+                "correlation, and upper-versus-lower-group discrimination.",
+                section_note_style,
+            )
+        )
         headers = [
             "Q",
-            "Topic",
+            "Topic / group",
             "Question",
-            "Selected answer",
-            "Correct answer" if include_answer_key else "Answer key",
+            "Answer review",
             "Result",
             "Marks",
-            "Difficulty",
+            "Item difficulty",
             "Point-biserial",
             "Discrimination",
         ]
-        question_data: list[list[Any]] = [headers]
-        for question in report["questions"]:
+        question_data: list[list[Any]] = [
+            [Paragraph(escape(header), table_header_style) for header in headers]
+        ]
+        result_styles: list[tuple[Any, ...]] = []
+        for row_index, question in enumerate(report["questions"], start=1):
             correct_answer = "Hidden"
             if include_answer_key:
                 correct_answer = " | ".join(
                     _format_answer(answer)
                     for answer in question["correct_answers"]
-                ) or "—"
+                ) or "-"
+            selected_answer = _format_answer(question["selected_answer"])
+            is_correct = bool(question["is_correct"])
+            if not include_answer_key:
+                answer_review = (
+                    f"<b>Selected:</b> {escape(selected_answer)}"
+                )
+            elif is_correct:
+                answer_review = (
+                    f"<b>Answer:</b> {escape(selected_answer)}"
+                )
+            else:
+                answer_review = (
+                    f"<b>Selected:</b> {escape(selected_answer)}<br/>"
+                    f"<b>Correct:</b> {escape(correct_answer)}"
+                )
             question_data.append(
                 [
-                    str(question["question_number"]),
-                    Paragraph(escape(", ".join(question["topics"])), cell_style),
+                    Paragraph(str(question["question_number"]), compact_cell_style),
+                    Paragraph(escape(", ".join(question["topics"]) or "-"), cell_style),
                     Paragraph(escape(question["question_text"]), cell_style),
+                    Paragraph(answer_review, cell_style),
+                    Paragraph("Correct" if is_correct else "Incorrect", compact_cell_style),
                     Paragraph(
-                        escape(_format_answer(question["selected_answer"])),
-                        cell_style,
+                        f"{question['marks_awarded']:.2f} / {question['marks_possible']:.2f}",
+                        compact_cell_style,
                     ),
-                    Paragraph(escape(correct_answer), cell_style),
-                    "Correct" if question["is_correct"] else "Incorrect",
-                    f"{question['marks_awarded']:.2f}/{question['marks_possible']:.2f}",
-                    _metric_text(question["item_difficulty"]),
-                    _metric_text(question["point_biserial"]),
-                    _metric_text(question["discrimination_index"]),
+                    Paragraph(
+                        _metric_text(question["item_difficulty"])
+                        if question["item_difficulty"] is not None
+                        else "-",
+                        compact_cell_style,
+                    ),
+                    Paragraph(
+                        _metric_text(question["point_biserial"])
+                        if question["point_biserial"] is not None
+                        else "-",
+                        compact_cell_style,
+                    ),
+                    Paragraph(
+                        _metric_text(question["discrimination_index"])
+                        if question["discrimination_index"] is not None
+                        else "-",
+                        compact_cell_style,
+                    ),
+                ]
+            )
+            result_styles.extend(
+                [
+                    (
+                        "BACKGROUND",
+                        (4, row_index),
+                        (4, row_index),
+                        PDF_SUCCESS_BG if is_correct else PDF_DANGER_BG,
+                    ),
+                    (
+                        "TEXTCOLOR",
+                        (4, row_index),
+                        (4, row_index),
+                        PDF_SUCCESS if is_correct else PDF_DANGER,
+                    ),
+                    ("FONTNAME", (4, row_index), (4, row_index), "Helvetica-Bold"),
                 ]
             )
 
-        question_table = Table(
+        question_table = LongTable(
             question_data,
-            colWidths=[
-                0.25 * inch,
-                0.65 * inch,
-                1.5 * inch,
-                1.3 * inch,
-                1.3 * inch,
-                0.5 * inch,
-                0.5 * inch,
-                0.55 * inch,
-                0.6 * inch,
-                0.65 * inch,
-            ],
+            colWidths=QUESTION_TABLE_COLUMN_WIDTHS,
             repeatRows=1,
+            splitByRow=1,
+            splitInRow=1,
+            hAlign="LEFT",
         )
         question_table.setStyle(
             TableStyle(
                 [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f3a5f")),
+                    ("BACKGROUND", (0, 0), (-1, 0), PDF_PRIMARY_DARK),
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd5e1")),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                    ("GRID", (0, 0), (-1, -1), 0.3, PDF_BORDER),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, PDF_SURFACE]),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("FONTSIZE", (0, 0), (-1, 0), 7),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("ALIGN", (0, 0), (0, -1), "CENTER"),
+                    ("ALIGN", (4, 1), (-1, -1), "CENTER"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    *result_styles,
                 ]
             )
         )
         story.append(question_table)
+        story.append(
+            Paragraph(
+                "A hyphen means the cohort metric is unavailable for that item. "
+                "Topic and question-group values use current question tag metadata.",
+                subtitle_style,
+            )
+        )
 
-    doc.build(story)
+    doc.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
     return buffer.getvalue()
 
 
@@ -1062,9 +1764,9 @@ async def export_student_report_csv(
         include_answer_key=include_answer_key,
     )
     report = reports[0]
-    filename = _safe_filename(
-        f"{report['context']['exam_title']}_"
-        f"{_display_name(report, 'Student_001' if anonymize else None)}"
+    filename = _individual_report_filename(
+        report,
+        anonymize=anonymize,
     )
     return StreamingResponse(
         io.BytesIO(content),
@@ -1097,9 +1799,9 @@ async def export_student_report_pdf(
         include_answer_key=include_answer_key,
     )
     report = reports[0]
-    filename = _safe_filename(
-        f"{report['context']['exam_title']}_"
-        f"{_display_name(report, 'Student_001' if anonymize else None)}"
+    filename = _individual_report_filename(
+        report,
+        anonymize=anonymize,
     )
     return StreamingResponse(
         io.BytesIO(content),
@@ -1129,8 +1831,9 @@ async def export_bulk_student_reports_csv(
         anonymize=request.anonymize,
         include_answer_key=request.include_answer_key,
     )
-    filename = _safe_filename(
-        f"{reports[0]['context']['exam_title']}_student_reports"
+    filename = _bulk_report_filename(
+        reports,
+        anonymize=request.anonymize,
     )
     return StreamingResponse(
         io.BytesIO(content),
@@ -1160,8 +1863,9 @@ async def export_bulk_student_reports_pdf(
         anonymize=request.anonymize,
         include_answer_key=request.include_answer_key,
     )
-    filename = _safe_filename(
-        f"{reports[0]['context']['exam_title']}_student_reports"
+    filename = _bulk_report_filename(
+        reports,
+        anonymize=request.anonymize,
     )
     return StreamingResponse(
         io.BytesIO(content),

@@ -9,8 +9,13 @@ import pytest
 
 from app.database import get_db
 from app.routers.reports import (
+    PDF_CONTENT_WIDTH,
+    QUESTION_TABLE_COLUMN_WIDTHS,
+    _bulk_report_filename,
+    _individual_report_filename,
     _load_student_question_rows,
     _student_reports_csv,
+    _student_reports_pdf,
     router,
 )
 from app.services.student_reports import (
@@ -197,10 +202,21 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
             "percentile": 75,
         },
         "cohort": {
+            "student_count": 2,
             "mean_percentage": 70,
             "median_percentage": 72,
             "population_sd": 8,
         },
+        "topics": [
+            {
+                "topic": "Testing",
+                "question_count": 1,
+                "correct_count": 0,
+                "marks_awarded": 0,
+                "marks_possible": 1,
+                "percentage": 0,
+            }
+        ],
         "questions": [
             {
                 "question_number": 1,
@@ -230,6 +246,267 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
     assert "fatima@example.edu" not in output
     assert "A — Correct" not in output
     assert "B — Selected" in output
+
+
+
+
+def test_export_filenames_include_context_and_preserve_privacy():
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Programming Midterm — Question Shuffle",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "91000047",
+            "first_name": "Leo",
+            "last_name": "Brown",
+            "email": "leo.brown.91000047@example.edu",
+        },
+    }
+
+    normal = _individual_report_filename(report, anonymize=False)
+    anonymized = _individual_report_filename(report, anonymize=True)
+    bulk = _bulk_report_filename([report, report], anonymize=False)
+    anonymized_bulk = _bulk_report_filename(
+        [report, report],
+        anonymize=True,
+    )
+
+    assert normal == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_"
+        "Leo_Brown_91000047_student_report"
+    )
+    assert anonymized == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_"
+        "Student_001_anonymized_report"
+    )
+    assert bulk == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_2_student_reports"
+    )
+    assert anonymized_bulk == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_"
+        "2_anonymized_student_reports"
+    )
+
+    for private_value in ("Leo", "Brown", "91000047", "047"):
+        assert private_value not in anonymized
+        assert private_value not in anonymized_bulk
+
+
+def test_anonymized_csv_removes_full_and_partial_student_identifiers():
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Midterm",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "91000047",
+            "first_name": "Leo",
+            "last_name": "Brown",
+            "email": "leo.brown.91000047@example.edu",
+        },
+        "performance": {
+            "total_score": 1,
+            "total_marks": 1,
+            "percentage": 100,
+            "percentile": 100,
+        },
+        "cohort": {
+            "student_count": 1,
+            "mean_percentage": None,
+            "median_percentage": None,
+            "population_sd": None,
+        },
+        "topics": [],
+        "questions": [
+            {
+                "question_number": 1,
+                "question_text": "Example?",
+                "topics": [],
+                "selected_answer": {"label": "A", "text": "Yes"},
+                "correct_answers": [{"label": "A", "text": "Yes"}],
+                "is_correct": True,
+                "marks_awarded": 1,
+                "marks_possible": 1,
+                "item_difficulty": 1.0,
+                "point_biserial": None,
+                "discrimination_index": None,
+            }
+        ],
+    }
+
+    output = _student_reports_csv(
+        [report],
+        anonymize=True,
+        include_answer_key=True,
+    ).decode("utf-8-sig")
+
+    assert "Student 001" in output
+    assert "Leo" not in output
+    assert "Brown" not in output
+    assert "91000047" not in output
+    assert "047" not in output
+    assert "leo.brown.91000047@example.edu" not in output
+
+
+def test_pdf_export_uses_wrapped_columns_inside_printable_width():
+    report = {
+        "context": {
+            "course_code": "COSC 499",
+            "course_name": "Capstone",
+            "term": "Summer",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Final",
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "10010020",
+            "first_name": "Fatima",
+            "last_name": "Ali",
+            "email": "fatima@example.edu",
+            "variant_label": "2",
+            "generation_id": 37,
+        },
+        "performance": {
+            "total_score": 8,
+            "total_marks": 10,
+            "percentage": 80,
+            "percentile": 75,
+        },
+        "cohort": {
+            "student_count": 2,
+            "mean_percentage": 70,
+            "median_percentage": 72,
+            "population_sd": 8,
+        },
+        "topics": [
+            {
+                "topic": "A deliberately long topic or question group",
+                "question_count": 1,
+                "correct_count": 1,
+                "marks_awarded": 1,
+                "marks_possible": 1,
+                "percentage": 100,
+            }
+        ],
+        "questions": [
+            {
+                "question_number": 1,
+                "question_text": (
+                    "A long question prompt that must wrap instead of "
+                    "overlapping the statistic columns?"
+                ),
+                "topics": ["A deliberately long topic or question group"],
+                "selected_answer": {
+                    "label": "B",
+                    "text": "A selected answer with enough text to wrap",
+                },
+                "correct_answers": [
+                    {
+                        "label": "A",
+                        "text": "A correct answer with enough text to wrap",
+                    }
+                ],
+                "is_correct": False,
+                "marks_awarded": 0,
+                "marks_possible": 1,
+                "item_difficulty": 0.75,
+                "point_biserial": -0.2567,
+                "discrimination_index": 0.5,
+            }
+        ],
+    }
+
+    content = _student_reports_pdf(
+        [report],
+        anonymize=False,
+        include_answer_key=True,
+    )
+
+    assert content.startswith(b"%PDF")
+    assert len(content) > 1000
+    assert sum(QUESTION_TABLE_COLUMN_WIDTHS) <= PDF_CONTENT_WIDTH
+    assert QUESTION_TABLE_COLUMN_WIDTHS[-2] >= 0.9 * 72
+    assert QUESTION_TABLE_COLUMN_WIDTHS[-1] >= 1.0 * 72
+    assert len(content) > 4000
+
+
+def test_filter_options_group_reportable_exams_by_course_offering(client):
+    mock_db = AsyncMock()
+    mock_db.fetch.return_value = [
+        {
+            "offering_id": 10,
+            "course_id": 1,
+            "course_code": "COSC 499",
+            "course_name": "Capstone",
+            "term": "Summer",
+            "year": 2026,
+            "section": "001",
+            "exam_id": 99,
+            "exam_title": "Final",
+            "exam_date": None,
+            "status": "analytics_available",
+            "result_count": 2,
+        },
+        {
+            "offering_id": 10,
+            "course_id": 1,
+            "course_code": "COSC 499",
+            "course_name": "Capstone",
+            "term": "Summer",
+            "year": 2026,
+            "section": "001",
+            "exam_id": 98,
+            "exam_title": "Midterm",
+            "exam_date": None,
+            "status": "analytics_available",
+            "result_count": 2,
+        },
+        {
+            "offering_id": 20,
+            "course_id": 2,
+            "course_code": "COSC 341",
+            "course_name": "Human Computer Interaction",
+            "term": "Winter",
+            "year": 2025,
+            "section": "002",
+            "exam_id": 88,
+            "exam_title": "Quiz",
+            "exam_date": None,
+            "status": "analytics_available",
+            "result_count": 1,
+        },
+    ]
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/reports/filters",
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+    offerings = response.json()["offerings"]
+    assert [offering["offering_id"] for offering in offerings] == [10, 20]
+    assert [exam["exam_id"] for exam in offerings[0]["exams"]] == [99, 98]
+    assert offerings[1]["course_code"] == "COSC 341"
+    mock_db.fetch.assert_awaited_once()
 
 
 def test_availability_returns_reportable_exams_and_student_mapping(client):
