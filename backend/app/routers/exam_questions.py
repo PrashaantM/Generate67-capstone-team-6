@@ -31,6 +31,7 @@ from app.schemas.exam_questions import (
 from app.services.audit_log import write_audit_log
 from app.services.exam_auto_generation import (
     DIFFICULTY_LEVELS,
+    ExistingNonMandatoryQuestionsError,
     InsufficientQuestionsError,
     MandatoryProtectionError,
     MissingConstructionConfigError,
@@ -896,24 +897,6 @@ async def auto_generate_exam(
     _require_draft_exam(exam)
     request = payload or ExamAutoGenerateRequest()
 
-    existing_non_mandatory = await db.fetchval(
-        """
-        SELECT COUNT(*)
-        FROM exam_question
-        WHERE exam_id = $1 AND is_mandatory = FALSE AND is_excluded = FALSE
-        """,
-        exam_id,
-    )
-
-    if existing_non_mandatory and not request.clear_existing_non_mandatory:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Exam already has {existing_non_mandatory} non-mandatory question(s). "
-                "Generating a new exam will remove them."
-            ),
-        )
-
     try:
         result = await auto_generate_exam_questions(
             db,
@@ -922,7 +905,12 @@ async def auto_generate_exam(
             marks_by_difficulty=_marks_by_difficulty_from_payload(request),
             clear_existing_non_mandatory=request.clear_existing_non_mandatory,
         )
-    except (InsufficientQuestionsError, MissingConstructionConfigError, ValueError) as exc:
+    except (
+        ExistingNonMandatoryQuestionsError,
+        InsufficientQuestionsError,
+        MissingConstructionConfigError,
+        ValueError,
+    ) as exc:
         await write_audit_log(
             db,
             action="exam.auto_generate",

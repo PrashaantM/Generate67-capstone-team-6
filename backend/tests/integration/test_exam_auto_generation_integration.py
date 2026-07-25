@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 
 from app.services.exam_auto_generation import (
+    ExistingNonMandatoryQuestionsError,
     InsufficientQuestionsError,
     MandatoryProtectionError,
     MissingConstructionConfigError,
@@ -566,6 +567,14 @@ async def test_auto_generate_raises_without_construction_config(async_db, db_con
 async def test_auto_generate_does_not_inflate_usage_on_duplicate_attach(
     async_db, db_connection, instructor_user, offering_id
 ):
+    """
+    A second auto-generate call for the same exam, without
+    clear_existing_non_mandatory, is now rejected outright by the
+    in-transaction existence check (see ExistingNonMandatoryQuestionsError) —
+    a stronger guarantee than the old ON CONFLICT DO NOTHING dedup this test
+    used to exercise, since two concurrent calls no longer both get a chance
+    to attach (and re-count usage for) their own question set.
+    """
     with db_connection.cursor() as cursor:
         cursor.execute(
             "SELECT course_id FROM course_offering WHERE offering_id = %s",
@@ -590,8 +599,8 @@ async def test_auto_generate_does_not_inflate_usage_on_duplicate_attach(
     )
     usage_map = {row["question_id"]: row["usage_count"] for row in usage_after_first}
 
-    second = await auto_generate_exam_questions(async_db, exam_id, seed=42)
-    assert second["questions_added"] == 0
+    with pytest.raises(ExistingNonMandatoryQuestionsError):
+        await auto_generate_exam_questions(async_db, exam_id, seed=42)
 
     usage_after_second = await async_db.fetch(
         """
@@ -827,6 +836,51 @@ class TestReconciliation:
         assert all(row["difficulty"] == "easy" for row in included)
         included_ids = {row["question_id"] for row in included}
         assert reinclude_question_id in included_ids
+
+    async def test_apply_reconciliation_updates_exam_total_marks(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        """
+        apply_reconciliation must keep exam.total_marks in sync with the
+        reconciled question set itself, the same way auto_generate_exam_
+        questions already does — it can't depend on the frontend's separate
+        syncTotalMarksToQuestions follow-up call, since a failed/skipped
+        follow-up would otherwise leave total_marks silently wrong.
+        """
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=1,
+            distribution={"easy": 1, "medium": 0, "hard": 0},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+        marks_after_auto_generate = await async_db.fetchval(
+            "SELECT total_marks FROM exam WHERE exam_id = $1", exam_id
+        )
+        assert marks_after_auto_generate == 1
+
+        current_user = {"sub": str(instructor_user)}
+        # Grow easy from 1 -> 4, all fresh pool picks (bank has 5 easy total).
+        result = await apply_reconciliation(
+            async_db,
+            exam_id,
+            4,
+            {"easy": 4, "medium": 0, "hard": 0},
+            [],
+            current_user,
+            seed=99,
+        )
+
+        assert result["total_marks"] == 4
+        marks_after_reconcile = await async_db.fetchval(
+            "SELECT total_marks FROM exam WHERE exam_id = $1", exam_id
+        )
+        assert marks_after_reconcile == 4
 
     async def test_shrink_refuses_to_exclude_a_mandatory_row(
         self, async_db, db_connection, instructor_user, offering_id

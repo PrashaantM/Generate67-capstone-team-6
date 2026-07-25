@@ -68,6 +68,27 @@ class InsufficientQuestionsError(ValueError):
         super().__init__(message)
 
 
+class ExistingNonMandatoryQuestionsError(ValueError):
+    """
+    Raised when an exam already has non-mandatory questions attached and the
+    caller didn't opt in to replacing them via clear_existing_non_mandatory.
+
+    The check-then-insert this guards against is only race-free because
+    both the count check and the insert happen inside the same
+    `auto_generate_exam_questions` transaction, with the exam row locked
+    first — two concurrent auto-generate calls (e.g. a double-click)
+    serialize on that lock instead of both reading "no existing questions"
+    and each attaching their own full set.
+    """
+
+    def __init__(self, count: int):
+        self.count = count
+        super().__init__(
+            f"Exam already has {count} non-mandatory question(s). "
+            "Generating a new exam will remove them."
+        )
+
+
 class MandatoryProtectionError(ValueError):
     """
     Raised when shrinking a difficulty level would require excluding a
@@ -643,6 +664,24 @@ async def auto_generate_exam_questions(
     difficulty distribution.
     """
     async with db.transaction():
+        # Lock the exam row so a concurrent auto-generate call for the same
+        # exam (double-click, two open tabs) serializes on this transaction
+        # instead of both reading the non-mandatory count below before
+        # either has inserted anything.
+        await db.fetchrow("SELECT exam_id FROM exam WHERE exam_id = $1 FOR UPDATE", exam_id)
+
+        existing_non_mandatory = await db.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM exam_question
+            WHERE exam_id = $1 AND is_mandatory = FALSE AND is_excluded = FALSE
+            """,
+            exam_id,
+        )
+
+        if existing_non_mandatory and not clear_existing_non_mandatory:
+            raise ExistingNonMandatoryQuestionsError(existing_non_mandatory)
+
         if clear_existing_non_mandatory:
             await clear_non_mandatory_questions(db, exam_id)
 
@@ -1117,10 +1156,25 @@ async def apply_reconciliation(
 
         await _renumber_with_exclusions_last(db, exam_id)
 
-        # exam.total_marks is intentionally left untouched here — no
-        # endpoint in this codebase updates it except the frontend's own
-        # syncTotalMarksToQuestions, called after the fact once the caller
-        # has the reconciled question list. Stay consistent with that.
+        total_marks_row = await db.fetchrow(
+            """
+            SELECT COALESCE(SUM(marks), 0) AS total_marks
+            FROM exam_question
+            WHERE exam_id = $1
+              AND is_excluded = FALSE
+            """,
+            exam_id,
+        )
+        total_marks = Decimal(str(total_marks_row["total_marks"]))
+        await db.execute(
+            """
+            UPDATE exam
+            SET total_marks = $2
+            WHERE exam_id = $1
+            """,
+            exam_id,
+            total_marks,
+        )
 
         config_fields = dict(other_config_fields or {})
         config_fields.setdefault("number_of_versions", 1)
@@ -1142,6 +1196,7 @@ async def apply_reconciliation(
         "removed_mandatory_question_ids": removed_mandatory_question_ids,
         "added_by_difficulty": plan.added_by_difficulty,
         "removed_by_difficulty": plan.removed_by_difficulty,
+        "total_marks": float(total_marks),
         "reincluded_question_ids": [
             row["question_id"]
             for level in DIFFICULTY_LEVELS

@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.routers.exam_questions import router as exam_questions_router
 from app.services.exam_auto_generation import (
+    ExistingNonMandatoryQuestionsError,
     InsufficientQuestionsError,
     MandatoryProtectionError,
     QuestionSelection,
@@ -253,14 +254,30 @@ def test_auto_generate_attaches_questions_and_returns_summary():
 
 
 def test_auto_generate_rejects_existing_non_mandatory_without_clear_flag():
+    # The existence check now runs inside auto_generate_exam_questions's own
+    # transaction (locked on the exam row) rather than in the router, so a
+    # concurrent request can't slip past a stale pre-check. Exercised here
+    # via the same service-raises-error pattern as the insufficient-
+    # questions case above; the transaction/lock behavior itself is covered
+    # by the integration tests.
     db = FakeAutoGenerationDB(non_mandatory_count=2)
     client = build_test_client(db)
 
-    response = client.post(
-        "/api/v1/exams/5/auto-generate",
-        headers=auth_headers(),
-        json={},
-    )
+    with (
+        patch(
+            "app.routers.exam_questions.auto_generate_exam_questions",
+            new=AsyncMock(side_effect=ExistingNonMandatoryQuestionsError(2)),
+        ),
+        patch(
+            "app.routers.exam_questions.write_audit_log",
+            new=AsyncMock(),
+        ),
+    ):
+        response = client.post(
+            "/api/v1/exams/5/auto-generate",
+            headers=auth_headers(),
+            json={},
+        )
 
     assert response.status_code == 400
     assert "non-mandatory" in response.json()["detail"]

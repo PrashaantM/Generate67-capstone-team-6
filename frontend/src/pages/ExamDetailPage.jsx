@@ -610,7 +610,10 @@ export default function ExamDetailPage () {
         })),
       })
 
-      const updatedRows = await Promise.all(
+      // allSettled (not all) so one failed update doesn't stop us from
+      // reflecting the others' server-confirmed success in local state —
+      // same reasoning as handleBulkRemoveQuestions above.
+      const results = await Promise.allSettled(
         normalized.map(question =>
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
@@ -620,8 +623,26 @@ export default function ExamDetailPage () {
         )
       )
 
-      const nextAttached = sortByQuestionNumber(updatedRows.map(response => response.data))
+      const failedCount = results.filter(result => result.status === 'rejected').length
+      const nextAttached = sortByQuestionNumber(
+        normalized.map((question, index) => {
+          const result = results[index]
+          return result.status === 'fulfilled' ? result.value.data : question
+        })
+      )
       setAttachedQuestions(nextAttached)
+
+      if (failedCount > 0) {
+        const firstFailure = results.find(result => result.status === 'rejected')
+        const count = normalized.length
+        setDraftDirty(true)
+        setError(getErrorMessage(
+          firstFailure?.reason,
+          `${failedCount} of ${count} question${count === 1 ? '' : 's'} could not be saved.`
+        ))
+        return false
+      }
+
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
       await syncTotalMarksToQuestions(nextAttached)

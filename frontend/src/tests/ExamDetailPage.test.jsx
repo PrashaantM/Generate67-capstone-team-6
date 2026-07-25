@@ -336,6 +336,48 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
   })
 
+  it('surfaces a partial-save error on Save Draft instead of silently discarding successfully-saved edits', async () => {
+    // Mirrors handleBulkRemoveQuestions' allSettled behavior: one failed
+    // updateExamQuestion call must not prevent the others' server-confirmed
+    // success from being reflected locally.
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    await screen.findByText('Second attached question')
+
+    const firstRow = screen.getByText('Attached question').closest('tr')
+    fireEvent.change(within(firstRow).getByDisplayValue('1'), { target: { value: '5' } })
+
+    const secondRow = screen.getByText('Second attached question').closest('tr')
+    fireEvent.change(within(secondRow).getByDisplayValue('1'), { target: { value: '7' } })
+
+    updateExamQuestion.mockImplementation((_examId, examQuestionId, payload) => {
+      if (examQuestionId === 901) return Promise.reject(new Error('boom'))
+      return Promise.resolve({ data: { ...ATTACHED_QUESTION, ...payload } })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+    await waitFor(() => {
+      expect(updateExamQuestion).toHaveBeenCalledWith('5', 900, {
+        marks: 5,
+        is_mandatory: false,
+        is_excluded: false,
+      })
+      expect(updateExamQuestion).toHaveBeenCalledWith('5', 901, {
+        marks: 7,
+        is_mandatory: false,
+        is_excluded: false,
+      })
+    })
+
+    expect(await screen.findByText('1 of 2 questions could not be saved.')).toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
   it('keeps included questions numbered contiguously from 1 when a middle question is excluded', async () => {
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION],
