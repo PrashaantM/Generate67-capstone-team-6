@@ -106,7 +106,6 @@ def _finalize_block(
     payload_data = {
         "question_text": question_text.strip(),
         "difficulty": difficulty,
-        "topic": None,
         "learning_outcome": None,
         "status": "active",
         "answer_options": [AnswerOptionCreate(option_text=text) for _, text in options],

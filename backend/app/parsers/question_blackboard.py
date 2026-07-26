@@ -89,7 +89,6 @@ def _finalize_mc_ma(
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
-        "topic": None,
         "learning_outcome": None,
         "status": "active",
         "answer_options": [AnswerOptionCreate(option_text=text) for text, _ in options],
@@ -124,7 +123,6 @@ def _finalize_tf(
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
-        "topic": None,
         "learning_outcome": None,
         "status": "active",
         "answer_options": [
