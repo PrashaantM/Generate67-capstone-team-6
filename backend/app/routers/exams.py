@@ -1115,9 +1115,15 @@ async def duplicate_exam(
 
     keep_variants = payload.keep_variants and source["status"] in ("completed", "analytics_available")
 
-    requested_title = payload.exam_title.strip() if payload.exam_title else None
-    new_title = requested_title or await _generate_duplicate_title(
-        db, source["offering_id"], user_id, source["exam_title"]
+    requested_title = (
+        payload.exam_title.strip() if payload.exam_title is not None else None
+    )
+    new_title = (
+        requested_title
+        if requested_title is not None
+        else await _generate_duplicate_title(
+            db, source["offering_id"], user_id, source["exam_title"]
+        )
     )
     new_instructions = payload.instructions if payload.instructions is not None else source["instructions"]
 
@@ -1163,64 +1169,172 @@ async def duplicate_exam(
                 if not payload.edited_questions:
                     await db.execute(
                         """
-                        INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
-                        SELECT $1, question_id, question_number, marks, is_mandatory
+                        INSERT INTO exam_question (
+                            exam_id,
+                            question_id,
+                            question_number,
+                            marks,
+                            is_mandatory,
+                            is_excluded
+                        )
+                        SELECT
+                            $1,
+                            question_id,
+                            question_number,
+                            marks,
+                            is_mandatory,
+                            is_excluded
                         FROM exam_question WHERE exam_id = $2
                         """,
                         new_exam_id, exam_id,
                     )
-                    source_questions = []
                 else:
-                    source_questions = await db.fetch(
-                    """
-                    SELECT eq.*, q.question_text, q.difficulty, q.topic, q.learning_outcome
-                    FROM exam_question eq
-                    JOIN question q ON q.question_id = eq.question_id
-                    WHERE eq.exam_id = $1
-                    ORDER BY eq.question_number, eq.exam_question_id
-                    """,
-                    exam_id,
-                )
-                copied_ids = set()
-                for source_question in source_questions:
-                    question_id = source_question["question_id"]
-                    source_exam_question_id = source_question.get(
-                        "exam_question_id", source_question["question_number"]
-                    )
-                    edit = payload.edited_questions.get(int(source_exam_question_id))
-                    if edit and (edit.question_text is not None or edit.answer_options is not None):
-                        cloned = await db.fetchrow(
-                            """
-                            INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)
-                            VALUES ($1, $2, $3, $4, 'active')
-                            RETURNING question_id
-                            """,
-                            edit.question_text or source_question["question_text"],
-                            source_question["difficulty"], source_question["topic"], source_question["learning_outcome"],
-                        )
-                        question_id = cloned["question_id"]
-                        options = await db.fetch(
-                            "SELECT answer_option_id, option_text, default_label, is_correct FROM answer_option WHERE question_id = $1 ORDER BY answer_option_id",
-                            source_question["question_id"],
-                        )
-                        edited_options = edit.answer_options or []
-                        edited_by_id = {
-                            int(option["answer_option_id"]): option
-                            for option in edited_options
-                            if option.get("answer_option_id") is not None
+                    edit_rows = [
+                        {
+                            "exam_question_id": int(exam_question_id),
+                            "question_text": edit.question_text,
+                            "answer_options": edit.answer_options,
                         }
-                        for option in options:
-                            replacement = edited_by_id.get(int(option["answer_option_id"]), {})
-                            await db.execute(
-                                "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) VALUES ($1, $2, $3, $4)",
-                                question_id, replacement.get("option_text", option["option_text"]), option["default_label"], option["is_correct"],
-                            )
-                    if source_exam_question_id in copied_ids:
-                        continue
-                    copied_ids.add(source_exam_question_id)
+                        for exam_question_id, edit in payload.edited_questions.items()
+                        if (
+                            edit.question_text is not None
+                            or edit.answer_options is not None
+                        )
+                    ]
                     await db.execute(
-                        "INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory, is_excluded) VALUES ($1, $2, $3, $4, $5, $6)",
-                        new_exam_id, question_id, source_question["question_number"], source_question["marks"], source_question["is_mandatory"], source_question.get("is_excluded", False),
+                        """
+                        WITH edit_data AS (
+                            SELECT *
+                            FROM jsonb_to_recordset($3::jsonb) AS edits(
+                                exam_question_id INTEGER,
+                                question_text TEXT,
+                                answer_options JSONB
+                            )
+                        ),
+                        source_rows AS (
+                            SELECT
+                                eq.exam_question_id,
+                                eq.question_id AS source_question_id,
+                                eq.question_number,
+                                eq.marks,
+                                eq.is_mandatory,
+                                eq.is_excluded,
+                                q.question_text,
+                                q.difficulty,
+                                q.topic,
+                                q.learning_outcome
+                            FROM exam_question eq
+                            JOIN question q ON q.question_id = eq.question_id
+                            WHERE eq.exam_id = $2
+                        ),
+                        clones AS MATERIALIZED (
+                            SELECT
+                                source_rows.*,
+                                edit_data.question_text AS edited_question_text,
+                                edit_data.answer_options,
+                                nextval(
+                                    pg_get_serial_sequence('question', 'question_id')
+                                )::INTEGER AS new_question_id
+                            FROM source_rows
+                            JOIN edit_data USING (exam_question_id)
+                        ),
+                        inserted_questions AS (
+                            INSERT INTO question (
+                                question_id,
+                                question_text,
+                                difficulty,
+                                topic,
+                                learning_outcome,
+                                status
+                            )
+                            SELECT
+                                new_question_id,
+                                COALESCE(edited_question_text, question_text),
+                                difficulty,
+                                topic,
+                                learning_outcome,
+                                'active'
+                            FROM clones
+                            RETURNING question_id
+                        ),
+                        inserted_options AS (
+                            INSERT INTO answer_option (
+                                question_id,
+                                option_text,
+                                default_label,
+                                is_correct
+                            )
+                            SELECT
+                                clones.new_question_id,
+                                COALESCE(replacement.option_text, ao.option_text),
+                                ao.default_label,
+                                ao.is_correct
+                            FROM clones
+                            JOIN inserted_questions
+                              ON inserted_questions.question_id = clones.new_question_id
+                            JOIN answer_option ao
+                              ON ao.question_id = clones.source_question_id
+                            LEFT JOIN LATERAL (
+                                SELECT edited_option.option_text
+                                FROM jsonb_to_recordset(
+                                    COALESCE(clones.answer_options, '[]'::jsonb)
+                                ) AS edited_option(
+                                    answer_option_id INTEGER,
+                                    option_text TEXT
+                                )
+                                WHERE edited_option.answer_option_id = ao.answer_option_id
+                                LIMIT 1
+                            ) replacement ON TRUE
+                            RETURNING answer_option_id
+                        ),
+                        inserted_bank_links AS (
+                            INSERT INTO question_bank_question (
+                                bank_id,
+                                question_id,
+                                source_label,
+                                source_exam_name,
+                                source_year,
+                                notes
+                            )
+                            SELECT
+                                qbq.bank_id,
+                                clones.new_question_id,
+                                qbq.source_label,
+                                qbq.source_exam_name,
+                                qbq.source_year,
+                                qbq.notes
+                            FROM clones
+                            JOIN inserted_questions
+                              ON inserted_questions.question_id = clones.new_question_id
+                            JOIN question_bank_question qbq
+                              ON qbq.question_id = clones.source_question_id
+                            ON CONFLICT (bank_id, question_id) DO NOTHING
+                            RETURNING question_bank_question_id
+                        )
+                        INSERT INTO exam_question (
+                            exam_id,
+                            question_id,
+                            question_number,
+                            marks,
+                            is_mandatory,
+                            is_excluded
+                        )
+                        SELECT
+                            $1,
+                            COALESCE(clones.new_question_id, source_rows.source_question_id),
+                            source_rows.question_number,
+                            source_rows.marks,
+                            source_rows.is_mandatory,
+                            source_rows.is_excluded
+                        FROM source_rows
+                        LEFT JOIN clones USING (exam_question_id)
+                        LEFT JOIN inserted_questions
+                          ON inserted_questions.question_id = clones.new_question_id
+                        ORDER BY source_rows.question_number, source_rows.exam_question_id
+                        """,
+                        new_exam_id,
+                        exam_id,
+                        json.dumps(edit_rows),
                     )
 
                 await db.execute(
@@ -1242,10 +1356,21 @@ async def duplicate_exam(
                     await _copy_exam_variants(db, exam_id, new_exam_id)
             break
         except asyncpg.UniqueViolationError as exc:
-            if not _is_title_conflict(exc) or attempt == max_attempts - 1:
+            if not _is_title_conflict(exc):
                 raise
-            new_title = requested_title or await _generate_duplicate_title(
-                db, source["offering_id"], user_id, source["exam_title"]
+            if attempt == max_attempts - 1:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Unable to create a uniquely titled exam copy. "
+                        "Please try a different title."
+                    ),
+                ) from exc
+            new_title = await _generate_duplicate_title(
+                db,
+                source["offering_id"],
+                user_id,
+                requested_title or source["exam_title"],
             )
 
     await write_audit_log(

@@ -263,6 +263,7 @@ async def _fetch_exam_question_rows(
             JOIN question_bank qb ON qb.bank_id = qbq.bank_id
             JOIN course_offering co ON co.offering_id = e.offering_id
                                    AND co.course_id = qb.course_id
+            WHERE qbq.question_id = q.question_id
             ORDER BY qb.bank_id
             LIMIT 1
         ) qb ON TRUE

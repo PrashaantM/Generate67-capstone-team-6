@@ -15,6 +15,26 @@ import styles from './ExamVariantPanel.module.css'
 const MAX_VARIANTS = 100
 const EMPTY_EDITS = { exam_title: null, instructions: null, questions: {} }
 
+function getOptionKey(option) {
+  return option.answer_option_id ?? option.option_label
+}
+
+function syncCorrectOptionText(correctOptions = [], answerOptions = []) {
+  const editedOptions = new Map(
+    answerOptions.map((option) => [getOptionKey(option), option])
+  )
+  return correctOptions.map((option) => ({
+    ...option,
+    option_text: editedOptions.get(getOptionKey(option))?.option_text ?? option.option_text,
+  }))
+}
+
+function hasEditedContent(editState) {
+  return Object.keys(editState.questions).length > 0 ||
+    editState.exam_title !== null ||
+    editState.instructions !== null
+}
+
 function validateCount(rawCount) {
   const parsed = Number(rawCount)
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_VARIANTS) {
@@ -87,8 +107,13 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       questions: data.questions?.map((q) => {
         const questionKey = q.exam_question_id ?? q.question_number
         const edit = editState.questions[questionKey] || {}
-        const options = edit.answer_options || q.answer_options
-        return { ...q, ...edit, answer_options: options, correct_options: edit.answer_options || q.correct_options }
+        const options = edit.answer_options ?? q.answer_options
+        return {
+          ...q,
+          ...edit,
+          answer_options: options,
+          correct_options: syncCorrectOptionText(q.correct_options, options),
+        }
       }) }
   }
 
@@ -107,11 +132,14 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   }
 
   async function createEditedDraftCopy () {
-    if (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions) return
+    if (!hasEditedContent(edits)) return
     setCopying(true)
     setCopyMessage(null)
     try {
-      const title = edits.exam_title ? `${edits.exam_title.trim()} copy` : undefined
+      const trimmedTitle = edits.exam_title?.trim()
+      const title = edits.exam_title !== null
+        ? (trimmedTitle ? `${trimmedTitle} copy` : '')
+        : undefined
       const response = await duplicateExam(examId, {
         keep_variants: false,
         exam_title: title,
@@ -489,7 +517,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 </span>
               )}
               <div className={styles.actions}>
-                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
+                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || !hasEditedContent(edits)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closeAnswerKey}>Close</button>
               </div>
@@ -605,12 +633,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                                     ? { ...o, option_text: e.target.value }
                                     : o
                                 ))
+                                const correct_options = syncCorrectOptionText(
+                                  question.correct_options,
+                                  answer_options
+                                )
                                 updateQuestionEdit(questionKey, { answer_options })
                                 setAnswerKey({
                                   ...answerKey,
                                   questions: answerKey.questions.map((q) => (
                                     (q.exam_question_id ?? q.question_number) === questionKey
-                                      ? { ...q, answer_options }
+                                      ? { ...q, answer_options, correct_options }
                                       : q
                                   )),
                                 })
@@ -694,18 +726,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                     </h3>
                   </div>
                   <div className={styles.actions}>
-                    <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || (Object.keys(edits.questions).length === 0 && !edits.exam_title && !edits.instructions)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
+                    <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || !hasEditedContent(edits)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closePreview}>Close</button>
                   </div>
                 </div>
 
-                {previewVariant.instructions && (
-                  <div className={styles.instructionsBox}>
-                    <span>Instructions</span>
-                    <textarea aria-label="Exam instructions" value={previewVariant.instructions || ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
-                  </div>
-                )}
+                <div className={styles.instructionsBox}>
+                  <span>Instructions</span>
+                  <textarea aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
+                </div>
 
                 <div className={styles.questionPreviewList}>
                   {previewVariant.questions.map((question) => (

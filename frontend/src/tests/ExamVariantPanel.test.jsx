@@ -368,6 +368,27 @@ describe('ExamVariantPanel', () => {
     })
   })
 
+  it('includes cleared title and instructions in the duplicate request', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Exam name' }), {
+      target: { value: '' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Exam instructions' }), {
+      target: { value: '' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create edited draft copy' }))
+
+    await waitFor(() => expect(duplicateExam).toHaveBeenCalled())
+    expect(duplicateExam.mock.calls[0][1]).toMatchObject({
+      exam_title: '',
+      instructions: '',
+    })
+  })
+
   it('undoes an edit against the saved variant source', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
@@ -379,6 +400,58 @@ describe('ExamVariantPanel', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Undo edit' })[0])
 
     expect(screen.getByRole('textbox', { name: 'Question 1' })).toHaveValue('What is a loop?')
+  })
+
+  it('keeps correct-answer mappings accurate while editing and undoing option text', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    fetchVariantAnswerKey.mockResolvedValueOnce({
+      variant_id: 1,
+      exam_id: 5,
+      variant_label: '1',
+      version_number: 2,
+      status: 'generated',
+      generated_at: '2026-07-01T00:00:00Z',
+      exam_title: 'Midterm',
+      is_valid: true,
+      issue_count: 0,
+      issues: [],
+      questions: [
+        {
+          exam_question_id: 41,
+          question_number: 1,
+          question_text: 'What is a loop?',
+          correct_labels: ['A'],
+          answer_options: [
+            { answer_option_id: 501, option_label: 'A', option_text: 'A control structure' },
+            { answer_option_id: 502, option_label: 'B', option_text: 'A variable' },
+          ],
+          correct_options: [
+            { answer_option_id: 501, option_label: 'A', option_text: 'A control structure' },
+          ],
+          is_valid: true,
+        },
+      ],
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V2')
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
+
+    const correctOption = await screen.findByRole('textbox', { name: 'Answer 1 A' })
+    fireEvent.change(correctOption, { target: { value: 'Updated correct answer' } })
+    expect(screen.getByText(/Mapped option text: Updated correct answer/)).toBeInTheDocument()
+
+    const incorrectOption = screen.getByRole('textbox', { name: 'Answer 1 B' })
+    fireEvent.change(incorrectOption, { target: { value: 'Edited incorrect answer' } })
+    expect(screen.queryByText(/Mapped option text: Edited incorrect answer/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Undo edit' })[0])
+    expect(screen.getByText(/Mapped option text: Updated correct answer/)).toBeInTheDocument()
+    expect(screen.queryByText(/Mapped option text: Edited incorrect answer/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Undo edit' })[0])
+    expect(screen.getByText(/Mapped option text: A control structure/)).toBeInTheDocument()
+    expect(screen.queryByText(/Mapped option text: A variable/)).not.toBeInTheDocument()
   })
 
   it('clears edits when switching from Preview to another variant view', async () => {

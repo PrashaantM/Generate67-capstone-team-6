@@ -623,6 +623,12 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "answer_options": [],
         }
     ]
+    attached_query = next(
+        query
+        for query in db.fetch_queries
+        if "SELECT DISTINCT ON (eq.exam_question_id)" in query
+    )
+    assert "WHERE qbq.question_id = q.question_id" in attached_query
 
 
 def test_empty_exam_returns_empty_attached_question_list():
