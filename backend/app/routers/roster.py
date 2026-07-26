@@ -130,12 +130,18 @@ def _anonymize_entry(entry: dict) -> dict:
     FR2.1: Replace PII with the student's stable anonymous_id for analysis
     contexts where instructors should not see identifying roster data.
     """
-    anonymous_id = entry["anonymous_id"]
+    anonymous_id = entry.get("anonymous_id")
+    if not anonymous_id:
+        student_id = entry.get("student_id")
+        anonymous_id = (
+            f"S{int(student_id):06d}" if student_id is not None else "S000000"
+        )
     return {
         **entry,
+        "anonymous_id": anonymous_id,
         "student_number": anonymous_id,
         "first_name": "Student",
-        "last_name": anonymous_id.removeprefix("S"),
+        "last_name": str(anonymous_id).removeprefix("S"),
         "email": "redacted@example.invalid",
     }
 

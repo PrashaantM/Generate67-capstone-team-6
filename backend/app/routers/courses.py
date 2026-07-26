@@ -25,6 +25,7 @@ from app.schemas.courses import (
     CourseUpdate,
 )
 from app.services.audit_log import write_audit_log
+from app.services.course_access import ensure_course_owner
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -76,19 +77,6 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
         )
 
     return course
-
-
-def ensure_course_owner(course, user_id: int) -> None:
-    """
-    Restricts an action to the course's creator even when a co-instructor
-    can otherwise access the course (UR2.20). 404 (not 403) so a
-    co-instructor cannot infer facts about actions they cannot take.
-    """
-    if course["created_by_user_id"] != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Course not found",
-        )
 
 
 async def ensure_course_code_is_unique(

@@ -72,26 +72,13 @@ export default function OfferingRoster() {
   const [bulkRemoving, setBulkRemoving] = useState(false)
   const [bulkRemoveError, setBulkRemoveError] = useState(null)
 
-  const displayStudents = useMemo(() => {
-    if (!anonymizeIds) return students
-    return students.map((student) => {
-      const anonymousId = student.anonymous_id || `S${String(student.student_id).padStart(6, '0')}`
-      return {
-        ...student,
-        student_number: anonymousId,
-        first_name: 'Student',
-        last_name: anonymousId.replace(/^S/, ''),
-        email: 'redacted@example.invalid',
-        anonymous_id: anonymousId,
-      }
-    })
-  }, [anonymizeIds, students])
+  const displayStudents = students
 
   const loadRoster = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const data = await fetchRoster(offeringId)
+      const data = await fetchRoster(offeringId, { anonymize: anonymizeIds })
       setStudents(data)
       const stillPresent = new Set(data.map((student) => student.student_id))
       setSelectedStudentIds((prev) => {
@@ -122,7 +109,7 @@ export default function OfferingRoster() {
     } finally {
       setLoading(false)
     }
-  }, [courseId, offeringId])
+  }, [anonymizeIds, courseId, offeringId])
 
   useEffect(() => {
     loadRoster()

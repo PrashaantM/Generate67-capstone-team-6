@@ -62,3 +62,16 @@ async def require_course_owner(db, course_id: int, user_id: int) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Course not found",
         )
+
+
+def ensure_course_owner(course, user_id: int) -> None:
+    """Owner-only gate for a course row that was already loaded.
+
+    Prefer this after get_owned_course_or_404 so we avoid a second DB round
+    trip. Raises 404 (not 403) for the same reason as require_course_owner.
+    """
+    if int(course["created_by_user_id"]) != int(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course not found",
+        )
