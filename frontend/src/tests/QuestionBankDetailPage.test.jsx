@@ -38,6 +38,12 @@ vi.mock('../api/question_bank', () => ({
   duplicateQuestionBank: vi.fn(),
 }))
 
+// UR2.27: the detail endpoint now reports the caller's rights alongside
+// bank fields; owner-scenario fixtures need full access so the existing
+// owner-facing assertions (Import/New Question/Edit/Archive/Copy buttons)
+// keep rendering as before.
+const FULL_ACCESS = { can_edit: true, can_copy: true, can_manage_shares: true }
+
 vi.mock('../api/courses', () => ({
   fetchCourseOfferings: vi.fn(),
   fetchCourses: vi.fn(),
@@ -150,7 +156,7 @@ beforeEach(() => {
   archiveQuestion.mockResolvedValue({ data: null })
   importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
   fetchQuestionBank.mockResolvedValue({
-    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1 },
+    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, ...FULL_ACCESS },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchCourses.mockResolvedValue({ data: [] })
@@ -202,8 +208,8 @@ describe('QuestionBankDetailPage', () => {
       Promise.resolve({
         data:
           id === '7'
-            ? { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1 }
-            : { bank_id: 99, course_id: 5, bank_name: 'Copied Bank', created_by_user_id: 1 },
+            ? { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, ...FULL_ACCESS }
+            : { bank_id: 99, course_id: 5, bank_name: 'Copied Bank', created_by_user_id: 1, ...FULL_ACCESS },
       })
     )
 
@@ -404,7 +410,7 @@ describe('QuestionBankDetailPage', () => {
 
   it('disables all question actions when the question bank itself is archived', async () => {
     fetchQuestionBank.mockResolvedValue({
-      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived' },
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived', ...FULL_ACCESS },
     })
 
     renderPage()
@@ -421,7 +427,7 @@ describe('QuestionBankDetailPage', () => {
       data: [{ ...QUESTION, status: 'archived' }],
     })
     fetchQuestionBank.mockResolvedValue({
-      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived' },
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived', ...FULL_ACCESS },
     })
 
     renderPage()
@@ -556,6 +562,74 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
+  })
+
+  it('shows Copy and Share for a share recipient at "manage" permission, without owning the bank', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        created_by_user_id: 2,
+        can_edit: true,
+        can_copy: true,
+        can_manage_shares: true,
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New Question' })).toBeInTheDocument()
+  })
+
+  it('hides edit, copy, and share controls for a view-only share recipient', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        created_by_user_id: 2,
+        can_edit: false,
+        can_copy: false,
+        can_manage_shares: false,
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByRole('button', { name: 'New Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import CSV File' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    // Viewing is still allowed -- the bank's questions render read-only.
+    expect(screen.getByText('Existing question')).toBeInTheDocument()
+  })
+
+  it('shows Copy but not Edit/Share for a copy-only share recipient', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        created_by_user_id: 2,
+        can_edit: false,
+        can_copy: true,
+        can_manage_shares: false,
+      },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New Question' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
   })
 
   it('submits a copy and navigates to the newly created bank', async () => {
