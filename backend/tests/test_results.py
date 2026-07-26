@@ -1,5 +1,6 @@
 # backend/tests/test_results.py
 
+from multiprocessing import pool
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -908,17 +909,20 @@ class TestResultUpload:
 
         assert len(pool.response_inserts) == 2
 
-        first_response = pool.response_inserts[0]
-        assert first_response[1] == 101
-        assert first_response[2] == 1001
-        assert first_response[3] is True
-        assert first_response[4] == 1.0
+        saved_response = pool.response_inserts[0]
+
+        assert saved_response[2] is True
+        assert saved_response[3] == 1.0
+        assert pool.selected_option_inserts == [
+            (1, 1001),
+            (2, 1004),
+        ]
 
         second_response = pool.response_inserts[1]
         assert second_response[1] == 102
-        assert second_response[2] == 1004
-        assert second_response[3] is False
-        assert second_response[4] == 0.0
+        assert second_response[2] is False
+        assert second_response[3] == 0.0
+
 
         assert pool.result_updates == [(1.0, 50.0, 1)]
 
@@ -945,17 +949,19 @@ class TestResultUpload:
 
         assert len(pool.response_inserts) == 2
 
-        first_response = pool.response_inserts[0]
-        assert first_response[1] == 201
-        assert first_response[2] == 2001
-        assert first_response[3] is True
-        assert first_response[4] == 1.0
+        saved_response = pool.response_inserts[0]
+
+        assert saved_response[2] is True
+        assert saved_response[3] == 1.0
+        assert pool.selected_option_inserts == [
+            (1, 2001),
+            (2, 2003),
+        ]
 
         second_response = pool.response_inserts[1]
         assert second_response[1] == 202
-        assert second_response[2] == 2003
-        assert second_response[3] is True
-        assert second_response[4] == 1.0
+        assert second_response[2] is True
+        assert second_response[3] == 1.0
 
         assert pool.result_updates == [(2.0, 100.0, 1)]
 
@@ -977,11 +983,11 @@ class TestResultUpload:
 
         assert response.status_code == 200
 
-        blank_response = pool.response_inserts[0]
-        assert blank_response[1] == 101
-        assert blank_response[2] is None
-        assert blank_response[3] is False
-        assert blank_response[4] == 0.0
+        saved_response = pool.response_inserts[0]
+
+        assert saved_response[2] is False
+        assert saved_response[3] == 0.0
+        assert pool.selected_option_inserts == [(2, 1003)]
 
         assert pool.result_updates == [(1.0, 50.0, 1)]
 
@@ -1359,8 +1365,8 @@ class TestResultUpload:
         )
 
         assert response.status_code == 200
-        assert pool.response_inserts[0][3] is True
-        assert pool.response_inserts[0][4] == 2.0
+        assert pool.response_inserts[0][2] is True
+        assert pool.response_inserts[0][3] == 2.0
         assert pool.result_updates == [(2.0, 100.0, 1)]
 
     def test_upload_results_normalizes_and_deduplicates_answer_labels(self):
@@ -1407,7 +1413,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 200
-        assert pool.response_inserts[0][3] is True
+        assert pool.response_inserts[0][2] is True
         assert pool.selected_option_inserts == [
             (1, 1001),
             (1, 1003),
@@ -1557,8 +1563,8 @@ class TestResultUpload:
         )
 
         assert response.status_code == 200
-        assert pool.response_inserts[0][3] is False
-        assert pool.response_inserts[0][4] == 0.0
+        assert pool.response_inserts[0][2] is False
+        assert pool.response_inserts[0][3] == 0.0
         assert pool.result_updates == [(0.0, 0.0, 1)]
 
     def test_upload_results_rejects_invalid_label_in_multiple_answers(self):

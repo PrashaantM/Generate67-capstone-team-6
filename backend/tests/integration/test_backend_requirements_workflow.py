@@ -657,14 +657,19 @@ def test_complete_backend_requirements_workflow(
                 SELECT
                     COUNT(*),
                     COUNT(*) FILTER (
-                        WHERE selected_variant_answer_option_id IS NULL
+                        WHERE NOT EXISTS (
+                            SELECT 1
+                            FROM student_response_selected_option srso
+                            WHERE srso.student_question_response_id =
+                                sqr.student_question_response_id
+                        )
                     )
                 FROM student_question_response sqr
                 JOIN student_exam_result ser
-                  ON ser.student_exam_result_id =
-                     sqr.student_exam_result_id
+                ON ser.student_exam_result_id =
+                    sqr.student_exam_result_id
                 JOIN result_upload ru
-                  ON ru.upload_id = ser.upload_id
+                ON ru.upload_id = ser.upload_id
                 WHERE ru.exam_id = %s
                 """,
                 (exam_id,),
