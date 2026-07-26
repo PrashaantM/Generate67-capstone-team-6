@@ -44,6 +44,10 @@ router = APIRouter(prefix="/banks", tags=["questions"])
 MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
 MAX_IMPORT_QUESTION_BLOCKS = 500
 
+# Mirrors question_bank.bank_name VARCHAR(200) in
+# infrastructure/database/init/04_question_bank.sql.
+QUESTION_BANK_NAME_MAX_LENGTH = 200
+
 
 async def verify_course_owner(
     db,
@@ -255,12 +259,25 @@ async def get_question_bank(
     return dict(row)
 
 
+def _build_copy_name(base_name: str, suffix: int) -> str:
+    """Build a "Copy of X" / "Copy of X (n)" name that fits bank_name's VARCHAR(200).
+
+    base_name is truncated (not the prefix/suffix) so the result never
+    exceeds the column limit, even for an already-200-char source name.
+    """
+
+    prefix = "Copy of "
+    suffix_str = f" ({suffix})" if suffix > 1 else ""
+    available = QUESTION_BANK_NAME_MAX_LENGTH - len(prefix) - len(suffix_str)
+    return f"{prefix}{base_name[:available]}{suffix_str}"
+
+
 async def _unique_copy_name(db, course_id: int, base_name: str) -> str:
     """Build a "Copy of X" name, appending "(2)", "(3)", ... on collision."""
 
-    candidate = f"Copy of {base_name}"
     suffix = 1
     while True:
+        candidate = _build_copy_name(base_name, suffix)
         existing = await db.fetchval(
             """
             SELECT 1 FROM question_bank
@@ -274,7 +291,6 @@ async def _unique_copy_name(db, course_id: int, base_name: str) -> str:
         if not existing:
             return candidate
         suffix += 1
-        candidate = f"Copy of {base_name} ({suffix})"
 
 
 @router.post("/{bank_id}/duplicate", response_model=QuestionBankResponse, status_code=201)

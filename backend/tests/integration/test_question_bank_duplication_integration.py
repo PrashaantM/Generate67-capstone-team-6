@@ -373,6 +373,33 @@ def test_duplicate_rejects_archived_target_course(api_client, db_connection, dup
     db_connection.commit()
 
 
+def test_duplicate_auto_name_fits_varchar_200_for_a_max_length_source_name(
+    api_client, db_connection, duplication_fixture
+):
+    """A 200-char source name is legal (schema caps bank_name at 200), so the
+    auto-generated "Copy of X" name must fit too instead of overflowing the
+    column and crashing with an unhandled DB error."""
+    ids = duplication_fixture
+    max_length_name = "A" * 200
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE question_bank SET bank_name = %s WHERE bank_id = %s",
+            (max_length_name, ids["source_bank_id"]),
+        )
+    db_connection.commit()
+
+    response = api_client.post(
+        f"/api/v1/banks/{ids['source_bank_id']}/duplicate",
+        headers=auth_headers(ids["instructor_user"]),
+        json={"target_course_id": ids["target_course_id"]},
+    )
+
+    assert response.status_code == 201, response.text
+    assert len(response.json()["bank_name"]) <= 200
+    assert response.json()["bank_name"].startswith("Copy of AAAA")
+
+
 def test_duplicate_rejects_missing_bank(api_client, duplication_fixture):
     ids = duplication_fixture
 
