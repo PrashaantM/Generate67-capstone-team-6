@@ -11,6 +11,7 @@ import csv
 import io
 
 from pydantic import ValidationError
+from app.parsers.common import decode_import_text
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
@@ -157,10 +158,7 @@ def _row_to_question_create(
 def parse_question_csv(
     content: bytes,
 ) -> tuple[list[tuple[int, QuestionCreate, dict[str, object]]], list[QuestionImportRowError]]:
-    try:
-        text = content.decode("utf-8-sig").strip()
-    except UnicodeDecodeError:
-        return [], [QuestionImportRowError(row=1, message="CSV file is not valid UTF-8")]
+    text = decode_import_text(content).strip()
 
     if not text:
         return [], [QuestionImportRowError(row=1, message="CSV file is empty")]

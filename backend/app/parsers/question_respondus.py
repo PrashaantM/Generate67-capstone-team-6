@@ -65,7 +65,7 @@ from html.parser import HTMLParser
 from typing import Literal, Optional
 
 from pydantic import ValidationError
-from app.parsers.common import ParsedQuestionBlock
+from app.parsers.common import ParsedQuestionBlock, decode_import_text
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
@@ -360,8 +360,17 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
 def _parse_answers_section(
     numbered_answer_lines: list[tuple[int, str]],
 ) -> tuple[dict[int, str], Optional[QuestionImportRowError]]:
+    """A non-blank line that isn't a numbered entry ends the list.
+
+    If nothing after it would have been a valid entry anyway (e.g. a trailing
+    notes paragraph after the last real answer), that's expected and stays
+    silent. But if a real entry follows -- the line interrupted the list
+    rather than closing it -- silently dropping it would be indistinguishable
+    from the answer simply being missing, so that case is warned same as a
+    blank line.
+    """
     answers_map: dict[int, str] = {}
-    for row, raw_line in numbered_answer_lines:
+    for index, (row, raw_line) in enumerate(numbered_answer_lines):
         if not raw_line.strip():
             return answers_map, QuestionImportRowError(
                 row=row,
@@ -372,6 +381,18 @@ def _parse_answers_section(
             )
         match = _ANSWERS_ENTRY_RE.match(raw_line.strip())
         if not match:
+            remaining_has_entries = any(
+                _ANSWERS_ENTRY_RE.match(later_line.strip())
+                for _later_row, later_line in numbered_answer_lines[index + 1 :]
+            )
+            if remaining_has_entries:
+                return answers_map, QuestionImportRowError(
+                    row=row,
+                    message=(
+                        "Unrecognized line in Answers: list; entries after "
+                        "this line were not read"
+                    ),
+                )
             break
         answers_map[int(match.group(1))] = match.group(2).strip()
     return answers_map, None
@@ -494,17 +515,14 @@ def parse_question_respondus(
     among ALL located questions (valid or not). A question with no entry in
     the map falls back to "medium" defensively.
 
-    file_errors is only non-empty for whole-file problems (not valid UTF-8,
-    empty, or no question could be located at all) -- in every other case
-    every located question, valid or not, is returned in blocks.
+    file_errors is only non-empty for whole-file problems (empty, or no
+    question could be located at all) -- in every other case every located
+    question, valid or not, is returned in blocks.
 
     file_warnings holds file-level (not per-question) notices that never
     block the import, such as a blank line ending the "Answers:" list early.
     """
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return [], [QuestionImportRowError(row=1, message="Respondus file is not valid UTF-8")], []
+    text = decode_import_text(content)
 
     text = _strip_html_blocks(text)
 

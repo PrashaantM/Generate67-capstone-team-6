@@ -35,7 +35,7 @@ import re
 from typing import Literal, Optional
 
 from pydantic import ValidationError
-from app.parsers.common import ParsedQuestionBlock
+from app.parsers.common import ParsedQuestionBlock, decode_import_text
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
@@ -198,15 +198,11 @@ def parse_question_respondus_csv(
     ALL located records (blank lines excluded, valid or not). A record with
     no entry in the map falls back to "medium" defensively.
 
-    file_errors is only non-empty for whole-file problems (not valid UTF-8,
-    empty, invalid CSV structure, or no record could be located at all) --
-    in every other case every located record, valid or not, is returned in
-    blocks.
+    file_errors is only non-empty for whole-file problems (empty, invalid
+    CSV structure, or no record could be located at all) -- in every other
+    case every located record, valid or not, is returned in blocks.
     """
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return [], [QuestionImportRowError(row=1, message="Respondus CSV file is not valid UTF-8")]
+    text = decode_import_text(content)
 
     if not text.strip():
         return [], [QuestionImportRowError(row=1, message="Respondus CSV file is empty")]
