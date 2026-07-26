@@ -565,3 +565,106 @@ def test_duplicate_rejects_offering_that_does_not_belong_to_the_target_course(
     with db_connection.cursor() as cursor:
         cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
     db_connection.commit()
+
+
+# --- UR2.27: duplicate gated by question_bank_share permission -------------
+
+
+@pytest.fixture
+def other_owned_bank(db_connection, duplication_fixture, other_instructor):
+    """A non-empty bank owned by other_instructor, in their own course, not shared by default."""
+    ids = duplication_fixture
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name) "
+            "VALUES (%s, %s, %s) RETURNING bank_id",
+            (ids["other_course_id"], other_instructor, "Other's Shareable Bank"),
+        )
+        bank_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'active') RETURNING question_id",
+            ("What is 3+3?",),
+        )
+        question_id = cursor.fetchone()[0]
+        cursor.execute(
+            "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) "
+            "VALUES (%s, '5', 'A', FALSE), (%s, '6', 'B', TRUE)",
+            (question_id, question_id),
+        )
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
+            (bank_id, question_id),
+        )
+    db_connection.commit()
+
+    yield bank_id
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM question_bank_share WHERE bank_id = %s", (bank_id,))
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
+            cursor.execute("DELETE FROM answer_option WHERE question_id = %s", (question_id,))
+            cursor.execute("DELETE FROM question WHERE question_id = %s", (question_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+
+def _share_bank(db_connection, bank_id, user_id, permission):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank_share (bank_id, user_id, permission) VALUES (%s, %s, %s)",
+            (bank_id, user_id, permission),
+        )
+    db_connection.commit()
+
+
+@pytest.mark.parametrize("permission", ["copy", "edit", "manage"])
+def test_duplicate_allowed_via_bank_share_at_copy_or_above(
+    api_client, db_connection, duplication_fixture, other_owned_bank, permission
+):
+    """copy/edit/manage share permission lets the recipient duplicate the bank (FR3.8)."""
+    ids = duplication_fixture
+    _share_bank(db_connection, other_owned_bank, ids["instructor_user"], permission)
+
+    response = api_client.post(
+        f"/api/v1/banks/{other_owned_bank}/duplicate",
+        headers=auth_headers(ids["instructor_user"]),
+        json={"target_course_id": ids["target_course_id"]},
+    )
+
+    assert response.status_code == 201, response.text
+
+
+def test_duplicate_rejects_view_only_share(
+    api_client, db_connection, duplication_fixture, other_owned_bank
+):
+    """A view-only share cannot be used to reuse/copy the bank (FR3.8's copy/edit gate)."""
+    ids = duplication_fixture
+    _share_bank(db_connection, other_owned_bank, ids["instructor_user"], "view")
+
+    response = api_client.post(
+        f"/api/v1/banks/{other_owned_bank}/duplicate",
+        headers=auth_headers(ids["instructor_user"]),
+        json={"target_course_id": ids["target_course_id"]},
+    )
+
+    assert response.status_code == 404
+
+
+def test_duplicate_rejects_bank_with_no_share_and_no_course_access(
+    api_client, duplication_fixture, other_owned_bank
+):
+    ids = duplication_fixture
+
+    response = api_client.post(
+        f"/api/v1/banks/{other_owned_bank}/duplicate",
+        headers=auth_headers(ids["instructor_user"]),
+        json={"target_course_id": ids["target_course_id"]},
+    )
+
+    assert response.status_code == 404
