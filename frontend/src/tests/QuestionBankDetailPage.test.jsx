@@ -204,7 +204,12 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledWith('7')
     expect(screen.getByText('Q1')).toBeInTheDocument()
-    expect(screen.getByText('Four (correct)')).toBeInTheDocument()
+
+    // Options are collapsed until the row is expanded, so the page scales
+    // to many questions instead of showing every option for all of them.
+    expect(screen.queryByText('Four (correct)')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Existing question'))
+    expect(await screen.findByText('Four (correct)')).toBeInTheDocument()
   })
 
   it('numbers questions sequentially by position, not by database id', async () => {

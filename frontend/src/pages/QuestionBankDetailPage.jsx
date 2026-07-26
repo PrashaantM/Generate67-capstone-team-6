@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
@@ -15,10 +15,12 @@ import { fetchQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings } from '../api/courses'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionLabels from '../components/questions/QuestionLabels'
-import QuestionLabelBadge from '../components/questions/QuestionLabelBadge'
 import QuestionLabelPicker from '../components/questions/QuestionLabelPicker'
+import CollapsedLabels from '../components/questions/CollapsedLabels'
 import DifficultyBadge from '../components/questions/DifficultyBadge'
+import StatusBadge from '../components/common/StatusBadge'
 import { useSetPageMeta } from '../components/Layout'
+import useMultiSelect from '../hooks/useMultiSelect'
 import { useNotify } from '../context/NotificationContext'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
@@ -134,18 +136,16 @@ export default function QuestionBankDetailPage () {
   const [courseLabelsForImport, setCourseLabelsForImport] = useState([])
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
-  const [selectionMode, setSelectionMode] = useState(false)
-  const [selectedQuestionIds, setSelectedQuestionIds] = useState(() => new Set())
+  const [expandedQuestionIds, setExpandedQuestionIds] = useState(() => new Set())
   const [bulkLabelMode, setBulkLabelMode] = useState(null) // 'add' | 'remove' | null
   const [bulkLabelSelection, setBulkLabelSelection] = useState([])
   const [bulkApplying, setBulkApplying] = useState(false)
   const [bulkError, setBulkError] = useState('')
 
-  // Click-and-drag range selection over question cards, mirroring the same
-  // mousedown/mouseenter/click + shift-click pattern used for exam question
-  // rows in ExamQuestionSelectionPanel.
-  const dragRef = useRef({ dragging: false, moved: false })
-  const lastClickedIndexRef = useRef(null)
+  // The same click/shift-click/drag multi-select used for the bank table
+  // and bank cards, reused here so every selectable list on the platform
+  // behaves identically instead of growing its own selection logic.
+  const selection = useMultiSelect(questions.map((q) => q.question_id))
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
@@ -154,15 +154,22 @@ export default function QuestionBankDetailPage () {
 
   useSetPageMeta({ hideSidebar: true })
 
-  // Mouse released anywhere on the page ends a drag, even if the pointer
-  // left the question list first.
-  useEffect(() => {
-    function handleMouseUp () {
-      dragRef.current.dragging = false
+  function toggleExpanded (questionId) {
+    setExpandedQuestionIds((current) => {
+      const next = new Set(current)
+      if (next.has(questionId)) next.delete(questionId)
+      else next.add(questionId)
+      return next
+    })
+  }
+
+  function handleRowClick (event, question, index) {
+    if (selection.selectionMode) {
+      selection.handleItemClick(event, question.question_id, index)
+      return
     }
-    document.addEventListener('mouseup', handleMouseUp)
-    return () => document.removeEventListener('mouseup', handleMouseUp)
-  }, [])
+    toggleExpanded(question.question_id)
+  }
 
   useEffect(() => {
     if (!validBankId) return
@@ -210,10 +217,14 @@ export default function QuestionBankDetailPage () {
     loadQuestions()
   }, [loadQuestions])
 
-  // Scrolls to and briefly highlights a question deep-linked from elsewhere
-  // (e.g. the "view in bank" action on a question attached to an exam).
+  // Scrolls to, expands, and briefly highlights a question deep-linked from
+  // elsewhere (e.g. the "view in bank" action on a question attached to an
+  // exam) — rows are collapsed by default, so it needs expanding too or the
+  // linked content wouldn't actually be visible.
   useEffect(() => {
     if (!highlightQuestionId || loading || questions.length === 0) return
+    const id = Number(highlightQuestionId)
+    setExpandedQuestionIds((current) => (current.has(id) ? current : new Set(current).add(id)))
     const node = document.getElementById(`question-${highlightQuestionId}`)
     if (node) node.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [highlightQuestionId, loading, questions.length])
@@ -289,81 +300,6 @@ export default function QuestionBankDetailPage () {
     }
   }
 
-  function toggleQuestionSelected (questionId) {
-    setSelectedQuestionIds(current => {
-      const next = new Set(current)
-      if (next.has(questionId)) {
-        next.delete(questionId)
-      } else {
-        next.add(questionId)
-      }
-      return next
-    })
-  }
-
-  function clearQuestionSelection () {
-    setSelectedQuestionIds(new Set())
-    lastClickedIndexRef.current = null
-  }
-
-  function enterSelectionMode () {
-    setSelectionMode(true)
-  }
-
-  function exitSelectionMode () {
-    setSelectionMode(false)
-    clearQuestionSelection()
-  }
-
-  function toggleSelectAllQuestions () {
-    setSelectedQuestionIds(current => {
-      if (questions.length > 0 && questions.every(question => current.has(question.question_id))) {
-        return new Set()
-      }
-      return new Set(questions.map(question => question.question_id))
-    })
-  }
-
-  // Mirrors ExamQuestionSelectionPanel's row mousedown/mouseenter/click
-  // trio: a plain click toggles one card, shift-click selects a range, and
-  // dragging across cards (mousedown then mouseenter without a mouseup)
-  // extends that same range live -- the file-explorer-style multi-select.
-  function handleQuestionMouseDown (event, index) {
-    if (!selectionMode || event.button !== 0) return
-    if (event.target.closest('[data-row-selection-ignore]')) return
-    if (event.shiftKey) {
-      dragRef.current = { dragging: false, moved: false }
-      return
-    }
-    dragRef.current = { dragging: true, moved: false }
-    lastClickedIndexRef.current = index
-  }
-
-  function handleQuestionMouseEnter (index) {
-    if (!selectionMode || !dragRef.current.dragging) return
-    dragRef.current.moved = true
-    const [start, end] = [lastClickedIndexRef.current, index].sort((a, b) => a - b)
-    setSelectedQuestionIds(new Set(questions.slice(start, end + 1).map(question => question.question_id)))
-  }
-
-  function handleQuestionClick (event, question, index) {
-    if (!selectionMode) return
-    if (event.target.closest('[data-row-selection-ignore]')) return
-    if (dragRef.current.moved) {
-      dragRef.current.moved = false
-      return
-    }
-    if (event.shiftKey) {
-      const anchor = lastClickedIndexRef.current ?? index
-      const [start, end] = [anchor, index].sort((a, b) => a - b)
-      setSelectedQuestionIds(new Set(questions.slice(start, end + 1).map(item => item.question_id)))
-      lastClickedIndexRef.current = anchor
-      return
-    }
-    toggleQuestionSelected(question.question_id)
-    lastClickedIndexRef.current = index
-  }
-
   function openBulkLabelModal (mode) {
     setBulkLabelMode(mode)
     setBulkLabelSelection([])
@@ -378,13 +314,13 @@ export default function QuestionBankDetailPage () {
   }
 
   async function handleApplyBulkLabels () {
-    if (bulkLabelSelection.length === 0 || selectedQuestionIds.size === 0) return
+    if (bulkLabelSelection.length === 0 || selection.selectedIds.size === 0) return
 
     setBulkApplying(true)
     setBulkError('')
 
     try {
-      const questionIds = Array.from(selectedQuestionIds)
+      const questionIds = Array.from(selection.selectedIds)
       const labelIds = bulkLabelSelection.map(label => label.label_id)
 
       if (bulkLabelMode === 'add') {
@@ -404,7 +340,7 @@ export default function QuestionBankDetailPage () {
       )
       setBulkLabelMode(null)
       setBulkLabelSelection([])
-      clearQuestionSelection()
+      selection.clearSelection()
       await loadQuestions()
     } catch (requestError) {
       setBulkError(getErrorMessage(requestError))
@@ -568,10 +504,10 @@ export default function QuestionBankDetailPage () {
             {questions.length > 0 && (
               <button
                 type="button"
-                className={`${styles.secondary}${selectionMode ? ` ${styles.selectToggleActive}` : ''}`}
-                onClick={selectionMode ? exitSelectionMode : enterSelectionMode}
+                className={`${styles.secondary}${selection.selectionMode ? ` ${styles.selectToggleActive}` : ''}`}
+                onClick={selection.toggleSelectionMode}
               >
-                {selectionMode ? 'Exit Selection' : 'Select Questions'}
+                {selection.selectionMode ? 'Exit Selection' : 'Select Questions'}
               </button>
             )}
             <button
@@ -705,21 +641,21 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && questions.length > 0 && (
         <>
-          {selectionMode && (
+          {selection.selectionMode && (
             <div className={styles.selectionToolbar}>
               <div className={styles.selectionToolbarLeft}>
                 <label className={styles.selectAllChip}>
                   <input
                     type="checkbox"
                     aria-label="Select all questions"
-                    checked={questions.every(question => selectedQuestionIds.has(question.question_id))}
-                    onChange={toggleSelectAllQuestions}
+                    checked={selection.allSelected}
+                    onChange={selection.toggleSelectAll}
                   />
                   Select All
                 </label>
                 <span className={styles.selectionCount}>
-                  {selectedQuestionIds.size > 0
-                    ? `${selectedQuestionIds.size} question(s) selected`
+                  {selection.selectedIds.size > 0
+                    ? `${selection.selectedIds.size} question(s) selected`
                     : 'Click, shift-click, or drag across questions to select them'}
                 </span>
               </div>
@@ -729,7 +665,7 @@ export default function QuestionBankDetailPage () {
                   type="button"
                   className={styles.secondary}
                   onClick={() => openBulkLabelModal('add')}
-                  disabled={selectedQuestionIds.size === 0}
+                  disabled={selection.selectedIds.size === 0}
                 >
                   Add Labels
                 </button>
@@ -737,22 +673,22 @@ export default function QuestionBankDetailPage () {
                   type="button"
                   className={styles.secondary}
                   onClick={() => openBulkLabelModal('remove')}
-                  disabled={selectedQuestionIds.size === 0}
+                  disabled={selection.selectedIds.size === 0}
                 >
                   Remove Labels
                 </button>
                 <button
                   type="button"
                   className={styles.secondary}
-                  onClick={clearQuestionSelection}
-                  disabled={selectedQuestionIds.size === 0}
+                  onClick={selection.clearSelection}
+                  disabled={selection.selectedIds.size === 0}
                 >
                   Clear Selection
                 </button>
                 <button
                   type="button"
                   className={styles.secondary}
-                  onClick={exitSelectionMode}
+                  onClick={selection.exitSelectionMode}
                 >
                   Done
                 </button>
@@ -760,117 +696,115 @@ export default function QuestionBankDetailPage () {
             </div>
           )}
 
-          <div className={`${styles.questionList}${selectionMode ? ` ${styles.questionListSelecting}` : ''}`}>
-            {questions.map((question, index) => {
-              const isSelected = selectedQuestionIds.has(question.question_id)
-              return (
-                <article
-                  key={question.question_id}
-                  id={`question-${question.question_id}`}
-                  className={[
-                    styles.question,
-                    String(question.question_id) === highlightQuestionId ? styles.questionHighlighted : '',
-                    selectionMode ? `clickable ${styles.questionSelectable}` : '',
-                    selectionMode && isSelected ? 'selected' : '',
-                  ].filter(Boolean).join(' ')}
-                  onMouseDown={event => handleQuestionMouseDown(event, index)}
-                  onMouseEnter={() => handleQuestionMouseEnter(index)}
-                  onClick={event => handleQuestionClick(event, question, index)}
-                >
-                  <div className={styles.questionHeader}>
-                    <div className={styles.questionHeaderMeta}>
-                      {selectionMode && (
-                        <input
-                          type="checkbox"
-                          className={styles.selectCheckbox}
-                          aria-label={`Select question ${index + 1}`}
-                          checked={isSelected}
-                          onChange={() => {}}
-                          tabIndex={-1}
-                        />
+          <div className={styles.questionTableWrap}>
+            <table className={styles.questionTable}>
+              <thead>
+                <tr>
+                  {selection.selectionMode && <th className={styles.qCheckboxCell} />}
+                  <th className={styles.qNumHeader}>#</th>
+                  <th>Question</th>
+                  <th>Difficulty</th>
+                  <th>Status</th>
+                  <th>Labels</th>
+                  <th className={styles.qActionsHeader}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {questions.map((question, index) => {
+                  const isSelected = selection.isSelected(question.question_id)
+                  const isExpanded = expandedQuestionIds.has(question.question_id)
+                  const isHighlighted = String(question.question_id) === highlightQuestionId
+                  return (
+                    <React.Fragment key={question.question_id}>
+                      <tr
+                        id={`question-${question.question_id}`}
+                        className={[
+                          isHighlighted ? styles.questionHighlighted : '',
+                          isSelected ? styles.questionRowSelected : '',
+                        ].filter(Boolean).join(' ')}
+                        onMouseDown={event => selection.handleItemMouseDown(event, index)}
+                        onMouseEnter={() => selection.handleItemMouseEnter(index)}
+                        onClick={event => handleRowClick(event, question, index)}
+                      >
+                        {selection.selectionMode && (
+                          <td className={styles.qCheckboxCell}>
+                            <input
+                              type="checkbox"
+                              className={styles.selectCheckbox}
+                              aria-label={`Select question ${index + 1}`}
+                              checked={isSelected}
+                              onChange={() => {}}
+                              tabIndex={-1}
+                            />
+                          </td>
+                        )}
+                        <td className={styles.qNumCell}>
+                          <span className={styles.expandCaret}>{isExpanded ? '▾' : '▸'}</span>
+                          Q{index + 1}
+                        </td>
+                        <td className={styles.qTextCell}>{question.question_text}</td>
+                        <td>{question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : <span className={styles.qMuted}>—</span>}</td>
+                        <td><StatusBadge status={question.status} /></td>
+                        <td>
+                          <div data-row-selection-ignore>
+                            <CollapsedLabels labels={question.labels} />
+                          </div>
+                        </td>
+                        <td className={styles.qActionsCell} data-row-selection-ignore onClick={e => e.stopPropagation()}>
+                          <button type="button" className={styles.secondary} onClick={() => openEditForm(question)}>
+                            Edit
+                          </button>
+                          <button type="button" className={styles.danger} onClick={() => handleArchive(question)}>
+                            Archive
+                          </button>
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr className={styles.questionDetailRow}>
+                          <td colSpan={100}>
+                            <div className={styles.questionDetail} data-row-selection-ignore>
+                              <ol className={styles.options} type="A">
+                                {question.answer_options.map(option => (
+                                  <li
+                                    key={option.answer_option_id}
+                                    className={option.is_correct ? styles.correct : undefined}
+                                  >
+                                    {option.option_text}
+                                    {option.is_correct && ' (correct)'}
+                                  </li>
+                                ))}
+                              </ol>
+
+                              {question.learning_outcome && (
+                                <p className={styles.outcome}>
+                                  Learning outcome: {question.learning_outcome}
+                                </p>
+                              )}
+
+                              <QuestionLabels
+                                courseId={bank?.course_id}
+                                questionId={question.question_id}
+                                labels={question.labels || []}
+                                onLabelsChange={newLabels => {
+                                  setQuestions(current =>
+                                    current.map(q =>
+                                      q.question_id === question.question_id
+                                        ? { ...q, labels: newLabels }
+                                        : q
+                                    )
+                                  )
+                                }}
+                              />
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                      <span className={styles.status}>
-                        {question.status}
-                      </span>
-                      {question.difficulty && (
-                        <span className={styles.metadata}>
-                          <DifficultyBadge difficulty={question.difficulty} />
-                        </span>
-                      )}
-                    </div>
-
-                    <div className={styles.actions} data-row-selection-ignore>
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        onClick={() => openEditForm(question)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.danger}
-                        onClick={() => handleArchive(question)}
-                      >
-                        Archive
-                      </button>
-                    </div>
-                  </div>
-
-                  <h2 className={styles.questionText}>
-                    <span className={styles.questionNumber}>
-                      Q{index + 1}
-                    </span>
-                    <span>{question.question_text}</span>
-                  </h2>
-
-                  {question.labels?.length > 0 && (
-                    <div className={styles.actions} style={{ marginBottom: '0.5rem' }}>
-                      {question.labels.map(label => (
-                        <QuestionLabelBadge key={label.label_id} label={label} />
-                      ))}
-                    </div>
-                  )}
-
-                  <ol className={styles.options} type="A">
-                    {question.answer_options.map(option => (
-                      <li
-                        key={option.answer_option_id}
-                        className={
-                          option.is_correct ? styles.correct : undefined
-                        }
-                      >
-                        {option.option_text}
-                        {option.is_correct && ' (correct)'}
-                      </li>
-                    ))}
-                  </ol>
-
-                  {question.learning_outcome && (
-                    <p className={styles.outcome}>
-                      Learning outcome: {question.learning_outcome}
-                    </p>
-                  )}
-
-                  <div data-row-selection-ignore>
-                    <QuestionLabels
-                      courseId={bank?.course_id}
-                      questionId={question.question_id}
-                      labels={question.labels || []}
-                      onLabelsChange={newLabels => {
-                        setQuestions(current =>
-                          current.map(q =>
-                            q.question_id === question.question_id
-                              ? { ...q, labels: newLabels }
-                              : q
-                          )
-                        )
-                      }}
-                    />
-                  </div>
-                </article>
-              )
-            })}
+                    </React.Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         </>
       )}
@@ -881,7 +815,7 @@ export default function QuestionBankDetailPage () {
         title={bulkLabelMode === 'add' ? 'Add Labels' : 'Remove Labels'}
       >
         <p className={styles.importHint}>
-          {selectedQuestionIds.size} question(s) selected.
+          {selection.selectedIds.size} question(s) selected.
         </p>
         <QuestionLabelPicker
           courseId={bank?.course_id}

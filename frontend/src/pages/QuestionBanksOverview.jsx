@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchCourses, fetchCourseOfferings } from '../api/courses'
 import {
@@ -11,353 +11,376 @@ import {
 import { getBackendErrorMessage } from '../api/client'
 import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
-import Tooltip from '../components/common/Tooltip'
-import DifficultyBadge from '../components/questions/DifficultyBadge'
-import QuestionLabelBadge from '../components/questions/QuestionLabelBadge'
+import Dropdown from '../components/common/Dropdown'
+import CollapsedLabels from '../components/questions/CollapsedLabels'
+import BankActionsMenu from '../components/questions/BankActionsMenu'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
 import useBankRowState from '../components/questions/useBankRowState'
+import useMultiSelect from '../hooks/useMultiSelect'
 import styles from './QuestionBanks.module.css'
 import ws from './QuestionBanksOverview.module.css'
 
-const COLLAPSED_VISIBLE_COUNT = 4
 const VIEW_MODE_STORAGE_KEY = 'questionBanksOverview.viewMode'
+
+// Bank topics are plain strings (unlike real question labels, which are
+// {label_id, name, color} objects) — CollapsedLabels expects the latter
+// shape, so wrap each topic before handing it over.
+function topicsAsLabels (topics) {
+  return (topics || []).map((name) => ({ name }))
+}
 
 function loadStoredViewMode () {
   try {
-    return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'table' ? 'table' : 'card'
+    return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'card' ? 'card' : 'table'
   } catch {
-    return 'card'
+    return 'table'
   }
 }
 
-// Splits a course's banks into an "Unassigned" bucket and one bucket per
-// offering the course has, in the order those offerings were given.
-function groupBanksByOffering (banks, offerings, bankOfferingMap) {
-  const unassigned = []
-  const byOfferingId = new Map(offerings.map((offering) => [offering.offering_id, []]))
+// A single-select dropdown filter chip — the shared visual/interaction
+// pattern behind "Status ▾ / Course ▾ / Outcome ▾" so they read as one
+// cohesive toolbar instead of several different widgets.
+function FilterChip ({ label, value, options, onChange }) {
+  const current = options.find((o) => o.value === value)
+  const isActive = value !== options[0].value
 
-  banks.forEach((bank) => {
-    const offeringId = bankOfferingMap[bank.bank_id]
-    if (offeringId != null && byOfferingId.has(offeringId)) {
-      byOfferingId.get(offeringId).push(bank)
-    } else {
-      unassigned.push(bank)
-    }
-  })
-
-  const groups = offerings
-    .map((offering) => ({ offering, banks: byOfferingId.get(offering.offering_id) }))
-    .filter((group) => group.banks.length > 0)
-
-  return { unassigned, groups }
+  return (
+    <Dropdown
+      trigger={({ toggle, open }) => (
+        <button
+          type="button"
+          className={`${ws.filterChip} ${isActive ? ws.filterChipActive : ''}`}
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          {label}{isActive ? `: ${current.label}` : ''} <span className={ws.filterChipCaret}>▾</span>
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <div role="menu" className={ws.filterMenu} aria-label={label}>
+          {options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === opt.value}
+              className={`${ws.filterMenuItem} ${value === opt.value ? ws.filterMenuItemActive : ''}`}
+              onClick={() => { onChange(opt.value); close() }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </Dropdown>
+  )
 }
 
-function BankCard({
-  bank,
-  course,
-  offerings,
-  assignedOfferingId,
-  courseId,
-  navigate,
-  busyBankIds,
-  onToggleStatus,
-  onOpenAssignModal,
-  onUnassign,
-  selected,
-  onToggleSelect,
+function LabelsFilterChip ({ labelOptions, labelFilter, onToggleLabel, labelMatchMode, onSetMatchMode, onClear }) {
+  const [query, setQuery] = useState('')
+  const filteredOptions = labelOptions.filter((l) => l.toLowerCase().includes(query.toLowerCase()))
+
+  return (
+    <Dropdown
+      panelClassName={ws.labelsPanel}
+      trigger={({ toggle, open }) => (
+        <button
+          type="button"
+          className={`${ws.filterChip} ${labelFilter.length > 0 ? ws.filterChipActive : ''}`}
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          Labels{labelFilter.length > 0 ? ` (${labelFilter.length})` : ''} <span className={ws.filterChipCaret}>▾</span>
+        </button>
+      )}
+    >
+      {() => (
+        <div>
+          {labelOptions.length > 6 && (
+            <input
+              type="text"
+              className={ws.labelsPanelSearch}
+              placeholder="Search labels…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoFocus
+            />
+          )}
+          <div className={ws.labelsPanelList} role="group" aria-label="Filter by label">
+            {filteredOptions.length === 0 && <p className={ws.labelsPanelEmpty}>No matching labels.</p>}
+            {filteredOptions.map((label) => (
+              <label key={label} className={ws.labelsPanelItem}>
+                <input
+                  type="checkbox"
+                  checked={labelFilter.includes(label)}
+                  onChange={() => onToggleLabel(label)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          {labelFilter.length > 1 && (
+            <div className={ws.labelsPanelMatchMode} role="radiogroup" aria-label="Label match mode">
+              <label>
+                <input
+                  type="radio"
+                  name="bank-overview-label-match"
+                  checked={labelMatchMode === 'any'}
+                  onChange={() => onSetMatchMode('any')}
+                />
+                Match any selected label
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="bank-overview-label-match"
+                  checked={labelMatchMode === 'all'}
+                  onChange={() => onSetMatchMode('all')}
+                />
+                Match all selected labels
+              </label>
+            </div>
+          )}
+          {labelFilter.length > 0 && (
+            <button type="button" className={ws.labelsPanelClear} onClick={onClear}>
+              Clear labels
+            </button>
+          )}
+        </div>
+      )}
+    </Dropdown>
+  )
+}
+
+function BankCard ({
+  bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
+  onToggleStatus, onOpenAssignModal, onUnassign,
+  index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
 }) {
   const {
-    archived,
-    mode,
-    assignedOffering,
-    isBusy,
-    inlineError,
-    statusActionLabel,
-    assignActionLabel,
-    assignTooltip,
-    openBank,
-    handleAssignClick,
-    handleUnassignClick,
-    handleToggleStatusClick,
+    archived, mode, assignedOffering, isBusy, inlineError,
+    statusActionLabel, assignActionLabel, openBank,
+    handleAssignClick, handleUnassignClick, handleToggleStatusClick,
   } = useBankRowState({
     bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
     onToggleStatus, onOpenAssignModal, onUnassign,
   })
 
+  function handleClick (e) {
+    if (selectionMode) {
+      onItemClick(e, bank.bank_id, index)
+      return
+    }
+    openBank(e)
+  }
+
   return (
     <div
-      key={bank.bank_id}
       id={`bank-card-${bank.bank_id}`}
-      className={styles.bankCard}
-      onClick={() =>
-        navigate(`/banks/${bank.bank_id}?courseId=${courseId}`, {
-          state: { bankName: bank.bank_name },
-        })
-      }
+      className={`${ws.card} ${isSelected ? ws.cardSelected : ''}`}
+      onMouseDown={(e) => onItemMouseDown(e, index)}
+      onMouseEnter={() => onItemMouseEnter(index)}
+      onClick={handleClick}
     >
-      <div className={ws.cardTopMeta}>
-        <span
-          className={`${ws.offeringBadge} ${assignedOffering ? ws.offeringBadgeAssigned : ws.offeringBadgeUnassigned}`}
-        >
-          {assignedOffering ? formatOfferingLabel(assignedOffering) : 'Unassigned'}
-        </span>
-        <input
-          type="checkbox"
-          className={ws.cardSelectCheckbox}
-          aria-label={`Select ${bank.bank_name}`}
-          checked={selected}
-          onClick={(e) => e.stopPropagation()}
-          onChange={() => onToggleSelect(bank.bank_id)}
-        />
+      <div className={ws.cardTopRow}>
+        {selectionMode && (
+          <input
+            type="checkbox"
+            className={ws.cardSelectCheckbox}
+            aria-label={`Select ${bank.bank_name}`}
+            checked={isSelected}
+            onChange={() => {}}
+            tabIndex={-1}
+          />
+        )}
+        <div className={ws.cardTitle}>{bank.bank_name}</div>
       </div>
 
-      <div className={ws.cardTopRow}>
-        <div className={ws.cardTitleWrap}>
-          <div className={styles.cardTitle}>{bank.bank_name}</div>
-        </div>
-        <div className={ws.cardBadgeCluster}>
-          <StatusBadge status={bank.status} />
-          {bank.difficulty && <DifficultyBadge difficulty={bank.difficulty} />}
-        </div>
-      </div>
-
-      {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-
-      <div className={ws.cardTopRow}>
+      <div className={ws.cardMetaRow}>
+        <StatusBadge status={bank.status} />
         <span className={ws.countChip}>
           {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
         </span>
       </div>
 
-      {bank.topics?.length > 0 && (
-        <div className={ws.cardLabelsRow}>
-          {bank.topics.map((topic) => (
-            <QuestionLabelBadge key={topic} label={{ name: topic }} />
-          ))}
-        </div>
-      )}
+      <div className={ws.cardLabelsSlot} data-row-selection-ignore>
+        <CollapsedLabels labels={topicsAsLabels(bank.topics)} emptyText="No labels" />
+      </div>
 
-      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
+      <div className={ws.cardOfferingRow}>
+        <span className={ws.cardCourseName} title={course.course_name}>
+          {course.course_code || course.course_name}
+        </span>
+        <span
+          className={`${ws.offeringBadge} ${assignedOffering ? ws.offeringBadgeAssigned : ws.offeringBadgeUnassigned}`}
+        >
+          {assignedOffering ? formatOfferingLabel(assignedOffering) : 'Unassigned'}
+        </span>
+      </div>
+
+      <div className={ws.cardFooter} data-row-selection-ignore onClick={(e) => e.stopPropagation()}>
         <button type="button" className={`${styles.primary} ${ws.openBtn}`} onClick={openBank}>
           Open
         </button>
-        <div className={styles.cardFooterActions}>
-          <Tooltip content={assignTooltip}>
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={isBusy || archived}
-              onClick={handleAssignClick}
-            >
-              {assignActionLabel}
-            </button>
-          </Tooltip>
-          {mode === 'switch' && (
-            <Tooltip content="Remove from this offering">
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={isBusy}
-                onClick={handleUnassignClick}
-              >
-                Unassign
-              </button>
-            </Tooltip>
-          )}
-          <span className={ws.cardActionsDivider} aria-hidden="true" />
-          <button
-            type="button"
-            className={bank.status === 'active' ? styles.danger : styles.secondary}
-            disabled={isBusy}
-            onClick={handleToggleStatusClick}
-          >
-            {statusActionLabel}
-          </button>
-        </div>
+        <BankActionsMenu
+          archived={archived}
+          mode={mode}
+          isBusy={isBusy}
+          bankStatus={bank.status}
+          assignActionLabel={assignActionLabel}
+          statusActionLabel={statusActionLabel}
+          onAssignClick={handleAssignClick}
+          onUnassignClick={handleUnassignClick}
+          onToggleStatusClick={handleToggleStatusClick}
+        />
       </div>
+
       {/* Space is always reserved here so an inline error never shifts the card's height. */}
-      <p className={styles.cardInlineErrorSlot} role={inlineError ? 'alert' : undefined}>
+      <p className={ws.cardInlineErrorSlot} role={inlineError ? 'alert' : undefined}>
         {inlineError}
       </p>
     </div>
   )
 }
 
-function BankTableRow({
-  bank,
-  course,
-  offerings,
-  assignedOfferingId,
-  courseId,
-  navigate,
-  busyBankIds,
-  onToggleStatus,
-  onOpenAssignModal,
-  onUnassign,
-  selected,
-  onToggleSelect,
+function BankTableRow ({
+  bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
+  onToggleStatus, onOpenAssignModal, onUnassign,
+  index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
 }) {
   const {
-    archived,
-    mode,
-    assignedOffering,
-    isBusy,
-    inlineError,
-    statusActionLabel,
-    assignActionLabel,
-    assignTooltip,
-    openBank,
-    handleAssignClick,
-    handleUnassignClick,
-    handleToggleStatusClick,
+    archived, mode, assignedOffering, isBusy, inlineError,
+    statusActionLabel, assignActionLabel, openBank,
+    handleAssignClick, handleUnassignClick, handleToggleStatusClick,
   } = useBankRowState({
     bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
     onToggleStatus, onOpenAssignModal, onUnassign,
   })
 
+  function handleClick (e) {
+    if (selectionMode) {
+      onItemClick(e, bank.bank_id, index)
+      return
+    }
+    openBank(e)
+  }
+
   return (
-    <tr id={`bank-card-${bank.bank_id}`} className={selected ? ws.tableRowSelected : undefined}>
-      <td className={ws.tableCheckboxCell}>
-        <input
-          type="checkbox"
-          className={ws.tableCheckbox}
-          aria-label={`Select ${bank.bank_name}`}
-          checked={selected}
-          onChange={() => onToggleSelect(bank.bank_id)}
-        />
-      </td>
+    <tr
+      id={`bank-card-${bank.bank_id}`}
+      className={isSelected ? ws.tableRowSelected : undefined}
+      onMouseDown={(e) => onItemMouseDown(e, index)}
+      onMouseEnter={() => onItemMouseEnter(index)}
+      onClick={handleClick}
+    >
+      {selectionMode && (
+        <td className={ws.tableCheckboxCell}>
+          <input
+            type="checkbox"
+            className={`${ws.tableCheckbox} ${ws.tableCheckboxVisual}`}
+            aria-label={`Select ${bank.bank_name}`}
+            checked={isSelected}
+            onChange={() => {}}
+            tabIndex={-1}
+          />
+        </td>
+      )}
       <td className={ws.tableNameCell}>
-        <button type="button" className={ws.tableNameLink} onClick={openBank}>
-          {bank.bank_name}
-        </button>
+        <div className={ws.tableNameText}>{bank.bank_name}</div>
+        <div data-row-selection-ignore>
+          <CollapsedLabels labels={topicsAsLabels(bank.topics)} />
+        </div>
         {inlineError && <div className={ws.tableInlineError} role="alert">{inlineError}</div>}
       </td>
       <td>{bank.question_count ?? 0}</td>
-      <td>
-        {bank.difficulty
-          ? <DifficultyBadge difficulty={bank.difficulty} />
-          : <span className={ws.tableMuted}>—</span>}
-      </td>
-      <td>
-        <div className={ws.tableLabelsCell}>
-          {bank.topics?.length > 0
-            ? bank.topics.map((topic) => <QuestionLabelBadge key={topic} label={{ name: topic }} />)
-            : <span className={ws.tableMuted}>—</span>}
+      <td><StatusBadge status={bank.status} /></td>
+      <td className={ws.tableCourseCell}>
+        <div className={ws.tableCourseName}>{course.course_code || course.course_name}</div>
+        <div className={ws.tableOfferingName}>
+          {assignedOffering ? formatOfferingLabel(assignedOffering) : 'Unassigned'}
         </div>
       </td>
-      <td><StatusBadge status={bank.status} /></td>
-      <td>
-        <span
-          className={`${ws.offeringBadge} ${assignedOffering ? ws.offeringBadgeAssigned : ws.offeringBadgeUnassigned}`}
-        >
-          {assignedOffering ? formatOfferingLabel(assignedOffering) : 'Unassigned'}
-        </span>
-      </td>
-      <td>
-        <div className={ws.tableActionsCell}>
+      <td className={ws.tableActionsCell} data-row-selection-ignore onClick={(e) => e.stopPropagation()}>
+        <div className={ws.tableActionsCellInner}>
           <button type="button" className={`${styles.primary} ${ws.tableActionBtn}`} onClick={openBank}>
             Open
           </button>
-          <Tooltip content={assignTooltip}>
-            <button
-              type="button"
-              className={`${styles.secondary} ${ws.tableActionBtn}`}
-              disabled={isBusy || archived}
-              onClick={handleAssignClick}
-            >
-              {assignActionLabel}
-            </button>
-          </Tooltip>
-          {mode === 'switch' && (
-            <Tooltip content="Remove from this offering">
-              <button
-                type="button"
-                className={`${styles.secondary} ${ws.tableActionBtn}`}
-                disabled={isBusy}
-                onClick={handleUnassignClick}
-              >
-                Unassign
-              </button>
-            </Tooltip>
-          )}
-          <button
-            type="button"
-            className={`${bank.status === 'active' ? styles.danger : styles.secondary} ${ws.tableActionBtn}`}
-            disabled={isBusy}
-            onClick={handleToggleStatusClick}
-          >
-            {statusActionLabel}
-          </button>
+          <BankActionsMenu
+            archived={archived}
+            mode={mode}
+            isBusy={isBusy}
+            bankStatus={bank.status}
+            assignActionLabel={assignActionLabel}
+            statusActionLabel={statusActionLabel}
+            onAssignClick={handleAssignClick}
+            onUnassignClick={handleUnassignClick}
+            onToggleStatusClick={handleToggleStatusClick}
+          />
         </div>
       </td>
     </tr>
   )
 }
 
-function BankTable({
-  banks,
-  course,
-  offerings,
-  bankOfferingMap,
-  navigate,
-  busyBankIds,
-  onToggleStatus,
-  onOpenAssignModal,
-  onUnassign,
-  selectedBankIds,
-  onToggleSelect,
-  onToggleSelectAll,
+function BankTable ({
+  entries, navigate, busyBankIds, onToggleStatus, onOpenAssignModal, onUnassign,
+  selection,
 }) {
-  const selectAllRef = useRef(null)
-  const allSelected = banks.length > 0 && banks.every((bank) => selectedBankIds.has(bank.bank_id))
-  const someSelected = !allSelected && banks.some((bank) => selectedBankIds.has(bank.bank_id))
+  const [selectAllEl, setSelectAllEl] = useState(null)
+  const { selectionMode, isSelected, allSelected, toggleSelectAll, handleItemMouseDown, handleItemMouseEnter, handleItemClick } = selection
+  const someSelected = !allSelected && entries.some(({ bank }) => isSelected(bank.bank_id))
 
   useEffect(() => {
-    if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected
-  }, [someSelected])
+    if (selectAllEl) selectAllEl.indeterminate = someSelected
+  }, [selectAllEl, someSelected])
 
   return (
     <div className={ws.tableWrap}>
       <table className={ws.table}>
         <thead>
           <tr>
-            <th className={ws.tableCheckboxCell}>
-              <input
-                ref={selectAllRef}
-                type="checkbox"
-                className={ws.tableCheckbox}
-                aria-label={`Select all banks in ${course.course_name}`}
-                checked={allSelected}
-                onChange={() => onToggleSelectAll(banks.map((bank) => bank.bank_id), !allSelected)}
-              />
-            </th>
+            {selectionMode && (
+              <th className={ws.tableCheckboxCell}>
+                <input
+                  ref={setSelectAllEl}
+                  type="checkbox"
+                  className={ws.tableCheckbox}
+                  aria-label="Select all visible banks"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                />
+              </th>
+            )}
             <th>Name</th>
             <th>Questions</th>
-            <th>Difficulty</th>
-            <th>Labels</th>
             <th>Status</th>
-            <th>Assigned Offering</th>
-            <th>Actions</th>
+            <th>Course / Offering</th>
+            <th className={ws.tableActionsHeader}>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {banks.map((bank) => (
+          {entries.map(({ bank, course, offerings, assignedOfferingId }, index) => (
             <BankTableRow
               key={bank.bank_id}
               bank={bank}
               course={course}
               offerings={offerings}
-              assignedOfferingId={bankOfferingMap[bank.bank_id] ?? null}
+              assignedOfferingId={assignedOfferingId}
               courseId={course.course_id}
               navigate={navigate}
               busyBankIds={busyBankIds}
               onToggleStatus={onToggleStatus}
               onOpenAssignModal={onOpenAssignModal}
               onUnassign={onUnassign}
-              selected={selectedBankIds.has(bank.bank_id)}
-              onToggleSelect={onToggleSelect}
+              index={index}
+              selectionMode={selectionMode}
+              isSelected={isSelected(bank.bank_id)}
+              onItemMouseDown={handleItemMouseDown}
+              onItemMouseEnter={handleItemMouseEnter}
+              onItemClick={handleItemClick}
             />
           ))}
         </tbody>
@@ -366,123 +389,109 @@ function BankTable({
   )
 }
 
-function CourseBankRow({
-  course,
-  banks,
-  offerings,
-  bankOfferingMap,
-  sectionRef,
-  navigate,
-  expanded,
-  onToggleExpand,
-  busyBankIds,
-  onToggleStatus,
-  onOpenAssignModal,
-  onUnassign,
-  viewMode,
-  selectedBankIds,
-  onToggleSelect,
-  onToggleSelectAll,
+function CourseIndexSidebar ({
+  courseGroups, courseFilter, onSelectCourse, onSelectBank,
+  indexOpen, onToggleIndexOpen, expandedCourses, onToggleCourseExpanded,
 }) {
-  const visibleBanks = expanded ? banks : banks.slice(0, COLLAPSED_VISIBLE_COUNT)
-  const hiddenCount = banks.length - visibleBanks.length
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
 
-  const { unassigned, groups } = groupBanksByOffering(visibleBanks, offerings, bankOfferingMap)
-
-  function renderCard(bank) {
-    return (
-      <BankCard
-        key={bank.bank_id}
-        bank={bank}
-        course={course}
-        offerings={offerings}
-        assignedOfferingId={bankOfferingMap[bank.bank_id] ?? null}
-        courseId={course.course_id}
-        navigate={navigate}
-        busyBankIds={busyBankIds}
-        onToggleStatus={onToggleStatus}
-        onOpenAssignModal={onOpenAssignModal}
-        onUnassign={onUnassign}
-        selected={selectedBankIds.has(bank.bank_id)}
-        onToggleSelect={onToggleSelect}
-      />
-    )
-  }
+  const filtered = courseGroups.filter(({ course, banks }) => {
+    if (!query) return true
+    if (course.course_name.toLowerCase().includes(query)) return true
+    if (course.course_code?.toLowerCase().includes(query)) return true
+    return banks.some((bank) => bank.bank_name.toLowerCase().includes(query))
+  })
 
   return (
-    <div ref={sectionRef} data-course-id={course.course_id} className={styles.courseSection}>
-      <h2 className={styles.courseSectionHeader}>
-        {course.course_name} <span>({course.course_code})</span>
-      </h2>
+    <aside className={`${ws.indexPanel} ${indexOpen ? '' : ws.indexPanelCollapsed}`}>
+      <button
+        type="button"
+        className={ws.indexToggle}
+        onClick={onToggleIndexOpen}
+        aria-expanded={indexOpen}
+      >
+        {indexOpen ? 'Hide index ›' : '‹ Courses'}
+      </button>
 
-      {viewMode === 'table' ? (
-        <BankTable
-          banks={visibleBanks}
-          course={course}
-          offerings={offerings}
-          bankOfferingMap={bankOfferingMap}
-          navigate={navigate}
-          busyBankIds={busyBankIds}
-          onToggleStatus={onToggleStatus}
-          onOpenAssignModal={onOpenAssignModal}
-          onUnassign={onUnassign}
-          selectedBankIds={selectedBankIds}
-          onToggleSelect={onToggleSelect}
-          onToggleSelectAll={onToggleSelectAll}
-        />
-      ) : (
-        <div className={styles.offeringColumns}>
-          {unassigned.length > 0 && (
-            <div className={styles.offeringGroup}>
-              <h3 className={styles.offeringGroupHeader}>Unassigned</h3>
-              <div className={styles.bankGrid}>
-                {unassigned.map(renderCard)}
-              </div>
-            </div>
-          )}
+      {indexOpen && (
+        <>
+          <input
+            type="search"
+            className={ws.indexSearchInput}
+            placeholder="Find a course or bank…"
+            aria-label="Search course index"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
 
-          {groups.map(({ offering, banks: groupBanks }) => (
-            <div key={offering.offering_id} className={styles.offeringGroup}>
-              <h3 className={styles.offeringGroupHeader}>
-                Assigned: {formatOfferingLabel(offering)}
-              </h3>
-              <div className={styles.bankGrid}>
-                {groupBanks.map(renderCard)}
-              </div>
-            </div>
-          ))}
-        </div>
+          <nav className={ws.indexBody} aria-label="Courses and question banks index">
+            {filtered.map(({ course, banks }) => {
+              const expanded = Boolean(expandedCourses[course.course_id]) || Boolean(query)
+              return (
+                <div key={course.course_id} className={ws.indexCourse}>
+                  <div className={ws.indexCourseRow}>
+                    <button
+                      type="button"
+                      className={ws.indexCourseToggle}
+                      aria-label={expanded ? `Collapse ${course.course_name}` : `Expand ${course.course_name}`}
+                      aria-expanded={expanded}
+                      onClick={() => onToggleCourseExpanded(course.course_id)}
+                    >
+                      <span className={ws.indexCaret}>{expanded ? '▾' : '▸'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`${ws.indexCourseName} ${courseFilter === String(course.course_id) ? ws.indexCourseActive : ''}`}
+                      onClick={() => onSelectCourse(course.course_id)}
+                    >
+                      {course.course_name}
+                    </button>
+                    <span className={ws.indexCountBadge}>{banks.length}</span>
+                  </div>
+
+                  {expanded && (
+                    <ul className={ws.indexBankList}>
+                      {banks.map((bank) => (
+                        <li key={bank.bank_id}>
+                          <button
+                            type="button"
+                            className={ws.indexBankLink}
+                            onClick={() => onSelectBank(bank.bank_id)}
+                          >
+                            {bank.bank_name}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </nav>
+        </>
       )}
-
-      {banks.length > COLLAPSED_VISIBLE_COUNT && (
-        <button type="button" className={styles.showMoreBtn} onClick={onToggleExpand}>
-          {expanded ? 'Show fewer banks ^' : `Show ${hiddenCount} more bank${hiddenCount === 1 ? '' : 's'} v`}
-        </button>
-      )}
-    </div>
+    </aside>
   )
 }
 
-export default function QuestionBanksOverview() {
+export default function QuestionBanksOverview () {
   const navigate = useNavigate()
   const [courseGroups, setCourseGroups] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [indexOpen, setIndexOpen] = useState(true)
-  const [filter, setFilter] = useState('all')
-  const [difficultyFilter, setDifficultyFilter] = useState('all')
+  const [expandedCourses, setExpandedCourses] = useState({})
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [courseFilter, setCourseFilter] = useState('all')
   const [labelFilter, setLabelFilter] = useState([])
   const [labelMatchMode, setLabelMatchMode] = useState('any')
   const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [search, setSearch] = useState('')
-  const [expandedCourses, setExpandedCourses] = useState({})
   const [pendingScrollBankId, setPendingScrollBankId] = useState(null)
   const [busyBankIds, setBusyBankIds] = useState(() => new Set())
   const [statusError, setStatusError] = useState('')
-  const [activeCourseId, setActiveCourseId] = useState(null)
   const [viewMode, setViewMode] = useState(loadStoredViewMode)
-  const [selectedBankIds, setSelectedBankIds] = useState(() => new Set())
-  const sectionRefs = useRef({})
 
   useEffect(() => {
     try {
@@ -493,43 +502,22 @@ export default function QuestionBanksOverview() {
   }, [viewMode])
 
   function markBusy (bankId) {
-    setBusyBankIds(prev => new Set(prev).add(bankId))
+    setBusyBankIds((prev) => new Set(prev).add(bankId))
   }
 
   function unmarkBusy (bankId) {
-    setBusyBankIds(prev => {
+    setBusyBankIds((prev) => {
       const next = new Set(prev)
       next.delete(bankId)
       return next
     })
   }
 
-  function toggleBankSelection (bankId) {
-    setSelectedBankIds(prev => {
-      const next = new Set(prev)
-      if (next.has(bankId)) next.delete(bankId)
-      else next.add(bankId)
-      return next
-    })
-  }
-
-  function toggleSelectAll (bankIds, shouldSelect) {
-    setSelectedBankIds(prev => {
-      const next = new Set(prev)
-      bankIds.forEach(id => { shouldSelect ? next.add(id) : next.delete(id) })
-      return next
-    })
-  }
-
-  function clearSelection () {
-    setSelectedBankIds(new Set())
-  }
-
   function bulkUpdateStatus (targetStatus) {
     const toUpdate = []
-    courseGroups.forEach(group => {
-      group.banks.forEach(bank => {
-        if (selectedBankIds.has(bank.bank_id) && bank.status !== targetStatus) {
+    courseGroups.forEach((group) => {
+      group.banks.forEach((bank) => {
+        if (selection.selectedIds.has(bank.bank_id) && bank.status !== targetStatus) {
           toUpdate.push({ courseId: group.course.course_id, bank })
         }
       })
@@ -541,7 +529,7 @@ export default function QuestionBanksOverview() {
 
     Promise.allSettled(
       toUpdate.map(({ courseId, bank }) => updateBankStatus(bank.bank_id, courseId, targetStatus))
-    ).then(results => {
+    ).then((results) => {
       const succeededIds = new Set()
       let firstError = ''
       results.forEach((result, index) => {
@@ -552,15 +540,11 @@ export default function QuestionBanksOverview() {
         }
       })
       if (succeededIds.size > 0) {
-        setCourseGroups(prev => prev.map(group => ({
+        setCourseGroups((prev) => prev.map((group) => ({
           ...group,
-          banks: group.banks.map(b => succeededIds.has(b.bank_id) ? { ...b, status: targetStatus } : b),
+          banks: group.banks.map((b) => succeededIds.has(b.bank_id) ? { ...b, status: targetStatus } : b),
         })))
-        setSelectedBankIds(prev => {
-          const next = new Set(prev)
-          succeededIds.forEach(id => next.delete(id))
-          return next
-        })
+        succeededIds.forEach((id) => selection.toggleOne(id))
       }
       if (firstError) setStatusError(firstError)
     }).finally(() => {
@@ -679,7 +663,7 @@ export default function QuestionBanksOverview() {
     loadBankGroups()
   }
 
-  function handleToggleStatus(courseId, bank) {
+  function handleToggleStatus (courseId, bank) {
     const newStatus = bank.status === 'active' ? 'archived' : 'active'
     markBusy(bank.bank_id)
     setStatusError('')
@@ -702,7 +686,7 @@ export default function QuestionBanksOverview() {
       .finally(() => unmarkBusy(bank.bank_id))
   }
 
-  function handleUnassign(course, bank, currentOfferingId) {
+  function handleUnassign (course, bank, currentOfferingId) {
     markBusy(bank.bank_id)
     setStatusError('')
     removeBankFromOffering(currentOfferingId, bank.bank_id)
@@ -720,15 +704,15 @@ export default function QuestionBanksOverview() {
       .finally(() => unmarkBusy(bank.bank_id))
   }
 
-  function openAssignModal(course, offerings, bank, mode, currentOfferingId) {
+  function openAssignModal (course, offerings, bank, mode, currentOfferingId) {
     setAssignModalState({ course, offerings, bank, mode, currentOfferingId, busy: false, error: '' })
   }
 
-  function closeAssignModal() {
+  function closeAssignModal () {
     setAssignModalState(null)
   }
 
-  function handleSelectOffering(newOfferingId) {
+  function handleSelectOffering (newOfferingId) {
     if (!assignModalState) return
     const { course, bank, mode, currentOfferingId } = assignModalState
 
@@ -760,13 +744,17 @@ export default function QuestionBanksOverview() {
       })
   }
 
-  function scrollToCourse(courseId) {
-    sectionRefs.current[courseId]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  function handleSelectCourseInIndex (courseId) {
+    setCourseFilter((prev) => prev === String(courseId) ? 'all' : String(courseId))
   }
 
-  function scrollToBank(courseId, bankId) {
-    setExpandedCourses(prev => ({ ...prev, [courseId]: true }))
+  function handleSelectBankInIndex (bankId) {
+    setCourseFilter('all')
     setPendingScrollBankId(bankId)
+  }
+
+  function toggleCourseExpanded (courseId) {
+    setExpandedCourses((prev) => ({ ...prev, [courseId]: !prev[courseId] }))
   }
 
   useEffect(() => {
@@ -776,16 +764,30 @@ export default function QuestionBanksOverview() {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       setPendingScrollBankId(null)
     }
-  }, [pendingScrollBankId, expandedCourses])
+  }, [pendingScrollBankId, courseFilter])
 
-  const allBanks = courseGroups.flatMap(g => g.banks)
-  const labelOptions = Array.from(new Set(allBanks.flatMap(b => b.topics || []))).sort()
-  const outcomeOptions = Array.from(new Set(allBanks.flatMap(b => b.learning_outcomes || []))).sort()
+  // One flat list of every bank across every course — the table/card views
+  // render straight from this instead of a per-course grouping, since at
+  // real scale (dozens of courses, hundreds of banks) a flat, filterable
+  // list scans faster than nested sections. The Course filter (and the
+  // sidebar index) narrow it down instead of pre-splitting the page.
+  const flatEntries = courseGroups.flatMap(({ course, banks, offerings, bankOfferingMap }) =>
+    banks.map((bank) => ({
+      bank,
+      course,
+      offerings,
+      assignedOfferingId: bankOfferingMap[bank.bank_id] ?? null,
+    }))
+  )
 
-  const totalBanks = allBanks.length
-  const activeBankCount = allBanks.filter(b => b.status === 'active').length
-  const archivedBankCount = allBanks.filter(b => b.status === 'archived').length
-  const totalQuestions = allBanks.reduce((sum, b) => sum + (b.question_count || 0), 0)
+  const labelOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.topics || []))).sort()
+  const outcomeOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.learning_outcomes || []))).sort()
+  const courseOptions = courseGroups.map(({ course }) => course)
+
+  const totalBanks = flatEntries.length
+  const activeBankCount = flatEntries.filter(({ bank }) => bank.status === 'active').length
+  const archivedBankCount = flatEntries.filter(({ bank }) => bank.status === 'archived').length
+  const totalQuestions = flatEntries.reduce((sum, { bank }) => sum + (bank.question_count || 0), 0)
 
   function toggleLabelFilter (label) {
     setLabelFilter(current =>
@@ -795,9 +797,9 @@ export default function QuestionBanksOverview() {
     )
   }
 
-  function matchesFilters(bank) {
-    if (filter !== 'all' && bank.status !== filter) return false
-    if (difficultyFilter !== 'all' && bank.difficulty !== difficultyFilter) return false
+  function matchesFilters ({ bank, course, assignedOfferingId, offerings }) {
+    if (statusFilter !== 'all' && bank.status !== statusFilter) return false
+    if (courseFilter !== 'all' && String(course.course_id) !== courseFilter) return false
     if (labelFilter.length > 0) {
       const bankLabels = bank.topics || []
       const matches = labelMatchMode === 'all'
@@ -806,81 +808,71 @@ export default function QuestionBanksOverview() {
       if (!matches) return false
     }
     if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
+
     const query = search.trim().toLowerCase()
     if (query) {
+      const assignedOffering = assignedOfferingId == null
+        ? null
+        : offerings.find((o) => o.offering_id === assignedOfferingId)
       const haystack = [
         bank.bank_name,
         bank.description,
         ...(bank.topics || []),
-        bank.difficulty,
+        course.course_name,
+        course.course_code,
+        assignedOffering ? formatOfferingLabel(assignedOffering) : null,
       ].filter(Boolean).join(' ').toLowerCase()
       if (!haystack.includes(query)) return false
     }
     return true
   }
 
-  const filteredGroups = courseGroups
-    .map(({ course, banks, offerings, bankOfferingMap }) => ({
-      course,
-      offerings,
-      bankOfferingMap,
-      banks: banks.filter(matchesFilters),
-    }))
-    .filter(g => g.banks.length > 0)
+  const filteredEntries = flatEntries.filter(matchesFilters)
+
+  // The same click/shift-click/drag multi-select used for the question
+  // list, reused here so bank selection behaves identically instead of
+  // growing its own pattern. Range-selection is computed over this exact
+  // (filtered) order, so it always matches what's on screen.
+  const selection = useMultiSelect(filteredEntries.map(({ bank }) => bank.bank_id))
 
   const hasActiveFilters =
-    filter !== 'all' ||
-    difficultyFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    courseFilter !== 'all' ||
     outcomeFilter !== 'all' ||
     labelFilter.length > 0 ||
     search.trim() !== ''
 
   function clearAllFilters () {
-    setFilter('all')
-    setDifficultyFilter('all')
+    setStatusFilter('all')
+    setCourseFilter('all')
     setOutcomeFilter('all')
     setLabelFilter([])
     setSearch('')
   }
 
-  // Highlights the course currently scrolled to the top of the viewport in
-  // the index sidebar. IntersectionObserver isn't available in the jsdom
-  // test environment, so this is a no-op there and skipped entirely.
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return undefined
-    const courseIds = filteredGroups.map(g => g.course.course_id)
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter(entry => entry.isIntersecting)
-        if (visible.length === 0) return
-        const topMost = visible.reduce((a, b) =>
-          a.boundingClientRect.top <= b.boundingClientRect.top ? a : b
-        )
-        const id = Number(topMost.target.dataset.courseId)
-        if (!Number.isNaN(id)) setActiveCourseId(id)
-      },
-      { rootMargin: '-10% 0px -70% 0px', threshold: 0 }
-    )
-    courseIds.forEach((id) => {
-      const el = sectionRefs.current[id]
-      if (el) observer.observe(el)
-    })
-    return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredGroups.map(g => g.course.course_id).join(',')])
-
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
   if (error) return <p style={{ padding: '2rem', color: 'var(--red)' }}>{error}</p>
+
+  const statusOptions = [
+    { value: 'all', label: 'All' },
+    { value: 'active', label: 'Active' },
+    { value: 'archived', label: 'Archived' },
+  ]
+  const courseFilterOptions = [
+    { value: 'all', label: 'All Courses' },
+    ...courseOptions.map((c) => ({ value: String(c.course_id), label: `${c.course_name} (${c.course_code})` })),
+  ]
+  const outcomeFilterOptions = [
+    { value: 'all', label: 'All' },
+    ...outcomeOptions.map((o) => ({ value: o, label: o })),
+  ]
 
   return (
     <div className={styles.page}>
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
-          <p>
-            Browse every question bank across your active courses. Filter to find what you
-            need, drag a card's handle to reorder it, and click a bank to manage its questions.
-          </p>
+          <p>Search, filter, and manage question banks across your active courses.</p>
         </div>
         <div className={ws.headerActions}>
           <button
@@ -900,28 +892,17 @@ export default function QuestionBanksOverview() {
       )}
 
       {courseGroups.length > 0 && (
-        <div className={ws.summaryGrid} aria-label="Course summary">
-          <div className={ws.statTile}>
-            <span className={ws.statValue}>{totalBanks}</span>
-            <span className={ws.statLabel}>Total Banks</span>
-          </div>
-          <div className={`${ws.statTile} ${ws.statActive}`}>
-            <span className={ws.statValue}>{activeBankCount}</span>
-            <span className={ws.statLabel}>Active</span>
-          </div>
-          <div className={`${ws.statTile} ${ws.statArchived}`}>
-            <span className={ws.statValue}>{archivedBankCount}</span>
-            <span className={ws.statLabel}>Archived</span>
-          </div>
-          <div className={`${ws.statTile} ${ws.statQuestions}`}>
-            <span className={ws.statValue}>{totalQuestions}</span>
-            <span className={ws.statLabel}>Total Questions</span>
-          </div>
-          <div className={`${ws.statTile} ${ws.statLabels}`}>
-            <span className={ws.statValue}>{labelOptions.length}</span>
-            <span className={ws.statLabel}>Labels In Use</span>
-          </div>
-        </div>
+        <p className={ws.statsBar}>
+          <strong>{totalBanks}</strong> banks
+          <span className={ws.statsDot}>·</span>
+          <strong>{activeBankCount}</strong> active
+          <span className={ws.statsDot}>·</span>
+          <strong>{archivedBankCount}</strong> archived
+          <span className={ws.statsDot}>·</span>
+          <strong>{totalQuestions}</strong> questions
+          <span className={ws.statsDot}>·</span>
+          <strong>{labelOptions.length}</strong> labels in use
+        </p>
       )}
 
       <div className={ws.quickAddArea}>
@@ -1032,152 +1013,123 @@ export default function QuestionBanksOverview() {
       {courseGroups.length > 0 && (
         <>
           <div className={ws.toolbar}>
-            <div className={ws.toolbarRow}>
-              <div className={ws.toolbarGroup}>
-                <span className={ws.toolbarLabel} aria-hidden="true">Status</span>
-                {['all', 'active', 'archived'].map(f => (
-                  <button
-                    key={f}
-                    className={`${styles.filterBtn} ${filter === f ? styles.active : ''}`}
-                    aria-pressed={filter === f}
-                    onClick={() => setFilter(f)}
-                  >
-                    {f.charAt(0).toUpperCase() + f.slice(1)}
-                  </button>
-                ))}
-              </div>
-
-              <div className={ws.toolbarGroup}>
-                <span className={ws.toolbarLabel} aria-hidden="true">Difficulty</span>
-                <select
-                  aria-label="Difficulty"
-                  className={styles.filterBtn}
-                  value={difficultyFilter}
-                  onChange={e => setDifficultyFilter(e.target.value)}
-                >
-                  <option value="all">All difficulties</option>
-                  {['easy', 'medium', 'hard'].map(d => (
-                    <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
-                  ))}
-                </select>
-              </div>
-
-              {outcomeOptions.length > 0 && (
-                <div className={ws.toolbarGroup}>
-                  <span className={ws.toolbarLabel} aria-hidden="true">Outcome</span>
-                  <select
-                    aria-label="Learning outcome"
-                    className={styles.filterBtn}
-                    value={outcomeFilter}
-                    onChange={e => setOutcomeFilter(e.target.value)}
-                  >
-                    <option value="all">All learning outcomes</option>
-                    {outcomeOptions.map(outcome => (
-                      <option key={outcome} value={outcome}>{outcome}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className={ws.toolbarSpacer} />
-
-              <div className={ws.searchBox}>
-                <span className={ws.searchIcon} aria-hidden="true">⌕</span>
-                <input
-                  type="search"
-                  className={ws.searchInput}
-                  aria-label="Search question banks"
-                  placeholder="Search banks, descriptions, labels…"
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                />
-              </div>
-
-              <button
-                type="button"
-                className={ws.clearFiltersBtn}
-                onClick={clearAllFilters}
-                disabled={!hasActiveFilters}
-              >
-                Clear Filters
-              </button>
-
-              <div className={ws.viewToggleGroup} role="group" aria-label="Choose view">
-                <button
-                  type="button"
-                  className={`${ws.viewToggleBtn} ${viewMode === 'table' ? ws.viewToggleBtnActive : ''}`}
-                  aria-pressed={viewMode === 'table'}
-                  onClick={() => setViewMode('table')}
-                >
-                  ▦ Table
-                </button>
-                <button
-                  type="button"
-                  className={`${ws.viewToggleBtn} ${viewMode === 'card' ? ws.viewToggleBtnActive : ''}`}
-                  aria-pressed={viewMode === 'card'}
-                  onClick={() => setViewMode('card')}
-                >
-                  ⊞ Cards
-                </button>
-              </div>
+            <div className={ws.searchBox}>
+              <span className={ws.searchIcon} aria-hidden="true">⌕</span>
+              <input
+                type="search"
+                className={ws.searchInput}
+                aria-label="Search question banks"
+                placeholder="Search name, description, labels, course, offering…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
             </div>
 
-            {labelOptions.length > 0 && (
-              <div className={ws.labelsRow}>
-                <span className={ws.labelsHeading}>
-                  Labels
-                  {labelFilter.length > 0 && (
-                    <span className={ws.activeFilterBadge}>{labelFilter.length}</span>
-                  )}
-                </span>
-                {labelOptions.map(label => {
-                  const selected = labelFilter.includes(label)
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      className={`${styles.filterBtn} ${selected ? `${styles.active} ${ws.labelChipSelected}` : ''}`}
-                      aria-pressed={selected}
-                      onClick={() => toggleLabelFilter(label)}
-                    >
-                      {label}
-                    </button>
-                  )
-                })}
-
-                {labelFilter.length > 0 && (
-                  <button type="button" className={ws.clearLabelsBtn} onClick={() => setLabelFilter([])}>
-                    Clear Labels
-                  </button>
-                )}
-
-                {labelFilter.length > 1 && (
-                  <span role="radiogroup" aria-label="Label match mode" className={ws.matchModeGroup}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                      <input
-                        type="radio"
-                        name="bank-overview-label-match"
-                        checked={labelMatchMode === 'any'}
-                        onChange={() => setLabelMatchMode('any')}
-                      />
-                      Any label
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                      <input
-                        type="radio"
-                        name="bank-overview-label-match"
-                        checked={labelMatchMode === 'all'}
-                        onChange={() => setLabelMatchMode('all')}
-                      />
-                      All labels
-                    </label>
-                  </span>
-                )}
-              </div>
+            <FilterChip label="Status" value={statusFilter} options={statusOptions} onChange={setStatusFilter} />
+            {courseOptions.length > 1 && (
+              <FilterChip label="Course" value={courseFilter} options={courseFilterOptions} onChange={setCourseFilter} />
             )}
+            {labelOptions.length > 0 && (
+              <LabelsFilterChip
+                labelOptions={labelOptions}
+                labelFilter={labelFilter}
+                onToggleLabel={toggleLabelFilter}
+                labelMatchMode={labelMatchMode}
+                onSetMatchMode={setLabelMatchMode}
+                onClear={() => setLabelFilter([])}
+              />
+            )}
+            {outcomeOptions.length > 0 && (
+              <FilterChip label="Outcome" value={outcomeFilter} options={outcomeFilterOptions} onChange={setOutcomeFilter} />
+            )}
+
+            <button
+              type="button"
+              className={ws.clearFiltersBtn}
+              onClick={clearAllFilters}
+              disabled={!hasActiveFilters}
+            >
+              Clear filters
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.secondary} ${selection.selectionMode ? ws.selectToggleActive : ''}`}
+              onClick={selection.toggleSelectionMode}
+            >
+              {selection.selectionMode ? 'Exit Selection' : 'Select'}
+            </button>
+
+            <div className={ws.toolbarSpacer} />
+
+            <div className={ws.viewToggleGroup} role="group" aria-label="Choose view">
+              <button
+                type="button"
+                className={`${ws.viewToggleBtn} ${viewMode === 'table' ? ws.viewToggleBtnActive : ''}`}
+                aria-pressed={viewMode === 'table'}
+                onClick={() => setViewMode('table')}
+              >
+                ▦ Table
+              </button>
+              <button
+                type="button"
+                className={`${ws.viewToggleBtn} ${viewMode === 'card' ? ws.viewToggleBtnActive : ''}`}
+                aria-pressed={viewMode === 'card'}
+                onClick={() => setViewMode('card')}
+              >
+                ⊞ Cards
+              </button>
+            </div>
           </div>
 
-          {filteredGroups.length === 0 && (
+          {selection.selectionMode && (
+            <div className={ws.bulkBar} role="toolbar" aria-label="Bulk bank actions">
+              <label className={ws.bulkBarSelectAllChip}>
+                <input
+                  type="checkbox"
+                  aria-label="Select all visible banks"
+                  checked={selection.allSelected}
+                  onChange={selection.toggleSelectAll}
+                />
+                Select All
+              </label>
+              <span className={ws.bulkBarCount}>
+                {selection.selectedIds.size > 0
+                  ? `${selection.selectedIds.size} selected`
+                  : 'Click, shift-click, or drag across banks to select them'}
+              </span>
+              <div className={ws.bulkBarSpacer} />
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => bulkUpdateStatus('archived')}
+                disabled={selection.selectedIds.size === 0}
+              >
+                Archive
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => bulkUpdateStatus('active')}
+                disabled={selection.selectedIds.size === 0}
+              >
+                Activate
+              </button>
+              <button
+                type="button"
+                className={ws.bulkBarClearBtn}
+                onClick={selection.clearSelection}
+                disabled={selection.selectedIds.size === 0}
+              >
+                Clear
+              </button>
+              <button type="button" className={styles.secondary} onClick={selection.exitSelectionMode}>
+                Done
+              </button>
+            </div>
+          )}
+
+          {filteredEntries.length === 0 && (
             <div className={ws.emptyState}>
               <p className={ws.emptyStateTitle}>
                 {search.trim() ? 'No banks match your search' : 'No question banks match these filters'}
@@ -1189,128 +1141,62 @@ export default function QuestionBanksOverview() {
               </p>
               <div className={ws.emptyStateActions}>
                 <button type="button" className={ws.clearFiltersBtn} onClick={clearAllFilters}>
-                  Clear Filters
+                  Clear filters
                 </button>
               </div>
             </div>
           )}
 
-          {selectedBankIds.size > 0 && (
-            <div className={ws.bulkBar} role="toolbar" aria-label="Bulk bank actions">
-              <span className={ws.bulkBarCount}>{selectedBankIds.size} selected</span>
-              <button type="button" className={styles.secondary} onClick={() => bulkUpdateStatus('archived')}>
-                Archive Selected
-              </button>
-              <button type="button" className={styles.secondary} onClick={() => bulkUpdateStatus('active')}>
-                Activate Selected
-              </button>
-              <div className={ws.bulkBarSpacer} />
-              <button type="button" className={ws.bulkBarClearBtn} onClick={clearSelection}>
-                Clear Selection
-              </button>
-            </div>
-          )}
-
-          {filteredGroups.length > 0 && (
+          {filteredEntries.length > 0 && (
             <div className={styles.overviewLayout}>
               <div className={styles.overviewMain}>
-                {filteredGroups.map(({ course, banks, offerings, bankOfferingMap }) => (
-                  <CourseBankRow
-                    key={course.course_id}
-                    course={course}
-                    banks={banks}
-                    offerings={offerings}
-                    bankOfferingMap={bankOfferingMap}
+                {viewMode === 'table' ? (
+                  <BankTable
+                    entries={filteredEntries}
                     navigate={navigate}
-                    sectionRef={(el) => { sectionRefs.current[course.course_id] = el }}
-                    expanded={Boolean(expandedCourses[course.course_id])}
-                    onToggleExpand={() =>
-                      setExpandedCourses(prev => ({ ...prev, [course.course_id]: !prev[course.course_id] }))
-                    }
                     busyBankIds={busyBankIds}
                     onToggleStatus={handleToggleStatus}
                     onOpenAssignModal={openAssignModal}
                     onUnassign={handleUnassign}
-                    viewMode={viewMode}
-                    selectedBankIds={selectedBankIds}
-                    onToggleSelect={toggleBankSelection}
-                    onToggleSelectAll={toggleSelectAll}
+                    selection={selection}
                   />
-                ))}
+                ) : (
+                  <div className={ws.cardGrid}>
+                    {filteredEntries.map(({ bank, course, offerings, assignedOfferingId }, index) => (
+                      <BankCard
+                        key={bank.bank_id}
+                        bank={bank}
+                        course={course}
+                        offerings={offerings}
+                        assignedOfferingId={assignedOfferingId}
+                        courseId={course.course_id}
+                        navigate={navigate}
+                        busyBankIds={busyBankIds}
+                        onToggleStatus={handleToggleStatus}
+                        onOpenAssignModal={openAssignModal}
+                        onUnassign={handleUnassign}
+                        index={index}
+                        selectionMode={selection.selectionMode}
+                        isSelected={selection.isSelected(bank.bank_id)}
+                        onItemMouseDown={selection.handleItemMouseDown}
+                        onItemMouseEnter={selection.handleItemMouseEnter}
+                        onItemClick={selection.handleItemClick}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <aside className={`${styles.indexPanel} ${indexOpen ? '' : styles.indexPanelCollapsed}`}>
-                <button
-                  type="button"
-                  className={styles.indexToggle}
-                  onClick={() => setIndexOpen((open) => !open)}
-                  aria-expanded={indexOpen}
-                >
-                  {indexOpen ? 'Hide index ›' : '‹ Courses'}
-                </button>
-
-                {indexOpen && (
-                  <nav className={styles.indexBody} aria-label="Courses and question banks index">
-                    {filteredGroups.map(({ course, banks, offerings, bankOfferingMap }) => {
-                      const { unassigned, groups } = groupBanksByOffering(banks, offerings, bankOfferingMap)
-                      return (
-                        <div key={course.course_id} className={styles.indexCourse}>
-                          <div className={ws.indexCourseRow}>
-                            <button
-                              type="button"
-                              className={`${styles.indexCourseName} ${ws.indexCourseNameBig} ${
-                                activeCourseId === course.course_id ? ws.indexCourseActive : ''
-                              }`}
-                              onClick={() => scrollToCourse(course.course_id)}
-                            >
-                              {course.course_name}
-                            </button>
-                            <span className={ws.indexCountBadge}>{banks.length}</span>
-                          </div>
-
-                          {unassigned.length > 0 && (
-                            <div className={styles.indexOffering}>
-                              <span className={styles.indexOfferingName}>Unassigned</span>
-                              <ul className={styles.indexBankList}>
-                                {unassigned.map((bank) => (
-                                  <li key={bank.bank_id}>
-                                    <button
-                                      type="button"
-                                      className={`${styles.indexBankLink} ${ws.indexBankLinkBig}`}
-                                      onClick={() => scrollToBank(course.course_id, bank.bank_id)}
-                                    >
-                                      {bank.bank_name}
-                                    </button>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-
-                          {groups.map(({ offering, banks: groupBanks }) => (
-                            <div key={offering.offering_id} className={styles.indexOffering}>
-                              <span className={styles.indexOfferingName}>{formatOfferingLabel(offering)}</span>
-                              <ul className={styles.indexBankList}>
-                                {groupBanks.map((bank) => (
-                                  <li key={bank.bank_id}>
-                                    <button
-                                      type="button"
-                                      className={`${styles.indexBankLink} ${ws.indexBankLinkBig}`}
-                                      onClick={() => scrollToBank(course.course_id, bank.bank_id)}
-                                    >
-                                      {bank.bank_name}
-                                    </button>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          ))}
-                        </div>
-                      )
-                    })}
-                  </nav>
-                )}
-              </aside>
+              <CourseIndexSidebar
+                courseGroups={courseGroups}
+                courseFilter={courseFilter}
+                onSelectCourse={handleSelectCourseInIndex}
+                onSelectBank={handleSelectBankInIndex}
+                indexOpen={indexOpen}
+                onToggleIndexOpen={() => setIndexOpen((open) => !open)}
+                expandedCourses={expandedCourses}
+                onToggleCourseExpanded={toggleCourseExpanded}
+              />
             </div>
           )}
         </>
