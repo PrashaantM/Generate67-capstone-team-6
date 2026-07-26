@@ -112,9 +112,21 @@ export default function QuestionBankDetailPage () {
 
   useEffect(() => {
     if (!validBankId) return
+    // The route doesn't remount when only :bankId changes (e.g. navigating
+    // from one bank straight to another after a copy), so a slow response
+    // for a bank we've already navigated away from must not clobber state
+    // for the bank we're now on.
+    let stale = false
     fetchQuestionBank(bankId)
-      .then((res) => setBank(res.data))
-      .catch(() => setBank(null))
+      .then((res) => {
+        if (stale) return
+        setBank(res.data)
+      })
+      .catch(() => {
+        if (stale) return
+        setBank(null)
+      })
+    return () => { stale = true }
   }, [bankId, validBankId])
 
   useEffect(() => {
@@ -122,14 +134,20 @@ export default function QuestionBankDetailPage () {
       setOffering(null)
       return
     }
+    let stale = false
     fetchCourseOfferings(bank.course_id)
       .then((res) => {
+        if (stale) return
         const match = res.data.find(
           (o) => String(o.offering_id) === String(offeringId)
         )
         setOffering(match ?? null)
       })
-      .catch(() => setOffering(null))
+      .catch(() => {
+        if (stale) return
+        setOffering(null)
+      })
+    return () => { stale = true }
   }, [bank, offeringId])
 
   const loadQuestions = useCallback(async () => {
