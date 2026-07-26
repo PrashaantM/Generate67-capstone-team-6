@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { downloadQuestionBankExport } from '../api/client'
 
-export default function useQuestionBankExport (bankId) {
+function wait (ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export default function useQuestionBankExport (bankIds) {
   const [format, setFormat] = useState('aiken')
   const [statusFilter, setStatusFilter] = useState('active')
   const [extension, setExtension] = useState('txt')
@@ -15,16 +19,28 @@ export default function useQuestionBankExport (bankId) {
   }
 
   async function handleExport () {
+    if (bankIds.length === 0) return
+
     setDownloading(true)
     setError('')
     setLastExported(false)
 
+    const options = {
+      format,
+      status: statusFilter,
+      extension: format === 'respondus' ? extension : 'txt',
+    }
+
     try {
-      await downloadQuestionBankExport(bankId, {
-        format,
-        status: statusFilter,
-        extension: format === 'respondus' ? extension : 'txt',
-      })
+      for (const [index, bankId] of bankIds.entries()) {
+        if (index > 0) {
+          // lets the browser register each download as its own user-triggered request
+          // eslint-disable-next-line no-await-in-loop
+          await wait(400)
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await downloadQuestionBankExport(bankId, options)
+      }
       setLastExported(true)
     } catch (requestError) {
       const detail = requestError.response?.data?.detail

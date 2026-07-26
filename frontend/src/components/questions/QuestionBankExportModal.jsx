@@ -16,7 +16,7 @@ function countAikenSkips (questions) {
   ).length
 }
 
-export default function QuestionBankExportModal ({ open, onClose, bankId }) {
+export default function QuestionBankExportModal ({ open, onClose, bankIds }) {
   const {
     format,
     setFormat,
@@ -28,20 +28,22 @@ export default function QuestionBankExportModal ({ open, onClose, bankId }) {
     error,
     lastExported,
     handleExport,
-  } = useQuestionBankExport(bankId)
+  } = useQuestionBankExport(bankIds)
+
+  const isBulk = bankIds.length > 1
 
   const [previewQuestions, setPreviewQuestions] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || bankIds.length === 0) return
 
     let stale = false
     setPreviewLoading(true)
-    fetchQuestions(bankId, statusFilter)
-      .then((response) => {
+    Promise.all(bankIds.map((bankId) => fetchQuestions(bankId, statusFilter)))
+      .then((responses) => {
         if (stale) return
-        setPreviewQuestions(response.data)
+        setPreviewQuestions(responses.flatMap((response) => response.data))
       })
       .catch(() => {
         if (stale) return
@@ -53,17 +55,21 @@ export default function QuestionBankExportModal ({ open, onClose, bankId }) {
       })
 
     return () => { stale = true }
-  }, [open, bankId, statusFilter])
+    // bankIds is compared by content (bankIds.join) since callers may pass a
+    // freshly-mapped array each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, bankIds.join(','), statusFilter])
 
   const totalCount = previewQuestions?.length ?? 0
   const skippedCount = format === 'aiken' && previewQuestions ? countAikenSkips(previewQuestions) : 0
   const exportCount = totalCount - skippedCount
+  const bankCountSuffix = isBulk ? ` across ${bankIds.length} question banks` : ''
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Export Question Bank"
+      title={isBulk ? 'Export All Question Banks' : 'Export Question Bank'}
       footer={
         <div className={styles.footerActions}>
           <button type="button" className={styles.secondary} onClick={onClose} disabled={downloading}>
@@ -84,7 +90,9 @@ export default function QuestionBankExportModal ({ open, onClose, bankId }) {
         <p className={styles.error} role="alert">{error}</p>
       )}
       {lastExported && !error && (
-        <p className={styles.success} role="status">Export downloaded.</p>
+        <p className={styles.success} role="status">
+          {isBulk ? `${bankIds.length} question banks downloaded.` : 'Export downloaded.'}
+        </p>
       )}
 
       <div className={styles.fieldGroup}>
@@ -132,14 +140,20 @@ export default function QuestionBankExportModal ({ open, onClose, bankId }) {
         </div>
       )}
 
+      {isBulk && (
+        <p className={styles.preview}>
+          One file per question bank will be downloaded ({bankIds.length} banks).
+        </p>
+      )}
+
       <p className={styles.preview}>
         {previewLoading && 'Loading preview...'}
         {!previewLoading && totalCount === 0 && 'No questions match this selection.'}
         {!previewLoading && totalCount > 0 && skippedCount === 0 && (
-          `${totalCount} question${totalCount === 1 ? '' : 's'} will be exported in ${FORMAT_LABELS[format]} format.`
+          `${totalCount} question${totalCount === 1 ? '' : 's'} will be exported in ${FORMAT_LABELS[format]} format${bankCountSuffix}.`
         )}
         {!previewLoading && totalCount > 0 && skippedCount > 0 && (
-          `${exportCount} of ${totalCount} questions will be exported in ${FORMAT_LABELS[format]} format` +
+          `${exportCount} of ${totalCount} questions will be exported in ${FORMAT_LABELS[format]} format${bankCountSuffix}` +
           ` — ${skippedCount} skipped (multiple correct answers not supported by AIKEN).`
         )}
       </p>

@@ -25,13 +25,13 @@ beforeEach(() => {
 
 describe('QuestionBankExportModal', () => {
   it('does not render when closed', () => {
-    render(<QuestionBankExportModal open={false} onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open={false} onClose={vi.fn()} bankIds={['7']} />)
 
     expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
   })
 
   it('loads a preview count for the default AIKEN/active selection', async () => {
-    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
 
     expect(await screen.findByText('2 questions will be exported in AIKEN format.')).toBeInTheDocument()
     expect(fetchQuestions).toHaveBeenCalledWith('7', 'active')
@@ -40,7 +40,7 @@ describe('QuestionBankExportModal', () => {
   it('warns about AIKEN-skipped questions with more than one correct answer', async () => {
     fetchQuestions.mockResolvedValue({ data: [mcQuestion(1), mcQuestion(2)] })
 
-    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
 
     expect(
       await screen.findByText(/1 of 2 questions will be exported in AIKEN format/)
@@ -51,7 +51,7 @@ describe('QuestionBankExportModal', () => {
   it('does not warn about multi-answer questions for Blackboard', async () => {
     fetchQuestions.mockResolvedValue({ data: [mcQuestion(2)] })
 
-    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
     fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'blackboard' } })
 
     expect(
@@ -60,7 +60,7 @@ describe('QuestionBankExportModal', () => {
   })
 
   it('only shows the extension picker for Respondus', async () => {
-    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
     await screen.findByText(/will be exported/)
 
     expect(screen.queryByLabelText('File type')).not.toBeInTheDocument()
@@ -71,7 +71,7 @@ describe('QuestionBankExportModal', () => {
   })
 
   it('refetches the preview when the status filter changes', async () => {
-    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
     await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('7', 'active'))
 
     fireEvent.change(screen.getByLabelText('Questions'), { target: { value: 'archived' } })
@@ -82,9 +82,28 @@ describe('QuestionBankExportModal', () => {
   it('disables Confirm & Export when there are no matching questions', async () => {
     fetchQuestions.mockResolvedValue({ data: [] })
 
-    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
 
     expect(await screen.findByText('No questions match this selection.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Confirm & Export' })).toBeDisabled()
+  })
+
+  describe('bulk export across multiple banks', () => {
+    it('titles the modal for a multi-bank export and fetches a preview per bank', async () => {
+      render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7', '8']} />)
+
+      expect(screen.getByText('Export All Question Banks')).toBeInTheDocument()
+      await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('7', 'active'))
+      await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('8', 'active'))
+    })
+
+    it('aggregates the question count across every bank in the preview', async () => {
+      render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7', '8']} />)
+
+      expect(
+        await screen.findByText('4 questions will be exported in AIKEN format across 2 question banks.')
+      ).toBeInTheDocument()
+      expect(screen.getByText('One file per question bank will be downloaded (2 banks).')).toBeInTheDocument()
+    })
   })
 })

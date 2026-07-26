@@ -16,6 +16,7 @@ import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getOfferingReportAvailability } from '../api/reports'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import EmptyState from '../components/common/EmptyState'
@@ -60,6 +61,7 @@ export default function CourseDetail() {
   const [banks, setBanks] = useState([])
   const [banksLoading, setBanksLoading] = useState(true)
   const [banksError, setBanksError] = useState('')
+  const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
   const [archivingBankId, setArchivingBankId] = useState(null)
 
   const [roster, setRoster] = useState([])
@@ -738,13 +740,30 @@ export default function CourseDetail() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <h2>Question Banks</h2>
-                {canMutateOffering && (
-                  <PlusIconButton
-                    label="Add Question Bank"
-                    onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
-                  />
-                )}
+                <div className={styles.panelHeaderActions}>
+                  {banks.length > 0 && (
+                    <button
+                      type="button"
+                      className={styles.exportAllButton}
+                      onClick={() => setExportAllModalOpen(true)}
+                    >
+                      Export All Question Banks
+                    </button>
+                  )}
+                  {canMutateOffering && (
+                    <PlusIconButton
+                      label="Add Question Bank"
+                      onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
+                    />
+                  )}
+                </div>
               </div>
+
+              <QuestionBankExportModal
+                open={exportAllModalOpen}
+                onClose={() => setExportAllModalOpen(false)}
+                bankIds={banks.map((bank) => bank.bank_id)}
+              />
 
               {banksError && (
                 <p className={styles.error} role="alert">

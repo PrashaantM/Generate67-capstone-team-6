@@ -424,7 +424,7 @@ export default function QuestionBankDetailPage () {
       <QuestionBankExportModal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
-        bankId={bankId}
+        bankIds={[bankId]}
       />
 
       {!formOpen && (
