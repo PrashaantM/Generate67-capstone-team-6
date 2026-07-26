@@ -5,6 +5,7 @@ import { getExamSimilarity, getExamSummary } from "../api/analysis";
 import { fetchExam } from "../api/exams";
 import { formatVariantDisplayLabel } from "../api/variants";
 import { useSetPageMeta } from "../components/Layout";
+import ExamResultsUpload from "../components/results/ExamResultsUpload";
 import styles from "./ExamAnalysisPage.module.css";
 
 function formatPercentFromRatio(value) {
@@ -316,6 +317,7 @@ export default function ExamAnalysisPage() {
   const [isFiltering, setIsFiltering] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [filterErrorMessage, setFilterErrorMessage] = useState("");
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   useSetPageMeta({ hideSidebar: true });
 
@@ -360,6 +362,35 @@ export default function ExamAnalysisPage() {
       isActive = false;
     };
   }, [examId]);
+
+  async function refreshAnalysis() {
+    const numericExamId = Number(examId);
+    const [similarityData, summaryData] = await Promise.all([
+      getExamSimilarity(numericExamId),
+      getExamSummary(numericExamId),
+    ]);
+
+    setSimilarity(similarityData);
+    setSummary(summaryData);
+    setVariantOptions(summaryData.variants ?? []);
+    setSelectedVariantId("");
+  }
+
+  async function handleAnalyzeUploadedResults() {
+    setIsImportOpen(false);
+    setIsLoading(true);
+    setErrorMessage("");
+
+    try {
+      await refreshAnalysis();
+    } catch {
+      setErrorMessage(
+        "Results were uploaded, but the refreshed analysis could not be loaded."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
 
   async function handleVariantChange(event) {
     const nextVariantId = event.target.value;
@@ -440,13 +471,42 @@ export default function ExamAnalysisPage() {
           </nav>
         )}
 
-        <h1>Exam Analysis</h1>
+        <div className={styles.headerRow}>
+          <div>
+            <h1>Exam Analysis</h1>
+            <p>
+              Review overall performance, item quality, score distribution,
+              variant performance, and cross-variant similarity.
+            </p>
+          </div>
 
-        <p>
-          Review overall performance, item quality, score distribution,
-          variant performance, and cross-variant similarity.
-        </p>
+          <button
+            type="button"
+            className={styles.importButton}
+            onClick={() => setIsImportOpen(true)}
+          >
+            Import Results
+          </button>
+        </div>
       </header>
+
+      {isImportOpen && (
+        <div
+          className={styles.modalBackdrop}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsImportOpen(false);
+            }
+          }}
+        >
+          <ExamResultsUpload
+            examId={examId}
+            examTitle={exam?.exam_title}
+            onCancel={() => setIsImportOpen(false)}
+            onAnalyze={handleAnalyzeUploadedResults}
+          />
+        </div>
+      )}
 
       <section className={styles.filterCard} aria-labelledby="analysis-filters">
         <div>
