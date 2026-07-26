@@ -10,6 +10,14 @@ July 21st, 2026 - July 23rd, 2026
 
 ---
 
+## Testing Reports
+
+[Backend Testing Report](./Testing_Report/backend-ci-summary.pdf)
+
+[Frontend Testing Report](./Testing_Report/frontend-ci-summary.pdf)
+
+---
+
 ## Features in the Project Plan Cycle
 
 Following completion of the major instructor workflow redesigns, this cycle focused on implementing the remaining Feature Set 2 functionality, expanding analytics capabilities, completing exam workflow stabilization, strengthening question-bank import functionality, improving roster usability, refining generated-variant workflows, and preparing the application for the second peer testing event through extensive regression testing and pull-request review.
