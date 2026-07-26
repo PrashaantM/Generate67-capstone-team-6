@@ -19,7 +19,7 @@ course-level pattern where owner-only actions stay owner-gated
 
 from fastapi import HTTPException, status
 
-from app.services.course_access import user_can_access_course
+from app.services.course_access import is_course_owner, user_can_access_course
 
 PERMISSION_RANK = {"view": 1, "copy": 2, "edit": 3, "manage": 4}
 
@@ -64,6 +64,42 @@ async def can_view_bank(db, bank_id: int, user_id: int, course_id: int | None = 
         return True
 
     return await get_bank_permission(db, bank_id, user_id) is not None
+
+
+async def can_edit_bank(db, bank_id: int, user_id: int, course_id: int) -> bool:
+    """True if user_id can edit bank_id's questions directly.
+
+    Course access (owner/co-instructor) covers the existing case; a
+    question_bank_share row at edit/manage permission covers a recipient
+    who isn't otherwise a member of the bank's course (UR2.27).
+    """
+    if await user_can_access_course(db, course_id, user_id):
+        return True
+    permission = await get_bank_permission(db, bank_id, user_id)
+    return permission in ("edit", "manage")
+
+
+async def can_copy_bank(db, bank_id: int, user_id: int, course_id: int) -> bool:
+    """True if user_id can duplicate bank_id into another course (FR3.8).
+
+    Mirrors duplicate_question_bank's source-bank check: course ownership
+    (not just course access) covers the existing case; a copy/edit/manage
+    share covers a recipient who doesn't own the bank's course.
+    """
+    if await is_course_owner(db, course_id, user_id):
+        return True
+    permission = await get_bank_permission(db, bank_id, user_id)
+    return permission in ("copy", "edit", "manage")
+
+
+async def can_manage_bank_shares(db, bank_id: int, user_id: int) -> bool:
+    """True if user_id may administer bank_id's share list (add/remove/change).
+
+    Narrower than course access: only the bank owner or an explicit
+    "manage"-level share holder may do this, per require_bank_permission.
+    """
+    permission = await get_bank_permission(db, bank_id, user_id)
+    return permission == "manage"
 
 
 async def require_bank_permission(db, bank_id: int, user_id: int, min_permission: str) -> dict:

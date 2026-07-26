@@ -27,8 +27,7 @@ from app.schemas.questions import (
     QuestionUpdate,
 )
 from app.services.audit_log import write_audit_log
-from app.services.bank_access import can_view_bank, get_bank_permission
-from app.services.course_access import user_can_access_course
+from app.services.bank_access import can_edit_bank, can_view_bank
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -107,19 +106,6 @@ def _default_label(index: int) -> str:
     return chr(ord("A") + index)
 
 
-async def _can_edit_bank(db, bank_id: int, instructor_id: int, course_id: int) -> bool:
-    """True if instructor_id can edit bank_id's questions directly.
-
-    Course access (owner/co-instructor) covers the existing case; a
-    question_bank_share row at edit/manage permission covers a recipient
-    who isn't otherwise a member of the bank's course (UR2.27).
-    """
-    if await user_can_access_course(db, course_id, instructor_id):
-        return True
-    permission = await get_bank_permission(db, bank_id, instructor_id)
-    return permission in ("edit", "manage")
-
-
 async def _get_owned_question(
     db,
     bank_id: int,
@@ -156,7 +142,7 @@ async def _get_owned_question(
         question_id,
     )
 
-    if not question or not await _can_edit_bank(db, bank_id, instructor_id, question["course_id"]):
+    if not question or not await can_edit_bank(db, bank_id, instructor_id,question["course_id"]):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question not found",
@@ -207,7 +193,7 @@ async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
         bank_id,
     )
 
-    if not bank or not await _can_edit_bank(db, bank_id, instructor_id, bank["course_id"]):
+    if not bank or not await can_edit_bank(db, bank_id, instructor_id,bank["course_id"]):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question bank not found",
