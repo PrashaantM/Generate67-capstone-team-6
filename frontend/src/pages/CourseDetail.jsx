@@ -740,6 +740,24 @@ export default function CourseDetail() {
 
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
+                <h2>Course Performance</h2>
+              </div>
+
+              <button
+                type="button"
+                className={styles.linkRow}
+                onClick={() =>
+                  navigate(`/courses/${courseId}/performance`)
+                }
+              >
+                <span className={styles.linkRowTitle}>
+                  View Performance Analysis
+                </span>
+              </button>
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
                 <h2>Collaborators</h2>
               </div>
               <p className={styles.panelHint}>
