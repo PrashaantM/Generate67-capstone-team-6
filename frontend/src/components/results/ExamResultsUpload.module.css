@@ -1,0 +1,243 @@
+.dialog {
+  width: min(920px, calc(100vw - 2rem));
+  max-height: min(88vh, 900px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgb(15 23 42 / 28%);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg, var(--primary-light), var(--surface));
+}
+
+.header h2 {
+  margin: 0.15rem 0 0;
+  font-size: 1.45rem;
+}
+
+.header p {
+  margin: 0.3rem 0 0;
+  color: var(--text-2);
+}
+
+.eyebrow {
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.closeButton {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.body {
+  max-height: calc(88vh - 92px);
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.instructions {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.instructions code {
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.fileDrop {
+  display: flex;
+  min-height: 150px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 1rem;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.fileDrop:hover,
+.fileDropActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.fileDrop input {
+  display: none;
+}
+
+.fileDrop small {
+  color: var(--text-2);
+}
+
+.selectedFile {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.preview {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.error {
+  margin: 0;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 42px;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.primaryButton {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: white;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.secondaryButton {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.closeButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.success {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.successIcon {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--green-light);
+  color: var(--green);
+  font-size: 1.8rem;
+  font-weight: 900;
+}
+
+.success h3,
+.success p {
+  margin: 0;
+}
+
+.resultStats {
+  display: grid;
+  width: min(100%, 520px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.resultStats div {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.resultStats dt {
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.resultStats dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.success .actions {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .dialog {
+    width: 100%;
+    max-height: 94vh;
+    border-radius: var(--radius);
+  }
+
+  .header,
+  .body {
+    padding: 1rem;
+  }
+
+  .body {
+    max-height: calc(94vh - 84px);
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    width: 100%;
+  }
+}
