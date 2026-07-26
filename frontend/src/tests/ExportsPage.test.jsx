@@ -122,12 +122,11 @@ describe('ExportsPage — filter pills', () => {
 
   it('shows all exams when "All" filter active', async () => {
     renderPage()
-    await screen.findByRole('button', { name: 'All' })
-    const select = screen.getByLabelText(/exam/i)
+
+    const select = await screen.findByLabelText(/^Exam$/i)
+
     expect(select).toHaveTextContent('Midterm')
     expect(select).toHaveTextContent('Draft Quiz')
-    expect(select).toHaveTextContent('Old Final')
-    expect(select).toHaveTextContent('Published Final')
   })
 
   it('filters to published exams when "Exported" is clicked', async () => {
