@@ -777,6 +777,101 @@ class TestParseQuestionRespondusUnrecognizedLineInAnswersList:
         assert blocks[0].payload.correct_option_indices == [1]
 
 
+class TestParseQuestionRespondusDanglingTypeDeclaration:
+    def test_a_second_type_line_discards_the_first_with_a_warning(self):
+        content = _rd(
+            "Type: MR",
+            "Type: MR",
+            "1. Which are primes?", "*A. 2", "B. 4", "*C. 5",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 1
+        assert "Type: MR declaration" in file_warnings[0].message
+        assert "was never followed by a question number line" in file_warnings[0].message
+
+        # The second (surviving) Type: MR still applies normally.
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0, 2]
+
+    def test_a_type_line_with_no_question_after_it_at_end_of_file_is_warned(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "*B. 4",
+            "Type: MR",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 4
+        assert "Type: MR declaration" in file_warnings[0].message
+        assert "was never followed by a question number line" in file_warnings[0].message
+
+    def test_a_type_line_immediately_followed_by_its_question_produces_no_warning(self):
+        content = _rd(
+            "Type: MR",
+            "1. Which are primes?", "*A. 2", "B. 4", "*C. 5",
+        )
+        _, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+
+
+class TestParseQuestionRespondusAnswersListDuplicateAndOrphanEntries:
+    def test_duplicate_question_number_in_answers_list_is_warned_and_last_wins(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "Answers:",
+            "1. A",
+            "1. B",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 6
+        assert "Duplicate Answers: entry for question 1" in file_warnings[0].message
+
+        # Last entry ("1. B") wins.
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_answers_entry_for_a_question_number_that_does_not_exist_is_warned_and_ignored(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "2. A",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 6
+        assert "Answers: entry for question 2" in file_warnings[0].message
+        assert "does not match any question" in file_warnings[0].message
+
+        # Question 1's real entry still applies normally.
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_no_duplicates_or_orphans_produces_no_warnings(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "2. A",
+        )
+        _, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+
+
 class TestParseQuestionRespondusSampleBankFixtures:
     def test_sample_respondus_is_eight_valid_questions(self):
         # Title:/Points:/feedback (~ @), [img: ...], and [HTML]...[/HTML]
