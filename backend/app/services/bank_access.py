@@ -19,6 +19,8 @@ course-level pattern where owner-only actions stay owner-gated
 
 from fastapi import HTTPException, status
 
+from app.services.course_access import user_can_access_course
+
 PERMISSION_RANK = {"view": 1, "copy": 2, "edit": 3, "manage": 4}
 
 
@@ -41,6 +43,27 @@ async def get_bank_permission(db, bank_id: int, user_id: int) -> str | None:
         bank_id,
         user_id,
     )
+
+
+async def can_view_bank(db, bank_id: int, user_id: int, course_id: int | None = None) -> bool:
+    """True if user_id can view bank_id, either via course access or a share.
+
+    Covers both existing readers (course owner/co-instructor, unrelated to
+    sharing) and instructors who only have a question_bank_share row on this
+    specific bank.
+    """
+    if course_id is None:
+        course_id = await db.fetchval(
+            "SELECT course_id FROM question_bank WHERE bank_id = $1",
+            bank_id,
+        )
+        if course_id is None:
+            return False
+
+    if await user_can_access_course(db, course_id, user_id):
+        return True
+
+    return await get_bank_permission(db, bank_id, user_id) is not None
 
 
 async def require_bank_permission(db, bank_id: int, user_id: int, min_permission: str) -> dict:
