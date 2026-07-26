@@ -58,6 +58,7 @@ class FakePool:
         self.calls = []
         self.result_inserts = []
         self.response_inserts = []
+        self.selected_option_inserts = []
         self.result_updates = []
         self.answer_mappings = answer_mappings or {
             (1, 1, "A"): {
@@ -109,6 +110,9 @@ class FakePool:
                 "marks": 1,
             },
         }
+        for answer in self.answer_mappings.values():
+            answer.setdefault("grading_mode", "all_or_nothing")
+
         self.upload_history = [
             {
                 "upload_id": 3,
@@ -135,6 +139,10 @@ class FakePool:
 
     async def execute(self, query, *args):
         self.calls.append((query, args))
+
+        if "INSERT INTO student_response_selected_option" in query:
+            self.selected_option_inserts.append(args)
+
         return "INSERT 0 1"
 
     async def fetchval(self, query, *args):
@@ -150,46 +158,27 @@ class FakePool:
 
         return None
 
-    def _answer_row(
+    def _answer_rows(
         self,
         variant_id,
         question_number,
-        selected_label,
     ):
         mapped_variant = variant_id if variant_id in {1, 2} else 1
 
-        rows = [
-            row
-            for (candidate_variant, candidate_question, _), row
-            in self.answer_mappings.items()
+        return [
+            {
+                **row,
+                "option_label": option_label,
+            }
+            for (
+                candidate_variant,
+                candidate_question,
+                option_label,
+            ), row in self.answer_mappings.items()
             if candidate_variant == mapped_variant
             and candidate_question == question_number
         ]
-
-        if not rows:
-            return None
-
-        if selected_label is None:
-            return {
-                "variant_question_id": rows[0]["variant_question_id"],
-                "variant_answer_option_id": None,
-                "is_correct": None,
-                "marks": rows[0]["marks"],
-            }
-
-        mapped = self.answer_mappings.get(
-            (mapped_variant, question_number, selected_label)
-        )
-        if mapped is not None:
-            return mapped
-
-        return {
-            "variant_question_id": rows[0]["variant_question_id"],
-            "variant_answer_option_id": None,
-            "is_correct": None,
-            "marks": rows[0]["marks"],
-        }
-
+    
     async def fetchrow(self, query, *args):
         self.calls.append((query, args))
 
@@ -298,8 +287,6 @@ class FakePool:
                 "student_exam_result_id": len(self.result_inserts),
             }
 
-        if "FROM variant_question" in query and "variant_answer_option" in query:
-            return self._answer_row(args[0], args[1], args[2])
 
         if "INSERT INTO student_question_response" in query:
             self.response_inserts.append(args)
@@ -326,8 +313,13 @@ class FakePool:
         if "FROM result_upload" in query:
             return self.upload_history
 
-        return []
+        if (
+            "FROM variant_question" in query
+            and "variant_answer_option" in query
+        ):
+            return self._answer_rows(args[0], args[1])
 
+        return []
 
 def get_test_app(fake_pool=None):
     app = FastAPI()
@@ -1266,6 +1258,357 @@ class TestResultUpload:
         assert summary["issues"][0]["row"] == 2
 
 
+    def test_upload_results_accepts_comma_separated_multiple_answers(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": False,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "C"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1003,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            '100001,Asha,Patel,asha@example.com,1,"A, C"\n'
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["responses_imported"] == 1
+
+        saved_response = pool.response_inserts[0]
+        assert saved_response[1] == 101
+        assert saved_response[2] is None
+        assert saved_response[3] is True
+        assert saved_response[4] == 2.0
+
+        assert pool.selected_option_inserts == [
+            (1, 1001),
+            (1, 1003),
+        ]
+        assert pool.result_updates == [(2.0, 100.0, 1)]
+
+    def test_upload_results_accepts_space_separated_multiple_answers(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": False,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "C"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1003,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,A C\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert pool.response_inserts[0][3] is True
+        assert pool.response_inserts[0][4] == 2.0
+        assert pool.result_updates == [(2.0, 100.0, 1)]
+
+    def test_upload_results_normalizes_and_deduplicates_answer_labels(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": False,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "C"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1003,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            '100001,Asha,Patel,asha@example.com,1,"a, C, a"\n'
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert pool.response_inserts[0][3] is True
+        assert pool.selected_option_inserts == [
+            (1, 1001),
+            (1, 1003),
+        ]
+
+    def test_upload_results_applies_all_or_nothing_grading(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "C"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1003,
+                    "is_correct": False,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,A\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+        saved_response = pool.response_inserts[0]
+        assert saved_response[2] == 1001
+        assert saved_response[3] is False
+        assert saved_response[4] == 0.0
+        assert pool.result_updates == [(0.0, 0.0, 1)]
+
+    def test_upload_results_applies_partial_credit_grading(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "partial_credit",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "partial_credit",
+                },
+                (1, 1, "C"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1003,
+                    "is_correct": False,
+                    "marks": 2,
+                    "grading_mode": "partial_credit",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            "100001,Asha,Patel,asha@example.com,1,A\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+        saved_response = pool.response_inserts[0]
+        assert saved_response[2] == 1001
+        assert saved_response[3] is False
+        assert saved_response[4] == 1.0
+        assert pool.result_updates == [(1.0, 50.0, 1)]
+
+    def test_upload_results_partial_credit_penalizes_incorrect_selections(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "partial_credit",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "partial_credit",
+                },
+                (1, 1, "C"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1003,
+                    "is_correct": False,
+                    "marks": 2,
+                    "grading_mode": "partial_credit",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            '100001,Asha,Patel,asha@example.com,1,"A, C"\n'
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        assert pool.response_inserts[0][3] is False
+        assert pool.response_inserts[0][4] == 0.0
+        assert pool.result_updates == [(0.0, 0.0, 1)]
+
+    def test_upload_results_rejects_invalid_label_in_multiple_answers(self):
+        pool = FakePool(
+            total_marks=2,
+            question_count=1,
+            question_marks=2,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": True,
+                    "marks": 2,
+                    "grading_mode": "all_or_nothing",
+                },
+            },
+        )
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1\n"
+            '100001,Asha,Patel,asha@example.com,1,"A, Z"\n'
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert detail_message(response) == (
+            "Row 2: Answer Z is not valid for q1 in variant 1."
+        )
+
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["issues"][0]["code"] == "invalid_answer"
+        assert summary["issues"][0]["row"] == 2
 class TestResultImportValidationSummary:
     def setup_method(self):
         self.pool = FakePool()
