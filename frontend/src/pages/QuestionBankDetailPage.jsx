@@ -494,37 +494,45 @@ export default function QuestionBankDetailPage () {
       />
 
       <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
-        <form onSubmit={handleCopySubmit}>
+        <form className={styles.modalBody} onSubmit={handleCopySubmit}>
           <p className={styles.importHint}>
             Deep-copies every question, answer option, and tag from{' '}
             <strong>{bankName}</strong> into a new bank in the course you choose.
           </p>
 
-          <label htmlFor="copy-target-course">Target course</label>
-          <select
-            id="copy-target-course"
-            value={copyTargetCourseId}
-            onChange={(event) => setCopyTargetCourseId(event.target.value)}
-            required
-          >
-            <option value="">Select a course...</option>
-            {copyCourses.map((course) => (
-              <option key={course.course_id} value={course.course_id}>
-                {course.course_code} — {course.course_name}
-              </option>
-            ))}
-          </select>
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-target-course">
+              Target course
+            </label>
+            <select
+              id="copy-target-course"
+              className={styles.select}
+              value={copyTargetCourseId}
+              onChange={(event) => setCopyTargetCourseId(event.target.value)}
+              required
+            >
+              <option value="">Select a course...</option>
+              {copyCourses.map((course) => (
+                <option key={course.course_id} value={course.course_id}>
+                  {course.course_code} — {course.course_name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <label htmlFor="copy-bank-name">
-            New bank name (optional — defaults to "Copy of {bankName}")
-          </label>
-          <input
-            id="copy-bank-name"
-            type="text"
-            value={copyName}
-            onChange={(event) => setCopyName(event.target.value)}
-            placeholder={`Copy of ${bankName}`}
-          />
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-bank-name">
+              New bank name (optional — defaults to "Copy of {bankName}")
+            </label>
+            <input
+              id="copy-bank-name"
+              className={styles.input}
+              type="text"
+              value={copyName}
+              onChange={(event) => setCopyName(event.target.value)}
+              placeholder={`Copy of ${bankName}`}
+            />
+          </div>
 
           {copyCourses.length === 0 && (
             <p className={styles.message}>
@@ -538,7 +546,7 @@ export default function QuestionBankDetailPage () {
             </p>
           )}
 
-          <div className={styles.actions}>
+          <div className={styles.modalActions}>
             <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
               Cancel
             </button>
