@@ -29,6 +29,10 @@ class ExamQuestionCreate(BaseModel):
     marks: float = Field(..., gt=0)
     is_mandatory: bool = False
     is_excluded: bool = False
+    grading_mode: Literal[
+        "all_or_nothing",
+        "partial_credit",
+    ] = "all_or_nothing"
 
 
 class ExamQuestionBulkCreate(BaseModel):
@@ -40,6 +44,17 @@ class ExamQuestionUpdate(BaseModel):
     marks: float | None = Field(default=None, gt=0)
     is_mandatory: bool | None = None
     is_excluded: bool | None = None
+    grading_mode: Literal[
+        "all_or_nothing",
+        "partial_credit",
+    ] | None = None
+
+
+class ExamQuestionBulkGradingUpdate(BaseModel):
+    grading_mode: Literal[
+        "all_or_nothing",
+        "partial_credit",
+    ]
 
 
 class ExamQuestionReorderItem(BaseModel):
@@ -59,6 +74,10 @@ class ExamQuestionResponse(BaseModel):
     marks: float
     is_mandatory: bool
     is_excluded: bool = False
+    grading_mode: Literal[
+        "all_or_nothing",
+        "partial_credit",
+    ] = "all_or_nothing"
     question_text: str
     difficulty: Literal["easy", "medium", "hard"] | None = None
     topic: str | None = None
@@ -333,3 +352,4 @@ class ReconciliationApplyResponse(BaseModel):
     removed_mandatory_question_ids: list[int]
     added_by_difficulty: dict[str, int]
     removed_by_difficulty: dict[str, int]
+    
