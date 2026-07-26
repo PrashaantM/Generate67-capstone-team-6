@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from app.parsers.question_respondus import parse_question_respondus
 
 """
@@ -12,6 +14,9 @@ file with no question whatsoever.
 
 def _rd(*lines: str) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+RESPONDUS_TEST_FIXTURES_DIR = Path(__file__).parent / "fixtures" / "respondus_test"
 
 
 class TestParseQuestionRespondusMC:
@@ -718,3 +723,144 @@ class TestParseQuestionRespondusBlankLineInAnswersList:
         _, _, file_warnings = parse_question_respondus(content, {})
 
         assert file_warnings == []
+
+
+class TestParseQuestionRespondusSampleBankFixtures:
+    def test_sample_respondus_is_eight_valid_questions(self):
+        # Title:/Points:/feedback (~ @), [img: ...], and [HTML]...[/HTML]
+        # must all be discarded without corrupting the questions around
+        # them -- in particular, Q5's image and Q6's HTML tag used to merge
+        # the following question into them (see Q5/Q6 below).
+        fixture_path = RESPONDUS_TEST_FIXTURES_DIR / "sample_respondus.txt"
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            fixture_path.read_bytes(), {}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 8
+        assert all(block.payload is not None for block in blocks)
+        assert all(block.issues == [] for block in blocks)
+
+        # Q1 MC, correct B. Title:/Points:/feedback lines discarded.
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[0].warnings == []
+
+        # Q2 TF, correct True (True listed first).
+        assert blocks[1].payload.correct_option_indices == [0]
+
+        # Q3 MR, correct B/C (Merge Sort / Quick Sort).
+        assert blocks[2].payload.correct_option_indices == [1, 2]
+
+        # Q4 MA (Type: MA is a synonym for MR), correct B/C/D (GET/PUT/DELETE).
+        assert blocks[3].payload.correct_option_indices == [1, 2, 3]
+
+        # Q5 MC, correct B. The [img: ...] tag is removed and replaced by
+        # its alt text, with a non-blocking image-skipped warning -- not
+        # merged into Q6.
+        assert blocks[4].payload.question_text == (
+            "The interferometer, shown here Picture of an interferometer, "
+            "was used by which scientist?"
+        )
+        assert blocks[4].payload.correct_option_indices == [1]
+        assert blocks[4].warnings == ["⚠ Image skipped; replaced with alt text"]
+
+        # Q6 MC, correct B. [HTML]/[/HTML] markers (and the <b> tag inside)
+        # are stripped, leaving plain text -- not merged into Q7.
+        assert blocks[5].payload.question_text == "Which data structure uses FIFO ordering?"
+        assert blocks[5].payload.correct_option_indices == [1]
+
+        # Q7 TF, correct False (True still listed first, so TF applies; the
+        # star is on the second option).
+        assert blocks[6].payload.correct_option_indices == [1]
+
+        # Q8 MR, correct A/C (2 / 7).
+        assert blocks[7].payload.correct_option_indices == [0, 2]
+
+    def test_sample_respondus_answers_list_is_five_valid_questions(self):
+        # No inline "*" stars anywhere -- every correct answer comes from
+        # the trailing Answers: list, and the stray text after the list
+        # must be silently ignored (no issue, no warning).
+        fixture_path = RESPONDUS_TEST_FIXTURES_DIR / "sample_respondus_answers_list.txt"
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            fixture_path.read_bytes(), {}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 5
+        assert all(block.payload is not None for block in blocks)
+        assert all(block.issues == [] for block in blocks)
+        assert all(block.warnings == [] for block in blocks)
+
+        # Q1 MC, list "1. B" -> correct B.
+        assert blocks[0].payload.correct_option_indices == [1]
+        # Q2 TF, list "2. True" -> correct True.
+        assert blocks[1].payload.correct_option_indices == [0]
+        # Q3 MR, list "3. B C" (space-separated) -> correct B/C.
+        assert blocks[2].payload.correct_option_indices == [1, 2]
+        # Q4 TF, list "4. F" -> correct False.
+        assert blocks[3].payload.correct_option_indices == [1]
+        # Q5 MR, list "5. A, C" (comma + space) -> correct A/C.
+        assert blocks[4].payload.correct_option_indices == [0, 2]
+
+    def test_sample_respondus_broken_matches_the_specified_acceptance_result(self):
+        fixture_path = RESPONDUS_TEST_FIXTURES_DIR / "sample_respondus_broken.txt"
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            fixture_path.read_bytes(), {}
+        )
+
+        assert file_errors == []
+        assert len(blocks) == 11
+
+        valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
+        assert valid_indices == [0, 3, 8, 10]
+
+        # Q1: normal MC, correct B.
+        assert blocks[0].issues == []
+        assert blocks[0].payload.correct_option_indices == [1]
+
+        # Q2: two "*" stars with no Type: MR declaration.
+        assert blocks[1].payload is None
+        assert blocks[1].issues == [
+            "Multiple correct answers marked with * for a question not declared Type: MR"
+        ]
+
+        # Q3: zero answer options.
+        assert blocks[2].payload is None
+        assert blocks[2].issues == ["At least two answer options are required"]
+
+        # Q4: no "*" star at all -- defaults to A, valid with a warning.
+        assert blocks[3].payload is not None
+        assert blocks[3].payload.correct_option_indices == [0]
+        assert blocks[3].warnings == ["No correct answer indicated; defaulted to A"]
+
+        # Q5-Q8: each declares an unsupported Type:.
+        for index, type_code in ((4, "MT"), (5, "F"), (6, "E"), (7, "ZZ")):
+            assert blocks[index].payload is None
+            assert blocks[index].issues == [f"Unsupported question type ({type_code})"]
+
+        # Q9: False listed before True -- MC, not TF -- correct B (True).
+        assert blocks[8].payload is not None
+        assert blocks[8].issues == []
+        assert blocks[8].payload.correct_option_indices == [1]
+
+        # Q10: "Which planet is closest to the sun?" has no leading number.
+        # It must become its own block (missing its number), never merged
+        # into Q9's options.
+        assert blocks[9].payload is None
+        assert blocks[9].issues == ["Missing question number"]
+
+        # Q11: Type: MR declared, no "*" star, and not covered by the
+        # Answers: list (which only has an entry for question 1) --
+        # defaults to A, valid with a warning.
+        assert blocks[10].payload is not None
+        assert blocks[10].payload.correct_option_indices == [0]
+        assert blocks[10].warnings == ["No correct answer indicated; defaulted to A"]
+
+        # A blank line inside the Answers: list ends it early (after "1. B"),
+        # so "2. A C" is never read -- reported as a file-level warning.
+        assert len(file_warnings) == 1
+        assert file_warnings[0].message == (
+            "Blank line in Answers: list; entries after this line were not read"
+        )

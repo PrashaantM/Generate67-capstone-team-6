@@ -1,7 +1,10 @@
 import csv
 import io
+from pathlib import Path
 
 from app.parsers.question_respondus_csv import parse_question_respondus_csv
+
+RESPONDUS_TEST_FIXTURES_DIR = Path(__file__).parent / "fixtures" / "respondus_test"
 
 """
 Tests for the Respondus CSV parser.
@@ -272,3 +275,50 @@ class TestParseQuestionRespondusCsvDifficulty:
         blocks, _ = parse_question_respondus_csv(content, {1: "hard"})
 
         assert [block.payload.difficulty for block in blocks] == ["hard", "medium"]
+
+
+class TestParseQuestionRespondusCsvSampleBankFixture:
+    def test_sample_respondus_csv_is_six_valid_two_unsupported(self):
+        # Columns: Type, Title/ID, Points, Question Wording, Correct
+        # Answer, Choice 1... Topic/Difficulty columns (not present here)
+        # are ignored regardless.
+        fixture_path = RESPONDUS_TEST_FIXTURES_DIR / "sample_respondus.csv"
+        blocks, file_errors = parse_question_respondus_csv(fixture_path.read_bytes(), {})
+
+        assert file_errors == []
+        assert len(blocks) == 8
+
+        valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
+        assert valid_indices == [0, 1, 2, 3, 4, 5]
+
+        # Record 1: MC, correct answer given by letter (B).
+        assert blocks[0].issues == []
+        assert blocks[0].payload.correct_option_indices == [1]
+
+        # Record 2: TF, correct answer "true".
+        assert blocks[1].issues == []
+        assert blocks[1].payload.correct_option_indices == [0]
+
+        # Record 3: MR, correct answer "b,c".
+        assert blocks[2].issues == []
+        assert blocks[2].payload.correct_option_indices == [1, 2]
+
+        # Record 4: MC, correct answer given by number (2).
+        assert blocks[3].issues == []
+        assert blocks[3].payload.correct_option_indices == [1]
+
+        # Record 5: TF, correct answer given by letter (B -> false).
+        assert blocks[4].issues == []
+        assert blocks[4].payload.correct_option_indices == [1]
+
+        # Record 6: MR, correct answer "a c" (space-separated).
+        assert blocks[5].issues == []
+        assert blocks[5].payload.correct_option_indices == [0, 2]
+
+        # Record 7: ES (essay) is not a supported type.
+        assert blocks[6].payload is None
+        assert blocks[6].issues == ["Unsupported question type (ES)"]
+
+        # Record 8: FB (fill in the blank) is not a supported type.
+        assert blocks[7].payload is None
+        assert blocks[7].issues == ["Unsupported question type (FB)"]
