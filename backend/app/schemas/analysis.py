@@ -55,7 +55,6 @@ class QuestionPerformanceStat(BaseModel):
     question_number: int
     response_count: int
     correct_count: int
-    correct_rate: float = Field(..., ge=0, le=1)
     difficulty: float = Field(..., ge=0, le=1)
     point_biserial: float = Field(..., ge=-1, le=1)
     discrimination_index: float = Field(..., ge=-1, le=1)
