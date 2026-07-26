@@ -1306,9 +1306,8 @@ class TestResultUpload:
 
         saved_response = pool.response_inserts[0]
         assert saved_response[1] == 101
-        assert saved_response[2] is None
-        assert saved_response[3] is True
-        assert saved_response[4] == 2.0
+        assert saved_response[2] is True
+        assert saved_response[3] == 2.0
 
         assert pool.selected_option_inserts == [
             (1, 1001),
@@ -1460,9 +1459,8 @@ class TestResultUpload:
         assert response.status_code == 200
 
         saved_response = pool.response_inserts[0]
-        assert saved_response[2] == 1001
-        assert saved_response[3] is False
-        assert saved_response[4] == 0.0
+        assert saved_response[2] is False
+        assert saved_response[3] == 0.0
         assert pool.result_updates == [(0.0, 0.0, 1)]
 
     def test_upload_results_applies_partial_credit_grading(self):
@@ -1511,9 +1509,8 @@ class TestResultUpload:
         assert response.status_code == 200
 
         saved_response = pool.response_inserts[0]
-        assert saved_response[2] == 1001
-        assert saved_response[3] is False
-        assert saved_response[4] == 1.0
+        assert saved_response[2] is False
+        assert saved_response[3] == 1.0
         assert pool.result_updates == [(1.0, 50.0, 1)]
 
     def test_upload_results_partial_credit_penalizes_incorrect_selections(self):
