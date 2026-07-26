@@ -6,7 +6,12 @@ from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.services.bank_access import can_view_bank, get_bank_permission
+from app.services.bank_access import (
+    can_copy_bank,
+    can_edit_bank,
+    can_manage_bank_shares,
+    can_view_bank,
+)
 from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
@@ -263,7 +268,13 @@ async def get_question_bank(
     if not row or not await can_view_bank(db, bank_id, user_id, course_id=row["course_id"]):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    return dict(row)
+    course_id = row["course_id"]
+    return {
+        **dict(row),
+        "can_edit": await can_edit_bank(db, bank_id, user_id, course_id),
+        "can_copy": await can_copy_bank(db, bank_id, user_id, course_id),
+        "can_manage_shares": await can_manage_bank_shares(db, bank_id, user_id),
+    }
 
 
 def _build_copy_name(base_name: str, suffix: int) -> str:
@@ -327,8 +338,7 @@ async def duplicate_question_bank(
     if not source_bank:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    permission = await get_bank_permission(db, bank_id, user_id)
-    if permission not in ("copy", "edit", "manage"):
+    if not await can_copy_bank(db, bank_id, user_id, source_bank["course_id"]):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     target_course = await verify_course_owner(
