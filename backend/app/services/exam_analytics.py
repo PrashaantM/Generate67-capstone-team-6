@@ -45,6 +45,14 @@ def calculate_standard_deviation(values: list[float]) -> float:
 
 
 def build_score_distribution(percentages: list[float]) -> list[dict]:
+    invalid_percentages = [
+        value
+        for value in percentages
+        if value < 0 or value > 100
+    ]
+    if invalid_percentages:
+        raise ValueError("Percentages must be between 0 and 100.")
+
     buckets = []
 
     for index, (label, lower, upper) in enumerate(
@@ -161,6 +169,9 @@ def calculate_discrimination_index(
     _validate_item_values(correctness_values, total_scores)
 
     if len(correctness_values) < 2:
+        return 0.0
+
+    if max(total_scores) == min(total_scores):
         return 0.0
 
     ranked_results = sorted(
