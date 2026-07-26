@@ -27,6 +27,7 @@ from app.schemas.questions import (
     QuestionUpdate,
 )
 from app.services.audit_log import write_audit_log
+from app.services.bank_access import can_view_bank
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -350,17 +351,11 @@ async def list_questions(
     instructor_id = int(current_user["sub"])
 
     bank = await db.fetchrow(
-        """
-        SELECT bank_id
-        FROM question_bank
-        WHERE bank_id = $1
-          AND user_can_access_course(course_id, $2)
-        """,
+        "SELECT bank_id FROM question_bank WHERE bank_id = $1",
         bank_id,
-        instructor_id,
     )
 
-    if not bank:
+    if not bank or not await can_view_bank(db, bank_id, instructor_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question bank not found",
