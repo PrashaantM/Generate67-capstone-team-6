@@ -65,6 +65,7 @@ class FakeQuestionDB:
                 "bank_id": args[0],
                 "bank_status": "active",
                 "course_status": "archived" if self.course_archived else "active",
+                "course_id": 1,
             }
 
         if "INSERT INTO question" in query:
@@ -87,6 +88,11 @@ class FakeQuestionDB:
             self.created_options.append(option_row)
             return option_row
 
+        return None
+
+    async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return True
         return None
 
     async def execute(self, query, *args):
@@ -118,6 +124,7 @@ class FakeQuestionEditDB:
             "learning_outcome": "Basic addition",
             "status": "active",
             "course_status": "archived" if course_archived else "active",
+            "course_id": 1,
         }
         self.options = [
             {
@@ -160,6 +167,8 @@ class FakeQuestionEditDB:
         return None
 
     async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return True
         if "FROM exam_question" in query:
             return self.question_used
         return None
@@ -244,10 +253,16 @@ class FakeQuestionListDB:
                 return None
             return {
                 "bank_id": args[0],
+                "course_id": 1,
                 "bank_status": "active",
                 "course_status": "active",
             }
 
+        return None
+
+    async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return True
         return None
 
     async def fetch(self, query, *args):
