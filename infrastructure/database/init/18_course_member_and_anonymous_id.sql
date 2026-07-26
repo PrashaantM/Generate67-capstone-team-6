@@ -44,28 +44,8 @@ AS $$
   );
 $$;
 
--- Second seed instructor so course-collaboration flows have someone to add
--- as a co-instructor in local/dev environments. Same shared dev password
--- hash as the other seed accounts (see 02_seed.sql for the plaintext value
--- and regeneration command).
-INSERT INTO "user" (
-    first_name,
-    last_name,
-    email,
-    password_hash,
-    role,
-    is_active
-)
-VALUES
-    (
-        'Instructor',
-        'Two',
-        'instructor2@example.com',
-        '$2b$12$E3qTNgEc6573zrElc91LR.OHW.hMTSsEO3twgfeI9rOqkRSoo5Zmy',
-        'instructor',
-        TRUE
-    )
-ON CONFLICT (email) DO NOTHING;
+-- Demo instructors (including a second instructor for UR2.20 collab demos)
+-- live in 02_seed.sql only — not in feature DDL scripts.
 
 -- Nullable first so the backfill below can populate existing rows before any
 -- NOT NULL / uniqueness constraint is added.

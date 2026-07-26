@@ -33,24 +33,7 @@ AS $$
   );
 $$;
 
-INSERT INTO "user" (
-    first_name,
-    last_name,
-    email,
-    password_hash,
-    role,
-    is_active
-)
-VALUES
-    (
-        'Instructor',
-        'Two',
-        'instructor2@example.com',
-        '$2b$12$E3qTNgEc6573zrElc91LR.OHW.hMTSsEO3twgfeI9rOqkRSoo5Zmy',
-        'instructor',
-        TRUE
-    )
-ON CONFLICT (email) DO NOTHING;
+-- Demo instructors belong in init/02_seed.sql only — never in migrations.
 
 ALTER TABLE student ADD COLUMN IF NOT EXISTS anonymous_id VARCHAR(32);
 
