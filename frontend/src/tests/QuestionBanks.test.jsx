@@ -269,7 +269,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this question bank' }))
     const nameInput = screen.getByDisplayValue('Midterm Bank')
     fireEvent.change(nameInput, { target: { value: 'Renamed Bank' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -292,7 +292,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this question bank' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Update failed')).toBeInTheDocument()
@@ -306,7 +306,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this question bank' }))
     const nameInput = screen.getByDisplayValue('Midterm Bank')
     fireEvent.change(nameInput, { target: { value: 'Final Bank' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))

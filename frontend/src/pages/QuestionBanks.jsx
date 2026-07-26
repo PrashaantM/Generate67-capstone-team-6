@@ -15,6 +15,7 @@ import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import StatusBadge from '../components/common/StatusBadge'
 import Modal from '../components/common/Modal'
+import IconButton from '../components/common/IconButton'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import useDragReorder from '../hooks/useDragReorder'
@@ -505,7 +506,15 @@ export default function QuestionBanks() {
               </form>
             ) : (
               <>
-                <div className={styles.cardTitle}>{bank.bank_name}</div>
+                <div className={styles.cardTitleRow}>
+                  <div className={styles.cardTitle}>{bank.bank_name}</div>
+                  <IconButton
+                    icon="edit"
+                    label="Edit this question bank"
+                    onClick={e => handleEdit(e, bank)}
+                    disabled={busyBankId === bank.bank_id}
+                  />
+                </div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
                 {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
                 {bank.topics?.length > 0 && (
@@ -555,7 +564,6 @@ export default function QuestionBanks() {
                 <div className={styles.cardFooter}>
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleEdit(e, bank)}>Edit</button>
                     {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
                       <button
                         className={styles.secondary}
