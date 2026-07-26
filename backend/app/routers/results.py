@@ -930,29 +930,21 @@ async def upload_exam_results(
                             ]
                             for label in selected_labels
                         ]
-                        legacy_selected_option_id = (
-                            selected_option_ids[0]
-                            if len(selected_option_ids) == 1
-                            else None
-                        )
-
                         response = await db.fetchrow(
                             """
                             INSERT INTO student_question_response (
                                 student_exam_result_id,
                                 variant_question_id,
-                                selected_variant_answer_option_id,
                                 is_correct,
                                 marks_awarded
                             )
-                            VALUES ($1, $2, $3, $4, $5)
+                            VALUES ($1, $2, $3, $4)
                             RETURNING student_question_response_id
                             """,
                             result["student_exam_result_id"],
                             question_answers[0][
                                 "variant_question_id"
                             ],
-                            legacy_selected_option_id,
                             is_correct,
                             marks_awarded,
                         )
