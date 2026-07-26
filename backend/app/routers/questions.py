@@ -557,7 +557,13 @@ async def update_question(
             require_mutable=True,
         )
 
-        if question_row["status"] == "archived":
+        is_unarchive = (
+            question_row["status"] == "archived"
+            and updates == {"status": "active"}
+            and not replace_options
+        )
+
+        if question_row["status"] == "archived" and not is_unarchive:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Archived questions cannot be modified",
@@ -653,6 +659,17 @@ async def update_question(
         updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
     ):
         await _recalculate_bank_stats(db, bank_id)
+
+    if is_unarchive:
+        await write_audit_log(
+            db,
+            action="question.unarchive",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question",
+            target_id=question_id,
+            target_label=f"bank:{bank_id}",
+        )
 
     tags = await _get_question_tags(db, question_id)
 
