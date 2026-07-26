@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
   archiveQuestion,
@@ -8,8 +8,9 @@ import {
   importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
-import { fetchQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings } from '../api/courses'
+import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionTags from '../components/questions/QuestionTags'
 import { useSetPageMeta } from '../components/Layout'
@@ -71,6 +72,8 @@ function toFormValues (question) {
 
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth() || {}
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
   const highlightQuestionId = searchParams.get('question')
@@ -94,10 +97,18 @@ export default function QuestionBankDetailPage () {
   const [importErrors, setImportErrors] = useState([])
   const [statusFilter, setStatusFilter] = useState('active')
   const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [copyCourses, setCopyCourses] = useState([])
+  const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
+  const [copyName, setCopyName] = useState('')
+  const [copying, setCopying] = useState(false)
+  const [copyError, setCopyError] = useState('')
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
   const bankArchived = bank?.status === 'archived'
+  const isBankOwner =
+    bank != null && user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id)
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -243,6 +254,51 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+    }
+  }
+
+  function openCopyModal () {
+    setCopyError('')
+    setCopyName('')
+    setCopyTargetCourseId('')
+    setCopyOpen(true)
+    fetchCourses()
+      .then((res) => {
+        const ownedOtherCourses = res.data.filter(
+          (course) =>
+            user?.user_id != null &&
+            Number(course.created_by_user_id) === Number(user.user_id) &&
+            course.status !== 'archived' &&
+            String(course.course_id) !== String(bank?.course_id)
+        )
+        setCopyCourses(ownedOtherCourses)
+      })
+      .catch(() => setCopyCourses([]))
+  }
+
+  function closeCopyModal () {
+    if (copying) return
+    setCopyOpen(false)
+  }
+
+  async function handleCopySubmit (event) {
+    event.preventDefault()
+    if (!copyTargetCourseId || copying) return
+
+    setCopying(true)
+    setCopyError('')
+
+    try {
+      const response = await duplicateQuestionBank(bankId, {
+        targetCourseId: Number(copyTargetCourseId),
+        newName: copyName,
+      })
+      setCopyOpen(false)
+      navigate(`/banks/${response.data.bank_id}`)
+    } catch (requestError) {
+      setCopyError(getErrorMessage(requestError))
+    } finally {
+      setCopying(false)
     }
   }
 
@@ -429,6 +485,16 @@ export default function QuestionBankDetailPage () {
             >
               Export
             </button>
+            {isBankOwner && (
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={openCopyModal}
+                disabled={!validBankId}
+              >
+                Copy to Another Course
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -438,6 +504,66 @@ export default function QuestionBankDetailPage () {
         onClose={() => setExportModalOpen(false)}
         bankIds={[bankId]}
       />
+
+      <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
+        <form onSubmit={handleCopySubmit}>
+          <p className={styles.importHint}>
+            Deep-copies every question, answer option, and tag from{' '}
+            <strong>{bankName}</strong> into a new bank in the course you choose.
+          </p>
+
+          <label htmlFor="copy-target-course">Target course</label>
+          <select
+            id="copy-target-course"
+            value={copyTargetCourseId}
+            onChange={(event) => setCopyTargetCourseId(event.target.value)}
+            required
+          >
+            <option value="">Select a course...</option>
+            {copyCourses.map((course) => (
+              <option key={course.course_id} value={course.course_id}>
+                {course.course_code} — {course.course_name}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="copy-bank-name">
+            New bank name (optional — defaults to "Copy of {bankName}")
+          </label>
+          <input
+            id="copy-bank-name"
+            type="text"
+            value={copyName}
+            onChange={(event) => setCopyName(event.target.value)}
+            placeholder={`Copy of ${bankName}`}
+          />
+
+          {copyCourses.length === 0 && (
+            <p className={styles.message}>
+              You don't own any other active courses to copy this bank into.
+            </p>
+          )}
+
+          {copyError && (
+            <p className={styles.error} role="alert">
+              {copyError}
+            </p>
+          )}
+
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.primary}
+              disabled={copying || !copyTargetCourseId}
+            >
+              {copying ? 'Copying...' : 'Copy'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {!formOpen && (
         <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
