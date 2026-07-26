@@ -20,33 +20,6 @@ export async function getExamSummary(examId, variantId = null) {
   return response.data;
 }
 
-export async function getCoursePerformance(courseId, filters = {}) {
-  const params = {};
-
-  if (filters.section) {
-    params.section = filters.section;
-  }
-
-  if (filters.term) {
-    params.term = filters.term;
-  }
-
-  if (filters.year !== null && filters.year !== undefined && filters.year !== "") {
-    params.year = Number(filters.year);
-  }
-
-  if (filters.examTitle) {
-    params.exam_title = filters.examTitle;
-  }
-
-  const response = await api.get(
-    `/analysis/courses/${courseId}/performance`,
-    { params }
-  );
-
-  return response.data;
-}
-
 export async function getCoursePerformance(
   courseId,
   { section = "", term = "", year = "" } = {}
@@ -65,9 +38,14 @@ export async function getCoursePerformance(
     params.year = Number(year)
   }
 
+  const config =
+    Object.keys(params).length > 0
+      ? { params }
+      : undefined
+
   const response = await api.get(
     `/analysis/courses/${courseId}/performance`,
-    Object.keys(params).length > 0 ? { params } : undefined
+    config
   )
 
   return response.data
