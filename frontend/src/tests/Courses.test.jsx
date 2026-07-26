@@ -62,6 +62,7 @@ vi.mock('../api/client', async (importOriginal) => {
 const courses = [
   {
     course_id: 1,
+    created_by_user_id: 1,
     course_code: 'COSC499',
     course_name: 'Capstone Project',
     course_description: 'ExamForge course',
@@ -69,6 +70,7 @@ const courses = [
   },
   {
     course_id: 2,
+    created_by_user_id: 1,
     course_code: 'COSC310',
     course_name: 'Software Engineering',
     course_description: null,

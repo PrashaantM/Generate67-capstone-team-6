@@ -523,7 +523,7 @@ export default function CourseDetail() {
             </div>
           )}
 
-          {!isCourseArchived && (
+          {!isCourseArchived && isCourseOwner && (
             <PlusIconButton label="Add New Offering" onClick={openCreateOfferingModal} />
           )}
         </div>

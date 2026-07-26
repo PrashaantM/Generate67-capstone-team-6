@@ -285,6 +285,18 @@ describe('CourseDetail duplicate action buttons', () => {
     expect(screen.getAllByRole('button', { name: 'Add New Offering' })).toHaveLength(1)
   })
 
+  it('hides Add New Offering for co-instructors who do not own the course', async () => {
+    fetchCourse.mockResolvedValue({
+      data: { ...COURSE, created_by_user_id: 99 },
+    })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await screen.findByRole('heading', { name: 'Capstone Project' })
+    expect(screen.queryByRole('button', { name: 'Add New Offering' })).not.toBeInTheDocument()
+  })
+
   it('does not duplicate the plus-icon action with a second empty-state button', async () => {
     fetchCourse.mockResolvedValue({ data: COURSE })
     fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
