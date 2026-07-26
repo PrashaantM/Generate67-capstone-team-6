@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -454,6 +455,29 @@ describe('QuestionBankDetailPage', () => {
     expect(options).not.toContain('CS101 — Own current course')
     expect(options).not.toContain('CS303 — Archived course')
     expect(options).not.toContain('CS404 — Someone else\'s course')
+  })
+
+  it('accepts multi-character input in the new bank name field without losing focus', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    // Regression test: Modal used to re-run its focus effect whenever the
+    // consumer's onClose reference changed, which happened on every
+    // keystroke here and yanked focus back to the dialog after each
+    // character. Typing key-by-key (unlike fireEvent.change, which sets
+    // the whole value in one shot) is what actually exercises that bug.
+    const nameInput = screen.getByLabelText(/New bank name/)
+    await user.type(nameInput, 'My Copy')
+
+    expect(nameInput).toHaveValue('My Copy')
   })
 
   it('does not show the Copy action when the current user does not own the bank', async () => {
