@@ -1,9 +1,12 @@
 .page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
   padding: 2rem;
 }
 
 .header {
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.25rem;
 }
 
 .breadcrumb {
@@ -41,31 +44,115 @@
 }
 
 .header p {
-  margin-top: 0.4rem;
+  max-width: 760px;
+  margin: 0.4rem 0 0;
   color: var(--text-2);
 }
 
-.summaryGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+.loading,
+.error {
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
-.summaryCard {
+.error {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.filterCard {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.25rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.filterCard h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.filterCard p {
+  max-width: 620px;
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.filterControl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 240px;
+}
+
+.filterControl label {
+  color: var(--text-2);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.filterControl select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.65rem 0.75rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+
+.filterControl select:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.filterControl select:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.filterStatus {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.summaryGrid,
+.similarityGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.similarityGrid {
   padding: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.summaryCard {
+  min-width: 0;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
 
 .summaryCard span {
   display: block;
+  margin-bottom: 0.6rem;
   color: var(--text-2);
   font-size: 0.85rem;
   font-weight: 700;
-  margin-bottom: 0.6rem;
 }
 
 .summaryCard strong {
@@ -73,6 +160,7 @@
   color: var(--text);
   font-size: 1.8rem;
   line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
 .tableCard {
@@ -83,15 +171,36 @@
   overflow: hidden;
 }
 
-.tableCard h2 {
-  margin: 0;
+.sectionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--border);
+}
+
+.sectionHeader h2 {
+  margin: 0;
   font-size: 1.1rem;
+}
+
+.sectionHeader p {
+  max-width: 760px;
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.tableWrapper {
+  width: 100%;
+  overflow-x: auto;
 }
 
 .table {
   width: 100%;
+  min-width: 720px;
   border-collapse: collapse;
 }
 
@@ -109,46 +218,64 @@
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: var(--surface-2);
 }
 
 .table td:first-child {
-  font-weight: 700;
   color: var(--text);
+  font-weight: 700;
 }
 
 .variantList {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 0.45rem;
 }
 
 .variantList span {
   display: inline-block;
-  width: fit-content;
+  max-width: 100%;
   padding: 0.4rem 0.65rem;
   border-radius: 999px;
   background: var(--primary-light);
   color: var(--primary-h);
   font-size: 0.85rem;
   font-weight: 600;
-}
-
-.error {
-  color: var(--red);
-  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .empty {
+  padding: 1.5rem;
+  color: var(--text-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 1.25rem;
-  color: var(--text-2);
-  margin-bottom: 1.5rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.empty h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.1rem;
+}
+
+.empty p {
+  margin: 0.5rem 0 0;
+  line-height: 1.5;
 }
 
 .sectionEmpty {
-  padding: 1rem 1.25rem;
+  margin: 0;
+  padding: 1.25rem;
   color: var(--text-2);
 }
 
@@ -161,20 +288,24 @@
 
 .distributionRow {
   display: grid;
-  grid-template-columns: 72px 1fr 32px;
+  grid-template-columns: 84px minmax(120px, 1fr) 40px;
   gap: 0.75rem;
   align-items: center;
 }
 
 .distributionLabel,
 .distributionCount {
+  color: var(--text-2);
   font-size: 0.85rem;
   font-weight: 700;
-  color: var(--text-2);
+}
+
+.distributionCount {
+  text-align: right;
 }
 
 .distributionTrack {
-  height: 12px;
+  height: 14px;
   border-radius: 999px;
   background: var(--primary-light);
   overflow: hidden;
@@ -182,19 +313,149 @@
 
 .distributionBar {
   height: 100%;
+  min-width: 0;
   border-radius: 999px;
   background: var(--primary);
-  min-width: 0;
+  transition: width 180ms ease;
 }
 
 @media (max-width: 1000px) {
-  .summaryGrid {
+  .summaryGrid,
+  .similarityGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filterCard {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .filterControl {
+    min-width: 0;
+    max-width: 360px;
   }
 }
 
 @media (max-width: 640px) {
-  .summaryGrid {
+  .page {
+    padding: 1rem;
+  }
+
+  .summaryGrid,
+  .similarityGrid {
     grid-template-columns: 1fr;
+  }
+
+  .summaryCard strong {
+    font-size: 1.5rem;
+  }
+
+  .distributionRow {
+    grid-template-columns: 72px minmax(80px, 1fr) 32px;
+  }
+
+  .sectionHeader,
+  .table th,
+  .table td {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+.metricBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.scatterContainer {
+  padding: 1.25rem;
+}
+
+.scatterPlot {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+  overflow: visible;
+}
+
+.scatterGridLine {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.scatterAxis {
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+
+.scatterReferenceLine {
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.scatterTickLabel {
+  fill: var(--text-2);
+  font-size: 12px;
+}
+
+.scatterAxisLabel {
+  fill: var(--text-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.scatterPoint {
+  fill: var(--primary);
+  stroke: var(--surface);
+  stroke-width: 2;
+  cursor: pointer;
+  transition:
+    r 120ms ease,
+    opacity 120ms ease;
+}
+
+.scatterPointGroup:hover .scatterPoint,
+.scatterPointGroup:focus .scatterPoint {
+  r: 10px;
+}
+
+.scatterPointGroup:focus {
+  outline: none;
+}
+
+.scatterPointLabel {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.scatterLegend {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .scatterContainer {
+    overflow-x: auto;
   }
 }
