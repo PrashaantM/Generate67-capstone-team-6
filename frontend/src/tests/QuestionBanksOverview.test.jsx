@@ -15,12 +15,15 @@ import {
   removeBankFromOffering,
   createQuestionBank,
   importQuestionBank,
+  fetchSharedWithMe,
+  duplicateQuestionBank,
 } from '../api/question_bank'
 import {
   fetchQuestions,
   downloadQuestionBankExport,
   downloadQuestionBankExportBulk,
 } from '../api/client'
+import { useAuth } from '../context/AuthContext'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
@@ -35,6 +38,12 @@ vi.mock('../api/question_bank', () => ({
   removeBankFromOffering: vi.fn(),
   createQuestionBank: vi.fn(),
   importQuestionBank: vi.fn(),
+  fetchSharedWithMe: vi.fn(),
+  duplicateQuestionBank: vi.fn(),
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(),
 }))
 
 vi.mock('../api/client', async () => {
@@ -106,6 +115,9 @@ beforeEach(() => {
   })
   downloadQuestionBankExport.mockResolvedValue()
   downloadQuestionBankExportBulk.mockResolvedValue()
+  fetchSharedWithMe.mockResolvedValue({ data: [] })
+  duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 999 } })
+  useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
 
 describe('QuestionBanksOverview', () => {
@@ -598,5 +610,111 @@ describe('QuestionBanksOverview export', () => {
         { format: 'aiken', status: 'active', extension: 'txt' }
       )
     })
+  })
+})
+
+describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
+  const VIEW_BANK = {
+    bank_id: 501,
+    bank_name: 'View Only Bank',
+    description: 'A shared bank',
+    difficulty: 'easy',
+    status: 'active',
+    question_count: 3,
+    permission: 'view',
+  }
+
+  const COPY_BANK = {
+    bank_id: 502,
+    bank_name: 'Copyable Bank',
+    difficulty: 'hard',
+    status: 'archived',
+    question_count: 5,
+    permission: 'copy',
+  }
+
+  it('defaults to the "My Question Banks" tab', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(screen.getByRole('tab', { name: 'My Question Banks' })).toHaveAttribute('aria-selected', 'true')
+    expect(fetchSharedWithMe).not.toHaveBeenCalled()
+  })
+
+  it('lazily loads and lists shared banks with their permission badge when switching tabs', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+
+    expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
+    expect(screen.getByText('View only')).toBeInTheDocument()
+    expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
+    expect(screen.getByText('Copy')).toBeInTheDocument()
+    expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows an empty state when nothing has been shared', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+
+    expect(await screen.findByText('Nothing shared with you yet')).toBeInTheDocument()
+  })
+
+  it('filters shared banks by status and difficulty', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('View Only Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+    expect(screen.queryByText('View Only Bank')).not.toBeInTheDocument()
+    expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'easy' } })
+    expect(screen.getByText('View Only Bank')).toBeInTheDocument()
+    expect(screen.queryByText('Copyable Bank')).not.toBeInTheDocument()
+  })
+
+  it('only shows "Copy to My Course" for copy/edit/manage permission, not view', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('View Only Bank')
+
+    expect(screen.getAllByRole('button', { name: 'Copy to My Course' })).toHaveLength(1)
+  })
+
+  it('copies a shared bank into a course the user owns', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [COPY_BANK] })
+    fetchCourses.mockResolvedValue({ data: COURSES.map((c) => ({ ...c, created_by_user_id: 1 })) })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('Copyable Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to My Course' }))
+
+    const courseSelect = await screen.findByLabelText('Target course')
+    fireEvent.change(courseSelect, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith(502, {
+        targetCourseId: 1,
+        targetOfferingId: null,
+        newName: '',
+      })
+    )
   })
 })
