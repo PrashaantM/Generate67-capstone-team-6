@@ -146,6 +146,29 @@ class TestExtractRtfText:
         assert blocks[0].payload is not None
         assert blocks[0].payload.question_text == "What is 2+2?"
 
+    def test_decodes_u_unicode_escapes_via_striprtf(self):
+        # The backend uses the striprtf library (unlike the frontend's own
+        # minimal approximation in rtfText.js) -- this documents that it
+        # already handles \\u correctly, converting the escape to its
+        # actual character and skipping the \\ucN-controlled substitute.
+        rtf = r"{\rtf1\ansi\deff0 \uc1\u8216?left quote\uc1\u8217?}"
+        text = extract_rtf_text(rtf.encode("utf-8"))
+
+        assert text == "‘left quote’"
+
+    def test_strips_embedded_pict_data_without_leaking_it_into_the_text(self):
+        rtf = (
+            r"{\rtf1\ansi\deff0 "
+            r"Before image "
+            r"{\pict\wmetafile8\picw100\pich100 89504e470d0a} "
+            r"After image}"
+        )
+        text = extract_rtf_text(rtf.encode("utf-8"))
+
+        assert "89504e470d0a" not in text
+        assert "Before image" in text
+        assert "After image" in text
+
 
 class TestRenumberBlocksByPosition:
     def test_replaces_row_with_1_based_position(self):
