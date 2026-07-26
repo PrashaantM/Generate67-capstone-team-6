@@ -28,7 +28,6 @@ const INSTRUCTOR_LINKS = [
   { label: 'Courses', to: '/courses', icon: 'M2 6l8-4 8 4v8l-8 4-8-4V6z' },
   { label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
   { label: 'Question Banks', to: '/question-banks', icon: 'M4 4h12v12H4zM7 8h6M7 11h6M7 14h3' },
-  { label: 'Shared With Me', to: '/shared-question-banks', icon: 'M15 8a3 3 0 100-6 3 3 0 000 6zM5 13a3 3 0 100-6 3 3 0 000 6zm10 5a3 3 0 100-6 3 3 0 000 6zM7.5 8.5l5-2m-5 5l5 2' },
   { label: 'Exports', to: '/exports', icon: 'M10 3v9m0 0l-3-3m3 3l3-3M4 15v1a2 2 0 002 2h8a2 2 0 002-2v-1' },
 ]
 
@@ -43,7 +42,6 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/courses': 'Courses',
   '/question-banks': 'Question Banks',
-  '/shared-question-banks': 'Shared With Me',
   '/exams': 'Exam Management',
   '/exports': 'Exports',
   '/results/upload': 'Results Upload',

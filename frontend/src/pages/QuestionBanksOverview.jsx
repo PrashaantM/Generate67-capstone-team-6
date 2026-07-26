@@ -7,14 +7,23 @@ import {
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
+  fetchSharedWithMe,
+  duplicateQuestionBank,
 } from '../api/question_bank'
 import { getBackendErrorMessage } from '../api/client'
+import { useAuth } from '../context/AuthContext'
 import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
+import Modal from '../components/common/Modal'
+import FormField from '../components/common/FormField'
+import EmptyState from '../components/common/EmptyState'
+import { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
+
+const CAN_COPY_PERMISSIONS = new Set(['copy', 'edit', 'manage'])
 
 const COLLAPSED_VISIBLE_COUNT = 4
 
@@ -141,6 +150,36 @@ function BankCard({
   )
 }
 
+// UR2.27: a bank another instructor shared with the caller. Lives outside
+// any course the caller belongs to, so it renders with its permission
+// level instead of assign/archive controls.
+function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
+  return (
+    <div className={styles.bankCard} onClick={() => navigate(`/banks/${bank.bank_id}`)}>
+      <div className={styles.cardTitle}>{bank.bank_name}</div>
+      {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+      {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+      <div className={styles.cardMeta}>
+        {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+      </div>
+      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
+        <span className={styles.permissionBadge}>{PERMISSION_LABELS[bank.permission]}</span>
+        <div className={styles.cardFooterActions}>
+          {CAN_COPY_PERMISSIONS.has(bank.permission) && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={(e) => { e.stopPropagation(); onOpenCopyModal(bank) }}
+            >
+              Copy to My Course
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function CourseBankRow({
   course,
   banks,
@@ -217,6 +256,111 @@ function CourseBankRow({
 
 export default function QuestionBanksOverview() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const [activeTab, setActiveTab] = useState('mine')
+
+  // --- UR2.27: "Shared with me" tab ---
+  const [sharedBanks, setSharedBanks] = useState([])
+  const [sharedLoaded, setSharedLoaded] = useState(false)
+  const [sharedLoading, setSharedLoading] = useState(false)
+  const [sharedError, setSharedError] = useState('')
+  const [sharedStatusFilter, setSharedStatusFilter] = useState('all')
+  const [sharedDifficultyFilter, setSharedDifficultyFilter] = useState('all')
+
+  const [copyBank, setCopyBank] = useState(null)
+  const [copyCourses, setCopyCourses] = useState([])
+  const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
+  const [copyOfferings, setCopyOfferings] = useState([])
+  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
+  const [copyName, setCopyName] = useState('')
+  const [copying, setCopying] = useState(false)
+  const [copyError, setCopyError] = useState('')
+
+  const loadSharedBanks = useCallback(() => {
+    setSharedLoading(true)
+    setSharedError('')
+    fetchSharedWithMe()
+      .then((res) => setSharedBanks(res.data || []))
+      .catch((err) => setSharedError(getBackendErrorMessage(err, 'Failed to load shared question banks.')))
+      .finally(() => {
+        setSharedLoading(false)
+        setSharedLoaded(true)
+      })
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'shared' && !sharedLoaded) {
+      loadSharedBanks()
+    }
+  }, [activeTab, sharedLoaded, loadSharedBanks])
+
+  function openCopyModal(bank) {
+    setCopyBank(bank)
+    setCopyError('')
+    setCopyName('')
+    setCopyTargetCourseId('')
+    setCopyTargetOfferingId('')
+    setCopyOfferings([])
+    fetchCourses()
+      .then((res) => {
+        const ownedCourses = res.data.filter(
+          (course) =>
+            user?.user_id != null &&
+            Number(course.created_by_user_id) === Number(user.user_id) &&
+            course.status !== 'archived'
+        )
+        setCopyCourses(ownedCourses)
+      })
+      .catch(() => setCopyCourses([]))
+  }
+
+  function closeCopyModal() {
+    if (copying) return
+    setCopyBank(null)
+  }
+
+  function handleCopyTargetCourseChange(targetCourseId) {
+    setCopyTargetCourseId(targetCourseId)
+    setCopyTargetOfferingId('')
+
+    if (!targetCourseId) {
+      setCopyOfferings([])
+      return
+    }
+
+    fetchCourseOfferings(targetCourseId)
+      .then((res) => setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived')))
+      .catch(() => setCopyOfferings([]))
+  }
+
+  async function handleCopySubmit(event) {
+    event.preventDefault()
+    if (!copyBank || !copyTargetCourseId || copying) return
+
+    setCopying(true)
+    setCopyError('')
+
+    try {
+      const response = await duplicateQuestionBank(copyBank.bank_id, {
+        targetCourseId: Number(copyTargetCourseId),
+        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
+        newName: copyName,
+      })
+      setCopyBank(null)
+      navigate(`/banks/${response.data.bank_id}`)
+    } catch (requestError) {
+      setCopyError(getBackendErrorMessage(requestError, 'Failed to copy question bank.'))
+    } finally {
+      setCopying(false)
+    }
+  }
+
+  const filteredSharedBanks = sharedBanks.filter((bank) => {
+    if (sharedStatusFilter !== 'all' && bank.status !== sharedStatusFilter) return false
+    if (sharedDifficultyFilter !== 'all' && bank.difficulty !== sharedDifficultyFilter) return false
+    return true
+  })
+
   const [courseGroups, setCourseGroups] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -475,17 +619,156 @@ export default function QuestionBanksOverview() {
             need, drag a card's handle to reorder it, and click a bank to manage its questions.
           </p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={() => setShowCreateForm(prev => !prev)}
-          >
-            + New Question Bank
-          </button>
-        </div>
+        {activeTab === 'mine' && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => setShowCreateForm(prev => !prev)}
+            >
+              + New Question Bank
+            </button>
+          </div>
+        )}
       </div>
 
+      <div className={styles.pageTabs} role="tablist" aria-label="Question bank scope">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'mine'}
+          className={activeTab === 'mine' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          onClick={() => setActiveTab('mine')}
+        >
+          My Question Banks
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'shared'}
+          className={activeTab === 'shared' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          onClick={() => setActiveTab('shared')}
+        >
+          Shared With Me
+        </button>
+      </div>
+
+      {activeTab === 'shared' ? (
+        <>
+          {sharedError && (
+            <p className={styles.error} role="alert">{sharedError}</p>
+          )}
+
+          <div className={styles.filters}>
+            {['all', 'active', 'archived'].map((f) => (
+              <button
+                key={f}
+                className={`${styles.filterBtn} ${sharedStatusFilter === f ? styles.active : ''}`}
+                onClick={() => setSharedStatusFilter(f)}
+              >
+                {f.charAt(0).toUpperCase() + f.slice(1)}
+              </button>
+            ))}
+          </div>
+
+          <div className={styles.filters}>
+            <select
+              aria-label="Difficulty"
+              className={styles.filterBtn}
+              value={sharedDifficultyFilter}
+              onChange={(e) => setSharedDifficultyFilter(e.target.value)}
+            >
+              <option value="all">All difficulties</option>
+              {['easy', 'medium', 'hard'].map((d) => (
+                <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
+              ))}
+            </select>
+          </div>
+
+          {sharedLoading ? (
+            <p className={styles.empty}>Loading shared question banks...</p>
+          ) : filteredSharedBanks.length === 0 ? (
+            <EmptyState
+              title={sharedBanks.length === 0 ? 'Nothing shared with you yet' : 'No question banks match these filters'}
+              description={
+                sharedBanks.length === 0
+                  ? 'When another instructor shares a question bank with you, it will show up here.'
+                  : undefined
+              }
+            />
+          ) : (
+            <div className={styles.grid}>
+              {filteredSharedBanks.map((bank) => (
+                <SharedBankCard
+                  key={bank.bank_id}
+                  bank={bank}
+                  navigate={navigate}
+                  onOpenCopyModal={openCopyModal}
+                />
+              ))}
+            </div>
+          )}
+
+          <Modal open={copyBank != null} onClose={closeCopyModal} title="Copy Question Bank">
+            <form onSubmit={handleCopySubmit}>
+              <p className={styles.description}>
+                Copy <strong>{copyBank?.bank_name}</strong> into a new bank in a course you own.
+              </p>
+
+              {copyError && <p className={styles.error} role="alert">{copyError}</p>}
+
+              <FormField label="Target course">
+                <select
+                  value={copyTargetCourseId}
+                  onChange={(event) => handleCopyTargetCourseChange(event.target.value)}
+                  required
+                >
+                  <option value="">Select a course…</option>
+                  {copyCourses.map((course) => (
+                    <option key={course.course_id} value={course.course_id}>
+                      {course.course_name} ({course.course_code})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Target offering (optional)">
+                <select
+                  value={copyTargetOfferingId}
+                  onChange={(event) => setCopyTargetOfferingId(event.target.value)}
+                  disabled={!copyTargetCourseId || copyOfferings.length === 0}
+                >
+                  <option value="">No offering</option>
+                  {copyOfferings.map((offering) => (
+                    <option key={offering.offering_id} value={offering.offering_id}>
+                      {formatOfferingLabel(offering)}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label={`New bank name (optional — defaults to "Copy of ${copyBank?.bank_name ?? ''}")`}>
+                <input
+                  type="text"
+                  value={copyName}
+                  onChange={(event) => setCopyName(event.target.value)}
+                  placeholder={`Copy of ${copyBank?.bank_name ?? ''}`}
+                />
+              </FormField>
+
+              <div className={styles.modalActions}>
+                <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
+                  Cancel
+                </button>
+                <button type="submit" className={styles.primary} disabled={!copyTargetCourseId || copying}>
+                  {copying ? 'Copying...' : 'Copy'}
+                </button>
+              </div>
+            </form>
+          </Modal>
+        </>
+      ) : (
+      <>
       {statusError && (
         <p className={styles.error} role="alert">
           {statusError}
@@ -756,6 +1039,8 @@ export default function QuestionBanksOverview() {
           onSelect={handleSelectOffering}
           onClose={closeAssignModal}
         />
+      )}
+      </>
       )}
     </div>
   )
