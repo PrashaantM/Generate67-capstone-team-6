@@ -1,8 +1,15 @@
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
+from app.parsers.question_respondus import parse_question_respondus
+from app.parsers.question_respondus_csv import parse_question_respondus_csv
+from app.parsers.respondus_binary import extract_docx_text, extract_rtf_text
 from app.services.question_export_builders import (
     build_aiken,
     build_blackboard,
+    build_respondus_csv,
+    build_respondus_docx,
+    build_respondus_rtf,
+    build_respondus_txt,
     classify_question,
 )
 
@@ -154,3 +161,123 @@ class TestBuildBlackboard:
         assert mc_block.payload.correct_option_indices == [1]
         assert ma_block.payload.correct_option_indices == [0, 2]
         assert tf_block.payload.correct_option_indices == [1]
+
+
+class TestBuildRespondusTxt:
+    def test_builds_a_numbered_mc_block(self):
+        text = build_respondus_txt([_mc_question()])
+
+        assert text == "1. What is 2+2?\nA. 3\n*B. 4"
+
+    def test_marks_every_correct_option_and_declares_mr_for_multi_answer(self):
+        text = build_respondus_txt([_ma_question()])
+
+        assert text.startswith("Type: MR\n1. Which are primes?")
+        assert "*A. 2" in text
+        assert "B. 4" in text and "*B. 4" not in text
+        assert "*C. 5" in text
+
+    def test_numbers_questions_sequentially(self):
+        text = build_respondus_txt([_mc_question(), _tf_question(), _ma_question()])
+
+        assert "1. What is 2+2?" in text
+        assert "2. The sky is blue." in text
+        assert "3. Which are primes?" in text
+
+    def test_round_trips_through_the_respondus_txt_import_parser(self):
+        questions = [_mc_question(), _tf_question(correct_is_true=False), _ma_question()]
+        text = build_respondus_txt(questions)
+
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            text.encode("utf-8"), difficulties={1: "easy", 2: "easy", 3: "medium"}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 3
+        assert all(block.issues == [] for block in blocks)
+
+        mc_block, tf_block, ma_block = blocks
+        assert mc_block.payload.correct_option_indices == [1]
+        assert tf_block.payload.correct_option_indices == [1]
+        assert ma_block.payload.correct_option_indices == [0, 2]
+
+
+class TestBuildRespondusRtf:
+    def test_round_trips_through_rtf_extraction_and_the_respondus_parser(self):
+        questions = [_mc_question(), _ma_question()]
+        rtf_bytes = build_respondus_rtf(questions)
+
+        extracted = extract_rtf_text(rtf_bytes)
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            extracted.encode("utf-8"), difficulties={1: "easy", 2: "medium"}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 2
+        assert all(block.issues == [] for block in blocks)
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[1].payload.correct_option_indices == [0, 2]
+
+    def test_escapes_rtf_special_characters(self):
+        question = _mc_question(text="What is {2+2}\\3?")
+        rtf_bytes = build_respondus_rtf([question])
+
+        assert b"\\{2+2\\}\\\\3" in rtf_bytes
+
+
+class TestBuildRespondusDocx:
+    def test_round_trips_through_docx_extraction_and_the_respondus_parser(self):
+        questions = [_mc_question(), _ma_question()]
+        docx_bytes = build_respondus_docx(questions)
+
+        extracted = extract_docx_text(docx_bytes)
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            extracted.encode("utf-8"), difficulties={1: "easy", 2: "medium"}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 2
+        assert all(block.issues == [] for block in blocks)
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[1].payload.correct_option_indices == [0, 2]
+
+
+class TestBuildRespondusCsv:
+    def test_writes_type_and_correct_answer_columns(self):
+        csv_bytes = build_respondus_csv([_mc_question()])
+        row = csv_bytes.decode("utf-8").strip().split(",")
+
+        assert row[0] == "MC"
+        assert row[3] == "What is 2+2?"
+        assert row[4] == "B"
+
+    def test_writes_topic_and_difficulty_columns(self):
+        question = _mc_question()
+        question["topic"] = "arithmetic"
+        question["difficulty"] = "easy"
+        csv_bytes = build_respondus_csv([question])
+
+        fields = csv_bytes.decode("utf-8").strip().split(",")
+        # Type,Title,Points,Wording,Correct,Choice1-10(10),Feedback1-10(10),Topic,Difficulty,Meta1-4
+        assert fields[-6] == "arithmetic"
+        assert fields[-5] == "easy"
+
+    def test_round_trips_through_the_respondus_csv_import_parser(self):
+        questions = [_mc_question(), _tf_question(correct_is_true=False), _ma_question()]
+        csv_bytes = build_respondus_csv(questions)
+
+        blocks, file_errors = parse_question_respondus_csv(
+            csv_bytes, difficulties={1: "easy", 2: "easy", 3: "medium"}
+        )
+
+        assert file_errors == []
+        assert len(blocks) == 3
+        assert all(block.issues == [] for block in blocks)
+
+        mc_block, tf_block, ma_block = blocks
+        assert mc_block.payload.correct_option_indices == [1]
+        assert tf_block.payload.correct_option_indices == [1]
+        assert ma_block.payload.correct_option_indices == [0, 2]

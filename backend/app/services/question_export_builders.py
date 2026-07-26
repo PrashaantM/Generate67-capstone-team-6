@@ -18,7 +18,11 @@ Each question is expected as a dict shaped like QuestionResponse:
     }
 answer_options must already be in default_label order (A, B, C, ...).
 """
+import csv
+import io
 from typing import Literal
+
+from docx import Document
 
 QuestionType = Literal["TF", "MC", "MA"]
 
@@ -104,3 +108,96 @@ def build_blackboard(questions: list[dict]) -> str:
         lines.append("\t".join(fields))
 
     return "\n".join(lines)
+
+
+def build_respondus_txt(questions: list[dict]) -> str:
+    """Numbered blocks per question_respondus.py.
+
+    MC/TF: "1. text" / "A. opt" / "*B. opt" for the correct option(s). MA
+    questions get a "Type: MR" line immediately above the question number,
+    and every correct option is starred.
+    """
+    blocks: list[str] = []
+
+    for number, question in enumerate(questions, start=1):
+        lines: list[str] = []
+        if classify_question(question) == "MA":
+            lines.append("Type: MR")
+
+        lines.append(f"{number}. {question['question_text']}")
+        for index, option in enumerate(question["answer_options"]):
+            star = "*" if option["is_correct"] else ""
+            lines.append(f"{star}{_option_label(index)}. {option['option_text']}")
+
+        blocks.append("\n".join(lines))
+
+    return "\n\n".join(blocks)
+
+
+def build_respondus_rtf(questions: list[dict]) -> bytes:
+    """Wraps build_respondus_txt's output in minimal valid RTF markup.
+
+    No RTF-writing library is available (striprtf only reads), so this
+    hand-escapes the RTF-special characters and converts newlines to \\par.
+    """
+    text = build_respondus_txt(questions)
+    escaped = text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+    body = escaped.replace("\n", "\\par\n")
+    rtf = f"{{\\rtf1\\ansi\\deff0\n{body}\n}}"
+    return rtf.encode("ascii", errors="backslashreplace")
+
+
+def build_respondus_docx(questions: list[dict]) -> bytes:
+    """Same content as build_respondus_txt, one paragraph per line."""
+    text = build_respondus_txt(questions)
+    document = Document()
+    for line in text.split("\n"):
+        document.add_paragraph(line)
+
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+_CHOICE_COUNT = 10
+_FEEDBACK_COUNT = 10
+
+
+def build_respondus_csv(questions: list[dict]) -> bytes:
+    """Fixed-column CSV per question_respondus_csv.py's documented layout.
+
+    Type, Title/ID, Points, Question Wording, Correct Answer,
+    Choice 1..10, Feedback 1..10, Topic, Difficulty Level, Meta 1..4.
+    """
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+
+    for question in questions:
+        question_type = classify_question(question)
+        # Respondus CSV's multi-answer type code is "MR", not "MA".
+        if question_type == "MA":
+            question_type = "MR"
+        options = question["answer_options"]
+        correct_labels = [
+            _option_label(index)
+            for index, option in enumerate(options)
+            if option["is_correct"]
+        ]
+
+        row: list[str] = [
+            question_type,
+            "",
+            "",
+            question["question_text"],
+            " ".join(correct_labels),
+        ]
+        choices = [option["option_text"] for option in options]
+        row.extend(choices + [""] * (_CHOICE_COUNT - len(choices)))
+        row.extend([""] * _FEEDBACK_COUNT)
+        row.append(question["topic"] or "")
+        row.append(question["difficulty"] or "")
+        row.extend([""] * 4)
+
+        writer.writerow(row)
+
+    return buffer.getvalue().encode("utf-8")
