@@ -1,7 +1,10 @@
 """
-Integration tests for GET /api/v1/banks/{bank_id}/export.
+Integration tests for GET /api/v1/banks/{bank_id}/export and
+GET /api/v1/banks/exports/bulk.
 """
+import io
 import uuid
+import zipfile
 
 import pytest
 
@@ -97,6 +100,7 @@ def test_exports_active_questions_as_aiken_by_default(
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain")
     assert "attachment" in response.headers["content-disposition"]
+    assert 'filename="Export Bank_1_question_AIKEN.txt"' in response.headers["content-disposition"]
     text = response.text
     assert "What is 2+2?" in text
     assert "Archived question" not in text
@@ -159,3 +163,97 @@ def test_returns_404_for_a_bank_owned_by_another_instructor(
     )
 
     assert response.status_code == 404
+
+
+@pytest.fixture
+def second_bank_in_same_course(db_connection, bank_with_export_questions):
+    """A second bank in the same course as bank_with_export_questions, with
+    one active question, for bulk/zip export tests."""
+    course_id, _bank_id, _active_id, _archived_id = bank_with_export_questions
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name) "
+            "VALUES (%s, (SELECT created_by_user_id FROM course WHERE course_id = %s), %s) "
+            "RETURNING bank_id",
+            (course_id, course_id, "Second Export Bank"),
+        )
+        second_bank_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'active') RETURNING question_id",
+            ("Second bank question",),
+        )
+        question_id = cursor.fetchone()[0]
+        cursor.execute(
+            "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) "
+            "VALUES (%s, 'Yes', 'A', true), (%s, 'No', 'B', false)",
+            (question_id, question_id),
+        )
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
+            (second_bank_id, question_id),
+        )
+    db_connection.commit()
+
+    yield second_bank_id, question_id
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM answer_option WHERE question_id = %s", (question_id,))
+            cursor.execute("DELETE FROM question WHERE question_id = %s", (question_id,))
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (second_bank_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+
+def test_bulk_export_zips_one_file_per_bank_named_after_the_course(
+    api_client, instructor_user, bank_with_export_questions, second_bank_in_same_course
+):
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    second_bank_id, _second_question_id = second_bank_in_same_course
+
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(instructor_user),
+        params={"bank_ids": f"{bank_id},{second_bank_id}", "format": "aiken"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    assert 'filename="Export Course_2_questions_AIKEN.zip"' in response.headers["content-disposition"]
+
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = archive.namelist()
+        assert "Export Bank_1_question_AIKEN.txt" in names
+        assert "Second Export Bank_1_question_AIKEN.txt" in names
+        assert archive.read("Export Bank_1_question_AIKEN.txt").decode() .find("What is 2+2?") != -1
+        assert archive.read("Second Export Bank_1_question_AIKEN.txt").decode().find("Second bank question") != -1
+
+
+def test_bulk_export_returns_404_when_any_bank_is_not_owned(
+    api_client, other_instructor, bank_with_export_questions, second_bank_in_same_course
+):
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    second_bank_id, _second_question_id = second_bank_in_same_course
+
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(other_instructor),
+        params={"bank_ids": f"{bank_id},{second_bank_id}", "format": "aiken"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_bulk_export_rejects_malformed_bank_ids(api_client, instructor_user):
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(instructor_user),
+        params={"bank_ids": "not-a-number", "format": "aiken"},
+    )
+
+    assert response.status_code == 400

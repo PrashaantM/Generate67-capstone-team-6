@@ -201,3 +201,32 @@ def build_respondus_csv(questions: list[dict]) -> bytes:
         writer.writerow(row)
 
     return buffer.getvalue().encode("utf-8")
+
+
+ExportFormat = Literal["aiken", "blackboard", "respondus"]
+ExportExtension = Literal["txt", "rtf", "docx", "csv"]
+
+
+def render_export(
+    export_format: ExportFormat, extension: ExportExtension, questions: list[dict]
+) -> tuple[bytes, int]:
+    """Dispatches to the right builder.
+
+    Returns (content_bytes, included_count) -- included_count is the number
+    of questions actually present in the file, which for AIKEN can be less
+    than len(questions) since multi-correct-answer questions are skipped.
+    """
+    if export_format == "aiken":
+        text, skipped_count = build_aiken(questions)
+        return text.encode("utf-8"), len(questions) - skipped_count
+
+    if export_format == "blackboard":
+        return build_blackboard(questions).encode("utf-8"), len(questions)
+
+    if extension == "txt":
+        return build_respondus_txt(questions).encode("utf-8"), len(questions)
+    if extension == "rtf":
+        return build_respondus_rtf(questions), len(questions)
+    if extension == "docx":
+        return build_respondus_docx(questions), len(questions)
+    return build_respondus_csv(questions), len(questions)

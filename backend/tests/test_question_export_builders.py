@@ -11,6 +11,7 @@ from app.services.question_export_builders import (
     build_respondus_rtf,
     build_respondus_txt,
     classify_question,
+    render_export,
 )
 
 
@@ -281,3 +282,32 @@ class TestBuildRespondusCsv:
         assert mc_block.payload.correct_option_indices == [1]
         assert tf_block.payload.correct_option_indices == [1]
         assert ma_block.payload.correct_option_indices == [0, 2]
+
+
+class TestRenderExport:
+    def test_aiken_included_count_excludes_skipped_questions(self):
+        content, included_count = render_export(
+            "aiken", "txt", [_mc_question(), _ma_question()]
+        )
+
+        assert included_count == 1
+        assert b"primes" not in content
+
+    def test_blackboard_included_count_is_the_full_question_count(self):
+        content, included_count = render_export(
+            "blackboard", "txt", [_mc_question(), _ma_question()]
+        )
+
+        assert included_count == 2
+        assert b"primes" in content
+
+    def test_respondus_dispatches_by_extension(self):
+        questions = [_mc_question()]
+
+        txt_content, txt_count = render_export("respondus", "txt", questions)
+        csv_content, csv_count = render_export("respondus", "csv", questions)
+
+        assert txt_count == 1
+        assert csv_count == 1
+        assert txt_content.startswith(b"1. What is 2+2?")
+        assert csv_content.startswith(b"MC,")
