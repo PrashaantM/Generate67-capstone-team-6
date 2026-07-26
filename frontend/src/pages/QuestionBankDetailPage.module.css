@@ -86,6 +86,41 @@
   box-shadow: none;
 }
 
+.tooltipWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.tooltipWrap::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  width: max-content;
+  max-width: 240px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 60ms ease;
+  z-index: 30;
+}
+
+.tooltipWrap:hover::after,
+.tooltipWrap:focus-within::after {
+  opacity: 1;
+  visibility: visible;
+}
+
 .primary {
   border: 1px solid var(--primary);
   background: var(--primary);

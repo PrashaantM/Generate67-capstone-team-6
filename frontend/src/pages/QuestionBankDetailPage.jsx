@@ -378,27 +378,35 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={openImportPanel}
-              disabled={!validBankId || saving || bankArchived}
-              title={bankArchived ? 'Archived question banks are read-only' : undefined}
+            <span
+              className={styles.tooltipWrap}
+              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
             >
-              Import CSV File
-            </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={openImportPanel}
+                disabled={!validBankId || saving || bankArchived}
+              >
+                Import CSV File
+              </button>
+            </span>
             <span className={styles.importHint}>
               Supports CSV
             </span>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={openCreateForm}
-              disabled={!validBankId || saving || bankArchived}
-              title={bankArchived ? 'Archived question banks are read-only' : undefined}
+            <span
+              className={styles.tooltipWrap}
+              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
             >
-              New Question
-            </button>
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={openCreateForm}
+                disabled={!validBankId || saving || bankArchived}
+              >
+                New Question
+              </button>
+            </span>
           </div>
         )}
       </div>
@@ -576,36 +584,48 @@ export default function QuestionBankDetailPage () {
 
                 {question.status === 'archived' ? (
                   <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      onClick={() => handleUnarchive(question)}
-                      disabled={bankArchived}
-                      title={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
                     >
-                      Activate
-                    </button>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => handleUnarchive(question)}
+                        disabled={bankArchived}
+                      >
+                        Activate
+                      </button>
+                    </span>
                   </div>
                 ) : (
                   <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      onClick={() => openEditForm(question)}
-                      disabled={bankArchived}
-                      title={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
                     >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.danger}
-                      onClick={() => handleArchive(question)}
-                      disabled={bankArchived}
-                      title={bankArchived ? 'Archived question banks are read-only' : undefined}
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => openEditForm(question)}
+                        disabled={bankArchived}
+                      >
+                        Edit
+                      </button>
+                    </span>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
                     >
-                      Archive
-                    </button>
+                      <button
+                        type="button"
+                        className={styles.danger}
+                        onClick={() => handleArchive(question)}
+                        disabled={bankArchived}
+                      >
+                        Archive
+                      </button>
+                    </span>
                   </div>
                 )}
               </div>
