@@ -17,6 +17,7 @@ import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
+import SharedQuestionBanks from './pages/SharedQuestionBanks'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamListView from './pages/ExamListView'
 import NewExamPage from './pages/NewExamPage'
@@ -92,6 +93,7 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
+          <Route path="/shared-question-banks" element={<SharedQuestionBanks />} />
           <Route path="/exports" element={<ExportsPage />} />
 
           <Route path="/courses" element={<Courses />} />
