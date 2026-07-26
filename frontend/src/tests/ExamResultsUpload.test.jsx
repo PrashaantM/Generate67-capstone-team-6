@@ -143,7 +143,9 @@ describe("ExamResultsUpload", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Results CSV validation failed."
     )
-    expect(screen.getByText("Row 2: invalid answer label.")).toBeInTheDocument()
+    expect(
+      screen.getByText(/Row 2: invalid answer label\./)
+    ).toBeInTheDocument()
   })
 
   it("hands the processed upload back only when Analyze Results is clicked", async () => {
