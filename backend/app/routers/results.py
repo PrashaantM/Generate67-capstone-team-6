@@ -1,6 +1,7 @@
 import csv
 from datetime import timezone
 from io import StringIO
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -588,34 +589,49 @@ def _parse_optional_positive_int(
     return int(stripped)
 
 
-async def _find_selected_answer(
+def _parse_selected_labels(value: str | None) -> list[str]:
+    if value is None or not value.strip():
+        return []
+
+    labels = [
+        label.strip().upper()
+        for label in re.split(r"[\s,]+", value.strip())
+        if label.strip()
+    ]
+
+    return list(dict.fromkeys(labels))
+
+
+async def _find_question_answers(
     db: Any,
     variant_id: int,
     question_number: int,
-    selected_label: str | None,
 ):
-    return await db.fetchrow(
+    rows = await db.fetch(
         """
         SELECT
             vq.variant_question_id,
             vao.variant_answer_option_id,
+            vao.option_label,
             ao.is_correct,
-            eq.marks
+            eq.marks,
+            eq.grading_mode
         FROM variant_question vq
         JOIN exam_question eq
             ON eq.exam_question_id = vq.exam_question_id
         LEFT JOIN variant_answer_option vao
             ON vao.variant_question_id = vq.variant_question_id
-           AND vao.option_label = $3
         LEFT JOIN answer_option ao
             ON ao.answer_option_id = vao.answer_option_id
         WHERE vq.variant_id = $1
           AND vq.question_number = $2
+        ORDER BY vao.option_label
         """,
         variant_id,
         question_number,
-        selected_label,
     )
+
+    return [dict(row) for row in rows]
 
 
 @router.post(
@@ -791,12 +807,12 @@ async def upload_exam_results(
                     total_score = 0.0
 
                     for column in question_columns:
-                        selected_label = (
-                            (row.get(column) or "").strip().upper()
+                        selected_labels = _parse_selected_labels(
+                            row.get(column)
                         )
                         question_number = _question_number(column)
 
-                        if not selected_label:
+                        if not selected_labels:
                             issues.append(
                                 ResultImportIssue(
                                     row=row_number,
@@ -809,14 +825,13 @@ async def upload_exam_results(
                                 )
                             )
 
-                        selected_answer = await _find_selected_answer(
+                        question_answers = await _find_question_answers(
                             db,
                             variant["variant_id"],
                             question_number,
-                            selected_label or None,
                         )
 
-                        if not selected_answer:
+                        if not question_answers:
                             _raise_import_error(
                                 (
                                     f"Row {row_number}: "
@@ -827,42 +842,101 @@ async def upload_exam_results(
                                 row=row_number,
                             )
 
-                        if (
-                            selected_label
-                            and selected_answer[
-                                "variant_answer_option_id"
-                            ] is None
-                        ):
+                        answer_by_label = {
+                            answer["option_label"].strip().upper(): answer
+                            for answer in question_answers
+                            if answer["option_label"] is not None
+                        }
+
+                        invalid_labels = [
+                            label
+                            for label in selected_labels
+                            if label not in answer_by_label
+                        ]
+
+                        if invalid_labels:
                             _raise_import_error(
                                 (
                                     f"Row {row_number}: "
-                                    f"Answer {selected_label} is not valid for "
-                                    f"{column} in variant {variant_label}."
+                                    f"Answer {', '.join(invalid_labels)} is not "
+                                    f"valid for {column} in variant "
+                                    f"{variant_label}."
                                 ),
                                 code="invalid_answer",
                                 row=row_number,
                             )
 
-                        is_correct = bool(
-                            selected_label
-                            and selected_answer["is_correct"]
+                        correct_labels = {
+                            label
+                            for label, answer in answer_by_label.items()
+                            if answer["is_correct"]
+                        }
+                        selected_label_set = set(selected_labels)
+                        selected_correct_labels = (
+                            selected_label_set & correct_labels
                         )
-                        marks_awarded = (
-                            float(selected_answer["marks"])
-                            if is_correct
-                            else 0.0
+                        selected_incorrect_labels = (
+                            selected_label_set - correct_labels
+                        )
+
+                        grading_mode = question_answers[0][
+                            "grading_mode"
+                        ]
+                        question_marks = float(
+                            question_answers[0]["marks"]
+                        )
+
+                        if grading_mode == "partial_credit":
+                            correct_selection_count = len(
+                                selected_correct_labels
+                            )
+                            incorrect_selection_count = len(
+                                selected_incorrect_labels
+                            )
+                            correct_answer_count = len(correct_labels)
+
+                            if correct_answer_count:
+                                earned_fraction = max(
+                                    0.0,
+                                    (
+                                        correct_selection_count
+                                        - incorrect_selection_count
+                                    )
+                                    / correct_answer_count,
+                                )
+                            else:
+                                earned_fraction = 0.0
+
+                            marks_awarded = round(
+                                question_marks * earned_fraction,
+                                2,
+                            )
+                        else:
+                            marks_awarded = (
+                                question_marks
+                                if selected_label_set == correct_labels
+                                else 0.0
+                            )
+
+                        is_correct = (
+                            bool(correct_labels)
+                            and selected_label_set == correct_labels
                         )
                         total_score += marks_awarded
 
-                        selected_option_id = (
-                            selected_answer[
+                        selected_option_ids = [
+                            answer_by_label[label][
                                 "variant_answer_option_id"
                             ]
-                            if selected_label
+                            for label in selected_labels
+                        ]
+                        legacy_selected_option_id = (
+                            selected_option_ids[0]
+                            if len(selected_option_ids) == 1
                             else None
                         )
 
-                        await db.fetchrow(
+                        response = await db.fetchrow(
                             """
                             INSERT INTO student_question_response (
                                 student_exam_result_id,
@@ -875,14 +949,31 @@ async def upload_exam_results(
                             RETURNING student_question_response_id
                             """,
                             result["student_exam_result_id"],
-                            selected_answer["variant_question_id"],
-                            selected_option_id,
+                            question_answers[0][
+                                "variant_question_id"
+                            ],
+                            legacy_selected_option_id,
                             is_correct,
                             marks_awarded,
                         )
 
-                        responses_imported += 1
+                        for selected_option_id in selected_option_ids:
+                            await db.execute(
+                                """
+                                INSERT INTO student_response_selected_option (
+                                    student_question_response_id,
+                                    variant_answer_option_id
+                                )
+                                VALUES ($1, $2)
+                                """,
+                                response[
+                                    "student_question_response_id"
+                                ],
+                                selected_option_id,
+                            )
 
+                        responses_imported += 1
+                    
                     percentage = round(
                         (total_score / total_marks) * 100,
                         2,
