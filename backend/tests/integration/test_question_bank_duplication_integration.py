@@ -580,3 +580,68 @@ def test_duplicate_rejects_bank_with_no_share_and_no_course_access(
     )
 
     assert response.status_code == 404
+
+
+# --- UR2.27: GET /banks/detail/{bank_id} exposes the caller's rights -------
+
+
+def test_detail_reports_full_rights_for_the_owner(api_client, duplication_fixture):
+    ids = duplication_fixture
+
+    response = api_client.get(
+        f"/api/v1/banks/detail/{ids['source_bank_id']}",
+        headers=auth_headers(ids["instructor_user"]),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["can_edit"] is True
+    assert body["can_copy"] is True
+    assert body["can_manage_shares"] is True
+
+
+@pytest.mark.parametrize(
+    "permission,expected_edit,expected_copy,expected_manage",
+    [
+        ("view", False, False, False),
+        ("copy", False, True, False),
+        ("edit", True, True, False),
+        ("manage", True, True, True),
+    ],
+)
+def test_detail_reports_rights_matching_the_share_permission(
+    api_client,
+    db_connection,
+    duplication_fixture,
+    other_owned_bank,
+    permission,
+    expected_edit,
+    expected_copy,
+    expected_manage,
+):
+    ids = duplication_fixture
+    _share_bank(db_connection, other_owned_bank, ids["instructor_user"], permission)
+
+    response = api_client.get(
+        f"/api/v1/banks/detail/{other_owned_bank}",
+        headers=auth_headers(ids["instructor_user"]),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["can_edit"] is expected_edit
+    assert body["can_copy"] is expected_copy
+    assert body["can_manage_shares"] is expected_manage
+
+
+def test_detail_rejects_bank_with_no_share_and_no_course_access(
+    api_client, duplication_fixture, other_owned_bank
+):
+    ids = duplication_fixture
+
+    response = api_client.get(
+        f"/api/v1/banks/detail/{other_owned_bank}",
+        headers=auth_headers(ids["instructor_user"]),
+    )
+
+    assert response.status_code == 404

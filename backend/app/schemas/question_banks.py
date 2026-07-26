@@ -42,6 +42,16 @@ class QuestionBankResponse(BaseModel):
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
+    # The caller's effective rights on this bank (UR2.27), so the frontend
+    # can show/hide edit, copy, and share-management controls for a bank
+    # reached only through a share rather than the caller's own course.
+    # Course access (owner/co-instructor) grants can_edit/can_copy the same
+    # way it always has; can_manage_shares is narrower -- only the bank
+    # owner or an explicit "manage"-level share holder may administer the
+    # share list itself, so it does NOT fall out of course access alone.
+    can_edit: bool
+    can_copy: bool
+    can_manage_shares: bool
 
 class QuestionBankDuplicateRequest(BaseModel):
     target_course_id: int = Field(..., gt=0)
