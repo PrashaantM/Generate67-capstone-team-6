@@ -91,6 +91,7 @@ export default function QuestionBankDetailPage () {
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
+  const bankArchived = bank?.status === 'archived'
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -219,6 +220,20 @@ export default function QuestionBankDetailPage () {
     try {
       await archiveQuestion(bankId, question.question_id)
       setSuccess('Question archived successfully.')
+      await loadQuestions()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  async function handleUnarchive (question) {
+    setError('')
+    setSuccess('')
+    setImportErrors([])
+
+    try {
+      await updateQuestion(bankId, question.question_id, { status: 'active' })
+      setSuccess('Question activated successfully.')
       await loadQuestions()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -367,7 +382,8 @@ export default function QuestionBankDetailPage () {
               type="button"
               className={styles.secondary}
               onClick={openImportPanel}
-              disabled={!validBankId || saving}
+              disabled={!validBankId || saving || bankArchived}
+              title={bankArchived ? 'Archived question banks are read-only' : undefined}
             >
               Import CSV File
             </button>
@@ -378,7 +394,8 @@ export default function QuestionBankDetailPage () {
               type="button"
               className={styles.primary}
               onClick={openCreateForm}
-              disabled={!validBankId || saving}
+              disabled={!validBankId || saving || bankArchived}
+              title={bankArchived ? 'Archived question banks are read-only' : undefined}
             >
               New Question
             </button>
@@ -557,12 +574,26 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                {question.status !== 'archived' && (
+                {question.status === 'archived' ? (
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => handleUnarchive(question)}
+                      disabled={bankArchived}
+                      title={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      Activate
+                    </button>
+                  </div>
+                ) : (
                   <div className={styles.actions}>
                     <button
                       type="button"
                       className={styles.secondary}
                       onClick={() => openEditForm(question)}
+                      disabled={bankArchived}
+                      title={bankArchived ? 'Archived question banks are read-only' : undefined}
                     >
                       Edit
                     </button>
@@ -570,6 +601,8 @@ export default function QuestionBankDetailPage () {
                       type="button"
                       className={styles.danger}
                       onClick={() => handleArchive(question)}
+                      disabled={bankArchived}
+                      title={bankArchived ? 'Archived question banks are read-only' : undefined}
                     >
                       Archive
                     </button>
