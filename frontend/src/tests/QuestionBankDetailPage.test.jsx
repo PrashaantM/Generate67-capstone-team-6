@@ -188,7 +188,7 @@ describe('QuestionBankDetailPage', () => {
       await screen.findByText('Existing question')
     ).toBeInTheDocument()
 
-    expect(fetchQuestions).toHaveBeenCalledWith('7')
+    expect(fetchQuestions).toHaveBeenCalledWith('7', 'active')
     expect(screen.getByText('Q1')).toBeInTheDocument()
     expect(screen.getByText('Four (correct)')).toBeInTheDocument()
   })

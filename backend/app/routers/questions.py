@@ -12,7 +12,7 @@ Future compatibility:
   label text.
 """
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -330,13 +330,22 @@ async def _persist_question(
 async def list_questions(
     bank_id: int,
     tag: str | None = None,
+    status_filter: str | None = Query(default="active", alias="status"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List non-archived questions in an instructor-owned question bank.
+    """List questions in an instructor-owned question bank.
 
-    Optionally filter to questions carrying a specific tag.
+    `status` selects which questions are returned: "active" (default,
+    excludes archived), "archived", or "all". Optionally filter to
+    questions carrying a specific tag.
     """
+
+    if status_filter not in ("active", "archived", "all"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="status must be one of 'active', 'archived', 'all'",
+        )
 
     instructor_id = int(current_user["sub"])
 
@@ -372,7 +381,11 @@ async def list_questions(
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
         WHERE qbq.bank_id = $1
-          AND q.status != 'archived'
+          AND (
+              $3::text = 'all'
+              OR ($3::text = 'active' AND q.status != 'archived')
+              OR ($3::text = 'archived' AND q.status = 'archived')
+          )
           AND (
               $2::text IS NULL
               OR EXISTS (
@@ -384,6 +397,7 @@ async def list_questions(
         """,
         bank_id,
         normalized_tag,
+        status_filter,
     )
 
     questions = []
