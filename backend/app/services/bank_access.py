@@ -1,0 +1,63 @@
+"""
+UR2.27: Shared helpers for question-bank sharing access control.
+
+A question bank is accessible to its creator (question_bank.created_by_user_id,
+implicitly at "manage" level) and to any instructor granted a row in
+question_bank_share (see
+infrastructure/database/init/19_question_bank_share.sql) at one of four
+cumulative permission levels: view < copy < edit < manage.
+
+- view:   can see the bank and its questions.
+- copy:   view + can duplicate the bank into one of their own courses.
+- edit:   copy + can directly edit the original bank's questions.
+- manage: edit + can manage the bank's share list (invite/revoke/change level).
+
+Archiving/deleting the bank itself stays owner-only, mirroring the
+course-level pattern where owner-only actions stay owner-gated
+(see app/services/course_access.py).
+"""
+
+from fastapi import HTTPException, status
+
+PERMISSION_RANK = {"view": 1, "copy": 2, "edit": 3, "manage": 4}
+
+
+async def get_bank_permission(db, bank_id: int, user_id: int) -> str | None:
+    """Returns the caller's effective permission on bank_id, or None.
+
+    The bank creator always resolves to "manage" without needing a
+    question_bank_share row.
+    """
+    owner_id = await db.fetchval(
+        "SELECT created_by_user_id FROM question_bank WHERE bank_id = $1",
+        bank_id,
+    )
+    if owner_id is None:
+        return None
+    if int(owner_id) == int(user_id):
+        return "manage"
+    return await db.fetchval(
+        "SELECT permission FROM question_bank_share WHERE bank_id = $1 AND user_id = $2",
+        bank_id,
+        user_id,
+    )
+
+
+async def require_bank_permission(db, bank_id: int, user_id: int, min_permission: str) -> dict:
+    """Raises 404 unless user_id has at least min_permission on bank_id.
+
+    Returns the question_bank row on success so callers avoid a second
+    round trip.
+    """
+    bank = await db.fetchrow(
+        "SELECT * FROM question_bank WHERE bank_id = $1",
+        bank_id,
+    )
+    if not bank:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+
+    permission = await get_bank_permission(db, bank_id, user_id)
+    if permission is None or PERMISSION_RANK[permission] < PERMISSION_RANK[min_permission]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+
+    return dict(bank)
