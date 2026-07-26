@@ -25,9 +25,10 @@ export function updateQuestionBank(bankId, courseId, data) {
   return client.patch(`/banks/${bankId}?course_id=${courseId}`, data)
 }
 
-export function duplicateQuestionBank(bankId, { targetCourseId, newName }) {
+export function duplicateQuestionBank(bankId, { targetCourseId, targetOfferingId, newName }) {
   return client.post(`/banks/${bankId}/duplicate`, {
     target_course_id: targetCourseId,
+    target_offering_id: targetOfferingId || null,
     new_name: newName || null,
   })
 }

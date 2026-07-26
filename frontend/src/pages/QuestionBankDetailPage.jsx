@@ -100,6 +100,8 @@ export default function QuestionBankDetailPage () {
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
+  const [copyOfferings, setCopyOfferings] = useState([])
+  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState('')
@@ -261,6 +263,8 @@ export default function QuestionBankDetailPage () {
     setCopyError('')
     setCopyName('')
     setCopyTargetCourseId('')
+    setCopyTargetOfferingId('')
+    setCopyOfferings([])
     setCopyOpen(true)
     fetchCourses()
       .then((res) => {
@@ -281,6 +285,22 @@ export default function QuestionBankDetailPage () {
     setCopyOpen(false)
   }
 
+  function handleCopyTargetCourseChange (courseId) {
+    setCopyTargetCourseId(courseId)
+    setCopyTargetOfferingId('')
+
+    if (!courseId) {
+      setCopyOfferings([])
+      return
+    }
+
+    fetchCourseOfferings(courseId)
+      .then((res) => {
+        setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived'))
+      })
+      .catch(() => setCopyOfferings([]))
+  }
+
   async function handleCopySubmit (event) {
     event.preventDefault()
     if (!copyTargetCourseId || copying) return
@@ -291,6 +311,7 @@ export default function QuestionBankDetailPage () {
     try {
       const response = await duplicateQuestionBank(bankId, {
         targetCourseId: Number(copyTargetCourseId),
+        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
         newName: copyName,
       })
       setCopyOpen(false)
@@ -520,13 +541,33 @@ export default function QuestionBankDetailPage () {
               id="copy-target-course"
               className={styles.select}
               value={copyTargetCourseId}
-              onChange={(event) => setCopyTargetCourseId(event.target.value)}
+              onChange={(event) => handleCopyTargetCourseChange(event.target.value)}
               required
             >
               <option value="">Select a course...</option>
               {copyCourses.map((course) => (
                 <option key={course.course_id} value={course.course_id}>
                   {course.course_code} — {course.course_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-target-offering">
+              Course offering (optional)
+            </label>
+            <select
+              id="copy-target-offering"
+              className={styles.select}
+              value={copyTargetOfferingId}
+              onChange={(event) => setCopyTargetOfferingId(event.target.value)}
+              disabled={!copyTargetCourseId || copyOfferings.length === 0}
+            >
+              <option value="">No offering</option>
+              {copyOfferings.map((offering) => (
+                <option key={offering.offering_id} value={offering.offering_id}>
+                  {offering.term} {offering.year} · Section {offering.section}
                 </option>
               ))}
             </select>
