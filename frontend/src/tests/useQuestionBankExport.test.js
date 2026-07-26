@@ -1,19 +1,15 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import useQuestionBankExport from '../hooks/useQuestionBankExport'
-import { downloadQuestionBankExport } from '../api/client'
+import { downloadQuestionBankExport, downloadQuestionBankExportBulk } from '../api/client'
 
 vi.mock('../api/client', () => ({
   downloadQuestionBankExport: vi.fn(),
+  downloadQuestionBankExportBulk: vi.fn(),
 }))
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.useFakeTimers()
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 describe('useQuestionBankExport', () => {
@@ -79,22 +75,42 @@ describe('useQuestionBankExport', () => {
     expect(result.current.lastExported).toBe(false)
   })
 
-  it('downloads one file per bank, in order, for multiple bank IDs', async () => {
-    downloadQuestionBankExport.mockResolvedValue()
+  it('uses the single-bank download for exactly one bank ID', async () => {
+    downloadQuestionBankExport.mockResolvedValueOnce()
+    const { result } = renderHook(() => useQuestionBankExport([471]))
+
+    await act(async () => result.current.handleExport())
+
+    expect(downloadQuestionBankExport).toHaveBeenCalledTimes(1)
+    expect(downloadQuestionBankExportBulk).not.toHaveBeenCalled()
+  })
+
+  it('uses the bulk zip download for multiple bank IDs', async () => {
+    downloadQuestionBankExportBulk.mockResolvedValueOnce()
     const { result } = renderHook(() => useQuestionBankExport([471, 472, 473]))
 
-    const exportPromise = act(async () => {
-      const promise = result.current.handleExport()
-      await vi.runAllTimersAsync()
-      await promise
-    })
-    await exportPromise
+    await act(async () => result.current.handleExport())
 
-    expect(downloadQuestionBankExport).toHaveBeenCalledTimes(3)
-    expect(downloadQuestionBankExport).toHaveBeenNthCalledWith(1, 471, expect.any(Object))
-    expect(downloadQuestionBankExport).toHaveBeenNthCalledWith(2, 472, expect.any(Object))
-    expect(downloadQuestionBankExport).toHaveBeenNthCalledWith(3, 473, expect.any(Object))
+    expect(downloadQuestionBankExportBulk).toHaveBeenCalledTimes(1)
+    expect(downloadQuestionBankExportBulk).toHaveBeenCalledWith([471, 472, 473], {
+      format: 'aiken',
+      status: 'active',
+      extension: 'txt',
+    })
+    expect(downloadQuestionBankExport).not.toHaveBeenCalled()
     expect(result.current.lastExported).toBe(true)
+  })
+
+  it('surfaces a backend error message when the bulk download fails', async () => {
+    downloadQuestionBankExportBulk.mockRejectedValueOnce({
+      response: { data: { detail: 'Question bank not found: 472' } },
+    })
+    const { result } = renderHook(() => useQuestionBankExport([471, 472]))
+
+    await act(async () => result.current.handleExport())
+
+    expect(result.current.error).toBe('Question bank not found: 472')
+    expect(result.current.lastExported).toBe(false)
   })
 
   it('does nothing when there are no bank IDs to export', async () => {
@@ -103,5 +119,6 @@ describe('useQuestionBankExport', () => {
     await act(async () => result.current.handleExport())
 
     expect(downloadQuestionBankExport).not.toHaveBeenCalled()
+    expect(downloadQuestionBankExportBulk).not.toHaveBeenCalled()
   })
 })

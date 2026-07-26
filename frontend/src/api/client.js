@@ -237,18 +237,46 @@ const QUESTION_BANK_EXPORT_MIME_TYPES = {
   csv: 'text/csv',
 }
 
+function filenameFromContentDisposition (contentDisposition, fallback) {
+  const match = /filename="?([^"]+)"?/.exec(contentDisposition || '')
+  return match ? match[1] : fallback
+}
+
+function triggerBlobDownload (data, mimeType, filename) {
+  const url = URL.createObjectURL(new Blob([data], { type: mimeType }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 export async function downloadQuestionBankExport (bankId, { format, status, extension }) {
   const response = await client.get(
     `/banks/${bankId}/export`,
     { params: { format, status, extension }, responseType: 'blob' }
   )
   const mimeType = QUESTION_BANK_EXPORT_MIME_TYPES[extension] || 'application/octet-stream'
-  const url = URL.createObjectURL(new Blob([response.data], { type: mimeType }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `question_bank_${bankId}_${format}.${extension}`
-  a.click()
-  URL.revokeObjectURL(url)
+  const filename = filenameFromContentDisposition(
+    response.headers['content-disposition'],
+    `question_bank_${bankId}_${format}.${extension}`
+  )
+  triggerBlobDownload(response.data, mimeType, filename)
+}
+
+export async function downloadQuestionBankExportBulk (bankIds, { format, status, extension }) {
+  const response = await client.get(
+    '/banks/exports/bulk',
+    {
+      params: { bank_ids: bankIds.join(','), format, status, extension },
+      responseType: 'blob',
+    }
+  )
+  const filename = filenameFromContentDisposition(
+    response.headers['content-disposition'],
+    `question_banks_${format}.zip`
+  )
+  triggerBlobDownload(response.data, 'application/zip', filename)
 }
 
 export function fetchExamConstructionConfig(examId) {
