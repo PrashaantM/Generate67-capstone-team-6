@@ -5,7 +5,44 @@ export async function getExamSimilarity(examId) {
   return response.data;
 }
 
-export async function getExamSummary(examId) {
-  const response = await api.get(`/analysis/exams/${examId}/summary`);
+export async function getExamSummary(examId, variantId = null) {
+  if (variantId === null || variantId === undefined || variantId === "") {
+    const response = await api.get(`/analysis/exams/${examId}/summary`);
+    return response.data;
+  }
+
+  const response = await api.get(`/analysis/exams/${examId}/summary`, {
+    params: {
+      variant_id: Number(variantId),
+    },
+  });
+
+  return response.data;
+}
+
+export async function getCoursePerformance(courseId, filters = {}) {
+  const params = {};
+
+  if (filters.section) {
+    params.section = filters.section;
+  }
+
+  if (filters.term) {
+    params.term = filters.term;
+  }
+
+  if (filters.year !== null && filters.year !== undefined && filters.year !== "") {
+    params.year = Number(filters.year);
+  }
+
+  if (filters.examTitle) {
+    params.exam_title = filters.examTitle;
+  }
+
+  const response = await api.get(
+    `/analysis/courses/${courseId}/performance`,
+    { params }
+  );
+
   return response.data;
 }
