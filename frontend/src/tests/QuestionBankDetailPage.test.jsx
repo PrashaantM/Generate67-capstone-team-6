@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -125,6 +125,10 @@ const QUESTION = {
   ],
 }
 
+function NavLinkToBank () {
+  return <Link to="/banks/99">Go to bank 99</Link>
+}
+
 function renderPage (path = '/banks/7') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -197,6 +201,69 @@ describe('QuestionBankDetailPage', () => {
       '/question-banks'
     )
     expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+  })
+
+  it('does not let a stale offering lookup from the previous bank leak into the breadcrumb after navigating cross-course without remounting', async () => {
+    // Regression test: navigating from /banks/:bankId straight to another
+    // /banks/:bankId (e.g. after Copy to Another Course) doesn't remount the
+    // page, so an in-flight fetchCourseOfferings call for the bank we left
+    // must not clobber state once we've moved on to a bank in another
+    // course with no offering context.
+    fetchQuestionBank.mockImplementation((id) =>
+      Promise.resolve({
+        data:
+          id === '7'
+            ? { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1 }
+            : { bank_id: 99, course_id: 5, bank_name: 'Copied Bank', created_by_user_id: 1 },
+      })
+    )
+
+    let resolveOfferings
+    fetchCourseOfferings.mockImplementation((id) =>
+      String(id) === '3'
+        ? new Promise((resolve) => { resolveOfferings = resolve })
+        : Promise.resolve({ data: [] })
+    )
+
+    render(
+      <MemoryRouter initialEntries={['/banks/7?offering=132']}>
+        <Routes>
+          <Route
+            path="/banks/:bankId"
+            element={(
+              <>
+                <NavLinkToBank />
+                <QuestionBankDetailPage />
+              </>
+            )}
+          />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await screen.findByText('Midterm Bank', { selector: 'span' })
+
+    // Navigate to a bank in a different course, with no offering, before
+    // the course-3 offerings request resolves.
+    fireEvent.click(screen.getByText('Go to bank 99'))
+    await screen.findByText('Copied Bank', { selector: 'span' })
+
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/5/banks'
+    )
+
+    // The stale course-3 offerings request finally resolves.
+    resolveOfferings({ data: [{ offering_id: 132, term: 'Fall', year: 2026, section: 'A' }] })
+
+    // Give the resolved promise's state update a chance to land, then
+    // confirm it did not resurrect the old offering breadcrumb.
+    await waitFor(() => expect(screen.getByText('Copied Bank', { selector: 'span' })).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/5/banks'
+    )
   })
 
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {
