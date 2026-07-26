@@ -103,7 +103,9 @@ describe('QuestionBankExportModal', () => {
       expect(
         await screen.findByText('4 questions will be exported in AIKEN format across 2 question banks.')
       ).toBeInTheDocument()
-      expect(screen.getByText('One file per question bank will be downloaded (2 banks).')).toBeInTheDocument()
+      expect(
+        screen.getByText('All 2 question banks will be downloaded together as one zip file.')
+      ).toBeInTheDocument()
     })
   })
 })

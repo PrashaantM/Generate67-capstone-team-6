@@ -91,7 +91,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds }) {
       )}
       {lastExported && !error && (
         <p className={styles.success} role="status">
-          {isBulk ? `${bankIds.length} question banks downloaded.` : 'Export downloaded.'}
+          {isBulk ? 'Zip file downloaded.' : 'Export downloaded.'}
         </p>
       )}
 
@@ -142,7 +142,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds }) {
 
       {isBulk && (
         <p className={styles.preview}>
-          One file per question bank will be downloaded ({bankIds.length} banks).
+          All {bankIds.length} question banks will be downloaded together as one zip file.
         </p>
       )}
 
