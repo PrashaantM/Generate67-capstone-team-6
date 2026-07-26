@@ -352,6 +352,86 @@ class TestParseQuestionRespondusAnswersList:
 
         assert blocks[0].payload.correct_option_indices == [1]
 
+    def test_answers_list_entries_may_appear_out_of_question_number_order(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "2. A",
+            "1. B",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[1].payload.correct_option_indices == [0]
+
+    def test_a_numbered_entry_with_no_answer_text_is_silently_ignored_when_nothing_follows(self):
+        # "1. " looks almost like a valid entry, but _ANSWERS_ENTRY_RE
+        # requires something after the number once the line is stripped --
+        # there's nothing left, so it never matches and is treated as an
+        # unrecognized line like any other.
+        content = _rd(
+            "1. What is 2+2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "2. ",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_a_numbered_entry_with_no_answer_text_interrupting_real_entries_is_warned(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. ",
+            "2. A",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert "Unrecognized line" in file_warnings[0].message
+
+        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[1].payload.correct_option_indices == [0]
+        assert blocks[1].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_mr_answers_list_entry_with_only_commas_defaults_to_a_with_a_warning(self):
+        content = _rd(
+            "Type: MR",
+            "1. Which are primes?", "A. 2", "B. 4", "C. 5",
+            "Answers:",
+            "1. ,",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_type_mr_takes_priority_over_true_false_inference(self):
+        content = _rd(
+            "Type: MR",
+            "1. Which are true?", "*A. True", "*B. False",
+        )
+        blocks, file_errors, _ = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert blocks[0].payload is not None
+        # Declared MR, not inferred TF -- both stars are accepted rather
+        # than rejected as "multiple correct answers on a non-MR question".
+        assert blocks[0].issues == []
+        assert blocks[0].payload.correct_option_indices == [0, 1]
+
 
 class TestParseQuestionRespondusDiscardedContent:
     def test_title_and_points_lines_are_discarded(self):
