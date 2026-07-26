@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 
 from docx import Document
 
@@ -8,6 +9,8 @@ from app.parsers.respondus_binary import (
     extract_rtf_text,
     renumber_blocks_by_position,
 )
+
+RESPONDUS_TEST_FIXTURES_DIR = Path(__file__).parent / "fixtures" / "respondus_test"
 
 """
 Tests for extracting plain text from .docx and .rtf so it can be fed into
@@ -98,3 +101,51 @@ class TestRenumberBlocksByPosition:
         # Payload/issues are otherwise untouched.
         assert renumbered[0].payload == blocks[0].payload
         assert renumbered[1].payload == blocks[1].payload
+
+
+class TestSampleBankDocxAndRtfFixtures:
+    # sample_respondus.docx/.rtf hold the same content as
+    # sample_respondus.txt (see test_question_respondus_parser.py's
+    # TestParseQuestionRespondusSampleBankFixtures) -- extracting +
+    # parsing + renumbering them must produce the identical 8 valid
+    # questions, just with `row` as a 1-based question position instead of
+    # a file line number.
+    def _run(self, extractor, filename):
+        content = (RESPONDUS_TEST_FIXTURES_DIR / filename).read_bytes()
+        text = extractor(content)
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            text.encode("utf-8"), {}
+        )
+        assert file_errors == []
+        assert file_warnings == []
+        return renumber_blocks_by_position(blocks)
+
+    def _assert_matches_sample_respondus(self, blocks):
+        assert len(blocks) == 8
+        assert [block.row for block in blocks] == list(range(1, 9))
+        assert all(block.payload is not None for block in blocks)
+        assert all(block.issues == [] for block in blocks)
+
+        expected_correct_indices = [
+            [1], [0], [1, 2], [1, 2, 3], [1], [1], [1], [0, 2],
+        ]
+        assert [block.payload.correct_option_indices for block in blocks] == (
+            expected_correct_indices
+        )
+
+        # Q5's [img: ...] tag and Q6's [HTML] block must not have merged
+        # the following question into them.
+        assert blocks[4].payload.question_text == (
+            "The interferometer, shown here Picture of an interferometer, "
+            "was used by which scientist?"
+        )
+        assert blocks[4].warnings == ["⚠ Image skipped; replaced with alt text"]
+        assert blocks[5].payload.question_text == "Which data structure uses FIFO ordering?"
+
+    def test_sample_respondus_docx_matches_the_txt_fixture(self):
+        blocks = self._run(extract_docx_text, "sample_respondus.docx")
+        self._assert_matches_sample_respondus(blocks)
+
+    def test_sample_respondus_rtf_matches_the_txt_fixture(self):
+        blocks = self._run(extract_rtf_text, "sample_respondus.rtf")
+        self._assert_matches_sample_respondus(blocks)

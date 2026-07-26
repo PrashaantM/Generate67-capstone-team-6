@@ -1,0 +1,51 @@
+1) Who determined the exact speed of light?
+a. Albert Einstein
+*b) Albert Michelson
+c) Thomas Edison
+
+2) Which of these are prime numbers?
+*a. 2
+b. 4
+*c. 7
+
+3) What does SQL stand for?
+
+4) Which sorting algorithm is fastest on average?
+a. Bubble Sort
+b. Selection Sort
+
+Type: MT
+5) Match the city to its country.
+a. Paris = France
+b. Berlin = Germany
+
+Type: F
+6) A stack uses _____ ordering.
+a. LIFO
+b. lifo
+
+Type: E
+7) Explain the tradeoffs between normalization and denormalization.
+
+Type: ZZ
+8) Something the parser has never seen.
+a. Option one
+*b. Option two
+
+9) Is the moon made of green cheese?
+a. False
+*b. True
+
+Which planet is closest to the sun?
+a. Mercury
+*b. Venus
+
+Type: MR
+11) Which of these are valid HTTP methods?
+a. GET
+b. PUT
+
+Answers:
+1. B
+
+2. A C
