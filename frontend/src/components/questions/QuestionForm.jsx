@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { formatCorrectAnswerLabel } from './correctAnswerLabels'
+import QuestionLabelPicker from './QuestionLabelPicker'
 import styles from './QuestionForm.module.css'
 
 function TrashIcon () {
@@ -23,6 +24,7 @@ function TrashIcon () {
 
 export default function QuestionForm ({
   initial = null,
+  courseId,
   onSave,
   onCancel,
 }) {
@@ -40,7 +42,7 @@ export default function QuestionForm ({
   const [difficulty, setDifficulty] = useState(
     initial?.difficulty ?? ''
   )
-  const [topic, setTopic] = useState(initial?.topic ?? '')
+  const [labels, setLabels] = useState(initial?.labels ?? [])
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
 
@@ -155,7 +157,7 @@ export default function QuestionForm ({
       options: trimmedOptions,
       correct,
       difficulty,
-      topic: topic.trim(),
+      labels,
       outcome: outcome.trim(),
       status,
     })
@@ -436,40 +438,36 @@ export default function QuestionForm ({
                 </div>
               </div>
 
-              <div className={styles.cardRow}>
-                <div className={styles.card}>
-                  <label className={styles.label} htmlFor="topic">
-                    TOPIC (OPTIONAL)
-                  </label>
+              <div className={styles.card}>
+                <label className={styles.label}>
+                  LABELS
+                </label>
 
-                  <input
-                    id="topic"
-                    className={styles.input}
-                    value={topic}
-                    maxLength={100}
-                    onChange={event => setTopic(event.target.value)}
-                  />
+                <QuestionLabelPicker
+                  courseId={courseId}
+                  value={labels}
+                  onChange={setLabels}
+                />
 
-                  <div className={styles.errorSlot} />
-                </div>
+                <div className={styles.errorSlot} />
+              </div>
 
-                <div className={styles.card}>
-                  <label className={styles.label} htmlFor="status">
-                    STATUS
-                  </label>
+              <div className={styles.card}>
+                <label className={styles.label} htmlFor="status">
+                  STATUS
+                </label>
 
-                  <select
-                    id="status"
-                    className={styles.select}
-                    value={status}
-                    onChange={event => setStatus(event.target.value)}
-                  >
-                    <option value="active">Active</option>
-                    <option value="draft">Draft</option>
-                  </select>
+                <select
+                  id="status"
+                  className={styles.select}
+                  value={status}
+                  onChange={event => setStatus(event.target.value)}
+                >
+                  <option value="active">Active</option>
+                  <option value="draft">Draft</option>
+                </select>
 
-                  <div className={styles.errorSlot} />
-                </div>
+                <div className={styles.errorSlot} />
               </div>
 
               <div className={styles.card}>
@@ -509,7 +507,10 @@ export default function QuestionForm ({
 
                 <div className={styles.previewRecap}>
                   <span>
-                    Topic: <strong>{topic.trim() || 'NONE'}</strong>
+                    Labels:{' '}
+                    <strong>
+                      {labels.length > 0 ? labels.map(label => label.name).join(', ') : 'NONE'}
+                    </strong>
                   </span>
                 </div>
 

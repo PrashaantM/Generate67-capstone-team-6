@@ -223,7 +223,8 @@ export default function QuestionBanksOverview() {
   const [indexOpen, setIndexOpen] = useState(true)
   const [filter, setFilter] = useState('all')
   const [difficultyFilter, setDifficultyFilter] = useState('all')
-  const [topicFilter, setTopicFilter] = useState('all')
+  const [labelFilter, setLabelFilter] = useState([])
+  const [labelMatchMode, setLabelMatchMode] = useState('any')
   const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [expandedCourses, setExpandedCourses] = useState({})
   const [pendingScrollBankId, setPendingScrollBankId] = useState(null)
@@ -442,13 +443,27 @@ export default function QuestionBanksOverview() {
   }, [pendingScrollBankId, expandedCourses])
 
   const allBanks = courseGroups.flatMap(g => g.banks)
-  const topicOptions = Array.from(new Set(allBanks.flatMap(b => b.topics || []))).sort()
+  const labelOptions = Array.from(new Set(allBanks.flatMap(b => b.topics || []))).sort()
   const outcomeOptions = Array.from(new Set(allBanks.flatMap(b => b.learning_outcomes || []))).sort()
+
+  function toggleLabelFilter (label) {
+    setLabelFilter(current =>
+      current.includes(label)
+        ? current.filter(item => item !== label)
+        : [...current, label]
+    )
+  }
 
   function matchesFilters(bank) {
     if (filter !== 'all' && bank.status !== filter) return false
     if (difficultyFilter !== 'all' && bank.difficulty !== difficultyFilter) return false
-    if (topicFilter !== 'all' && !(bank.topics || []).includes(topicFilter)) return false
+    if (labelFilter.length > 0) {
+      const bankLabels = bank.topics || []
+      const matches = labelMatchMode === 'all'
+        ? labelFilter.every(label => bankLabels.includes(label))
+        : labelFilter.some(label => bankLabels.includes(label))
+      if (!matches) return false
+    }
     if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
     return true
   }
@@ -614,20 +629,6 @@ export default function QuestionBanksOverview() {
               ))}
             </select>
 
-            {topicOptions.length > 0 && (
-              <select
-                aria-label="Topic"
-                className={styles.filterBtn}
-                value={topicFilter}
-                onChange={e => setTopicFilter(e.target.value)}
-              >
-                <option value="all">All topics</option>
-                {topicOptions.map(topic => (
-                  <option key={topic} value={topic}>{topic}</option>
-                ))}
-              </select>
-            )}
-
             {outcomeOptions.length > 0 && (
               <select
                 aria-label="Learning outcome"
@@ -642,6 +643,46 @@ export default function QuestionBanksOverview() {
               </select>
             )}
           </div>
+
+          {labelOptions.length > 0 && (
+            <div className={styles.filters}>
+              <span aria-hidden="true">Labels:</span>
+              {labelOptions.map(label => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`${styles.filterBtn} ${labelFilter.includes(label) ? styles.active : ''}`}
+                  aria-pressed={labelFilter.includes(label)}
+                  onClick={() => toggleLabelFilter(label)}
+                >
+                  {label}
+                </button>
+              ))}
+
+              {labelFilter.length > 1 && (
+                <span role="radiogroup" aria-label="Label match mode" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <input
+                      type="radio"
+                      name="bank-overview-label-match"
+                      checked={labelMatchMode === 'any'}
+                      onChange={() => setLabelMatchMode('any')}
+                    />
+                    Any label
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <input
+                      type="radio"
+                      name="bank-overview-label-match"
+                      checked={labelMatchMode === 'all'}
+                      onChange={() => setLabelMatchMode('all')}
+                    />
+                    All labels
+                  </label>
+                </span>
+              )}
+            </div>
+          )}
 
           {filteredGroups.length === 0 && (
             <div className={styles.empty}>

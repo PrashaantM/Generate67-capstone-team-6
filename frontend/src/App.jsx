@@ -17,6 +17,7 @@ import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
+import LabelManagementPage from './pages/LabelManagementPage'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamListView from './pages/ExamListView'
 import NewExamPage from './pages/NewExamPage'
@@ -96,6 +97,7 @@ export function AppRoutes() {
 
           <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
+          <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
           <Route path="/courses/:courseId" element={<CourseDetail />} />
           <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
           <Route

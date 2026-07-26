@@ -3,21 +3,30 @@ import { NavLink, useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
   archiveQuestion,
+  assignQuestionLabels,
   createQuestion,
+  fetchCourseLabels,
   fetchQuestions,
   importQuestionsCsv,
+  removeQuestionLabel,
   updateQuestion,
 } from '../api/client'
 import { fetchQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings } from '../api/courses'
 import QuestionForm from '../components/questions/QuestionForm'
-import QuestionTags from '../components/questions/QuestionTags'
+import QuestionLabels from '../components/questions/QuestionLabels'
+import QuestionLabelBadge from '../components/questions/QuestionLabelBadge'
+import QuestionLabelPicker from '../components/questions/QuestionLabelPicker'
 import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
-import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
+import {
+  buildCsvRowFromValues,
+  buildQuestionStructuralChecks,
+  validateQuestionRows,
+} from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
 function getErrorMessage (error) {
@@ -37,11 +46,47 @@ function getErrorMessage (error) {
   return 'Unable to complete the request. Please try again.'
 }
 
+// Mirrors the backend's semicolon-separated label parsing (see
+// app/parsers/question_csv.py::_parse_labels): trims each name, drops blanks,
+// and dedups case-insensitively while keeping first-seen casing.
+function parseLabelsCell (raw) {
+  const seen = new Set()
+  const names = []
+  String(raw ?? '').split(';').forEach(part => {
+    const name = part.trim()
+    if (!name) return
+    const key = name.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    names.push(name)
+  })
+  return names
+}
+
+// Finds the CSV column matching "labels" case-insensitively and collects
+// every distinct label name referenced across all preview rows.
+function collectCsvLabelNames (headers, rows) {
+  const labelsHeader = (headers || []).find(header => header.trim().toLowerCase() === 'labels')
+  if (!labelsHeader) return []
+
+  const seen = new Set()
+  const names = []
+  rows.forEach(row => {
+    parseLabelsCell(row[labelsHeader]).forEach(name => {
+      const key = name.toLowerCase()
+      if (seen.has(key)) return
+      seen.add(key)
+      names.push(name)
+    })
+  })
+  return names
+}
+
 function toApiPayload (formData) {
   return {
     question_text: formData.prompt,
     difficulty: formData.difficulty || null,
-    topic: formData.topic || null,
+    label_ids: (formData.labels || []).map(label => label.label_id),
     learning_outcome: formData.outcome || null,
     status: formData.status,
     answer_options: formData.options.map(option => ({
@@ -62,7 +107,7 @@ function toFormValues (question) {
       []
     ),
     difficulty: question.difficulty || '',
-    topic: question.topic || '',
+    labels: question.labels || [],
     outcome: question.learning_outcome || '',
     status: question.status,
   }
@@ -85,8 +130,14 @@ export default function QuestionBankDetailPage () {
   const [importOpen, setImportOpen] = useState(false)
   const [csvFile, setCsvFile] = useState(null)
   const [csvPreview, setCsvPreview] = useState(null)
+  const [courseLabelsForImport, setCourseLabelsForImport] = useState([])
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState(() => new Set())
+  const [bulkLabelMode, setBulkLabelMode] = useState(null) // 'add' | 'remove' | null
+  const [bulkLabelSelection, setBulkLabelSelection] = useState([])
+  const [bulkApplying, setBulkApplying] = useState(false)
+  const [bulkError, setBulkError] = useState('')
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
@@ -224,6 +275,71 @@ export default function QuestionBankDetailPage () {
     }
   }
 
+  function toggleQuestionSelected (questionId) {
+    setSelectedQuestionIds(current => {
+      const next = new Set(current)
+      if (next.has(questionId)) {
+        next.delete(questionId)
+      } else {
+        next.add(questionId)
+      }
+      return next
+    })
+  }
+
+  function clearQuestionSelection () {
+    setSelectedQuestionIds(new Set())
+  }
+
+  function openBulkLabelModal (mode) {
+    setBulkLabelMode(mode)
+    setBulkLabelSelection([])
+    setBulkError('')
+  }
+
+  function closeBulkLabelModal () {
+    if (bulkApplying) return
+    setBulkLabelMode(null)
+    setBulkLabelSelection([])
+    setBulkError('')
+  }
+
+  async function handleApplyBulkLabels () {
+    if (bulkLabelSelection.length === 0 || selectedQuestionIds.size === 0) return
+
+    setBulkApplying(true)
+    setBulkError('')
+
+    try {
+      const questionIds = Array.from(selectedQuestionIds)
+      const labelIds = bulkLabelSelection.map(label => label.label_id)
+
+      if (bulkLabelMode === 'add') {
+        await Promise.all(
+          questionIds.map(questionId => assignQuestionLabels(questionId, labelIds))
+        )
+      } else {
+        await Promise.all(
+          questionIds.flatMap(questionId =>
+            labelIds.map(labelId => removeQuestionLabel(questionId, labelId))
+          )
+        )
+      }
+
+      setSuccess(
+        `${bulkLabelMode === 'add' ? 'Added' : 'Removed'} label(s) on ${questionIds.length} question(s).`
+      )
+      setBulkLabelMode(null)
+      setBulkLabelSelection([])
+      clearQuestionSelection()
+      await loadQuestions()
+    } catch (requestError) {
+      setBulkError(getErrorMessage(requestError))
+    } finally {
+      setBulkApplying(false)
+    }
+  }
+
   function openImportPanel () {
     setImportErrors([])
     setError('')
@@ -231,6 +347,11 @@ export default function QuestionBankDetailPage () {
     setFormOpen(false)
     setEditingQuestion(null)
     setImportOpen(true)
+    if (bank?.course_id) {
+      fetchCourseLabels(bank.course_id)
+        .then(setCourseLabelsForImport)
+        .catch(() => setCourseLabelsForImport([]))
+    }
   }
 
   function closeImportPanel () {
@@ -323,6 +444,21 @@ export default function QuestionBankDetailPage () {
   const hasBlockingCsvErrors =
     csvStructuralChecks.some((check) => !check.ok) ||
     csvRowResults.some((row) => row.errors.length > 0)
+
+  const csvLabelSummary = useMemo(() => {
+    if (!csvPreview) return null
+    const detectedNames = collectCsvLabelNames(csvPreview.headers, csvPreview.rows)
+    if (detectedNames.length === 0) return null
+
+    const existingNamesLower = new Set(
+      courseLabelsForImport.map((label) => label.name.toLowerCase())
+    )
+
+    return {
+      existing: detectedNames.filter((name) => existingNamesLower.has(name.toLowerCase())),
+      created: detectedNames.filter((name) => !existingNamesLower.has(name.toLowerCase())),
+    }
+  }, [csvPreview, courseLabelsForImport])
 
   return (
     <div className={styles.page}>
@@ -427,6 +563,21 @@ export default function QuestionBankDetailPage () {
                 rowMeta={csvRowResults}
               />
               <CsvValidationSummary checks={csvStructuralChecks} />
+
+              {csvLabelSummary && (
+                <div className={styles.csvPreviewSection}>
+                  {csvLabelSummary.existing.length > 0 && (
+                    <p className={styles.importHint}>
+                      Existing labels: {csvLabelSummary.existing.map((name) => `✓ ${name}`).join('  ')}
+                    </p>
+                  )}
+                  {csvLabelSummary.created.length > 0 && (
+                    <p className={styles.importHint}>
+                      New labels (will be created): {csvLabelSummary.created.map((name) => `+ ${name}`).join('  ')}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </CsvImportPanel>
@@ -464,6 +615,7 @@ export default function QuestionBankDetailPage () {
                 ? toFormValues(editingQuestion)
                 : null
             }
+            courseId={bank?.course_id}
             onSave={handleSave}
             onCancel={closeForm}
           />
@@ -482,97 +634,177 @@ export default function QuestionBankDetailPage () {
       )}
 
       {!formOpen && !loading && questions.length > 0 && (
-        <div className={styles.questionList}>
-          {questions.map((question, index) => (
-            <article
-              key={question.question_id}
-              id={`question-${question.question_id}`}
-              className={
-                String(question.question_id) === highlightQuestionId
-                  ? `${styles.question} ${styles.questionHighlighted}`
-                  : styles.question
-              }
-            >
-              <div className={styles.questionHeader}>
-                <div>
-                  <span className={styles.status}>
-                    {question.status}
-                  </span>
-                  {question.difficulty && (
-                    <span className={styles.metadata}>
-                      {question.difficulty}
-                    </span>
-                  )}
-                  {question.topic && (
-                    <span className={styles.metadata}>
-                      {question.topic}
-                    </span>
-                  )}
-                </div>
-
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openEditForm(question)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    onClick={() => handleArchive(question)}
-                  >
-                    Archive
-                  </button>
-                </div>
+        <>
+          {selectedQuestionIds.size > 0 && (
+            <div className={styles.header} style={{ marginBottom: '1rem' }}>
+              <span>{selectedQuestionIds.size} question(s) selected</span>
+              <div className={styles.headerActions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => openBulkLabelModal('add')}
+                >
+                  Add Labels
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => openBulkLabelModal('remove')}
+                >
+                  Remove Labels
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={clearQuestionSelection}
+                >
+                  Clear selection
+                </button>
               </div>
+            </div>
+          )}
 
-              <h2 className={styles.questionText}>
-                <span className={styles.questionNumber}>
-                  Q{index + 1}
-                </span>
-                <span>{question.question_text}</span>
-              </h2>
+          <div className={styles.questionList}>
+            {questions.map((question, index) => (
+              <article
+                key={question.question_id}
+                id={`question-${question.question_id}`}
+                className={
+                  String(question.question_id) === highlightQuestionId
+                    ? `${styles.question} ${styles.questionHighlighted}`
+                    : styles.question
+                }
+              >
+                <div className={styles.questionHeader}>
+                  <div>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select question ${index + 1}`}
+                      checked={selectedQuestionIds.has(question.question_id)}
+                      onChange={() => toggleQuestionSelected(question.question_id)}
+                      style={{ marginRight: '0.5rem' }}
+                    />
+                    <span className={styles.status}>
+                      {question.status}
+                    </span>
+                    {question.difficulty && (
+                      <span className={styles.metadata}>
+                        {question.difficulty}
+                      </span>
+                    )}
+                  </div>
 
-              <ol className={styles.options} type="A">
-                {question.answer_options.map(option => (
-                  <li
-                    key={option.answer_option_id}
-                    className={
-                      option.is_correct ? styles.correct : undefined
-                    }
-                  >
-                    {option.option_text}
-                    {option.is_correct && ' (correct)'}
-                  </li>
-                ))}
-              </ol>
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => openEditForm(question)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.danger}
+                      onClick={() => handleArchive(question)}
+                    >
+                      Archive
+                    </button>
+                  </div>
+                </div>
 
-              {question.learning_outcome && (
-                <p className={styles.outcome}>
-                  Learning outcome: {question.learning_outcome}
-                </p>
-              )}
+                <h2 className={styles.questionText}>
+                  <span className={styles.questionNumber}>
+                    Q{index + 1}
+                  </span>
+                  <span>{question.question_text}</span>
+                </h2>
 
-              <QuestionTags
-                bankId={bankId}
-                questionId={question.question_id}
-                tags={question.tags || []}
-                onTagsChange={newTags => {
-                  setQuestions(current =>
-                    current.map(q =>
-                      q.question_id === question.question_id
-                        ? { ...q, tags: newTags }
-                        : q
+                {question.labels?.length > 0 && (
+                  <div className={styles.actions} style={{ marginBottom: '0.5rem' }}>
+                    {question.labels.map(label => (
+                      <QuestionLabelBadge key={label.label_id} label={label} />
+                    ))}
+                  </div>
+                )}
+
+                <ol className={styles.options} type="A">
+                  {question.answer_options.map(option => (
+                    <li
+                      key={option.answer_option_id}
+                      className={
+                        option.is_correct ? styles.correct : undefined
+                      }
+                    >
+                      {option.option_text}
+                      {option.is_correct && ' (correct)'}
+                    </li>
+                  ))}
+                </ol>
+
+                {question.learning_outcome && (
+                  <p className={styles.outcome}>
+                    Learning outcome: {question.learning_outcome}
+                  </p>
+                )}
+
+                <QuestionLabels
+                  courseId={bank?.course_id}
+                  questionId={question.question_id}
+                  labels={question.labels || []}
+                  onLabelsChange={newLabels => {
+                    setQuestions(current =>
+                      current.map(q =>
+                        q.question_id === question.question_id
+                          ? { ...q, labels: newLabels }
+                          : q
+                      )
                     )
-                  )
-                }}
-              />
-            </article>
-          ))}
-        </div>
+                  }}
+                />
+              </article>
+            ))}
+          </div>
+        </>
       )}
+
+      <Modal
+        open={bulkLabelMode !== null}
+        onClose={closeBulkLabelModal}
+        title={bulkLabelMode === 'add' ? 'Add Labels' : 'Remove Labels'}
+      >
+        <p className={styles.importHint}>
+          {selectedQuestionIds.size} question(s) selected.
+        </p>
+        <QuestionLabelPicker
+          courseId={bank?.course_id}
+          value={bulkLabelSelection}
+          onChange={setBulkLabelSelection}
+          disabled={bulkApplying}
+        />
+        {bulkError && (
+          <p className={styles.error} role="alert">
+            {bulkError}
+          </p>
+        )}
+        <div className={styles.headerActions} style={{ marginTop: '1rem' }}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={closeBulkLabelModal}
+            disabled={bulkApplying}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={handleApplyBulkLabels}
+            disabled={bulkApplying || bulkLabelSelection.length === 0}
+          >
+            {bulkApplying ? 'Applying...' : 'Apply'}
+          </button>
+        </div>
+      </Modal>
     </div>
   )
 }

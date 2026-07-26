@@ -46,7 +46,9 @@ export default function FinalizeExamModal ({
               <span>{Number(question.marks)} marks</span>
             </div>
             <p>
-              {[question.difficulty, question.topic].filter(Boolean).join(' · ') || 'No question metadata'}
+              {[question.difficulty, ...(question.labels || []).map(label => label.name)]
+                .filter(Boolean)
+                .join(' · ') || 'No question metadata'}
               {question.is_mandatory ? ' · Mandatory' : ''}
             </p>
             {question.answer_options?.length > 0 && (

@@ -20,6 +20,7 @@ from app.schemas.question_labels import (
     LabelSummary,
     QuestionLabelBadge,
     QuestionLabelCreate,
+    QuestionLabelHistoryEntry,
     QuestionLabelUpdate,
 )
 from app.services import question_labels
@@ -295,3 +296,19 @@ async def remove_question_label(
     await _recalculate_bank_stats(db, question["bank_id"])
 
     return await question_labels.list_question_labels(db, question_id)
+
+
+@router.get(
+    "/questions/{question_id}/labels/history",
+    response_model=list[QuestionLabelHistoryEntry],
+)
+async def get_question_label_history(
+    question_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Return the full add/remove history for a question's labels, newest first."""
+    instructor_id = int(current_user["sub"])
+    await _get_owned_question_context(db, question_id, instructor_id)
+
+    return await question_labels.get_label_history(db, question_id)

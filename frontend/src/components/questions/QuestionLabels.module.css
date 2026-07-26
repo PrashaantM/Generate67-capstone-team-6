@@ -1,56 +1,12 @@
-.tagsSection {
+.labelsSection {
   margin-top: 0.75rem;
-}
-
-.chipRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 0.5rem;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  background: var(--primary-light);
-  color: var(--primary-h);
-  border-radius: 999px;
-  padding: 0.25rem 0.5rem 0.25rem 0.7rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.chipRemove {
-  border: none;
-  background: none;
-  color: var(--primary-h);
-  cursor: pointer;
-  font-size: 0.95rem;
-  line-height: 1;
-  padding: 0 0.15rem;
-}
-
-.chipRemove:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.addForm {
-  display: inline-flex;
-  gap: 0.35rem;
-}
-
-.tagInput {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: 0.3rem 0.55rem;
-  font-size: 0.8rem;
-  width: 8rem;
-}
-
-.addButton,
 .historyToggle {
+  align-self: flex-start;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
@@ -61,24 +17,17 @@
   transition: background-color 140ms ease;
 }
 
-.addButton:hover,
 .historyToggle:hover {
   background: var(--surface-hover);
 }
 
-.addButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.tagError {
+.labelError {
   color: var(--red);
   font-size: 0.8rem;
   margin-top: 0.35rem;
 }
 
 .historyPanel {
-  margin-top: 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.5rem 0.75rem;
@@ -113,7 +62,7 @@
   min-width: 4.5rem;
 }
 
-.historyTag {
+.historyLabel {
   flex: 1;
 }
 

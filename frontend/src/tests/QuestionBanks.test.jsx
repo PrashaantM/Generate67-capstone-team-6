@@ -373,7 +373,7 @@ describe('QuestionBanks page', () => {
 
     await screen.findByText('Midterm Bank')
     expect(screen.getByText('Difficulty: medium')).toBeInTheDocument()
-    expect(screen.getByText('Topics: Loops, Recursion')).toBeInTheDocument()
+    expect(screen.getByText('Labels: Loops, Recursion')).toBeInTheDocument()
     expect(screen.getByText('Learning outcomes: Analyze algorithms')).toBeInTheDocument()
   })
 
@@ -392,7 +392,7 @@ describe('QuestionBanks page', () => {
     expect(screen.getByText('Hard Bank')).toBeInTheDocument()
   })
 
-  it('filters banks by topic', async () => {
+  it('filters banks by label', async () => {
     const loopsBank = { bank_id: 1, bank_name: 'Loops Bank', course_id: 1, status: 'active', topics: ['Loops'] }
     const arraysBank = { bank_id: 2, bank_name: 'Arrays Bank', course_id: 1, status: 'active', topics: ['Arrays'] }
     fetchQuestionBanks.mockResolvedValue({ data: [loopsBank, arraysBank] })
@@ -400,10 +400,35 @@ describe('QuestionBanks page', () => {
 
     await screen.findByText('Loops Bank')
 
-    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'Arrays' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Arrays' }))
 
     expect(screen.queryByText('Loops Bank')).not.toBeInTheDocument()
     expect(screen.getByText('Arrays Bank')).toBeInTheDocument()
+  })
+
+  it('matches any selected label by default, and all labels when "All labels" is chosen', async () => {
+    const loopsBank = { bank_id: 1, bank_name: 'Loops Bank', course_id: 1, status: 'active', topics: ['Loops'] }
+    const arraysBank = { bank_id: 2, bank_name: 'Arrays Bank', course_id: 1, status: 'active', topics: ['Arrays'] }
+    const bothBank = { bank_id: 3, bank_name: 'Both Bank', course_id: 1, status: 'active', topics: ['Loops', 'Arrays'] }
+    fetchQuestionBanks.mockResolvedValue({ data: [loopsBank, arraysBank, bothBank] })
+    renderPage()
+
+    await screen.findByText('Loops Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Loops' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Arrays' }))
+
+    // Any label (default): matches all three banks.
+    expect(screen.getByText('Loops Bank')).toBeInTheDocument()
+    expect(screen.getByText('Arrays Bank')).toBeInTheDocument()
+    expect(screen.getByText('Both Bank')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('All labels'))
+
+    // All labels: only the bank carrying both survives.
+    expect(screen.queryByText('Loops Bank')).not.toBeInTheDocument()
+    expect(screen.queryByText('Arrays Bank')).not.toBeInTheDocument()
+    expect(screen.getByText('Both Bank')).toBeInTheDocument()
   })
 
   it('filters banks by learning outcome', async () => {

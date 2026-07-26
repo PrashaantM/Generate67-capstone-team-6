@@ -1,8 +1,20 @@
 import React, { useRef, useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fetchCourseLabels } from '../api/client'
 import QuestionForm from '../components/questions/QuestionForm'
+
+vi.mock('../api/client', () => ({
+  fetchCourseLabels: vi.fn(),
+  createQuestionLabel: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => fallback),
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchCourseLabels.mockResolvedValue([])
+})
 
 function renderForm (props = {}) {
   const onSave = props.onSave ?? vi.fn()
@@ -305,8 +317,12 @@ describe('QuestionForm', () => {
     expect(screen.getByRole('button', { name: 'Save to Bank' })).not.toBeDisabled()
   })
 
-  it('captures difficulty, topic, learning outcome, and status', () => {
-    const { onSave } = renderForm()
+  it('captures difficulty, labels, learning outcome, and status', async () => {
+    fetchCourseLabels.mockResolvedValue([
+      { label_id: 1, name: 'Arithmetic', color: null },
+    ])
+
+    const { onSave } = renderForm({ courseId: '5' })
     enterQuestion('  What is the sum?  ')
     completeOptions({
       values: ['  Three  ', 'Four', 'Five', 'Six'],
@@ -316,9 +332,11 @@ describe('QuestionForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
 
-    fireEvent.change(screen.getByLabelText(/^topic/i), {
-      target: { value: '  Arithmetic  ' },
+    fireEvent.change(screen.getByLabelText('Add label'), {
+      target: { value: 'Arithmetic' },
     })
+    fireEvent.click(await screen.findByRole('button', { name: 'Arithmetic' }))
+
     fireEvent.change(screen.getByLabelText(/learning outcome/i), {
       target: { value: '  Add whole numbers.  ' },
     })
@@ -334,7 +352,7 @@ describe('QuestionForm', () => {
       options: ['Three', 'Four', 'Five', 'Six'],
       correct: [1],
       difficulty: 'medium',
-      topic: 'Arithmetic',
+      labels: [{ label_id: 1, name: 'Arithmetic', color: null }],
       outcome: 'Add whole numbers.',
       status: 'draft',
     })
@@ -358,7 +376,7 @@ describe('QuestionForm', () => {
       options: ['Alpha', 'Beta', 'Gamma'],
       correct: [0, 2],
       difficulty: 'hard',
-      topic: 'Existing topic',
+      labels: [{ label_id: 1, name: 'Existing label', color: null }],
       outcome: 'Existing learning outcome',
       status: 'draft',
     }
@@ -389,9 +407,7 @@ describe('QuestionForm', () => {
     expect(screen.getByRole('button', { name: 'Hard' })).toHaveClass(
       /difficultySegmentActive/
     )
-    expect(screen.getByLabelText(/^topic/i)).toHaveValue(
-      'Existing topic'
-    )
+    expect(screen.getAllByText('Existing label').length).toBeGreaterThan(0)
     expect(screen.getByLabelText(/learning outcome/i)).toHaveValue(
       'Existing learning outcome'
     )
