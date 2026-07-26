@@ -117,4 +117,15 @@ describe('parseRespondusCsvText', () => {
     expect(questions).toHaveLength(1)
     expect(questions[0].issues.length).toBeGreaterThan(0)
   })
+
+  it('still parses correctly when the text starts with a UTF-8 BOM', () => {
+    // PapaParse strips a leading U+FEFF on its own, matching the backend's
+    // utf-8-sig decode -- the Type column comes out as "MC", not "﻿MC".
+    const bom = '﻿'
+    const { questions } = parseRespondusCsvText(`${bom}MC,,,"What is 2+2?",B,3,4\n`)
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionText).toBe('What is 2+2?')
+  })
 })
