@@ -17,6 +17,7 @@ import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
@@ -88,6 +89,7 @@ export default function QuestionBankDetailPage () {
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
   const [statusFilter, setStatusFilter] = useState('active')
+  const [exportModalOpen, setExportModalOpen] = useState(false)
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
@@ -407,9 +409,23 @@ export default function QuestionBankDetailPage () {
                 New Question
               </button>
             </span>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setExportModalOpen(true)}
+              disabled={!validBankId}
+            >
+              Export
+            </button>
           </div>
         )}
       </div>
+
+      <QuestionBankExportModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        bankId={bankId}
+      />
 
       {!formOpen && (
         <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
