@@ -1,5 +1,10 @@
 from app.parsers.question_aiken import parse_question_aiken
-from app.services.question_export_builders import build_aiken, classify_question
+from app.parsers.question_blackboard import parse_question_blackboard
+from app.services.question_export_builders import (
+    build_aiken,
+    build_blackboard,
+    classify_question,
+)
 
 
 def _mc_question(text="What is 2+2?", correct_index=1):
@@ -109,3 +114,43 @@ class TestBuildAiken:
 
         assert second.payload.question_text == "The sky is blue."
         assert second.payload.correct_option_indices == [1]
+
+
+class TestBuildBlackboard:
+    def test_builds_an_mc_line(self):
+        line = build_blackboard([_mc_question()])
+
+        assert line == "MC\tWhat is 2+2?\t3\tincorrect\t4\tcorrect"
+
+    def test_builds_an_ma_line(self):
+        line = build_blackboard([_ma_question()])
+
+        assert line == "MA\tWhich are primes?\t2\tcorrect\t4\tincorrect\t5\tcorrect"
+
+    def test_builds_a_tf_line(self):
+        line = build_blackboard([_tf_question(correct_is_true=False)])
+
+        assert line == "TF\tThe sky is blue.\tfalse"
+
+    def test_joins_multiple_questions_with_newlines(self):
+        text = build_blackboard([_mc_question(), _tf_question()])
+
+        assert text.count("\n") == 1
+        assert len(text.split("\n")) == 2
+
+    def test_round_trips_through_the_blackboard_import_parser(self):
+        questions = [_mc_question(), _ma_question(), _tf_question(correct_is_true=False)]
+        text = build_blackboard(questions)
+
+        blocks, file_errors = parse_question_blackboard(
+            text.encode("utf-8"), difficulties={1: "easy", 2: "medium", 3: "easy"}
+        )
+
+        assert file_errors == []
+        assert len(blocks) == 3
+        assert all(block.issues == [] for block in blocks)
+
+        mc_block, ma_block, tf_block = blocks
+        assert mc_block.payload.correct_option_indices == [1]
+        assert ma_block.payload.correct_option_indices == [0, 2]
+        assert tf_block.payload.correct_option_indices == [1]
