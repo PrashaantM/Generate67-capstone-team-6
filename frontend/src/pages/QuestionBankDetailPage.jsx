@@ -111,8 +111,13 @@ export default function QuestionBankDetailPage () {
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
   const bankArchived = bank?.status === 'archived'
-  const isBankOwner =
-    bank != null && user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id)
+  // UR2.27: a bank reached via a share (not the caller's own course) still
+  // has can_edit/can_copy/can_manage_shares reflecting the share's
+  // permission level, so these gate the edit/copy/share UI instead of
+  // strict ownership.
+  const canEditBank = Boolean(bank?.can_edit)
+  const canCopyBank = Boolean(bank?.can_copy)
+  const canManageShares = Boolean(bank?.can_manage_shares)
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -486,35 +491,39 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <span
-              className={styles.tooltipWrap}
-              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-            >
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={openImportPanel}
-                disabled={!validBankId || saving || bankArchived}
-              >
-                Import CSV File
-              </button>
-            </span>
-            <span className={styles.importHint}>
-              Supports CSV
-            </span>
-            <span
-              className={styles.tooltipWrap}
-              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-            >
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={openCreateForm}
-                disabled={!validBankId || saving || bankArchived}
-              >
-                New Question
-              </button>
-            </span>
+            {(!validBankId || canEditBank) && (
+              <>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                >
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={openImportPanel}
+                    disabled={!validBankId || saving || bankArchived}
+                  >
+                    Import CSV File
+                  </button>
+                </span>
+                <span className={styles.importHint}>
+                  Supports CSV
+                </span>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                >
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    onClick={openCreateForm}
+                    disabled={!validBankId || saving || bankArchived}
+                  >
+                    New Question
+                  </button>
+                </span>
+              </>
+            )}
             <button
               type="button"
               className={styles.secondary}
@@ -523,7 +532,7 @@ export default function QuestionBankDetailPage () {
             >
               Export
             </button>
-            {isBankOwner && (
+            {canCopyBank && (
               <button
                 type="button"
                 className={styles.secondary}
@@ -533,7 +542,7 @@ export default function QuestionBankDetailPage () {
                 Copy to Another Course
               </button>
             )}
-            {isBankOwner && (
+            {canManageShares && (
               <button
                 type="button"
                 className={styles.secondary}
@@ -819,7 +828,7 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                {question.status === 'archived' ? (
+                {!canEditBank ? null : question.status === 'archived' ? (
                   <div className={styles.actions}>
                     <span
                       className={styles.tooltipWrap}
