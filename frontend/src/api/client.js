@@ -230,6 +230,27 @@ export async function downloadExport (examId, variantId, format) {
   URL.revokeObjectURL(url)
 }
 
+const QUESTION_BANK_EXPORT_MIME_TYPES = {
+  txt: 'text/plain',
+  rtf: 'application/rtf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  csv: 'text/csv',
+}
+
+export async function downloadQuestionBankExport (bankId, { format, status, extension }) {
+  const response = await client.get(
+    `/banks/${bankId}/export`,
+    { params: { format, status, extension }, responseType: 'blob' }
+  )
+  const mimeType = QUESTION_BANK_EXPORT_MIME_TYPES[extension] || 'application/octet-stream'
+  const url = URL.createObjectURL(new Blob([response.data], { type: mimeType }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `question_bank_${bankId}_${format}.${extension}`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 export function fetchExamConstructionConfig(examId) {
   return client.get(`/exams/${examId}/construction-config`)
 }

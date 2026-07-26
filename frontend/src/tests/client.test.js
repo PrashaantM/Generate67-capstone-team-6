@@ -290,3 +290,28 @@ it('downloadExport calls the docx endpoint with blob responseType', () => {
     spy.mockRestore()
   })
 })
+
+it('downloadQuestionBankExport calls the bank export endpoint with blob responseType', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['1. Q?\nA. x\n*B. y'], { type: 'text/plain' }),
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadQuestionBankExport }) => {
+    await downloadQuestionBankExport(471, { format: 'respondus', status: 'all', extension: 'rtf' })
+    expect(spy).toHaveBeenCalledWith(
+      '/banks/471/export',
+      { params: { format: 'respondus', status: 'all', extension: 'rtf' }, responseType: 'blob' }
+    )
+    expect(a.download).toBe('question_bank_471_respondus.rtf')
+    expect(a.click).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+})
