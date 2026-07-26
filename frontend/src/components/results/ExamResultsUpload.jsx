@@ -104,9 +104,7 @@ export default function ExamResultsUpload({
   const validationChecks = preview
     ? validateCsvPreview(preview.headers, preview.totalRowCount)
     : []
-  const previewHasErrors = validationChecks.some(
-    (check) => check.status === "error" || check.valid === false
-  )
+  const previewHasErrors = validationChecks.some((check) => check.ok === false)
 
   return (
     <section
