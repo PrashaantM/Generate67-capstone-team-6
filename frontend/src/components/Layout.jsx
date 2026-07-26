@@ -63,6 +63,10 @@ function getDefaultTitle(pathname) {
     return 'Question Banks'
   }
 
+  if (pathname.startsWith('/courses/') && pathname.endsWith('/performance')) {
+    return 'Course Performance'
+  }
+
   return PAGE_TITLES[pathname] ?? 'Capstone'
 }
 
@@ -82,6 +86,9 @@ function getDefaultBreadcrumb(pathname) {
     } else if (segments[2] === 'offerings') {
       crumbs.push({ label: 'Course Details', to: `/courses/${courseId}` })
       crumbs.push({ label: 'Offering Details' })
+    } else if (segments[2] === 'performance') {
+      crumbs.push({ label: 'Course Details', to: `/courses/${courseId}` })
+      crumbs.push({ label: 'Course Performance' })
     } else {
       crumbs.push({ label: 'Course Details' })
     }
