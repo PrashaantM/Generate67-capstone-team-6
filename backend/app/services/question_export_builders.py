@@ -75,3 +75,32 @@ def build_aiken(questions: list[dict]) -> tuple[str, int]:
         blocks.append("\n".join(lines))
 
     return "\n\n".join(blocks), skipped_count
+
+
+def build_blackboard(questions: list[dict]) -> str:
+    """One tab-delimited line per question, per question_blackboard.py.
+
+    MC/MA: type <TAB> text <TAB> option <TAB> correct/incorrect ...
+    TF: type <TAB> text <TAB> true/false
+    """
+    lines: list[str] = []
+
+    for question in questions:
+        question_type = classify_question(question)
+
+        if question_type == "TF":
+            correct_is_true = question["answer_options"][0]["is_correct"]
+            fields = [
+                "TF",
+                question["question_text"],
+                "true" if correct_is_true else "false",
+            ]
+        else:
+            fields = [question_type, question["question_text"]]
+            for option in question["answer_options"]:
+                fields.append(option["option_text"])
+                fields.append("correct" if option["is_correct"] else "incorrect")
+
+        lines.append("\t".join(fields))
+
+    return "\n".join(lines)
