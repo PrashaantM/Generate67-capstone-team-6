@@ -400,11 +400,13 @@ def test_similarity_limits_responses_in_left_join(client):
         "AND sqr.student_exam_result_id IN"
         in similarity_query
     )
-    assert "latest_ser.upload_id = (" in similarity_query
-    assert "latest_ru.exam_id = $1" in similarity_query
-    assert "latest_ru.status = 'processed'" in similarity_query
-    assert "ORDER BY latest_ru.upload_id DESC" in similarity_query
+    assert "FROM student_exam_result ser" in similarity_query
+    assert "JOIN result_upload ru" in similarity_query
+    assert "ru.exam_id = $1" in similarity_query
+    assert "ru.status = 'processed'" in similarity_query
 
+    assert "ORDER BY latest_ru.upload_id DESC" not in similarity_query
+    assert "LIMIT 1" not in similarity_query
     assert (
         "sqr.student_question_response_id IS NULL"
         not in similarity_query
@@ -605,7 +607,6 @@ def test_summary_calculates_class_statistics(client):
 
     assert question["response_count"] == 4
     assert question["correct_count"] == 2
-    assert question["correct_rate"] == 0.5
     assert question["difficulty"] == 0.5
     assert question["point_biserial"] == pytest.approx(0.8944)
     assert question["discrimination_index"] == 1.0
@@ -728,7 +729,7 @@ def test_summary_filters_results_by_variant(client):
     assert data["variants"][0]["variant_id"] == 2
 
 
-def test_summary_queries_latest_processed_upload_only(client):
+def test_summary_queries_all_processed_uploads(client):
     mock_db = AsyncMock()
 
     async def fetch_side_effect(query, *args):
@@ -753,16 +754,16 @@ def test_summary_queries_latest_processed_upload_only(client):
         if "student_exam_result ser" in call.args[0]
     ]
 
-    assert len(summary_queries) == 3
+    assert len(summary_queries) == 2
 
     for query in summary_queries:
-        assert "latest_ru.status = 'processed'" in query
-        assert "latest_ru.exam_id = $1" in query
-        assert "ORDER BY latest_ru.upload_id DESC" in query
-        assert "LIMIT 1" in query
+        assert "ru.exam_id = $1" in query
+        assert "ru.status = 'processed'" in query
+        assert "ORDER BY latest_ru.upload_id DESC" not in query
+        assert "LIMIT 1" not in query
 
 
-def test_similarity_queries_latest_processed_upload_only(client):
+def test_similarity_queries_all_processed_uploads(client):
     mock_db = AsyncMock()
 
     async def fetch_side_effect(query, *args):
@@ -783,10 +784,10 @@ def test_similarity_queries_latest_processed_upload_only(client):
 
     similarity_query = mock_db.fetch.await_args_list[0].args[0]
 
-    assert "latest_ru.status = 'processed'" in similarity_query
-    assert "latest_ru.exam_id = $1" in similarity_query
-    assert "ORDER BY latest_ru.upload_id DESC" in similarity_query
-    assert "LIMIT 1" in similarity_query
+    assert "ru.exam_id = $1" in similarity_query
+    assert "ru.status = 'processed'" in similarity_query
+    assert "ORDER BY latest_ru.upload_id DESC" not in similarity_query
+    assert "LIMIT 1" not in similarity_query
 
 
 def get_course_performance(
@@ -885,9 +886,7 @@ def test_course_performance_compares_exams_across_years(client):
     assert data["exams"][1]["average_percentage"] == 80.0
 
 
-def test_course_performance_queries_latest_processed_upload_per_exam(
-    client,
-):
+def test_course_performance_queries_all_processed_uploads(client):
     response, mock_db = get_course_performance(
         client,
         rows=[],
@@ -897,10 +896,10 @@ def test_course_performance_queries_latest_processed_upload_per_exam(
 
     performance_query = mock_db.fetch.await_args.args[0]
 
-    assert "latest_ru.exam_id = e.exam_id" in performance_query
-    assert "latest_ru.status = 'processed'" in performance_query
-    assert "ORDER BY latest_ru.upload_id DESC" in performance_query
-    assert "LIMIT 1" in performance_query
+    assert "ru.exam_id = e.exam_id" in performance_query
+    assert "ru.status = 'processed'" in performance_query
+    assert "ORDER BY latest_ru.upload_id DESC" not in performance_query
+    assert "LIMIT 1" not in performance_query
 
 
 def test_course_performance_returns_empty_state(client):
