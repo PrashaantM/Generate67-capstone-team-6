@@ -14,6 +14,7 @@ from app.schemas.exam_questions import (
     ExamConstructionConfigPatch,
     ExamConstructionConfigUpdate,
     ExamQuestionBulkCreate,
+    ExamQuestionBulkGradingUpdate,
     ExamQuestionPoolCreate,
     ExamQuestionPoolResponse,
     ExamQuestionReorder,
@@ -218,7 +219,7 @@ async def _fetch_exam_question_rows(
 ) -> list[dict]:
     """
     Callers must already hold access to `exam_id`'s course (via
-    `_require_owned_exam`) before calling this — the query below only
+    `_require_owned_exam`) before calling this â€” the query below only
     re-scopes by exam_id, not by creator, so any course collaborator's
     exam_question rows are returned (UR2.20).
     """
@@ -239,6 +240,7 @@ async def _fetch_exam_question_rows(
             eq.marks::float AS marks,
             eq.is_mandatory,
             eq.is_excluded,
+            eq.grading_mode,
             q.question_text,
             q.difficulty,
             q.topic,
@@ -970,7 +972,7 @@ async def reconcile_questions_preview(
     """
     Read-only diff between the exam's currently attached questions and a
     proposed questions_per_exam / difficulty_distribution target. Attaches
-    or excludes nothing — Save Preset calls this first so the instructor
+    or excludes nothing â€” Save Preset calls this first so the instructor
     (or the panel itself) can decide how to proceed before anything changes.
     """
     exam = await _require_owned_exam(db, exam_id, current_user)
@@ -1032,7 +1034,7 @@ async def reconcile_questions_apply(
         )
         await _raise_auto_generation_error(exc)
 
-    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    questions = await _fetch_exam_question_rows(db, exam_id)
 
     await write_audit_log(
         db,
@@ -1193,10 +1195,11 @@ async def bulk_add_exam_questions(
                 question_id,
                 question_number,
                 marks,
-                is_mandatory
-                , is_excluded
+                is_mandatory,
+                is_excluded,
+                grading_mode
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING exam_question_id
             """,
             exam_id,
@@ -1205,6 +1208,7 @@ async def bulk_add_exam_questions(
             question.marks,
             question.is_mandatory,
             question.is_excluded,
+            question.grading_mode,
         )
         created_ids.append(row["exam_question_id"])
 
@@ -1304,7 +1308,7 @@ async def reorder_exam_questions(
     # positions, e.g. 1 -> 2 and 2 -> 1.
     #
     # Each pass builds its own args list so every placeholder referenced in
-    # its query text is present in that call's argument list — asyncpg cannot
+    # its query text is present in that call's argument list â€” asyncpg cannot
     # infer the type of a parameter that isn't used anywhere in the query.
     temporary_args = [exam_id, instructor_id]
     temporary_case_clauses = []
@@ -1379,6 +1383,41 @@ async def reorder_exam_questions(
 
 
 @router.patch(
+    "/{exam_id}/questions/grading-mode",
+    response_model=list[ExamQuestionResponse],
+)
+async def bulk_update_exam_question_grading_mode(
+    exam_id: int,
+    payload: ExamQuestionBulkGradingUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Apply one grading mode to every question attached to a draft exam.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    await db.execute(
+        """
+        UPDATE exam_question eq
+        SET grading_mode = $3
+        FROM exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
+        WHERE eq.exam_id = e.exam_id
+          AND eq.exam_id = $1
+          AND user_can_access_course(co.course_id, $2)
+        """,
+        exam_id,
+        instructor_id,
+        payload.grading_mode,
+    )
+
+    return await _fetch_exam_question_rows(db, exam_id)
+
+
+@router.patch(
     "/{exam_id}/questions/{exam_question_id}",
     response_model=ExamQuestionResponse,
 )
@@ -1390,7 +1429,7 @@ async def update_exam_question(
     db=Depends(get_db),
 ):
     """
-    Update marks, order, and/or mandatory status for one attached question in a draft exam.
+    Update marks, order, mandatory status, and/or grading mode for one attached question in a draft exam.
 
     This endpoint only updates the exam_question join row. It does not edit
     the underlying question bank question, answer options, exam shell metadata,
@@ -1405,10 +1444,11 @@ async def update_exam_question(
         and payload.marks is None
         and payload.is_mandatory is None
         and payload.is_excluded is None
+        and payload.grading_mode is None
     ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="At least one of question_number, marks, or is_mandatory is required",
+            detail="At least one of question_number, marks, is_mandatory, is_excluded, or grading_mode is required",
         )
 
     if payload.question_number is not None:
@@ -1438,7 +1478,8 @@ async def update_exam_question(
             question_number = COALESCE($4, eq.question_number),
             marks = COALESCE($5, eq.marks),
             is_mandatory = COALESCE($6, eq.is_mandatory)
-            , is_excluded = COALESCE($7, eq.is_excluded)
+            , is_excluded = COALESCE($7, eq.is_excluded),
+            grading_mode = COALESCE($8, eq.grading_mode)
         FROM exam e
         JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = e.exam_id
@@ -1454,6 +1495,7 @@ async def update_exam_question(
         payload.marks,
         payload.is_mandatory,
         payload.is_excluded,
+        payload.grading_mode,
     )
 
     if not row:
