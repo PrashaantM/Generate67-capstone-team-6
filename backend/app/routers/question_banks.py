@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
 from app.routers.questions import _persist_question, _recalculate_bank_stats
+from app.services.bank_access import can_view_bank, get_bank_permission
 from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
@@ -253,15 +254,13 @@ async def get_question_bank(
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
-          AND user_can_access_course(qb.course_id, $2)
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                  qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
         """,
         bank_id,
-        user_id,
     )
 
-    if not row:
+    if not row or not await can_view_bank(db, bank_id, user_id, course_id=row["course_id"]):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     return dict(row)
@@ -328,9 +327,8 @@ async def duplicate_question_bank(
     if not source_bank:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    await verify_course_owner(db, source_bank["course_id"], user_id)
-
-    if int(source_bank["created_by_user_id"]) != user_id:
+    permission = await get_bank_permission(db, bank_id, user_id)
+    if permission not in ("copy", "edit", "manage"):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     target_course = await verify_course_owner(
