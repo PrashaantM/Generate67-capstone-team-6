@@ -506,9 +506,54 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
 
     await waitFor(() =>
-      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', { targetCourseId: 5, newName: '' })
+      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
+        targetCourseId: 5,
+        targetOfferingId: null,
+        newName: '',
+      })
     )
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/banks/99'))
+  })
+
+  it('loads offerings for the chosen target course and includes the selected one in the request', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+    fetchCourseOfferings.mockResolvedValue({
+      data: [
+        { offering_id: 41, term: 'Fall', year: 2026, section: 'A', status: 'active' },
+        { offering_id: 42, term: 'Winter', year: 2027, section: 'B', status: 'archived' },
+      ],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    const offeringSelect = screen.getByLabelText(/Course offering/)
+    expect(offeringSelect).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+
+    await waitFor(() => expect(fetchCourseOfferings).toHaveBeenCalledWith('5'))
+    expect(offeringSelect).not.toBeDisabled()
+
+    const optionLabels = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(optionLabels).toContain('Fall 2026 · Section A')
+    expect(optionLabels).not.toContain('Winter 2027 · Section B')
+
+    fireEvent.change(offeringSelect, { target: { value: '41' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
+        targetCourseId: 5,
+        targetOfferingId: 41,
+        newName: '',
+      })
+    )
   })
 
   it('shows a backend error when copying fails', async () => {
