@@ -24,6 +24,10 @@ const DESTINATION_CONTROL_WORDS = new Set([
 export function rtfToPlainText (rtf) {
   let output = ''
   const groupSkipStack = []
+  // \ucN scopes to the current group and says how many "substitute"
+  // characters follow each \u escape (for readers that can't show the
+  // actual Unicode character); default is 1 per the RTF spec.
+  const ucSkipStack = [1]
   let skip = false
   let i = 0
 
@@ -32,11 +36,13 @@ export function rtfToPlainText (rtf) {
 
     if (ch === '{') {
       groupSkipStack.push(skip)
+      ucSkipStack.push(ucSkipStack[ucSkipStack.length - 1])
       i += 1
       continue
     }
     if (ch === '}') {
       skip = groupSkipStack.length > 0 ? groupSkipStack.pop() : false
+      if (ucSkipStack.length > 1) ucSkipStack.pop()
       i += 1
       continue
     }
@@ -46,11 +52,33 @@ export function rtfToPlainText (rtf) {
       const wordMatch = rest.match(/^([a-zA-Z]+)(-?\d+)?[ ]?/)
       if (wordMatch) {
         const word = wordMatch[1]
+        const param = wordMatch[2] !== undefined ? parseInt(wordMatch[2], 10) : null
         i += 1 + wordMatch[0].length
         if (word === 'par' || word === 'line') {
           if (!skip) output += '\n'
         } else if (word === 'tab') {
           if (!skip) output += '\t'
+        } else if (word === 'uc') {
+          ucSkipStack[ucSkipStack.length - 1] = param === null || Number.isNaN(param) ? 1 : param
+        } else if (word === 'u' && param !== null && !Number.isNaN(param)) {
+          // RTF encodes code points above 32767 as negative signed 16-bit values.
+          const code = param < 0 ? param + 65536 : param
+          if (!skip) output += String.fromCharCode(code)
+          // Skip the substitute character(s) a non-Unicode-aware reader
+          // would show instead -- otherwise they leak into the output
+          // alongside the real character we just emitted.
+          let toSkip = ucSkipStack[ucSkipStack.length - 1]
+          while (toSkip > 0 && i < rtf.length) {
+            if (rtf[i] === '{' || rtf[i] === '}') break
+            if (rtf[i] === '\\' && rtf[i + 1] === "'") {
+              i += 4
+            } else if (rtf[i] === '\\') {
+              break
+            } else {
+              i += 1
+            }
+            toSkip -= 1
+          }
         } else if (DESTINATION_CONTROL_WORDS.has(word)) {
           skip = true
         }
