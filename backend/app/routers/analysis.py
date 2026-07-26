@@ -42,10 +42,12 @@ def _calculate_similarity_score(correct_rates: list[float]) -> float:
 async def _verify_owned_exam(db, exam_id: int, user_id: int):
     exam = await db.fetchrow(
         """
-        SELECT exam_id
-        FROM exam
-        WHERE exam_id = $1
-        AND created_by_user_id = $2
+        SELECT e.exam_id
+        FROM exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
+        JOIN course c ON c.course_id = co.course_id
+        WHERE e.exam_id = $1
+          AND user_can_access_course(c.course_id, $2)
         """,
         exam_id,
         user_id,
@@ -129,16 +131,12 @@ async def get_exam_similarity(
         LEFT JOIN student_question_response sqr
             ON sqr.variant_question_id = vq.variant_question_id
             AND sqr.student_exam_result_id IN (
-                SELECT latest_ser.student_exam_result_id
-                FROM student_exam_result latest_ser
-                WHERE latest_ser.upload_id = (
-                    SELECT latest_ru.upload_id
-                    FROM result_upload latest_ru
-                    WHERE latest_ru.exam_id = $1
-                    AND latest_ru.status = 'processed'
-                    ORDER BY latest_ru.upload_id DESC
-                    LIMIT 1
-                )
+                SELECT ser.student_exam_result_id
+                FROM student_exam_result ser
+                JOIN result_upload ru
+                    ON ru.upload_id = ser.upload_id
+                WHERE ru.exam_id = $1
+                AND ru.status = 'processed'
             )
         WHERE ev.exam_id = $1
         GROUP BY
@@ -226,24 +224,6 @@ async def get_exam_similarity(
     }
 
 
-async def _verify_owned_exam(db, exam_id: int, user_id: int):
-    exam = await db.fetchrow(
-        """
-        SELECT e.exam_id
-        FROM exam e
-        JOIN course_offering co ON co.offering_id = e.offering_id
-        JOIN course c ON c.course_id = co.course_id
-        WHERE e.exam_id = $1
-          AND user_can_access_course(c.course_id, $2)
-        """,
-        exam_id,
-        user_id,
-    )
-    if not exam:
-        raise HTTPException(status_code=404, detail="Exam not found")
-    return exam
-
-
 @router.get(
     "/exams/{exam_id}/summary",
     response_model=ExamSummaryResponse,
@@ -271,23 +251,22 @@ async def get_exam_summary(
         """
         SELECT
             ser.variant_id,
+            ev.variant_label,
             ser.percentage
         FROM student_exam_result ser
         JOIN result_upload ru
             ON ru.upload_id = ser.upload_id
-        WHERE ru.upload_id = (
-            SELECT latest_ru.upload_id
-            FROM result_upload latest_ru
-            WHERE latest_ru.exam_id = $1
-            AND latest_ru.status = 'processed'
-            ORDER BY latest_ru.upload_id DESC
-            LIMIT 1
-        )
+        JOIN exam_variant ev
+            ON ev.variant_id = ser.variant_id
+        WHERE ru.exam_id = $1
+        AND ru.status = 'processed'
         AND (
             $2::integer IS NULL
             OR ser.variant_id = $2
         )
-        ORDER BY ser.percentage
+        ORDER BY
+            ev.variant_label,
+            ser.percentage
         """,
         exam_id,
         variant_id,
@@ -296,6 +275,7 @@ async def get_exam_summary(
     percentages = [
         percentage_from_row(row)
         for row in score_rows
+        if row["percentage"] is not None
     ]
     summary = summarize_percentages(percentages)
 
@@ -317,14 +297,8 @@ async def get_exam_summary(
                 sqr.variant_question_id
         JOIN exam_question eq
             ON eq.exam_question_id = vq.exam_question_id
-        WHERE ru.upload_id = (
-            SELECT latest_ru.upload_id
-            FROM result_upload latest_ru
-            WHERE latest_ru.exam_id = $1
-            AND latest_ru.status = 'processed'
-            ORDER BY latest_ru.upload_id DESC
-            LIMIT 1
-        )
+        WHERE ru.exam_id = $1
+        AND ru.status = 'processed'
         AND (
             $2::integer IS NULL
             OR ser.variant_id = $2
@@ -346,6 +320,9 @@ async def get_exam_summary(
     )
 
     for row in question_rows:
+        if row["percentage"] is None:
+            continue
+
         question_result = question_results[
             row["exam_question_id"]
         ]
@@ -354,7 +331,7 @@ async def get_exam_summary(
             bool(row["is_correct"])
         )
         question_result["total_scores"].append(
-            float(row["percentage"] or 0)
+            float(row["percentage"])
         )
 
     questions = []
@@ -378,7 +355,6 @@ async def get_exam_summary(
                 "question_number": result["question_number"],
                 "response_count": response_count,
                 "correct_count": correct_count,
-                "correct_rate": item_statistics["difficulty"],
                 "difficulty": item_statistics["difficulty"],
                 "point_biserial": item_statistics[
                     "point_biserial"
@@ -391,37 +367,6 @@ async def get_exam_summary(
 
     questions.sort(key=lambda question: question["question_number"])
 
-    variant_rows = await db.fetch(
-        """
-        SELECT
-            ev.variant_id,
-            ev.variant_label,
-            ser.percentage
-        FROM student_exam_result ser
-        JOIN result_upload ru
-            ON ru.upload_id = ser.upload_id
-        JOIN exam_variant ev
-            ON ev.variant_id = ser.variant_id
-        WHERE ru.upload_id = (
-            SELECT latest_ru.upload_id
-            FROM result_upload latest_ru
-            WHERE latest_ru.exam_id = $1
-            AND latest_ru.status = 'processed'
-            ORDER BY latest_ru.upload_id DESC
-            LIMIT 1
-        )
-        AND (
-            $2::integer IS NULL
-            OR ev.variant_id = $2
-        )
-        ORDER BY
-            ev.variant_label,
-            ser.percentage
-        """,
-        exam_id,
-        variant_id,
-    )
-
     variant_results = defaultdict(
         lambda: {
             "variant_label": "",
@@ -429,7 +374,10 @@ async def get_exam_summary(
         }
     )
 
-    for row in variant_rows:
+    for row in score_rows:
+        if row["percentage"] is None:
+            continue
+
         variant_result = variant_results[row["variant_id"]]
         variant_result["variant_label"] = row["variant_label"]
         variant_result["percentages"].append(
@@ -505,14 +453,8 @@ async def get_course_performance(
         JOIN course_offering co
             ON co.offering_id = e.offering_id
         LEFT JOIN result_upload ru
-            ON ru.upload_id = (
-                SELECT latest_ru.upload_id
-                FROM result_upload latest_ru
-                WHERE latest_ru.exam_id = e.exam_id
-                AND latest_ru.status = 'processed'
-                ORDER BY latest_ru.upload_id DESC
-                LIMIT 1
-            )
+            ON ru.exam_id = e.exam_id
+            AND ru.status = 'processed'
         LEFT JOIN student_exam_result ser
             ON ser.upload_id = ru.upload_id
         WHERE co.course_id = $1
@@ -534,7 +476,13 @@ async def get_course_performance(
         )
         ORDER BY
             co.year,
-            co.term,
+            CASE co.term
+                WHEN 'Winter' THEN 1
+                WHEN 'Spring' THEN 2
+                WHEN 'Summer' THEN 3
+                WHEN 'Fall' THEN 4
+                ELSE 5
+            END,
             co.section,
             e.exam_date,
             e.exam_id
