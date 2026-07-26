@@ -15,6 +15,14 @@ from app.services.exam_analytics import (
     summarize_percentages,
 )
 
+@pytest.mark.parametrize("percentage", [-0.01, 100.01])
+def test_build_score_distribution_rejects_invalid_percentages(percentage):
+    with pytest.raises(
+        ValueError,
+        match="Percentages must be between 0 and 100.",
+    ):
+        build_score_distribution([percentage])
+
 
 def test_calculate_median_percentage_with_even_count():
     assert calculate_median_percentage([60.0, 80.0]) == 70.0
@@ -189,6 +197,16 @@ def test_calculate_discrimination_index_can_be_negative():
         correctness_values,
         total_scores,
     ) == -1.0
+
+
+def test_calculate_discrimination_index_returns_zero_for_equal_scores():
+    correctness_values = [True, False, True, False]
+    total_scores = [70.0, 70.0, 70.0, 70.0]
+
+    assert calculate_discrimination_index(
+        correctness_values,
+        total_scores,
+    ) == 0.0
 
 
 def test_item_calculations_reject_different_list_lengths():
