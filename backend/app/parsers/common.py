@@ -68,6 +68,23 @@ UNKNOWN_FORMAT_MESSAGE = (
 )
 
 
+def decode_import_text(content: bytes) -> str:
+    """Decodes uploaded question import bytes as UTF-8 (BOM-aware), falling
+    back to Windows-1252 -- the common encoding for text/CSV files saved
+    from Excel or Notepad on Windows -- so a well-formed non-UTF-8 file
+    isn't rejected outright. Mirrors the fallback
+    respondus_binary.extract_rtf_text already applies to .rtf uploads.
+
+    Never raises: Windows-1252 assigns a character to every byte value, and
+    the handful of bytes it leaves unassigned are replaced rather than
+    erroring, same as the existing RTF fallback.
+    """
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
+
+
 def detect_import_format(content: bytes) -> str:
     """Returns "blackboard", "aiken", "respondus", or "unknown".
 
@@ -92,10 +109,7 @@ def detect_import_format(content: bytes) -> str:
     silently guessing (previously this always defaulted to AIKEN, which
     produced a garbled preview whenever it guessed wrong).
     """
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return "unknown"
+    text = decode_import_text(content)
 
     lines = [line.strip() for line in text.splitlines() if line.strip()]
 

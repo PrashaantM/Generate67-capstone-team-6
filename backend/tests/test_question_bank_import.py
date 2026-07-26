@@ -74,11 +74,19 @@ class TestParseQuestionAiken:
         assert blocks == []
         assert file_errors[0].message == "AIKEN file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_aiken(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        # A Windows-1252 file (e.g. saved from Notepad) isn't valid UTF-8 --
+        # "é" is a single 0xE9 byte in cp1252 but two bytes in UTF-8 -- so
+        # this must decode via the cp1252 fallback rather than being
+        # rejected outright.
+        content = "Café question?\nA. Oui\nB. Non\nANSWER: A\n".encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors = parse_question_aiken(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_prose_with_no_structure_still_becomes_an_invalid_block_not_a_file_error(self):
         # Leniency means even content with no options/ANSWER line at all still

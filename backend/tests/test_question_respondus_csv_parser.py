@@ -202,11 +202,15 @@ class TestParseQuestionRespondusCsvFileLevel:
         assert blocks == []
         assert file_errors[0].message == "Respondus CSV file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_respondus_csv(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        content = _row("MC", "", "", "Café question?", "A", "Oui", "Non").encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors = parse_question_respondus_csv(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_blank_lines_between_records_are_ignored(self):
         content = (
