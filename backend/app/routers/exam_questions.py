@@ -1267,7 +1267,7 @@ async def reorder_exam_questions(
             *final_args,
         )
 
-    return await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    return await _fetch_exam_question_rows(db, exam_id)
 
 
 @router.patch(

@@ -555,8 +555,16 @@ class FakeExamQuestionMutationDB:
             exam_id = args[0]
             exam_question_ids = None
 
-            if len(args) >= 3:
-                exam_question_ids = set(args[2])
+            # _fetch_exam_question_rows passes either [exam_id] or
+            # [exam_id, exam_question_ids:list]. A bare int here matches the
+            # asyncpg failure mode of ANY($2::int[]) receiving a scalar.
+            if len(args) >= 2:
+                if not isinstance(args[1], (list, tuple)):
+                    raise TypeError(
+                        "exam_question_ids must be a list for ANY($2::int[]); "
+                        f"got {type(args[1]).__name__}"
+                    )
+                exam_question_ids = set(args[1])
 
             rows = []
             for row in self.exam_questions:
@@ -1126,6 +1134,17 @@ def test_instructor_can_reorder_exam_questions():
     body = response.json()
     assert [row["exam_question_id"] for row in body] == [11, 10]
     assert [row["question_number"] for row in body] == [1, 2]
+
+    # Response fetch must not pass a scalar (e.g. instructor_id) as the
+    # optional exam_question_ids list — that breaks asyncpg ANY($2::int[]).
+    response_fetch_args = [
+        args
+        for query, args in zip(db.fetch_queries, db.fetch_args)
+        if "SELECT DISTINCT ON (eq.exam_question_id)" in query
+    ]
+    assert response_fetch_args, "expected reorder to refetch exam questions"
+    assert len(response_fetch_args[-1]) == 1
+    assert response_fetch_args[-1][0] == 5
 
 
 def test_cannot_reorder_with_duplicate_exam_question_ids():
