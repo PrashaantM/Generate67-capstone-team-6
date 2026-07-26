@@ -46,3 +46,6 @@ SELECT
 FROM student_question_response
 WHERE selected_variant_answer_option_id IS NOT NULL
 ON CONFLICT DO NOTHING;
+
+ALTER TABLE student_question_response
+    DROP COLUMN IF EXISTS selected_variant_answer_option_id;
