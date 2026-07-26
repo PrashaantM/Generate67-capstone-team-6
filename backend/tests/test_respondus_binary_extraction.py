@@ -1,9 +1,11 @@
 import io
 from pathlib import Path
 
+import pytest
 from docx import Document
 
 from app.parsers.question_respondus import parse_question_respondus
+from app.parsers import respondus_binary
 from app.parsers.respondus_binary import (
     extract_docx_text,
     extract_rtf_text,
@@ -48,6 +50,66 @@ class TestExtractDocxText:
         assert len(blocks) == 2
         assert blocks[0].payload is not None
         assert blocks[1].payload is not None
+
+    def test_includes_text_from_a_table_instead_of_dropping_it(self):
+        # A question whose answer choices are laid out as a Word table (a
+        # common habit) previously vanished entirely: document.paragraphs
+        # only sees top-level paragraphs, never text inside table cells.
+        document = Document()
+        document.add_paragraph("1. What is 2+2?")
+        table = document.add_table(rows=2, cols=1)
+        table.cell(0, 0).text = "A. 3"
+        table.cell(1, 0).text = "*B. 4"
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        text = extract_docx_text(buffer.getvalue())
+
+        assert "A. 3" in text
+        assert "*B. 4" in text
+
+    def test_preserves_document_order_across_paragraphs_and_tables(self):
+        document = Document()
+        document.add_paragraph("1. What is 2+2?")
+        table = document.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = "A. 3"
+        document.add_paragraph("*B. 4")
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        text = extract_docx_text(buffer.getvalue())
+
+        assert text == "1. What is 2+2?\nA. 3\n*B. 4"
+
+    def test_table_answer_choices_parse_as_a_valid_question(self):
+        document = Document()
+        document.add_paragraph("1. What is 2+2?")
+        table = document.add_table(rows=2, cols=1)
+        table.cell(0, 0).text = "A. 3"
+        table.cell(1, 0).text = "*B. 4"
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        text = extract_docx_text(buffer.getvalue())
+        blocks, file_errors, _ = parse_question_respondus(text.encode("utf-8"), {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_rejects_a_docx_that_expands_past_the_uncompressed_size_cap(self, monkeypatch):
+        content = _build_docx("1. What is 2+2?", "A. 3", "*B. 4")
+        monkeypatch.setattr(respondus_binary, "MAX_DOCX_UNCOMPRESSED_BYTES", 10)
+
+        with pytest.raises(ValueError, match="expands to more than"):
+            extract_docx_text(content)
+
+    def test_accepts_a_docx_within_the_uncompressed_size_cap(self):
+        content = _build_docx("1. What is 2+2?", "A. 3", "*B. 4")
+
+        # Should not raise -- well under the real (20MB) default cap.
+        extract_docx_text(content)
 
 
 class TestExtractRtfText:
