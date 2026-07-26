@@ -43,6 +43,7 @@ class QuestionBankDetailResponse(QuestionBankResponse):
 
 class QuestionBankDuplicateRequest(BaseModel):
     target_course_id: int = Field(..., gt=0)
+    target_offering_id: int | None = Field(default=None, gt=0)
     new_name: str | None = Field(default=None, min_length=1, max_length=200)
 
     @field_validator("new_name")

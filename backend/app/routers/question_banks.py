@@ -326,6 +326,11 @@ async def duplicate_question_bank(
             detail="Choose a different course to copy this bank into",
         )
 
+    if payload.target_offering_id is not None:
+        await _verify_offering_for_course(
+            db, payload.target_offering_id, payload.target_course_id
+        )
+
     question_count = await db.fetchval(
         "SELECT COUNT(*) FROM question_bank_question WHERE bank_id = $1",
         bank_id,
@@ -363,6 +368,16 @@ async def duplicate_question_bank(
             new_name,
             source_bank["description"],
         )
+
+        if payload.target_offering_id is not None:
+            await db.execute(
+                """
+                INSERT INTO offering_question_bank (offering_id, bank_id)
+                VALUES ($1, $2)
+                """,
+                payload.target_offering_id,
+                new_bank["bank_id"],
+            )
 
         source_questions = await db.fetch(
             """
