@@ -16,8 +16,9 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
-import { fetchQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings } from '../api/courses'
+import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 
 vi.mock('../api/client', () => ({
   archiveQuestion: vi.fn(),
@@ -33,11 +34,26 @@ vi.mock('../api/client', () => ({
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBank: vi.fn(),
+  duplicateQuestionBank: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
   fetchCourseOfferings: vi.fn(),
+  fetchCourses: vi.fn(),
 }))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(),
+}))
+
+const mockNavigate = vi.fn()
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  }
+})
 
 vi.mock('../components/questions/QuestionForm', async () => {
   const React = await import('react')
@@ -129,9 +145,13 @@ beforeEach(() => {
   archiveQuestion.mockResolvedValue({ data: null })
   importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
   fetchQuestionBank.mockResolvedValue({
-    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank' },
+    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1 },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
+  fetchCourses.mockResolvedValue({ data: [] })
+  duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  useAuth.mockReturnValue({ user: { user_id: 1 } })
+  mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -410,6 +430,84 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
 
     expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
+  })
+
+  it('shows the Copy action for the bank owner and opens the copy modal', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [
+        { course_id: 3, course_code: 'CS101', course_name: 'Own current course', created_by_user_id: 1, status: 'active' },
+        { course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' },
+        { course_id: 8, course_code: 'CS303', course_name: 'Archived course', created_by_user_id: 1, status: 'archived' },
+        { course_id: 9, course_code: 'CS404', course_name: "Someone else's course", created_by_user_id: 2, status: 'active' },
+      ],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+
+    expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
+
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(options).toContain('CS202 — Own other course')
+    expect(options).not.toContain('CS101 — Own current course')
+    expect(options).not.toContain('CS303 — Archived course')
+    expect(options).not.toContain('CS404 — Someone else\'s course')
+  })
+
+  it('does not show the Copy action when the current user does not own the bank', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 2 },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
+  })
+
+  it('submits a copy and navigates to the newly created bank', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', { targetCourseId: 5, newName: '' })
+    )
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/banks/99'))
+  })
+
+  it('shows a backend error when copying fails', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+    duplicateQuestionBank.mockRejectedValue({
+      response: { data: { detail: 'A question bank with this name already exists for this course' } },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    expect(
+      await screen.findByText('A question bank with this name already exists for this course')
+    ).toBeInTheDocument()
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 
   function selectQuestionFile(content, filename = 'questions.csv') {
