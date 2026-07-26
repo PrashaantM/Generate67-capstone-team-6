@@ -68,6 +68,7 @@ SCHEMA_FILES = (
     "13_parametric_controls.sql",
     "14_offering_question_bank.sql",
     "15_exam_status_workflow.sql",
+    "18_course_member_and_anonymous_id.sql",
 )
 
 

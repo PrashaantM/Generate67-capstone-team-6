@@ -6,7 +6,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
-import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseMembers, fetchCourseOfferings } from '../api/courses'
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams } from '../api/client'
@@ -18,6 +18,13 @@ vi.mock('../api/courses', () => ({
   updateCourseOffering: vi.fn(),
   archiveCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
+  fetchCourseMembers: vi.fn(),
+  addCourseMember: vi.fn(),
+  removeCourseMember: vi.fn(),
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { user_id: 1, email: 'instructor@example.com' } }),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -39,6 +46,7 @@ vi.mock('../api/client', () => ({
 
 const COURSE = {
   course_id: 1,
+  created_by_user_id: 1,
   course_code: 'COSC499',
   course_name: 'Capstone Project',
   course_description: 'ExamForge course',
@@ -96,6 +104,7 @@ beforeEach(() => {
   fetchOfferingBanks.mockResolvedValue([])
   fetchExams.mockResolvedValue({ data: [] })
   fetchRoster.mockResolvedValue([])
+  fetchCourseMembers.mockResolvedValue({ data: [] })
   removeRosterStudent.mockResolvedValue(undefined)
   updateBankStatus.mockResolvedValue({ data: {} })
 })
@@ -272,6 +281,18 @@ describe('CourseDetail duplicate action buttons', () => {
 
     await screen.findByText('No offerings yet')
     expect(screen.getAllByRole('button', { name: 'Add New Offering' })).toHaveLength(1)
+  })
+
+  it('hides Add New Offering for co-instructors who do not own the course', async () => {
+    fetchCourse.mockResolvedValue({
+      data: { ...COURSE, created_by_user_id: 99 },
+    })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await screen.findByRole('heading', { name: 'Capstone Project' })
+    expect(screen.queryByRole('button', { name: 'Add New Offering' })).not.toBeInTheDocument()
   })
 
   it('does not duplicate the plus-icon action with a second empty-state button', async () => {

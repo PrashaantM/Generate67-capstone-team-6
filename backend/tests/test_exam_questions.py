@@ -57,13 +57,22 @@ class FakeAvailableQuestionsDB:
         self.fetch_args = []
 
     async def fetchrow(self, query, *args):
-        if "FROM exam" in query:
+        if (
+            "FROM exam e" in query
+            and "user_can_access_course(c.course_id" in query
+            and "exam_question" not in query
+        ):
             if not self.exam_exists:
+                return None
+            if len(args) > 1 and int(args[1]) != int(self.exam_owner_id):
                 return None
 
             return {
                 "exam_id": args[0],
+                "offering_id": 1,
                 "created_by_user_id": self.exam_owner_id,
+                "status": "draft",
+                "course_id": 1,
             }
 
         return None
@@ -175,7 +184,7 @@ def test_instructor_cannot_access_another_instructors_exam():
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Resource not found"
+    assert response.json()["detail"] == "Exam not found"
 
 
 def test_unauthenticated_user_cannot_access_available_questions():
@@ -261,8 +270,8 @@ def test_available_questions_query_is_limited_to_owned_exam_and_banks():
     args = db.fetch_args[0]
 
     assert "e.exam_id = $1" in query
-    assert "e.created_by_user_id = $2" in query
-    assert "qb.created_by_user_id = $2" in query
+    assert "user_can_access_course(co.course_id, $2)" in query
+    assert "user_can_access_course(qb.course_id, $2)" in query
     assert args == (1, 1)
 
 
@@ -422,8 +431,15 @@ class FakeExamQuestionMutationDB:
             self.exam_questions.append(row)
             return {"exam_question_id": row["exam_question_id"]}
 
-        if "FROM exam" in query:
+        if (
+            "FROM exam e" in query
+            and "user_can_access_course(c.course_id" in query
+            and "exam_question" not in query
+            and "exam_question_pool" not in query
+        ):
             if not self.exam_exists:
+                return None
+            if len(args) > 1 and int(args[1]) != int(self.exam_owner_id):
                 return None
 
             return {
@@ -431,6 +447,7 @@ class FakeExamQuestionMutationDB:
                 "offering_id": 7,
                 "created_by_user_id": self.exam_owner_id,
                 "status": self.exam_status,
+                "course_id": 1,
             }
 
         return None
@@ -443,7 +460,7 @@ class FakeExamQuestionMutationDB:
             return []
 
         if "SELECT DISTINCT q.question_id" in query:
-            requested_question_ids = set(args[2])
+            requested_question_ids = set(args[1])
             return [
                 {"question_id": question_id}
                 for question_id in sorted(
@@ -538,8 +555,16 @@ class FakeExamQuestionMutationDB:
             exam_id = args[0]
             exam_question_ids = None
 
-            if len(args) >= 3:
-                exam_question_ids = set(args[2])
+            # _fetch_exam_question_rows passes either [exam_id] or
+            # [exam_id, exam_question_ids:list]. A bare int here matches the
+            # asyncpg failure mode of ANY($2::int[]) receiving a scalar.
+            if len(args) >= 2:
+                if not isinstance(args[1], (list, tuple)):
+                    raise TypeError(
+                        "exam_question_ids must be a list for ANY($2::int[]); "
+                        f"got {type(args[1]).__name__}"
+                    )
+                exam_question_ids = set(args[1])
 
             rows = []
             for row in self.exam_questions:
@@ -878,7 +903,7 @@ def test_cannot_modify_another_instructors_exam():
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Resource not found"
+    assert response.json()["detail"] == "Exam not found"
 
 
 def test_cannot_bulk_add_to_non_draft_exam():
@@ -1110,6 +1135,17 @@ def test_instructor_can_reorder_exam_questions():
     assert [row["exam_question_id"] for row in body] == [11, 10]
     assert [row["question_number"] for row in body] == [1, 2]
 
+    # Response fetch must not pass a scalar (e.g. instructor_id) as the
+    # optional exam_question_ids list — that breaks asyncpg ANY($2::int[]).
+    response_fetch_args = [
+        args
+        for query, args in zip(db.fetch_queries, db.fetch_args)
+        if "SELECT DISTINCT ON (eq.exam_question_id)" in query
+    ]
+    assert response_fetch_args, "expected reorder to refetch exam questions"
+    assert len(response_fetch_args[-1]) == 1
+    assert response_fetch_args[-1][0] == 5
+
 
 def test_cannot_reorder_with_duplicate_exam_question_ids():
     client = build_test_client(FakeExamQuestionMutationDB())
@@ -1273,7 +1309,7 @@ def test_cannot_remove_another_instructors_exam_question():
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Resource not found"
+    assert response.json()["detail"] == "Exam not found"
 
 
 def test_remove_returns_404_when_exam_question_not_found():
@@ -1325,8 +1361,15 @@ class FakeExamConstructionConfigDB:
             }
             return self.config
 
-        if "FROM exam" in query:
+        if (
+            "FROM exam e" in query
+            and "user_can_access_course(c.course_id" in query
+            and "exam_question" not in query
+            and "exam_question_pool" not in query
+        ):
             if not self.exam_exists:
+                return None
+            if len(args) > 1 and int(args[1]) != int(self.exam_owner_id):
                 return None
 
             return {
@@ -1334,6 +1377,7 @@ class FakeExamConstructionConfigDB:
                 "offering_id": 7,
                 "created_by_user_id": self.exam_owner_id,
                 "status": self.exam_status,
+                "course_id": 1,
             }
 
         return None
@@ -1442,7 +1486,7 @@ def test_cannot_save_config_for_another_instructors_exam():
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Resource not found"
+    assert response.json()["detail"] == "Exam not found"
 
 
 def test_cannot_save_config_for_non_draft_exam():
@@ -1597,8 +1641,15 @@ class FakeExamQuestionPoolDB:
                 "bank_name": f"Bank {bank_id}",
             }
 
-        if "FROM exam" in query:
+        if (
+            "FROM exam e" in query
+            and "user_can_access_course(c.course_id" in query
+            and "exam_question" not in query
+            and "exam_question_pool" not in query
+        ):
             if not self.exam_exists:
+                return None
+            if len(args) > 1 and int(args[1]) != int(self.exam_owner_id):
                 return None
 
             return {
@@ -1606,6 +1657,7 @@ class FakeExamQuestionPoolDB:
                 "offering_id": 7,
                 "created_by_user_id": self.exam_owner_id,
                 "status": self.exam_status,
+                "course_id": 1,
             }
 
         return None
@@ -1796,7 +1848,7 @@ def test_cannot_add_question_pool_to_another_instructors_exam():
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Resource not found"
+    assert response.json()["detail"] == "Exam not found"
 
 
 def test_rejects_invalid_question_pool_values():

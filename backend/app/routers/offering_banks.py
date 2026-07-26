@@ -106,9 +106,9 @@ async def assign_offering_bank(
     bank = await db.fetchrow(
         """
         SELECT bank_id, course_id, status
-        FROM question_bank
-        WHERE bank_id = $1
-          AND created_by_user_id = $2
+        FROM question_bank qb
+        WHERE qb.bank_id = $1
+          AND user_can_access_course(qb.course_id, $2)
         """,
         payload.bank_id,
         user_id,

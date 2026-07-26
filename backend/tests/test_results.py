@@ -193,7 +193,7 @@ class FakePool:
     async def fetchrow(self, query, *args):
         self.calls.append((query, args))
 
-        if "FROM exam e" in query and "created_by_user_id" in query:
+        if "FROM exam e" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
             if args[0] == 404:
                 return None
 

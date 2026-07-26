@@ -54,7 +54,7 @@ async def verify_course_owner(
         SELECT course_id, created_by_user_id, status
         FROM course
         WHERE course_id = $1
-          AND created_by_user_id = $2
+          AND user_can_access_course(course_id, $2)
         {"FOR UPDATE" if for_update else ""}
         """,
         course_id,
@@ -88,12 +88,10 @@ async def ensure_question_bank_name_is_unique(
             SELECT bank_id
             FROM question_bank
             WHERE course_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
               AND status != 'archived'
             """,
             course_id,
-            user_id,
             bank_name,
         )
     else:
@@ -102,13 +100,11 @@ async def ensure_question_bank_name_is_unique(
             SELECT bank_id
             FROM question_bank
             WHERE course_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
-              AND bank_id != $4
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
+              AND bank_id != $3
               AND status != 'archived'
             """,
             course_id,
-            user_id,
             bank_name,
             bank_id,
         )
@@ -231,11 +227,11 @@ async def get_question_bank(
                    WHERE q.status != 'archived'
                ) AS question_count
         FROM question_bank qb
-            INNER JOIN course c ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN course c ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
-          AND qb.created_by_user_id = $2
+          AND user_can_access_course(qb.course_id, $2)
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                  qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
         """,
@@ -281,11 +277,11 @@ async def list_question_banks(
                    )
                END AS is_assigned
         FROM course c
-            INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN question_bank qb ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE c.course_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
           AND ($3::text IS NULL OR qb.status = $3::text)
           AND ($4::text IS NULL OR qb.difficulty = $4::text)
           AND ($5::text IS NULL OR $5::text = ANY(qb.topics))
@@ -336,7 +332,8 @@ async def update_question_bank(
         SET bank_name = COALESCE($1, bank_name),
             description = COALESCE($2, description),
             status = COALESCE($3, status)
-        WHERE bank_id = $4 AND created_by_user_id = $5 AND course_id = $6
+        WHERE bank_id = $4 AND course_id = $5
+          AND user_can_access_course(course_id, $6)
         RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
                   difficulty, topics, learning_outcomes
         """,
@@ -344,8 +341,8 @@ async def update_question_bank(
         payload.description,
         payload.status,
         bank_id,
+        course_id,
         user_id,
-        course_id
     )
 
     if row is None:
@@ -381,14 +378,14 @@ async def delete_question_bank(
         UPDATE question_bank
         SET status = 'archived'
         WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND course_id = $3
+          AND course_id = $2
+          AND user_can_access_course(course_id, $3)
           AND status <> 'archived'
         RETURNING bank_id, bank_name, status
         """,
         bank_id,
-        user_id,
         course_id,
+        user_id,
     )
 
     if row is None:
@@ -397,12 +394,12 @@ async def delete_question_bank(
             SELECT bank_id, status
             FROM question_bank
             WHERE bank_id = $1
-              AND created_by_user_id = $2
-              AND course_id = $3
+              AND course_id = $2
+              AND user_can_access_course(course_id, $3)
             """,
             bank_id,
-            user_id,
             course_id,
+            user_id,
         )
 
         if existing is None:
@@ -443,13 +440,14 @@ async def update_question_bank_status(
         """
         UPDATE question_bank
         SET status = $1
-        WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4
+        WHERE bank_id = $2 AND course_id = $3
+          AND user_can_access_course(course_id, $4)
         RETURNING bank_id, status, course_id
         """,
         status.status,
         bank_id,
+        course_id,
         user_id,
-        course_id
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")

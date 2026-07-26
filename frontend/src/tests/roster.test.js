@@ -33,8 +33,21 @@ describe('roster api client', () => {
 
     const result = await fetchRoster(9)
 
-    expect(mockGet).toHaveBeenCalledWith('/offerings/9/roster')
+    expect(mockGet).toHaveBeenCalledWith('/offerings/9/roster', {
+      params: undefined,
+    })
     expect(result).toEqual([{ student_number: '1' }])
+  })
+
+  it('fetchRoster passes anonymize=true when requested', async () => {
+    mockGet.mockResolvedValueOnce({ data: [{ student_number: 'S000001' }] })
+
+    const result = await fetchRoster(9, { anonymize: true })
+
+    expect(mockGet).toHaveBeenCalledWith('/offerings/9/roster', {
+      params: { anonymize: true },
+    })
+    expect(result).toEqual([{ student_number: 'S000001' }])
   })
 
   it('addRosterStudent posts the create payload', async () => {

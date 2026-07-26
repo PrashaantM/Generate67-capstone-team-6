@@ -4,7 +4,10 @@ import {
   archiveCourseOffering,
   createCourseOffering,
   fetchCourse,
+  fetchCourseMembers,
   fetchCourseOfferings,
+  addCourseMember,
+  removeCourseMember,
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
@@ -20,6 +23,7 @@ import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
 import EditableText from '../components/common/EditableText'
 import { useSetPageMeta } from '../components/Layout'
+import { useAuth } from '../context/AuthContext'
 import styles from './CourseDetail.module.css'
 
 function formatEnrolledDate(value) {
@@ -37,6 +41,7 @@ export default function CourseDetail() {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { user } = useAuth() || {}
 
   const [course, setCourse] = useState(null)
   const [offerings, setOfferings] = useState([])
@@ -65,6 +70,17 @@ export default function CourseDetail() {
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
 
+  const [members, setMembers] = useState([])
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersError, setMembersError] = useState('')
+  const [memberEmail, setMemberEmail] = useState('')
+  const [addingMember, setAddingMember] = useState(false)
+  const [removingMemberId, setRemovingMemberId] = useState(null)
+
+  const isCourseOwner = Boolean(
+    course && user?.user_id != null && Number(course.created_by_user_id) === Number(user.user_id)
+  )
+
   useSetPageMeta({ hideSidebar: true })
 
   const loadCourseWorkspace = useCallback(async () => {
@@ -86,9 +102,28 @@ export default function CourseDetail() {
     }
   }, [courseId])
 
+  const loadMembers = useCallback(async () => {
+    setMembersLoading(true)
+    setMembersError('')
+    try {
+      const response = await fetchCourseMembers(courseId)
+      setMembers(response.data || [])
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to load collaborators.'))
+      setMembers([])
+    } finally {
+      setMembersLoading(false)
+    }
+  }, [courseId])
+
   useEffect(() => {
     loadCourseWorkspace()
   }, [loadCourseWorkspace])
+
+  useEffect(() => {
+    if (!course) return
+    loadMembers()
+  }, [course, loadMembers])
 
   useEffect(() => {
     setExamsLoading(true)
@@ -265,6 +300,35 @@ export default function CourseDetail() {
         offeringLabel: `${course?.course_code || course?.course_name || ''} · ${selectedOffering ? offeringLabel(selectedOffering) : ''}`,
       },
     })
+  }
+
+  async function handleAddMember(event) {
+    event.preventDefault()
+    if (!memberEmail.trim()) return
+    setAddingMember(true)
+    setMembersError('')
+    try {
+      await addCourseMember(courseId, memberEmail.trim())
+      setMemberEmail('')
+      await loadMembers()
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to add collaborator.'))
+    } finally {
+      setAddingMember(false)
+    }
+  }
+
+  async function handleRemoveMember(userId) {
+    setRemovingMemberId(userId)
+    setMembersError('')
+    try {
+      await removeCourseMember(courseId, userId)
+      await loadMembers()
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to remove collaborator.'))
+    } finally {
+      setRemovingMemberId(null)
+    }
   }
 
   const offeringExams = useMemo(() => {
@@ -454,7 +518,7 @@ export default function CourseDetail() {
             </div>
           )}
 
-          {!isCourseArchived && (
+          {!isCourseArchived && isCourseOwner && (
             <PlusIconButton label="Add New Offering" onClick={openCreateOfferingModal} />
           )}
         </div>
@@ -668,6 +732,76 @@ export default function CourseDetail() {
                         <span className={styles.linkRowTitle}>{exam.exam_title}</span>
                         <StatusBadge status={exam.status} />
                       </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <h2>Collaborators</h2>
+              </div>
+              <p className={styles.panelHint}>
+                Co-instructors can open this course&apos;s offerings, roster, banks, and exams.
+                Only the course owner can add or remove collaborators.
+              </p>
+
+              {membersError && (
+                <p className={styles.error} role="alert">
+                  {membersError}
+                </p>
+              )}
+
+              {isCourseOwner && (
+                <form className={styles.collaboratorForm} onSubmit={handleAddMember}>
+                  <FormField label="Instructor email">
+                    <input
+                      type="email"
+                      value={memberEmail}
+                      onChange={(event) => setMemberEmail(event.target.value)}
+                      placeholder="instructor2@example.com"
+                      required
+                    />
+                  </FormField>
+                  <button
+                    type="submit"
+                    className={styles.secondaryButton}
+                    disabled={addingMember || !memberEmail.trim()}
+                  >
+                    {addingMember ? 'Adding…' : 'Add co-instructor'}
+                  </button>
+                </form>
+              )}
+
+              {membersLoading ? (
+                <p className={styles.panelLoading}>Loading collaborators…</p>
+              ) : members.length === 0 ? (
+                <EmptyState
+                  title="No collaborators yet"
+                  description="Add an active instructor by email to share this course."
+                />
+              ) : (
+                <ul className={styles.rosterList}>
+                  {members.map((member) => (
+                    <li key={`${member.role}-${member.user_id}`} className={styles.rosterRow}>
+                      <div>
+                        <div className={styles.rosterName}>
+                          {member.first_name} {member.last_name}
+                          <span className={styles.memberRole}> · {member.role === 'owner' ? 'Owner' : 'Co-instructor'}</span>
+                        </div>
+                        <div className={styles.rosterSub}>{member.email}</div>
+                      </div>
+                      {isCourseOwner && member.role === 'co_instructor' && (
+                        <button
+                          type="button"
+                          className={styles.rowActionBtn}
+                          onClick={() => handleRemoveMember(member.user_id)}
+                          disabled={removingMemberId === member.user_id}
+                        >
+                          {removingMemberId === member.user_id ? 'Removing…' : 'Remove'}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -16,7 +16,7 @@ WITH
   course_counts AS (
     SELECT COUNT(*) AS course_count
     FROM course
-    WHERE created_by_user_id = $1
+    WHERE user_can_access_course(course_id, $1)
   ),
   bank_counts AS (
     SELECT COUNT(*) AS question_bank_count
@@ -29,7 +29,7 @@ WITH
     FROM question_bank_question qbq
     JOIN question_bank qb ON qbq.bank_id = qb.bank_id
     JOIN question q ON q.question_id = qbq.question_id
-    WHERE qb.created_by_user_id = $1
+    WHERE user_can_access_course(qb.course_id, $1)
       AND qb.status = 'active'
       AND q.status != 'archived'
   ),
@@ -38,7 +38,7 @@ WITH
     FROM exam e
     JOIN course_offering co ON e.offering_id = co.offering_id
     JOIN course c ON co.course_id = c.course_id
-    WHERE c.created_by_user_id = $1
+    WHERE user_can_access_course(c.course_id, $1)
       AND e.exam_date >= CURRENT_DATE
       AND e.status != 'archived'
   )
@@ -52,7 +52,7 @@ SELECT
 _COURSES_QUERY = """
 SELECT course_id, course_name, course_code, status
 FROM course
-WHERE created_by_user_id = $1
+WHERE user_can_access_course(course_id, $1)
   AND status = 'active'
 ORDER BY course_name ASC
 LIMIT 5
@@ -69,7 +69,7 @@ SELECT
 FROM question_bank qb
 LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
 LEFT JOIN question q ON q.question_id = qbq.question_id
-WHERE qb.created_by_user_id = $1
+WHERE user_can_access_course(qb.course_id, $1)
   AND qb.status = 'active'
 GROUP BY qb.bank_id, qb.bank_name, qb.status
 ORDER BY qb.bank_name ASC
@@ -81,7 +81,7 @@ SELECT e.exam_id, e.exam_title, e.exam_date, e.status
 FROM exam e
 JOIN course_offering co ON e.offering_id = co.offering_id
 JOIN course c ON co.course_id = c.course_id
-WHERE c.created_by_user_id = $1
+WHERE user_can_access_course(c.course_id, $1)
   AND e.exam_date >= CURRENT_DATE
   AND e.status != 'archived'
 ORDER BY e.exam_date ASC
@@ -100,7 +100,7 @@ SELECT
 FROM exam e
 JOIN course_offering co ON e.offering_id = co.offering_id
 JOIN course c           ON co.course_id  = c.course_id
-WHERE c.created_by_user_id = $1
+WHERE user_can_access_course(c.course_id, $1)
   AND e.exam_date >= CURRENT_DATE
   AND e.status != 'archived'
 ORDER BY e.exam_date ASC, e.exam_id ASC

@@ -25,6 +25,13 @@ vi.mock('../api/courses', () => ({
   updateCourseOffering: vi.fn(),
   archiveCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
+  fetchCourseMembers: vi.fn(() => Promise.resolve({ data: [] })),
+  addCourseMember: vi.fn(),
+  removeCourseMember: vi.fn(),
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { user_id: 1, email: 'instructor@example.com' } }),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -46,6 +53,7 @@ vi.mock('../api/client', async () => {
 
 const course = {
   course_id: 1,
+  created_by_user_id: 1,
   course_code: 'COSC499',
   course_name: 'Capstone Project',
   course_description: 'ExamForge course',
