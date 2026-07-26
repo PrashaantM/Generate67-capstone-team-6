@@ -94,6 +94,7 @@ function renderCourseDetail(initialPath = '/courses/1') {
         <Route path="/offerings/:offeringId/roster" element={<LocationProbe />} />
         <Route path="/exams/new" element={<LocationProbe />} />
         <Route path="/exams/:examId" element={<LocationProbe />} />
+        <Route path="/courses/:courseId/performance" element={<LocationProbe />}/>
       </Routes>
     </MemoryRouter>
   )
@@ -213,6 +214,47 @@ describe('CourseDetail Add/import students navigation', () => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent(
         '/offerings/10/roster?courseId=1'
       )
+    })
+  })
+})
+
+describe('CourseDetail performance navigation', () => {
+  it('shows course performance after the offering exams and navigates to the dashboard', async () => {
+    const user = userEvent.setup()
+
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({
+      data: [ACTIVE_OFFERING],
+    })
+
+    renderCourseDetail()
+
+    await screen.findByRole('heading', {
+      name: 'Capstone Project',
+    })
+
+    const headings = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent)
+
+    expect(headings.indexOf('Course Performance')).toBeGreaterThan(
+      headings.indexOf('Exams')
+    )
+
+    expect(headings.indexOf('Course Performance')).toBeLessThan(
+      headings.indexOf('Collaborators')
+    )
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /View Performance Analysis/i,
+      })
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('location-probe')
+      ).toHaveTextContent('/courses/1/performance')
     })
   })
 })

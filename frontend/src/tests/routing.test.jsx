@@ -58,6 +58,10 @@ vi.mock('../api/roster', () => ({
   importRosterCsv: vi.fn(),
 }))
 
+vi.mock('../pages/CoursePerformancePage', () => ({
+  default: () => <h1>Course Performance</h1>,
+}))
+
 vi.mock('../api/exams', () => ({
   fetchExam: vi.fn(() =>
     Promise.resolve({
@@ -228,6 +232,29 @@ it('authenticated instructors can access exam detail route', async () => {
 it('unauthenticated access to exam detail redirects to login', () => {
   renderAt('/exams/5')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('authenticated instructors can access course performance analysis', () => {
+  renderAt('/courses/1/performance', {
+    token: makeJwt({ sub: '1' }),
+    role: 'instructor',
+  })
+
+  expect(
+    screen.getByRole('heading', {
+      name: 'Course Performance',
+    })
+  ).toBeInTheDocument()
+})
+
+it('unauthenticated access to course performance redirects to login', () => {
+  renderAt('/courses/1/performance')
+
+  expect(
+    screen.getByRole('button', {
+      name: 'Sign In',
+    })
+  ).toBeInTheDocument()
 })
 
 // --- wildcard ---
