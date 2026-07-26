@@ -17,6 +17,7 @@ import QuestionForm from '../components/questions/QuestionForm'
 import QuestionLabels from '../components/questions/QuestionLabels'
 import QuestionLabelBadge from '../components/questions/QuestionLabelBadge'
 import QuestionLabelPicker from '../components/questions/QuestionLabelPicker'
+import DifficultyBadge from '../components/questions/DifficultyBadge'
 import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
@@ -689,7 +690,7 @@ export default function QuestionBankDetailPage () {
                     </span>
                     {question.difficulty && (
                       <span className={styles.metadata}>
-                        {question.difficulty}
+                        <DifficultyBadge difficulty={question.difficulty} />
                       </span>
                     )}
                   </div>

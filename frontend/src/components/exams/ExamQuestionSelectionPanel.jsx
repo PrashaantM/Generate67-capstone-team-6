@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
 import IconButton from '../common/IconButton'
+import Tooltip from '../common/Tooltip'
 import useDragReorder from '../../hooks/useDragReorder'
 import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
@@ -11,6 +12,7 @@ import QuestionBankSelect from './QuestionBankSelect'
 import BankPreviewPopover from './BankPreviewPopover'
 import QuestionOptionsPopover from './QuestionOptionsPopover'
 import QuestionLabelBadge from '../questions/QuestionLabelBadge'
+import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
@@ -853,25 +855,28 @@ export default function ExamQuestionSelectionPanel ({
                           />
                         </td>
                         <td style={columnStyle('order')}>
-                          <span
-                            className={[styles.dragHandle, flaggedOnTop ? styles.dragHandleDisabled : ''].filter(Boolean).join(' ')}
-                            title={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}
-                            data-row-selection-ignore
-                            {...(flaggedOnTop ? {} : dragHandleProps(question))}
-                          >
-                            <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
-                              <circle cx="2.5" cy="2.5" r="1.5" />
-                              <circle cx="7.5" cy="2.5" r="1.5" />
-                              <circle cx="2.5" cy="8" r="1.5" />
-                              <circle cx="7.5" cy="8" r="1.5" />
-                              <circle cx="2.5" cy="13.5" r="1.5" />
-                              <circle cx="7.5" cy="13.5" r="1.5" />
-                            </svg>
-                            {question.question_number}
-                          </span>
+                          <Tooltip content={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}>
+                            <span
+                              className={[styles.dragHandle, flaggedOnTop ? styles.dragHandleDisabled : ''].filter(Boolean).join(' ')}
+                              data-row-selection-ignore
+                              {...(flaggedOnTop ? {} : dragHandleProps(question))}
+                            >
+                              <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+                                <circle cx="2.5" cy="2.5" r="1.5" />
+                                <circle cx="7.5" cy="2.5" r="1.5" />
+                                <circle cx="2.5" cy="8" r="1.5" />
+                                <circle cx="7.5" cy="8" r="1.5" />
+                                <circle cx="2.5" cy="13.5" r="1.5" />
+                                <circle cx="7.5" cy="13.5" r="1.5" />
+                              </svg>
+                              {question.question_number}
+                            </span>
+                          </Tooltip>
                         </td>
                         <td style={columnStyle('question')}>{question.question_text}</td>
-                        <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>
+                        <td style={columnStyle('difficulty')}>
+                          {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
+                        </td>
                         <td style={columnStyle('labels')}>
                           {question.labels?.length > 0
                             ? question.labels.map(label => (
@@ -902,7 +907,9 @@ export default function ExamQuestionSelectionPanel ({
                         </td>
                         <td style={columnStyle('mandatory')}>
                           {question.is_excluded ? (
-                            <span className={styles.excludedMark} aria-label="Excluded from exam" title="Excluded from exam">✕</span>
+                            <Tooltip content="Excluded from exam">
+                              <span className={styles.excludedMark} aria-label="Excluded from exam">✕</span>
+                            </Tooltip>
                           ) : (
                             <input
                               type="checkbox"
@@ -964,7 +971,9 @@ export default function ExamQuestionSelectionPanel ({
                           </span>
                         </td>
                         <td style={columnStyle('question')}>{question.question_text}</td>
-                        <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>
+                        <td style={columnStyle('difficulty')}>
+                          {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
+                        </td>
                         <td style={columnStyle('labels')}>
                           {question.labels?.length > 0
                             ? question.labels.map(label => (

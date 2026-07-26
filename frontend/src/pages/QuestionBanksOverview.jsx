@@ -11,6 +11,8 @@ import {
 import { getBackendErrorMessage } from '../api/client'
 import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
+import Tooltip from '../components/common/Tooltip'
+import DifficultyBadge from '../components/questions/DifficultyBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
@@ -84,39 +86,47 @@ function BankCard({
     >
       <div className={styles.cardTitle}>{bank.bank_name}</div>
       {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-      {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+      {bank.difficulty && (
+        <div className={styles.cardMeta}>
+          Difficulty: <DifficultyBadge difficulty={bank.difficulty} />
+        </div>
+      )}
       <div className={styles.cardMeta}>
         {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
       </div>
       <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
         <StatusBadge status={bank.status} />
         <div className={styles.cardFooterActions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={busyBankId === bank.bank_id || archived}
-            title={
+          <Tooltip
+            content={
               archived
                 ? 'Archived banks cannot be assigned'
                 : mode === 'assign' ? 'Assign to an offering' : 'Switch to a different offering'
             }
-            onClick={handleAssignClick}
           >
-            {mode === 'assign' ? 'Assign' : 'Switch'}
-          </button>
-          {mode === 'switch' && (
             <button
               type="button"
               className={styles.secondary}
-              disabled={busyBankId === bank.bank_id}
-              title="Remove from this offering"
-              onClick={e => {
-                e.stopPropagation()
-                onUnassign(course, bank, assignedOfferingId)
-              }}
+              disabled={busyBankId === bank.bank_id || archived}
+              onClick={handleAssignClick}
             >
-              Unassign
+              {mode === 'assign' ? 'Assign' : 'Switch'}
             </button>
+          </Tooltip>
+          {mode === 'switch' && (
+            <Tooltip content="Remove from this offering">
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busyBankId === bank.bank_id}
+                onClick={e => {
+                  e.stopPropagation()
+                  onUnassign(course, bank, assignedOfferingId)
+                }}
+              >
+                Unassign
+              </button>
+            </Tooltip>
           )}
           <button
             type="button"

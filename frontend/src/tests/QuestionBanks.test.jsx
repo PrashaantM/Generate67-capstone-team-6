@@ -372,7 +372,7 @@ describe('QuestionBanks page', () => {
     renderPage()
 
     await screen.findByText('Midterm Bank')
-    expect(screen.getByText('Difficulty: medium')).toBeInTheDocument()
+    expect(screen.getByText('Difficulty:').closest('div')).toHaveTextContent('Difficulty: medium')
     expect(screen.getByText('Labels: Loops, Recursion')).toBeInTheDocument()
     expect(screen.getByText('Learning outcomes: Analyze algorithms')).toBeInTheDocument()
   })

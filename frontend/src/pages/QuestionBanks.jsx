@@ -12,6 +12,8 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
+import Tooltip from '../components/common/Tooltip'
+import DifficultyBadge from '../components/questions/DifficultyBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import useDragReorder from '../hooks/useDragReorder'
@@ -441,19 +443,20 @@ export default function QuestionBanks() {
             {...(dragEnabled ? dropProps(bank) : {})}
           >
             {dragEnabled && (
-              <span
-                className={styles.dragHandle}
-                title="Drag to reorder"
-                aria-label="Drag to reorder"
-                onClick={e => e.stopPropagation()}
-                {...handleProps(bank)}
-              >
-                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-                  <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-                  <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-                </svg>
-              </span>
+              <Tooltip content="Drag to reorder">
+                <span
+                  className={styles.dragHandle}
+                  aria-label="Drag to reorder"
+                  onClick={e => e.stopPropagation()}
+                  {...handleProps(bank)}
+                >
+                  <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+                    <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+                    <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+                  </svg>
+                </span>
+              </Tooltip>
             )}
             {editingBank === bank.bank_id ? (
               <form onSubmit={e => handleEditSubmit(e, bank)} onClick={e => e.stopPropagation()}>
@@ -481,7 +484,11 @@ export default function QuestionBanks() {
               <>
                 <div className={styles.cardTitle}>{bank.bank_name}</div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-                {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                {bank.difficulty && (
+                  <div className={styles.cardMeta}>
+                    Difficulty: <DifficultyBadge difficulty={bank.difficulty} />
+                  </div>
+                )}
                 {bank.topics?.length > 0 && (
                   <div className={styles.cardMeta}>Labels: {bank.topics.join(', ')}</div>
                 )}
@@ -504,17 +511,19 @@ export default function QuestionBanks() {
                         ? 'Assigned to this offering'
                         : 'Not assigned'}
                     </span>
+                    <Tooltip
+                      content={
+                        !assignedBankIds.has(bank.bank_id) && bank.status === 'archived'
+                          ? 'Archived banks cannot be assigned'
+                          : ''
+                      }
+                    >
                     <button
                       type="button"
                       className={styles.secondary}
                       disabled={
                         assigningBankId === bank.bank_id ||
                         (!assignedBankIds.has(bank.bank_id) && bank.status === 'archived')
-                      }
-                      title={
-                        !assignedBankIds.has(bank.bank_id) && bank.status === 'archived'
-                          ? 'Archived banks cannot be assigned'
-                          : undefined
                       }
                       onClick={() => handleAssignToggle(bank)}
                     >
@@ -524,6 +533,7 @@ export default function QuestionBanks() {
                           ? 'Unassign'
                           : 'Assign to this offering'}
                     </button>
+                    </Tooltip>
                   </div>
                 )}
                 <div className={styles.cardFooter}>
