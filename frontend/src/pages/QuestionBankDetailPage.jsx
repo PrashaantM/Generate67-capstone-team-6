@@ -19,6 +19,7 @@ import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
@@ -93,6 +94,7 @@ export default function QuestionBankDetailPage () {
   const [importErrors, setImportErrors] = useState([])
   const [statusFilter, setStatusFilter] = useState('active')
   const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [shareModalOpen, setShareModalOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
@@ -522,6 +524,16 @@ export default function QuestionBankDetailPage () {
                 Copy to Another Course
               </button>
             )}
+            {isBankOwner && (
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => setShareModalOpen(true)}
+                disabled={!validBankId}
+              >
+                Share
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -530,6 +542,13 @@ export default function QuestionBankDetailPage () {
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         bankIds={[bankId]}
+      />
+
+      <QuestionBankShareModal
+        open={shareModalOpen}
+        bankId={bankId}
+        bankName={bank?.bank_name}
+        onClose={() => setShareModalOpen(false)}
       />
 
       <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">

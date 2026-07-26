@@ -18,6 +18,7 @@ import Modal from '../components/common/Modal'
 import IconButton from '../components/common/IconButton'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
@@ -62,6 +63,7 @@ export default function QuestionBanks() {
   const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
+  const [shareBank, setShareBank] = useState(null)
   const [copyError, setCopyError] = useState('')
 
   const orderKey = `course-${courseId}`
@@ -565,13 +567,22 @@ export default function QuestionBanks() {
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
-                      <button
-                        className={styles.secondary}
-                        disabled={busyBankId === bank.bank_id}
-                        onClick={e => { e.stopPropagation(); openCopyModal(bank) }}
-                      >
-                        Copy to Another Course
-                      </button>
+                      <>
+                        <button
+                          className={styles.secondary}
+                          disabled={busyBankId === bank.bank_id}
+                          onClick={e => { e.stopPropagation(); openCopyModal(bank) }}
+                        >
+                          Copy to Another Course
+                        </button>
+                        <button
+                          className={styles.secondary}
+                          disabled={busyBankId === bank.bank_id}
+                          onClick={e => { e.stopPropagation(); setShareBank(bank) }}
+                        >
+                          Share
+                        </button>
+                      </>
                     )}
                     <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
                       {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
@@ -676,6 +687,13 @@ export default function QuestionBanks() {
           </div>
         </form>
       </Modal>
+
+      <QuestionBankShareModal
+        open={shareBank != null}
+        bankId={shareBank?.bank_id}
+        bankName={shareBank?.bank_name}
+        onClose={() => setShareBank(null)}
+      />
 
       {confirmDelete && (
         <div className={styles.overlay}>
