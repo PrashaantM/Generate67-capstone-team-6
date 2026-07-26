@@ -84,8 +84,10 @@ client.interceptors.response.use(
   }
 )
 
-export function fetchQuestions (bankId) {
-  return client.get(`/banks/${bankId}/questions`)
+export function fetchQuestions (bankId, statusFilter = 'active') {
+  return client.get(`/banks/${bankId}/questions`, {
+    params: { status: statusFilter }
+  })
 }
 
 export function createQuestion (bankId, payload) {

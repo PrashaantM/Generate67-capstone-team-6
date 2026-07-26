@@ -218,6 +218,37 @@
   color: var(--primary-h);
 }
 
+.statusArchived {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.statusTabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.statusTab {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.statusTab:hover {
+  background: var(--surface-hover);
+}
+
+.statusTabActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
 .metadata {
   background: var(--surface-2);
   color: var(--text-2);

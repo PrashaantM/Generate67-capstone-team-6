@@ -87,6 +87,7 @@ export default function QuestionBankDetailPage () {
   const [csvPreview, setCsvPreview] = useState(null)
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
+  const [statusFilter, setStatusFilter] = useState('active')
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
@@ -126,14 +127,14 @@ export default function QuestionBankDetailPage () {
     setError('')
 
     try {
-      const response = await fetchQuestions(bankId)
+      const response = await fetchQuestions(bankId, statusFilter)
       setQuestions(response.data)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
       setLoading(false)
     }
-  }, [bankId, validBankId])
+  }, [bankId, validBankId, statusFilter])
 
   useEffect(() => {
     loadQuestions()
@@ -385,6 +386,37 @@ export default function QuestionBankDetailPage () {
         )}
       </div>
 
+      {!formOpen && (
+        <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'active'}
+            className={
+              statusFilter === 'active'
+                ? `${styles.statusTab} ${styles.statusTabActive}`
+                : styles.statusTab
+            }
+            onClick={() => setStatusFilter('active')}
+          >
+            Active
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'archived'}
+            className={
+              statusFilter === 'archived'
+                ? `${styles.statusTab} ${styles.statusTabActive}`
+                : styles.statusTab
+            }
+            onClick={() => setStatusFilter('archived')}
+          >
+            Archived
+          </button>
+        </div>
+      )}
+
       {success && (
         <p className={styles.success} role="status">
           {success}
@@ -476,8 +508,17 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
-          <h2>No questions yet</h2>
-          <p>Create a question or import questions from a CSV file.</p>
+          {statusFilter === 'archived' ? (
+            <>
+              <h2>No archived questions</h2>
+              <p>Questions you archive will show up here.</p>
+            </>
+          ) : (
+            <>
+              <h2>No questions yet</h2>
+              <p>Create a question or import questions from a CSV file.</p>
+            </>
+          )}
         </div>
       )}
 
@@ -495,7 +536,13 @@ export default function QuestionBankDetailPage () {
             >
               <div className={styles.questionHeader}>
                 <div>
-                  <span className={styles.status}>
+                  <span
+                    className={
+                      question.status === 'archived'
+                        ? `${styles.status} ${styles.statusArchived}`
+                        : styles.status
+                    }
+                  >
                     {question.status}
                   </span>
                   {question.difficulty && (
@@ -510,22 +557,24 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openEditForm(question)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    onClick={() => handleArchive(question)}
-                  >
-                    Archive
-                  </button>
-                </div>
+                {question.status !== 'archived' && (
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => openEditForm(question)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.danger}
+                      onClick={() => handleArchive(question)}
+                    >
+                      Archive
+                    </button>
+                  </div>
+                )}
               </div>
 
               <h2 className={styles.questionText}>
