@@ -2,6 +2,8 @@ import React from "react"
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { NotificationProvider } from './context/NotificationContext'
+import NotificationViewport from './components/common/NotificationViewport'
 import { setUnauthorizedHandler } from './api/client'
 import { decodeJwtPayload } from './utils/jwt'
 import LoginPage from './pages/LoginPage'
@@ -134,10 +136,13 @@ export function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AuthSetup />
-        <AppRoutes />
-      </AuthProvider>
+      <NotificationProvider>
+        <AuthProvider>
+          <AuthSetup />
+          <AppRoutes />
+        </AuthProvider>
+        <NotificationViewport />
+      </NotificationProvider>
     </BrowserRouter>
   )
 }

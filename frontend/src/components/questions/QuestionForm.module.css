@@ -1,9 +1,7 @@
 .form {
   width: 700px;
   max-width: calc(100vw - 3rem);
-  max-height: 90vh;
   padding: 2rem;
-  overflow-y: auto;
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);

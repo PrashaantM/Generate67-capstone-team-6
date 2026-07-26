@@ -6,6 +6,8 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { NotificationProvider } from '../context/NotificationContext'
+import NotificationViewport from '../components/common/NotificationViewport'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -116,14 +118,17 @@ const QUESTION = {
 
 function renderPage (path = '/banks/7') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route
-          path="/banks/:bankId"
-          element={<QuestionBankDetailPage />}
-        />
-      </Routes>
-    </MemoryRouter>
+    <NotificationProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/banks/:bankId"
+            element={<QuestionBankDetailPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+      <NotificationViewport />
+    </NotificationProvider>
   )
 }
 
