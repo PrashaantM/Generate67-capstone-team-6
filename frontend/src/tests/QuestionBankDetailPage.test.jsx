@@ -28,6 +28,7 @@ vi.mock('../api/client', () => ({
   addQuestionTag: vi.fn(),
   removeQuestionTag: vi.fn(),
   fetchQuestionTagHistory: vi.fn(),
+  downloadQuestionBankExport: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -398,6 +399,17 @@ describe('QuestionBankDetailPage', () => {
 
     expect(headerButtons[0]).toBe(importButton)
     expect(headerButtons[1]).toBe(createButton)
+  })
+
+  it('opens the export modal from the Export button', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+
+    expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
   })
 
   function selectQuestionFile(content, filename = 'questions.csv') {

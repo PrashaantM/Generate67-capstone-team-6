@@ -1,0 +1,90 @@
+import React from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { fetchQuestions } from '../api/client'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
+
+vi.mock('../api/client', () => ({
+  fetchQuestions: vi.fn(),
+  downloadQuestionBankExport: vi.fn(),
+}))
+
+function mcQuestion (correctCount = 1) {
+  const options = [
+    { option_text: 'A', is_correct: correctCount >= 1 },
+    { option_text: 'B', is_correct: correctCount >= 2 },
+  ]
+  return { question_id: Math.random(), answer_options: options }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchQuestions.mockResolvedValue({ data: [mcQuestion(), mcQuestion()] })
+})
+
+describe('QuestionBankExportModal', () => {
+  it('does not render when closed', () => {
+    render(<QuestionBankExportModal open={false} onClose={vi.fn()} bankId="7" />)
+
+    expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
+  })
+
+  it('loads a preview count for the default AIKEN/active selection', async () => {
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+
+    expect(await screen.findByText('2 questions will be exported in AIKEN format.')).toBeInTheDocument()
+    expect(fetchQuestions).toHaveBeenCalledWith('7', 'active')
+  })
+
+  it('warns about AIKEN-skipped questions with more than one correct answer', async () => {
+    fetchQuestions.mockResolvedValue({ data: [mcQuestion(1), mcQuestion(2)] })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+
+    expect(
+      await screen.findByText(/1 of 2 questions will be exported in AIKEN format/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/1 skipped/)).toBeInTheDocument()
+  })
+
+  it('does not warn about multi-answer questions for Blackboard', async () => {
+    fetchQuestions.mockResolvedValue({ data: [mcQuestion(2)] })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'blackboard' } })
+
+    expect(
+      await screen.findByText('1 question will be exported in Blackboard format.')
+    ).toBeInTheDocument()
+  })
+
+  it('only shows the extension picker for Respondus', async () => {
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    await screen.findByText(/will be exported/)
+
+    expect(screen.queryByLabelText('File type')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'respondus' } })
+
+    expect(screen.getByLabelText('File type')).toBeInTheDocument()
+  })
+
+  it('refetches the preview when the status filter changes', async () => {
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+    await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('7', 'active'))
+
+    fireEvent.change(screen.getByLabelText('Questions'), { target: { value: 'archived' } })
+
+    await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('7', 'archived'))
+  })
+
+  it('disables Confirm & Export when there are no matching questions', async () => {
+    fetchQuestions.mockResolvedValue({ data: [] })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankId="7" />)
+
+    expect(await screen.findByText('No questions match this selection.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm & Export' })).toBeDisabled()
+  })
+})
