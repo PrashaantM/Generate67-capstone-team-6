@@ -383,3 +383,70 @@ def test_duplicate_rejects_missing_bank(api_client, duplication_fixture):
     )
 
     assert response.status_code == 404
+
+
+def test_duplicate_assigns_the_copy_to_an_offering_when_requested(
+    api_client, db_connection, duplication_fixture
+):
+    ids = duplication_fixture
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course_offering (course_id, section, term, year) "
+            "VALUES (%s, %s, %s, %s) RETURNING offering_id",
+            (ids["target_course_id"], "001", "Winter", 2026),
+        )
+        offering_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    response = api_client.post(
+        f"/api/v1/banks/{ids['source_bank_id']}/duplicate",
+        headers=auth_headers(ids["instructor_user"]),
+        json={
+            "target_course_id": ids["target_course_id"],
+            "target_offering_id": offering_id,
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    new_bank_id = response.json()["bank_id"]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM offering_question_bank WHERE offering_id = %s AND bank_id = %s",
+            (offering_id, new_bank_id),
+        )
+        assert cursor.fetchone() is not None
+
+        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+    db_connection.commit()
+
+
+def test_duplicate_rejects_offering_that_does_not_belong_to_the_target_course(
+    api_client, db_connection, duplication_fixture
+):
+    ids = duplication_fixture
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course_offering (course_id, section, term, year) "
+            "VALUES (%s, %s, %s, %s) RETURNING offering_id",
+            (ids["source_course_id"], "001", "Winter", 2026),
+        )
+        offering_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    response = api_client.post(
+        f"/api/v1/banks/{ids['source_bank_id']}/duplicate",
+        headers=auth_headers(ids["instructor_user"]),
+        json={
+            "target_course_id": ids["target_course_id"],
+            "target_offering_id": offering_id,
+        },
+    )
+
+    assert response.status_code == 404
+
+    with db_connection.cursor() as cursor:
+        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
+    db_connection.commit()
