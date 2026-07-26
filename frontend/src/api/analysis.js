@@ -46,3 +46,29 @@ export async function getCoursePerformance(courseId, filters = {}) {
 
   return response.data;
 }
+
+export async function getCoursePerformance(
+  courseId,
+  { section = "", term = "", year = "" } = {}
+) {
+  const params = {}
+
+  if (section) {
+    params.section = section
+  }
+
+  if (term) {
+    params.term = term
+  }
+
+  if (year !== "") {
+    params.year = Number(year)
+  }
+
+  const response = await api.get(
+    `/analysis/courses/${courseId}/performance`,
+    Object.keys(params).length > 0 ? { params } : undefined
+  )
+
+  return response.data
+}
