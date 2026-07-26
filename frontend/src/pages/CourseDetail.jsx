@@ -10,7 +10,7 @@ import {
 } from '../api/courses'
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
-import { createBlankExam, fetchExams, getBackendErrorMessage } from '../api/client'
+import { fetchExams, getBackendErrorMessage } from '../api/client'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
@@ -64,7 +64,6 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
-  const [creatingExam, setCreatingExam] = useState(false)
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -258,18 +257,14 @@ export default function CourseDetail() {
     }
   }
 
-  async function handleCreateExam() {
-    if (creatingExam || !selectedOfferingId) return
-    setCreatingExam(true)
-    setError('')
-    try {
-      const response = await createBlankExam(Number(selectedOfferingId))
-      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
-    } catch (err) {
-      setError(getBackendErrorMessage(err, 'Unable to create a new exam. Please try again.'))
-    } finally {
-      setCreatingExam(false)
-    }
+  function handleCreateExam() {
+    if (!selectedOfferingId) return
+    navigate('/exams/new', {
+      state: {
+        offeringId: Number(selectedOfferingId),
+        offeringLabel: `${course?.course_code || course?.course_name || ''} · ${selectedOffering ? offeringLabel(selectedOffering) : ''}`,
+      },
+    })
   }
 
   const offeringExams = useMemo(() => {
@@ -650,7 +645,6 @@ export default function CourseDetail() {
                   <PlusIconButton
                     label="Add Exam"
                     onClick={handleCreateExam}
-                    disabled={creatingExam}
                   />
                 )}
               </div>

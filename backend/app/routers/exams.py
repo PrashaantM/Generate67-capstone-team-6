@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth_utils import get_current_user, require_instructor, require_owner
 from app.database import get_db
 from app.schemas.exams import (
-    ExamBlankCreate,
     ExamCreate,
     ExamDetailResponse,
     ExamDuplicateRequest,
@@ -605,80 +604,6 @@ async def create_exam(
     return dict(row)
 
 
-@router.post("/blank", response_model=ExamResponse, status_code=201)
-async def create_blank_exam(
-    payload: ExamBlankCreate,
-    current_user: dict = Depends(require_instructor),
-    db=Depends(get_db),
-):
-    """
-    Create a new exam as an empty draft for the given offering — every
-    field besides the offering starts blank, the same way a duplicate
-    starts blank except it has no source exam to copy from.
-    """
-    user_id = int(current_user["sub"])
-
-    await _require_owned_offering(
-        db,
-        payload.offering_id,
-        user_id,
-        require_active=True,
-    )
-
-    new_title = await _generate_blank_exam_title(db, payload.offering_id, user_id)
-
-    # Retries with a freshly-regenerated title if two concurrent requests
-    # race to insert the same auto-generated title (e.g. two rapid clicks of
-    # "Create a New Exam" both computing "Untitled Exam (2)").
-    max_attempts = 5
-    for attempt in range(max_attempts):
-        try:
-            row = await db.fetchrow(
-                """
-                INSERT INTO exam (
-                    offering_id,
-                    created_by_user_id,
-                    exam_title,
-                    exam_date,
-                    instructions,
-                    total_marks,
-                    status
-                )
-                VALUES ($1, $2, $3, NULL, NULL, 0, 'draft')
-                RETURNING
-                    exam_id,
-                    offering_id,
-                    created_by_user_id,
-                    exam_title,
-                    exam_date,
-                    instructions,
-                    total_marks,
-                    status,
-                    created_at
-                """,
-                payload.offering_id,
-                user_id,
-                new_title,
-            )
-            break
-        except asyncpg.UniqueViolationError as exc:
-            if not _is_title_conflict(exc) or attempt == max_attempts - 1:
-                raise
-            new_title = await _generate_blank_exam_title(db, payload.offering_id, user_id)
-
-    await write_audit_log(
-        db,
-        action="exam.create_blank",
-        success=True,
-        actor_user_id=user_id,
-        target_type="exam",
-        target_id=row["exam_id"],
-        target_label=row["exam_title"],
-    )
-
-    return dict(row)
-
-
 #add get to get a specific exam by its ID, ensuring it belongs to the current user.
 # This will be useful for the frontend when viewing or editing an exam.
 @router.get("/{exam_id}", response_model=ExamDetailResponse)
@@ -1089,21 +1014,6 @@ async def _generate_duplicate_title(
     suffix = 1
     while await _exam_title_taken(db, offering_id, user_id, candidate):
         candidate = _truncate_with_suffix(base_title, f" (Copy {suffix})")
-        suffix += 1
-    return candidate
-
-
-async def _generate_blank_exam_title(
-    db,
-    offering_id: int,
-    user_id: int,
-    base_title: str = "Untitled Exam",
-) -> str:
-    """Generates "Untitled Exam", then "Untitled Exam (2)", "Untitled Exam (3)", ..."""
-    candidate = base_title
-    suffix = 2
-    while await _exam_title_taken(db, offering_id, user_id, candidate):
-        candidate = f"{base_title} ({suffix})"
         suffix += 1
     return candidate
 

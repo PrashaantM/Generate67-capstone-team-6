@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
@@ -22,24 +22,11 @@ import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import FinalizeExamModal from '../components/exams/FinalizeExamModal'
 import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
+import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
-}
-
-function formatDateInputValue (date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function getTomorrowDateString () {
-  const tomorrow = new Date()
-  tomorrow.setHours(0, 0, 0, 0)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  return formatDateInputValue(tomorrow)
 }
 
 // Finalization requires included (non-excluded) questions to form a gapless
@@ -93,10 +80,22 @@ export default function ExamDetailPage () {
   const [saving, setSaving] = useState(false)
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
+  // Tracks the highest question_number ever assigned to this exam, independent
+  // of the locally-compacted numbers shown in attachedQuestions (removal
+  // renumbers those locally to close gaps without persisting it — see
+  // renumberQuestions below). Assigning new questions from this ref instead
+  // of the local max avoids colliding with a still-persisted question_number
+  // that a not-yet-saved local renumber has since moved elsewhere.
+  const nextQuestionNumberRef = useRef(0)
 
   const [showFinalizePreview, setShowFinalizePreview] = useState(false)
   const [finalizeAcknowledged, setFinalizeAcknowledged] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
+  // Bumped whenever a question bank is linked/unlinked so ExamParametersPanel
+  // (which only refetches pool-availability capacity when attachedQuestions
+  // changes) knows to refresh too -- linking a bank changes capacity without
+  // touching any attached question.
+  const [poolsVersion, setPoolsVersion] = useState(0)
 
   const isDraft = exam?.status === 'draft'
   const tomorrowDate = getTomorrowDateString()
@@ -137,6 +136,10 @@ export default function ExamDetailPage () {
       const sortedAttached = sortByQuestionNumber(attachedResponse.data)
       setAttachedQuestions(sortedAttached)
       setDraftDirty(false)
+      nextQuestionNumberRef.current = sortedAttached.reduce(
+        (max, item) => Math.max(max, Number(item.question_number || 0)),
+        0
+      )
       return sortedAttached
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to load exam questions.'))
@@ -163,7 +166,10 @@ export default function ExamDetailPage () {
     setFinalizing(false)
     setTotalMarksJustSynced(false)
     setTotalMarksSyncError('')
+    setPoolsVersion(0)
   }, [examId])
+
+  const handlePoolsChanged = useCallback(() => setPoolsVersion(current => current + 1), [])
 
   useEffect(() => {
     if (!success) return undefined
@@ -295,13 +301,15 @@ export default function ExamDetailPage () {
     navigate('/exams')
   }
 
-  // Duplicating or blank-creating an exam persists the new draft row
-  // immediately (same as any other draft), so "Cancel" here is just a
-  // convenience shortcut to undo that specific action, not a save gate.
-  // Leaving a freshly created draft any other way (breadcrumb, back button,
-  // another route) intentionally leaves it in place — identical to how any
-  // other draft exam behaves once it exists. It can still be removed later
-  // from Manage Exams via "Delete Permanently".
+  // Duplicating an exam persists the new draft row immediately (same as any
+  // other draft), so "Cancel" here is just a convenience shortcut to undo
+  // that specific action, not a save gate. Leaving a freshly duplicated
+  // draft any other way (breadcrumb, back button, another route)
+  // intentionally leaves it in place — identical to how any other draft
+  // exam behaves once it exists. It can still be removed later from Manage
+  // Exams via "Delete Permanently". (Fresh blank creation, by contrast, has
+  // no row to leave behind — see NewExamPage, which only calls the create
+  // API once the instructor explicitly saves exam details.)
   async function handleCancelDraft () {
     if (deletingDraft) return
     if (!window.confirm('Discard this draft exam? It will be permanently deleted.')) return
@@ -349,6 +357,19 @@ export default function ExamDetailPage () {
     syncTotalMarksToQuestions(attachedQuestions)
   }
 
+  // Shared with ExamAutoGenerationPanel's own bulkAttachExamQuestions call
+  // (syncMandatoryQuestions) so it allocates question_numbers from the same
+  // monotonic counter as handleAddQuestion/handleAddSelectedQuestions below,
+  // instead of recomputing a max from the (possibly locally-compacted, not
+  // yet persisted) attachedQuestions it's handed as a prop.
+  function peekNextQuestionNumberBase () {
+    return nextQuestionNumberRef.current
+  }
+
+  function commitQuestionNumbers (highestUsed) {
+    nextQuestionNumberRef.current = Math.max(nextQuestionNumberRef.current, highestUsed)
+  }
+
   async function handleAddQuestion (question) {
     if (saving) return
     // If another attached question has an unsaved local mark/mandatory edit
@@ -362,16 +383,14 @@ export default function ExamDetailPage () {
     setError('')
     setSuccess('')
 
-    const nextNumber = attachedQuestions.reduce(
-      (max, item) => Math.max(max, Number(item.question_number || 0)),
-      0
-    ) + 1
+    const nextNumber = nextQuestionNumberRef.current + 1
 
     try {
       const response = await bulkAttachExamQuestions(examId, {
         questions: [{ question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }],
       })
-      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      nextQuestionNumberRef.current = nextNumber
+      const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
       setAttachedQuestions(nextAttached)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
@@ -392,19 +411,16 @@ export default function ExamDetailPage () {
     setError('')
     setSuccess('')
 
-    let nextNumber = attachedQuestions.reduce(
-      (max, item) => Math.max(max, Number(item.question_number || 0)),
-      0
-    ) + 1
+    let nextNumber = nextQuestionNumberRef.current
     const payloadQuestions = questionsToAdd.map(question => {
-      const entry = { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
       nextNumber += 1
-      return entry
+      return { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
     })
 
     try {
       const response = await bulkAttachExamQuestions(examId, { questions: payloadQuestions })
-      const nextAttached = sortByQuestionNumber([...attachedQuestions, ...response.data])
+      nextQuestionNumberRef.current = nextNumber
+      const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
       setAttachedQuestions(nextAttached)
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
@@ -459,6 +475,67 @@ export default function ExamDetailPage () {
       }
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to remove this question.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Returns the exam_question_ids that were actually removed (server-
+  // confirmed), which may be a strict subset of examQuestionIds if some
+  // deletes failed — callers must not assume all-or-nothing.
+  async function handleBulkRemoveQuestions (examQuestionIds) {
+    if (saving || examQuestionIds.length === 0) return []
+
+    const count = examQuestionIds.length
+    if (!window.confirm(`Remove ${count} question${count === 1 ? '' : 's'} from the exam draft?`)) return []
+
+    // Same reasoning as handleRemoveQuestion above: capture before this
+    // batch's own setDraftDirty(true) so a total-marks sync doesn't treat
+    // some OTHER attached question's unsaved edit as already persisted.
+    const hadUnsavedEdits = draftDirty
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      // allSettled (not all) so one failed delete doesn't stop us from
+      // reflecting the others' server-confirmed success in local state —
+      // with Promise.all, a single rejection left every already-deleted
+      // row still rendered as attached, out of sync with the database.
+      const results = await Promise.allSettled(examQuestionIds.map(id => deleteExamQuestion(examId, id)))
+      const removedIds = new Set(
+        examQuestionIds.filter((_, index) => results[index].status === 'fulfilled')
+      )
+      const failedCount = count - removedIds.size
+
+      if (removedIds.size > 0) {
+        const removedQuestions = attachedQuestions.filter(question => removedIds.has(question.exam_question_id))
+        const nextAttached = renumberQuestions(
+          attachedQuestions.filter(question => !removedIds.has(question.exam_question_id))
+        )
+        setAvailableQuestions(current => [
+          ...current,
+          ...removedQuestions.map(question => ({ ...question, option_count: question.answer_options?.length ?? 0 })),
+        ])
+        setAttachedQuestions(nextAttached)
+        setDraftDirty(true)
+        if (!hadUnsavedEdits) {
+          await syncTotalMarksToQuestions(nextAttached)
+        }
+      }
+
+      if (failedCount > 0) {
+        const firstFailure = results.find(result => result.status === 'rejected')
+        setError(getErrorMessage(
+          firstFailure?.reason,
+          removedIds.size > 0
+            ? `${failedCount} of ${count} questions could not be removed.`
+            : 'Unable to remove the selected questions.'
+        ))
+      } else {
+        setSuccess(`${count} question${count === 1 ? '' : 's'} removed.`)
+      }
+      return Array.from(removedIds)
     } finally {
       setSaving(false)
     }
@@ -533,7 +610,10 @@ export default function ExamDetailPage () {
         })),
       })
 
-      const updatedRows = await Promise.all(
+      // allSettled (not all) so one failed update doesn't stop us from
+      // reflecting the others' server-confirmed success in local state —
+      // same reasoning as handleBulkRemoveQuestions above.
+      const results = await Promise.allSettled(
         normalized.map(question =>
           updateExamQuestion(examId, question.exam_question_id, {
             marks: Number(question.marks),
@@ -543,8 +623,26 @@ export default function ExamDetailPage () {
         )
       )
 
-      const nextAttached = sortByQuestionNumber(updatedRows.map(response => response.data))
+      const failedCount = results.filter(result => result.status === 'rejected').length
+      const nextAttached = sortByQuestionNumber(
+        normalized.map((question, index) => {
+          const result = results[index]
+          return result.status === 'fulfilled' ? result.value.data : question
+        })
+      )
       setAttachedQuestions(nextAttached)
+
+      if (failedCount > 0) {
+        const firstFailure = results.find(result => result.status === 'rejected')
+        const count = normalized.length
+        setDraftDirty(true)
+        setError(getErrorMessage(
+          firstFailure?.reason,
+          `${failedCount} of ${count} question${count === 1 ? '' : 's'} could not be saved.`
+        ))
+        return false
+      }
+
       setDraftDirty(false)
       setSuccess('Exam draft saved.')
       await syncTotalMarksToQuestions(nextAttached)
@@ -560,6 +658,24 @@ export default function ExamDetailPage () {
   async function handleAutoGenerated () {
     const nextAttached = await loadQuestionData()
     setSuccess('Exam draft generated from the selected question bank.')
+    await syncTotalMarksToQuestions(nextAttached)
+  }
+
+  // Mirrors handleAutoGenerated above: the questions/pool state this page
+  // owns is refreshed via the same full reload (attached + available both
+  // move when reconciliation inserts fresh pool picks or re-includes
+  // previously-excluded rows), then total marks are synced the same way a
+  // Save Draft would. removed_mandatory_question_ids surfaces as an
+  // explicit notice since silently demoting a mandatory question is
+  // surprising even though it's expected behavior.
+  async function handleReconciled (result) {
+    const nextAttached = await loadQuestionData()
+    const removedMandatoryCount = result?.removed_mandatory_question_ids?.length || 0
+    setSuccess(
+      removedMandatoryCount > 0
+        ? `Exam parameters and questions reconciled. ${removedMandatoryCount} mandatory question${removedMandatoryCount === 1 ? '' : 's'} removed to fit the new target.`
+        : 'Exam parameters and questions reconciled.'
+    )
     await syncTotalMarksToQuestions(nextAttached)
   }
 
@@ -694,7 +810,13 @@ export default function ExamDetailPage () {
       />
 
       <section className={styles.panel}>
-        <ExamParametersPanel examId={examId} examStatus={exam.status} />
+        <ExamParametersPanel
+          examId={examId}
+          examStatus={exam.status}
+          attachedQuestions={attachedQuestions}
+          poolsVersion={poolsVersion}
+          onReconciled={handleReconciled}
+        />
       </section>
 
       {isDraft && (
@@ -715,13 +837,17 @@ export default function ExamDetailPage () {
           onAddQuestion={handleAddQuestion}
           onAddSelectedQuestions={handleAddSelectedQuestions}
           onRemoveQuestion={handleRemoveQuestion}
+          onBulkRemoveQuestions={handleBulkRemoveQuestions}
           onUpdateMarks={updateLocalMarks}
           onUpdateMandatory={updateLocalMandatory}
           onUpdateExcluded={updateLocalExcluded}
           onReorderWithinBank={handleReorderWithinBank}
+          onPeekNextQuestionNumberBase={peekNextQuestionNumberBase}
+          onCommitQuestionNumbers={commitQuestionNumbers}
           onSaveDraft={handleSaveDraft}
           onOpenFinalizePreview={handleOpenFinalizePreview}
           onAutoGenerated={handleAutoGenerated}
+          onPoolsChanged={handlePoolsChanged}
           onError={setError}
         />
       )}

@@ -83,11 +83,11 @@ function makeJwt(payload) {
   return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
 }
 
-function renderAt(path, { token, role } = {}) {
+function renderAt(path, { token, role, state } = {}) {
   if (token) sessionStorage.setItem('token', token)
   if (role) sessionStorage.setItem('role', role)
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
       <AuthProvider>
         <AppRoutes />
       </AuthProvider>
@@ -180,6 +180,16 @@ it('exam management route renders for authenticated instructors', async () => {
 it('unauthenticated access to exams redirects to login', () => {
   renderAt('/exams')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('/exams/new renders NewExamPage, not the :examId detail route', () => {
+  renderAt('/exams/new', {
+    token: makeJwt({ sub: '1' }),
+    role: 'instructor',
+    state: { offeringId: 32, offeringLabel: 'MATH 101' },
+  })
+  expect(screen.getByRole('heading', { name: 'New Exam' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Midterm A Details' })).not.toBeInTheDocument()
 })
 
 it('offering roster route renders for authenticated instructors', async () => {

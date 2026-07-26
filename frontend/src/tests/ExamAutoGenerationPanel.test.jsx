@@ -22,6 +22,7 @@ vi.mock('../api/question_bank', () => ({
 
 import {
   autoGenerateExamQuestions,
+  bulkAttachExamQuestions,
   fetchExamConstructionConfig,
   fetchExamQuestionPools,
   fetchPoolAvailability,
@@ -43,6 +44,7 @@ const baseAvailability = {
   total_available: 20,
   available_by_difficulty: { easy: 8, medium: 8, hard: 4 },
   required_by_difficulty: { easy: 3, medium: 5, hard: 2 },
+  capacity_by_difficulty: { easy: 8, medium: 8, hard: 4 },
   is_valid: true,
   warnings: [],
   errors: [],
@@ -58,6 +60,8 @@ function renderPanel (props = {}) {
       attachedQuestions={[]}
       onGenerated={vi.fn()}
       onError={vi.fn()}
+      onPeekNextQuestionNumberBase={() => 0}
+      onCommitQuestionNumbers={vi.fn()}
       {...props}
     />
   )
@@ -90,6 +94,7 @@ beforeEach(() => {
   autoGenerateExamQuestions.mockResolvedValue({
     data: { total_marks: 18 },
   })
+  bulkAttachExamQuestions.mockResolvedValue({ data: [] })
   previewExamSelection.mockResolvedValue({
     data: {
       is_valid: true,
@@ -160,6 +165,8 @@ describe('ExamAutoGenerationPanel', () => {
         attachedQuestions={[]}
         onGenerated={vi.fn()}
         onError={vi.fn()}
+        onPeekNextQuestionNumberBase={() => 0}
+        onCommitQuestionNumbers={vi.fn()}
       />
     )
 
@@ -193,7 +200,10 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
-  it('automatically saves starting defaults and refreshes availability', async () => {
+  it('uses pool capacity as starting defaults when no construction config is saved yet, and persists them on Generate', async () => {
+    // No config saved yet (questions_per_exam 0 / empty distribution is the
+    // GET endpoint's own "nothing saved" sentinel) — defaults must come
+    // from what the linked pools can actually supply, not a hardcoded guess.
     fetchExamConstructionConfig.mockResolvedValueOnce({
       data: {
         exam_id: 5,
@@ -206,29 +216,69 @@ describe('ExamAutoGenerationPanel', () => {
         difficulty_distribution: {},
       },
     })
+    fetchPoolAvailability.mockResolvedValueOnce({
+      data: { ...baseAvailability, capacity_by_difficulty: { easy: 4, medium: 6, hard: 2 } },
+    })
 
     renderPanel()
 
-    expect(await screen.findByText(/Question Availability updates automatically/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Question Availability refreshes the next time/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(12)
+    expect(document.getElementById('distribution-easy')).toHaveValue(4)
+    expect(document.getElementById('distribution-medium')).toHaveValue(6)
+    expect(document.getElementById('distribution-hard')).toHaveValue(2)
+
+    // Nothing is saved automatically in the background anymore — only an
+    // explicit Preview/Generate click persists the configuration.
+    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
         number_of_versions: 1,
-        questions_per_exam: 10,
+        questions_per_exam: 12,
         shuffle_questions: true,
         shuffle_answers: true,
         shuffle_strategy: 'both',
         randomization_seed: null,
-        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+        difficulty_distribution: { easy: 4, medium: 6, hard: 2 },
       })
     })
-
-    expect(await screen.findByRole('heading', { name: 'Question Availability' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Preview selection' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeEnabled()
   })
 
-  it('does not surface a top-level error from the automatic startup check, only from user edits', async () => {
+  it('allocates a newly-mandatory question number from the shared counter, not a max over the (possibly stale) attachedQuestions prop', async () => {
+    // Regression test: a prior removal on the manual-selection side can
+    // locally compact attachedQuestions' question_numbers without yet
+    // persisting that to the backend (Save Draft hasn't run). Computing a
+    // start number from that array's max, as this used to do, could collide
+    // with a number the backend still has assigned to another row and 409.
+    // The fix reads the start number from the same monotonic counter the
+    // manual add flow uses (onPeekNextQuestionNumberBase), independent of
+    // attachedQuestions' local display state.
+    const onCommitQuestionNumbers = vi.fn()
+    renderPanel({
+      availableQuestions: [
+        { question_id: 50, bank_id: 3, question_text: 'Pool question', difficulty: 'easy', bank_name: 'Bank A' },
+      ],
+      attachedQuestions: [{ question_id: 10, question_number: 1, is_mandatory: false, status: 'active' }],
+      onPeekNextQuestionNumberBase: () => 5,
+      onCommitQuestionNumbers,
+    })
+
+    await screen.findByText(/Generating from/i)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory: Pool question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [{ question_id: 50, question_number: 6, marks: 1, is_mandatory: true }],
+      })
+    })
+    expect(onCommitQuestionNumbers).toHaveBeenCalledWith(6)
+  })
+
+  it('does not surface a blocking error just from loading a known-invalid availability', async () => {
     const onError = vi.fn()
     fetchPoolAvailability.mockResolvedValue({
       data: { ...baseAvailability, is_valid: false, errors: ['Insufficient questions for difficulty distribution: need 1 more hard'] },
@@ -240,35 +290,35 @@ describe('ExamAutoGenerationPanel', () => {
     expect(onError).not.toHaveBeenCalledWith(
       'Fix the shortage shown in Question Availability before continuing.'
     )
-
-    fireEvent.change(document.getElementById('distribution-easy'), {
-      target: { value: '2' },
-    })
-    fireEvent.change(document.getElementById('distribution-medium'), {
-      target: { value: '6' },
-    })
-
-    await waitFor(() => {
-      expect(onError).toHaveBeenCalledWith(
-        'Fix the shortage shown in Question Availability before continuing.'
-      )
-    })
+    // A known-invalid availability (as opposed to one that just hasn't been
+    // re-checked yet after an edit) does disable the buttons directly.
+    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Preview selection' })).toBeDisabled()
   })
 
-  it('disables generation while edits are invalid and enables it after automatic refresh', async () => {
+  it('does not block Preview/Generate just because an edit has not been re-checked yet', async () => {
     renderPanel()
 
     const generateButton = await screen.findByRole('button', { name: 'Generate exam draft' })
     expect(generateButton).toBeEnabled()
 
+    // Editing only "easy" temporarily makes the distribution not add up to
+    // questions_per_exam — that (not the now-removed debounce) is what
+    // disables the button here.
     fireEvent.change(document.getElementById('distribution-easy'), {
       target: { value: '2' },
     })
     expect(generateButton).toBeDisabled()
 
+    // Once the counts add back up, the button re-enables immediately —
+    // there's no more background re-check to wait for.
     fireEvent.change(document.getElementById('distribution-medium'), {
       target: { value: '6' },
     })
+    expect(generateButton).toBeEnabled()
+    expect(saveExamConstructionConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(generateButton)
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
@@ -280,7 +330,6 @@ describe('ExamAutoGenerationPanel', () => {
         randomization_seed: '0123456789abcdef',
         difficulty_distribution: { easy: 2, medium: 6, hard: 2 },
       })
-      expect(generateButton).toBeEnabled()
     })
   })
 

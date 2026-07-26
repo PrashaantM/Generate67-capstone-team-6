@@ -26,10 +26,6 @@ class ExamCreate(BaseModel):
         return value.strip() if value is not None else value
 
 
-class ExamBlankCreate(BaseModel):
-    offering_id: int = Field(..., gt=0)
-
-
 class ExamDuplicateRequest(BaseModel):
     #: Only honored when the source exam is "completed" or
     #: "analytics_available" — every other source status either predates

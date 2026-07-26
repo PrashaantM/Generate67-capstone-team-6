@@ -198,10 +198,6 @@ export function unarchiveExam (examId) {
   return client.post(`/exams/${examId}/unarchive`)
 }
 
-export function createBlankExam (offeringId) {
-  return client.post('/exams/blank', { offering_id: offeringId })
-}
-
 export function fetchVariants (examId) {
   return client.get(`/exams/${examId}/variants`)
 }
@@ -266,6 +262,14 @@ export function autoGenerateExamQuestions(examId, payload = {}) {
 
 export function patchExamConstructionConfig(examId, payload) {
   return client.patch(`/exams/${examId}/construction-config`, payload)
+}
+
+export function fetchReconciliationPreview(examId, payload) {
+  return client.post(`/exams/${examId}/questions/reconcile-preview`, payload)
+}
+
+export function applyReconciliation(examId, payload) {
+  return client.post(`/exams/${examId}/questions/reconcile-apply`, payload)
 }
 
 export function generateExamRandomizationSeed(examId) {

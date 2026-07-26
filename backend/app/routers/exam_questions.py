@@ -22,14 +22,23 @@ from app.schemas.exam_questions import (
     PoolAvailabilityResponse,
     PoolInfoResponse,
     QuestionPreviewItem,
+    ReconcileApplyRequest,
+    ReconcilePreviewRequest,
+    ReconciliationApplyResponse,
+    ReconciliationPreviewResponse,
     SelectionPreviewResponse,
 )
 from app.services.audit_log import write_audit_log
 from app.services.exam_auto_generation import (
     DIFFICULTY_LEVELS,
+    ExistingNonMandatoryQuestionsError,
     InsufficientQuestionsError,
+    MandatoryProtectionError,
     MissingConstructionConfigError,
+    apply_reconciliation,
     auto_generate_exam_questions,
+    get_pool_capacity,
+    preview_reconciliation,
     select_questions_by_criteria,
     validate_question_pool,
 )
@@ -173,6 +182,15 @@ async def _raise_auto_generation_error(exc: Exception) -> None:
                 "message": str(exc),
                 "required": exc.required,
                 "available": exc.available,
+            },
+        ) from exc
+
+    if isinstance(exc, MandatoryProtectionError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": str(exc),
+                "conflict": exc.conflict,
             },
         ) from exc
 
@@ -503,10 +521,11 @@ async def patch_exam_construction_config(
     if payload.shuffle_strategy:
         current["shuffle_questions"] = payload.shuffle_strategy in {"both", "questions"}
         current["shuffle_answers"] = payload.shuffle_strategy in {"both", "answers"}
-    if sum((current.get("difficulty_distribution") or {}).values()) > current["questions_per_exam"]:
+    merged_distribution = current.get("difficulty_distribution") or {}
+    if merged_distribution and sum(merged_distribution.values()) != current["questions_per_exam"]:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="difficulty_distribution total cannot exceed questions_per_exam",
+            detail="difficulty_distribution total must equal questions_per_exam",
         )
     full = ExamConstructionConfigUpdate(**current)
     return await save_exam_construction_config(exam_id, full, current_user, db)
@@ -758,6 +777,7 @@ async def get_pool_availability(
     await _require_owned_exam(db, exam_id, current_user)
 
     validation = await validate_question_pool(db, exam_id)
+    capacity_by_difficulty = await get_pool_capacity(db, exam_id)
 
     config_row = await db.fetchrow(
         """
@@ -820,6 +840,7 @@ async def get_pool_availability(
         is_valid=validation.is_valid,
         warnings=validation.warnings,
         errors=validation.errors,
+        capacity_by_difficulty=capacity_by_difficulty,
     )
 
 
@@ -876,24 +897,6 @@ async def auto_generate_exam(
     _require_draft_exam(exam)
     request = payload or ExamAutoGenerateRequest()
 
-    existing_non_mandatory = await db.fetchval(
-        """
-        SELECT COUNT(*)
-        FROM exam_question
-        WHERE exam_id = $1 AND is_mandatory = FALSE AND is_excluded = FALSE
-        """,
-        exam_id,
-    )
-
-    if existing_non_mandatory and not request.clear_existing_non_mandatory:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Exam already has {existing_non_mandatory} non-mandatory question(s). "
-                "Generating a new exam will remove them."
-            ),
-        )
-
     try:
         result = await auto_generate_exam_questions(
             db,
@@ -902,7 +905,12 @@ async def auto_generate_exam(
             marks_by_difficulty=_marks_by_difficulty_from_payload(request),
             clear_existing_non_mandatory=request.clear_existing_non_mandatory,
         )
-    except (InsufficientQuestionsError, MissingConstructionConfigError, ValueError) as exc:
+    except (
+        ExistingNonMandatoryQuestionsError,
+        InsufficientQuestionsError,
+        MissingConstructionConfigError,
+        ValueError,
+    ) as exc:
         await write_audit_log(
             db,
             action="exam.auto_generate",
@@ -937,6 +945,106 @@ async def auto_generate_exam(
         total_marks=result["total_marks"],
         difficulty_breakdown=result["difficulty_breakdown"],
         questions=questions,
+    )
+
+
+@router.post(
+    "/{exam_id}/questions/reconcile-preview",
+    response_model=ReconciliationPreviewResponse,
+)
+async def reconcile_questions_preview(
+    exam_id: int,
+    payload: ReconcilePreviewRequest,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Read-only diff between the exam's currently attached questions and a
+    proposed questions_per_exam / difficulty_distribution target. Attaches
+    or excludes nothing — Save Preset calls this first so the instructor
+    (or the panel itself) can decide how to proceed before anything changes.
+    """
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    result = await preview_reconciliation(
+        db,
+        exam_id,
+        payload.questions_per_exam,
+        payload.difficulty_distribution,
+    )
+    return result
+
+
+@router.post(
+    "/{exam_id}/questions/reconcile-apply",
+    response_model=ReconciliationApplyResponse,
+)
+async def reconcile_questions_apply(
+    exam_id: int,
+    payload: ReconcileApplyRequest,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Reconcile attached questions to a new target and persist the new
+    exam_construction_config in the same transaction.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    try:
+        result = await apply_reconciliation(
+            db,
+            exam_id,
+            payload.questions_per_exam,
+            payload.difficulty_distribution,
+            payload.reinclude_question_ids,
+            current_user,
+            seed=payload.randomization_seed,
+            other_config_fields={
+                "number_of_versions": payload.number_of_versions,
+                "shuffle_questions": payload.shuffle_questions,
+                "shuffle_answers": payload.shuffle_answers,
+                "shuffle_strategy": payload.shuffle_strategy,
+                "randomization_seed": payload.randomization_seed,
+            },
+        )
+    except (InsufficientQuestionsError, MissingConstructionConfigError, ValueError) as exc:
+        await write_audit_log(
+            db,
+            action="exam.reconcile_questions",
+            success=False,
+            actor_user_id=instructor_id,
+            target_type="exam",
+            target_id=exam_id,
+            details=str(exc),
+        )
+        await _raise_auto_generation_error(exc)
+
+    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+
+    await write_audit_log(
+        db,
+        action="exam.reconcile_questions",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam",
+        target_id=exam_id,
+        details=(
+            f"Added {sum(result['added_by_difficulty'].values())} question(s); "
+            f"removed {sum(result['removed_by_difficulty'].values())} question(s)"
+        ),
+    )
+
+    return ReconciliationApplyResponse(
+        exam_id=exam_id,
+        config=result["new_config"],
+        questions=questions,
+        removed_mandatory_question_ids=result["removed_mandatory_question_ids"],
+        added_by_difficulty=result["added_by_difficulty"],
+        removed_by_difficulty=result["removed_by_difficulty"],
     )
 
 

@@ -1,4 +1,5 @@
 .panel { display: flex; flex-direction: column; gap: 14px; }
+.hidden { display: none; }
 .header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
 .header h2 { margin: 0; color: var(--text); }
 .muted { color: var(--text-2); font-size: 13px; }
@@ -228,6 +229,18 @@
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
 .warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
+
+.compatBadge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.compatCompatible { color: var(--green); background: var(--green-light); }
+.compatIncompatible { color: var(--red); background: var(--red-light); }
 .history { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .history time { margin-right: 6px; }
 

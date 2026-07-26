@@ -27,7 +27,6 @@ vi.mock('../api/client', () => ({
   duplicateExam: vi.fn(),
   unarchiveExam: vi.fn(),
   deleteExam: vi.fn(),
-  createBlankExam: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -78,7 +77,6 @@ describe('ExamListView Component', () => {
     })
     api.unarchiveExam.mockResolvedValue({ data: { ...ARCHIVED_EXAM, status: 'draft' } })
     api.deleteExam.mockResolvedValue({})
-    api.createBlankExam.mockResolvedValue({ data: { exam_id: 909 } })
     coursesApi.fetchCourses.mockResolvedValue({
       data: [{ course_id: 5, course_code: 'MATH 101', course_name: 'Calculus' }],
     })
@@ -170,7 +168,7 @@ describe('ExamListView Component', () => {
     expect(screen.queryByTestId('exam-table')).not.toBeInTheDocument()
   })
 
-  it('creates a blank draft exam for the chosen offering and navigates to it', async () => {
+  it('navigates to /exams/new with the chosen offering when Create Draft is clicked', async () => {
     renderWithRouter(<ExamListView />)
 
     await screen.findByText('Math Final')
@@ -181,10 +179,12 @@ describe('ExamListView Component', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }))
 
-    await waitFor(() => {
-      expect(api.createBlankExam).toHaveBeenCalledWith(32)
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/new', {
+      state: {
+        offeringId: 32,
+        offeringLabel: 'MATH 101 · Winter Term 1 · 2026 · Section 001',
+      },
     })
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/909', { state: { freshlyCreated: true } })
   })
 
   it('does not offer a question count on the Create New Exam popup', async () => {

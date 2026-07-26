@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
@@ -18,63 +18,41 @@ import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
 import {
   DEFAULT_MARKS_BY_DIFFICULTY,
+  computeParameterValidationError,
   distributionTotal,
   emptyDistribution,
+  getAvailabilityErrorGuidance,
+  getNoSpareQuestionWarning,
+  hasSavedConstructionConfig,
   isIncludedQuestion,
+  mandatoryCountsByDifficulty,
   validateDistribution,
   validateMarksByDifficulty,
 } from './autoGenerationUtils'
 import styles from './ExamAutoGenerationPanel.module.css'
 
-const DEFAULT_CONFIG = {
+const BLANK_CONFIG = {
   number_of_versions: 1,
-  questions_per_exam: 10,
+  questions_per_exam: 0,
   shuffle_questions: true,
   shuffle_answers: true,
   shuffle_strategy: 'both',
   randomization_seed: null,
-  difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+  difficulty_distribution: { easy: 0, medium: 0, hard: 0 },
 }
 
 const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
 
-function hasSavedConstructionConfig(config) {
-  return Number(config?.questions_per_exam) > 0 &&
-    distributionTotal(config?.difficulty_distribution || {}) > 0
-}
-
-function formatDifficultyList(levels) {
-  if (levels.length === 1) return levels[0]
-  if (levels.length === 2) return `${levels[0]} and ${levels[1]}`
-  return `${levels.slice(0, -1).join(', ')}, and ${levels.at(-1)}`
-}
-
-function getAvailabilityErrorGuidance(message) {
-  if (!message.startsWith('Insufficient questions for difficulty distribution')) {
-    return message
+// Normalizes a pool-availability response's capacity_by_difficulty into a
+// plain { easy, medium, hard } number map -- shared by every call site that
+// reads it (initial load and every capacity refresh below) so they can't
+// drift into reading raw/undefined values differently.
+function normalizeCapacity (rawCapacity = {}) {
+  return {
+    easy: Number(rawCapacity.easy) || 0,
+    medium: Number(rawCapacity.medium) || 0,
+    hard: Number(rawCapacity.hard) || 0,
   }
-
-  const shortages = [...message.matchAll(/need (\d+) more (easy|medium|hard)/g)]
-    .map(match => ({ count: Number(match[1]), level: match[2] }))
-  if (shortages.length === 0) return message
-
-  const shortageList = formatDifficultyList(
-    shortages.map(({ count, level }) => `${count} more ${level}`)
-  )
-  const levels = shortages.map(({ level }) => level)
-  const difficultyList = formatDifficultyList(levels)
-  const countLabel = levels.length === 1 ? 'this count' : 'these counts'
-  return `Not enough questions: need ${shortageList}. Reduce ${countLabel} in Generation Configuration or link banks with more ${difficultyList} questions.`
-}
-
-function getNoSpareQuestionWarning(warnings = []) {
-  const levels = warnings.flatMap((message) => {
-    const match = message.match(/^Using all \d+ available (easy|medium|hard) questions/)
-    return match ? [match[1]] : []
-  })
-
-  if (levels.length === 0) return null
-  return `No spare ${formatDifficultyList(levels)} questions — variants will reuse the same ones.`
 }
 
 export default function ExamAutoGenerationPanel({
@@ -85,23 +63,40 @@ export default function ExamAutoGenerationPanel({
   attachedQuestions,
   onGenerated,
   onError,
+  onPoolsChanged = () => {},
   targetTotalMarks = 0,
   disabled = false,
+  onPeekNextQuestionNumberBase,
+  onCommitQuestionNumbers,
 }) {
-  const [config, setConfig] = useState(DEFAULT_CONFIG)
+  const [config, setConfig] = useState(BLANK_CONFIG)
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
   const [availability, setAvailability] = useState(null)
+  // Bank-supplied capacity per difficulty (attached + still-available in
+  // linked pools) -- unlike `availability`, this is NOT nulled out on every
+  // config edit, since it depends only on which pools are linked, not on
+  // the currently-edited-but-unsaved questions_per_exam/distribution. Used
+  // to block Preview/Generate from persisting a target the linked banks
+  // can't actually supply (see the capacityIssue check below) -- otherwise
+  // the invalid numbers get written to exam_construction_config before
+  // availability is re-checked, corrupting the saved config even though
+  // generation itself correctly refuses to run.
+  const [capacity, setCapacity] = useState({ easy: 0, medium: 0, hard: 0 })
   const [mandatoryQuestionIds, setMandatoryQuestionIds] = useState([])
   const [preview, setPreview] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [previewLoading, setPreviewLoading] = useState(false)
-  const [checkingAvailability, setCheckingAvailability] = useState(false)
   const [configNeedsSaving, setConfigNeedsSaving] = useState(true)
-  const availabilityUpdateQueue = useRef(Promise.resolve())
-  const hasUserEditedConfigRef = useRef(false)
+
+  // Only a confirmed-invalid availability (fetched at load time, or
+  // refreshed by an explicit Preview/Generate click via persistConfig())
+  // blocks those buttons — an edit that hasn't been re-checked yet
+  // (availability === null) is "unknown", not "known bad", and re-checking
+  // it is exactly what clicking Preview/Generate itself does.
+  const availabilityKnownInvalid = availability != null && availability.is_valid === false
 
   const linkedBankIds = useMemo(
     () => new Set(linkedPools.map((pool) => pool.bank_id)),
@@ -155,6 +150,27 @@ export default function ExamAutoGenerationPanel({
     [config]
   )
 
+  const mandatoryCounts = useMemo(
+    () => mandatoryCountsByDifficulty(attachedQuestions),
+    [attachedQuestions]
+  )
+
+  // Same capacity/mandatory-floor rule ExamParametersPanel's Save Preset
+  // already enforces, applied here too so Preview/Generate can refuse
+  // *before* persistConfig() writes the target to exam_construction_config
+  // -- without this, a count the linked banks can't supply gets saved
+  // unconditionally (the backend intentionally doesn't cap it either; see
+  // get_pool_capacity's docstring), and only the later is_valid check
+  // blocks actual generation, leaving the exam's saved config corrupted
+  // even though nothing visibly errored.
+  const capacityIssue = useMemo(
+    () => computeParameterValidationError(config.difficulty_distribution, config.questions_per_exam, {
+      capacity,
+      mandatoryCounts,
+    }),
+    [config, capacity, mandatoryCounts]
+  )
+
   const markErrors = useMemo(
     () => validateMarksByDifficulty(marksByDifficulty),
     [marksByDifficulty]
@@ -177,14 +193,29 @@ export default function ExamAutoGenerationPanel({
   const refreshAvailability = useCallback(async () => {
     const response = await fetchPoolAvailability(examId)
     setAvailability(response.data)
+    setCapacity(normalizeCapacity(response.data.capacity_by_difficulty))
     return response.data
   }, [examId])
 
   async function refreshPoolsAfterChange() {
     const poolsResponse = await fetchExamQuestionPools(examId)
     setLinkedPools(poolsResponse.data)
+    onPoolsChanged()
 
     if (configNeedsSaving) {
+      // `is_valid`/`required`/`available` would still reflect the OLD saved
+      // config, not the unsaved edits in progress, so those stay unknown --
+      // but capacity depends only on the pools that just changed, so it's
+      // safe (and necessary) to refresh on its own. Best-effort: a failure
+      // here must not break the pool link/unlink that triggered this
+      // refresh, so the stale capacity is left in place, same as
+      // ExamParametersPanel's equivalent refresh.
+      try {
+        const response = await fetchPoolAvailability(examId)
+        setCapacity(normalizeCapacity(response.data.capacity_by_difficulty))
+      } catch {
+        // Non-critical.
+      }
       setAvailability(null)
       return
     }
@@ -211,14 +242,17 @@ export default function ExamAutoGenerationPanel({
     onError('')
 
     try {
-      const [configResponse, poolsResponse, banks] = await Promise.all([
+      const [configResponse, poolsResponse, banks, availabilityResponse] = await Promise.all([
         fetchExamConstructionConfig(examId),
         fetchExamQuestionPools(examId),
         offeringId ? fetchOfferingBanks(offeringId, { status: 'active' }) : Promise.resolve([]),
+        fetchPoolAvailability(examId),
       ])
 
       const savedConfig = configResponse.data
       const hasSavedConfig = hasSavedConstructionConfig(savedConfig)
+      const capacityFromLoad = normalizeCapacity(availabilityResponse.data.capacity_by_difficulty)
+      setCapacity(capacityFromLoad)
 
       if (hasSavedConfig) {
         setConfig({
@@ -234,24 +268,31 @@ export default function ExamAutoGenerationPanel({
           },
         })
         setConfigNeedsSaving(false)
+        // Already fetched above in the same round-trip — no need for a
+        // second refreshAvailability() call right after load.
+        setAvailability(availabilityResponse.data)
       } else {
-        setConfig(DEFAULT_CONFIG)
+        // No saved config yet: start from what the linked pools can
+        // actually supply (mandatory + available, per difficulty) instead
+        // of a hardcoded guess, so the starting numbers are never
+        // misleading. All-zero when nothing is linked yet.
+        setConfig({
+          ...BLANK_CONFIG,
+          questions_per_exam: capacityFromLoad.easy + capacityFromLoad.medium + capacityFromLoad.hard,
+          difficulty_distribution: capacityFromLoad,
+        })
         setConfigNeedsSaving(true)
+        setAvailability(null)
       }
 
       setLinkedPools(poolsResponse.data)
       setAvailableBanks(banks || [])
-      if (hasSavedConfig) {
-        await refreshAvailability()
-      } else {
-        setAvailability(null)
-      }
     } catch (error) {
       onError(getBackendErrorMessage(error, 'Unable to load auto-generation settings.'))
     } finally {
       setLoading(false)
     }
-  }, [offeringId, examId, onError, refreshAvailability])
+  }, [offeringId, examId, onError])
 
   useEffect(() => {
     setMandatoryQuestionIds(attachedMandatoryIds)
@@ -308,78 +349,7 @@ export default function ExamAutoGenerationPanel({
     }
   }
 
-  // A different bank's config has never been touched by the user, so the
-  // premature-error suppression below should apply again after switching.
-  useEffect(() => {
-    hasUserEditedConfigRef.current = false
-  }, [selectedBankId])
-
-  useEffect(() => {
-    if (
-      loading ||
-      disabled ||
-      !configNeedsSaving ||
-      linkedPools.length === 0 ||
-      configErrors.length > 0
-    ) {
-      return undefined
-    }
-
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      setCheckingAvailability(true)
-      onError('')
-
-      const updateAvailability = async () => {
-        if (cancelled) return
-
-        try {
-          await saveExamConstructionConfig(examId, config)
-          if (cancelled) return
-
-          const response = await fetchPoolAvailability(examId)
-          if (cancelled) return
-
-          setAvailability(response.data)
-          setConfigNeedsSaving(false)
-          // Only surface a blocking error banner once the user has actually
-          // touched the configuration — the very first automatic check (run
-          // against untouched defaults right after a bank links) shouldn't
-          // greet the user with an error before they've done anything.
-          if (!response.data.is_valid && hasUserEditedConfigRef.current) {
-            onError('Fix the shortage shown in Question Availability before continuing.')
-          }
-        } catch (error) {
-          if (!cancelled) {
-            onError(getBackendErrorMessage(error, 'Unable to update question availability.'))
-          }
-        } finally {
-          if (!cancelled) setCheckingAvailability(false)
-        }
-      }
-
-      availabilityUpdateQueue.current = availabilityUpdateQueue.current
-        .catch(() => undefined)
-        .then(updateAvailability)
-    }, 300)
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [
-    config,
-    configErrors.length,
-    configNeedsSaving,
-    disabled,
-    examId,
-    linkedPools.length,
-    loading,
-    onError,
-  ])
-
   function updateDistribution(level, value) {
-    hasUserEditedConfigRef.current = true
     setConfigNeedsSaving(true)
     setAvailability(null)
     setConfig((current) => ({
@@ -392,7 +362,6 @@ export default function ExamAutoGenerationPanel({
   }
 
   function updateQuestionsPerExam(value) {
-    hasUserEditedConfigRef.current = true
     const nextCount = Math.max(1, Number(value) || 1)
     setConfigNeedsSaving(true)
     setAvailability(null)
@@ -437,15 +406,14 @@ export default function ExamAutoGenerationPanel({
     )
 
     if (toAttach.length > 0) {
-      // Use every attached row here, excluded ones included: the backend's
-      // per-exam question_number uniqueness constraint doesn't care whether
-      // a row is excluded, so the new numbers must clear the highest number
-      // in use by any row, not just the ones currently shown as included.
-      const startNumber =
-        attachedQuestions.reduce(
-          (max, question) => Math.max(max, Number(question.question_number || 0)),
-          0
-        ) + 1
+      // Numbers come from the shared counter (onPeekNextQuestionNumberBase),
+      // not a max computed over the attachedQuestions prop: a prior removal
+      // can have locally compacted that prop's question_numbers without yet
+      // persisting the compaction (Save Draft hasn't run), so its max can be
+      // lower than a number the backend still has assigned to another row --
+      // reusing it here would 409 the same way it did for the manual add
+      // flow (see nextQuestionNumberRef in ExamDetailPage).
+      const startNumber = onPeekNextQuestionNumberBase() + 1
 
       await bulkAttachExamQuestions(examId, {
         questions: toAttach.map((questionId, index) => {
@@ -458,6 +426,7 @@ export default function ExamAutoGenerationPanel({
           }
         }),
       })
+      onCommitQuestionNumbers(startNumber + toAttach.length - 1)
     }
 
     for (const question of toRemove) {
@@ -488,8 +457,8 @@ export default function ExamAutoGenerationPanel({
       return
     }
 
-    if (configNeedsSaving || availability?.is_valid !== true) {
-      onError('Wait for Question Availability to update and fix any shortage before previewing.')
+    if (capacityIssue) {
+      onError(capacityIssue)
       return
     }
 
@@ -527,8 +496,8 @@ export default function ExamAutoGenerationPanel({
       return false
     }
 
-    if (configNeedsSaving || availability?.is_valid !== true) {
-      onError('Wait for Question Availability to update and fix any shortage before generating.')
+    if (capacityIssue) {
+      onError(capacityIssue)
       return false
     }
 
@@ -589,8 +558,7 @@ export default function ExamAutoGenerationPanel({
         <h3 id="generation-config-heading">Generation Configuration</h3>
         {configNeedsSaving && (
           <p className={styles.configurationNotice}>
-            Question Availability updates automatically when the configuration is valid and a
-            question bank is linked.
+            Question Availability refreshes the next time you Preview or Generate.
           </p>
         )}
         <div className={styles.configurationGrid}>
@@ -611,7 +579,7 @@ export default function ExamAutoGenerationPanel({
 
       <p className={styles.meta}>
         Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
-        {(busy || checkingAvailability) ? ' — syncing…' : ''}
+        {busy ? ' — syncing…' : ''}
       </p>
 
       {linkedPools.length > 0 && (
@@ -691,6 +659,8 @@ export default function ExamAutoGenerationPanel({
         </section>
       )}
 
+      {capacityIssue && <p className={styles.errorText} role="alert">{capacityIssue}</p>}
+
       {nonMandatoryAttachedCount > 0 && (
         <p className={styles.warningText}>
           Generating replaces non-mandatory draft questions.
@@ -706,11 +676,11 @@ export default function ExamAutoGenerationPanel({
             disabled ||
             busy ||
             previewLoading ||
-            checkingAvailability ||
-            configNeedsSaving ||
-            availability?.is_valid !== true ||
+            linkedPools.length === 0 ||
+            availabilityKnownInvalid ||
             configErrors.length > 0 ||
-            markErrors.length > 0
+            markErrors.length > 0 ||
+            Boolean(capacityIssue)
           }
         >
           {previewLoading ? 'Previewing...' : 'Preview selection'}
@@ -723,11 +693,11 @@ export default function ExamAutoGenerationPanel({
             disabled ||
             busy ||
             previewLoading ||
-            checkingAvailability ||
-            configNeedsSaving ||
-            availability?.is_valid !== true ||
+            linkedPools.length === 0 ||
+            availabilityKnownInvalid ||
             configErrors.length > 0 ||
             markErrors.length > 0 ||
+            Boolean(capacityIssue) ||
             distributionTotal(config.difficulty_distribution) !== config.questions_per_exam ||
             !targetMarksSatisfied
           }
