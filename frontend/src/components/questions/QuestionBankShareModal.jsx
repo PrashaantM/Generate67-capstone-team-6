@@ -12,10 +12,10 @@ import {
 import styles from './QuestionBankShareModal.module.css'
 
 const PERMISSION_OPTIONS = [
-  { value: 'view', label: 'View only' },
-  { value: 'copy', label: 'Copy' },
-  { value: 'edit', label: 'Edit' },
-  { value: 'manage', label: 'Manage' },
+  { value: 'view', label: 'View only', description: 'can view questions' },
+  { value: 'copy', label: 'Copy', description: 'can duplicate into their own course' },
+  { value: 'edit', label: 'Edit', description: 'can also edit this bank’s questions' },
+  { value: 'manage', label: 'Manage', description: 'can also manage who this bank is shared with' },
 ]
 
 const PERMISSION_LABELS = Object.fromEntries(PERMISSION_OPTIONS.map((o) => [o.value, o.label]))
@@ -119,7 +119,9 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
         <FormField label="Permission">
           <select value={permission} onChange={(event) => setPermission(event.target.value)}>
             {PERMISSION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+              <option key={option.value} value={option.value}>
+                {option.label} — {option.description}
+              </option>
             ))}
           </select>
         </FormField>
@@ -155,7 +157,9 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
                   aria-label={`Permission for ${share.email}`}
                 >
                   {PERMISSION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
+                    <option key={option.value} value={option.value}>
+                      {option.label} — {option.description}
+                    </option>
                   ))}
                 </select>
                 <button
