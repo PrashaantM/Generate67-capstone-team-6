@@ -102,6 +102,29 @@ async def can_manage_bank_shares(db, bank_id: int, user_id: int) -> bool:
     return permission == "manage"
 
 
+async def get_bank_access_summary(
+    db, bank_id: int, user_id: int, course_id: int
+) -> dict[str, bool]:
+    """Returns the caller's {can_view, can_edit, can_copy, can_manage_shares}
+    rights on bank_id.
+
+    Fetches course access, course ownership, and the bank's own permission
+    level once each and derives all four flags from them, instead of
+    calling can_view_bank/can_edit_bank/can_copy_bank/can_manage_bank_shares
+    separately -- each of which re-queries the same underlying rows.
+    """
+    has_course_access = await user_can_access_course(db, course_id, user_id)
+    is_owner = has_course_access and await is_course_owner(db, course_id, user_id)
+    permission = await get_bank_permission(db, bank_id, user_id)
+
+    return {
+        "can_view": has_course_access or permission is not None,
+        "can_edit": has_course_access or permission in ("edit", "manage"),
+        "can_copy": is_owner or permission in ("copy", "edit", "manage"),
+        "can_manage_shares": permission == "manage",
+    }
+
+
 async def require_bank_permission(db, bank_id: int, user_id: int, min_permission: str) -> dict:
     """Raises 404 unless user_id has at least min_permission on bank_id.
 
