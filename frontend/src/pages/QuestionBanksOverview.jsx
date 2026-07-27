@@ -1287,6 +1287,7 @@ export default function QuestionBanksOverview() {
         open={shareBank != null}
         bankId={shareBank?.bank_id}
         bankName={shareBank?.bank_name}
+        isCreator={user?.user_id != null && Number(shareBank?.created_by_user_id) === Number(user.user_id)}
         onClose={() => {
           setShareBank(null)
           loadBankGroups()

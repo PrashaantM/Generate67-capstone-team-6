@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -23,6 +23,7 @@ const SHARE = {
   first_name: 'Collab',
   last_name: 'Two',
   permission: 'view',
+  can_manage_shares: false,
 }
 
 beforeEach(() => {
@@ -81,7 +82,9 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'view' } })
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
-    await waitFor(() => expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view'))
+    await waitFor(() =>
+      expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view', false)
+    )
     expect(await screen.findByText('Collab Two')).toBeInTheDocument()
   })
 
@@ -110,6 +113,53 @@ describe('QuestionBankShareModal', () => {
     })
 
     await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'edit'))
+  })
+
+  it('hides the manage-sharing checkbox for a non-creator viewer', async () => {
+    render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
+    await screen.findByText('Not shared yet')
+
+    expect(screen.queryByText(/Can also manage sharing/)).not.toBeInTheDocument()
+  })
+
+  it('lets the creator grant manage-sharing access when adding a share', async () => {
+    fetchBankShares.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [SHARE] })
+
+    render(
+      <QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} isCreator />
+    )
+    await screen.findByText('Not shared yet')
+
+    fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
+      target: { value: 'collab@example.com' },
+    })
+    fireEvent.click(screen.getByLabelText(/Can also manage sharing/))
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+
+    await waitFor(() =>
+      expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view', true)
+    )
+  })
+
+  it('lets the creator toggle an existing share\'s manage-sharing access', async () => {
+    fetchBankShares.mockResolvedValue({ data: [SHARE] })
+
+    render(
+      <QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} isCreator />
+    )
+    const row = (await screen.findByText('Collab Two')).closest('li')
+
+    fireEvent.click(within(row).getByLabelText(/Can also manage sharing/))
+
+    await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'view', true))
+  })
+
+  it('shows a Manager badge for a share with can_manage_shares set', async () => {
+    fetchBankShares.mockResolvedValue({ data: [{ ...SHARE, can_manage_shares: true }] })
+
+    render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
+
+    expect(await screen.findByText('Manager')).toBeInTheDocument()
   })
 
   it('removes a share', async () => {

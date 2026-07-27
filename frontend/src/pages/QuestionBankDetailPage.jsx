@@ -596,6 +596,7 @@ export default function QuestionBankDetailPage () {
         open={shareModalOpen}
         bankId={bankId}
         bankName={bank?.bank_name}
+        isCreator={user?.user_id != null && Number(bank?.created_by_user_id) === Number(user.user_id)}
         onClose={() => {
           setShareModalOpen(false)
           if (validBankId) {

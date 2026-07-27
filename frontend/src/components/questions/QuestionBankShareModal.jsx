@@ -22,12 +22,13 @@ const PERMISSION_LABELS = Object.fromEntries(PERMISSION_OPTIONS.map((o) => [o.va
 // question_bank_share rows for one bank. Mirrors the Collaborators panel in
 // CourseDetail.jsx, but owns its own data since it's mounted from both
 // QuestionBanks.jsx and QuestionBankDetailPage.jsx.
-export default function QuestionBankShareModal({ open, bankId, bankName, onClose }) {
+export default function QuestionBankShareModal({ open, bankId, bankName, onClose, isCreator = false }) {
   const [shares, setShares] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
   const [permission, setPermission] = useState('view')
+  const [canManageShares, setCanManageShares] = useState(false)
   const [adding, setAdding] = useState(false)
   const [busyUserId, setBusyUserId] = useState(null)
 
@@ -56,9 +57,10 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
     setAdding(true)
     setError('')
     try {
-      await addBankShare(bankId, email.trim(), permission)
+      await addBankShare(bankId, email.trim(), permission, isCreator ? canManageShares : false)
       setEmail('')
       setPermission('view')
+      setCanManageShares(false)
       await loadShares()
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Failed to share this question bank.'))
@@ -75,6 +77,19 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
       await loadShares()
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Failed to update permission.'))
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  async function handleManageSharesToggle(share) {
+    setBusyUserId(share.user_id)
+    setError('')
+    try {
+      await updateBankShare(bankId, share.user_id, share.permission, !share.can_manage_shares)
+      await loadShares()
+    } catch (err) {
+      setError(getBackendErrorMessage(err, 'Failed to update manage-sharing access.'))
     } finally {
       setBusyUserId(null)
     }
@@ -116,9 +131,6 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
           />
           <p id="share-email-hint" className={styles.fieldHint}>
             Must match an active instructor login email exactly.
-            {import.meta.env.DEV && (
-              <> Local test account: <strong>instructor2@example.com</strong> / password123</>
-            )}
           </p>
         </FormField>
         <FormField label="Permission">
@@ -134,6 +146,17 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
             ))}
           </select>
         </FormField>
+        {isCreator && (
+          <label className={styles.checkboxField}>
+            <input
+              type="checkbox"
+              checked={canManageShares}
+              onChange={(event) => setCanManageShares(event.target.checked)}
+              disabled={!email.trim()}
+            />
+            Can also manage sharing (invite/revoke/change others' access)
+          </label>
+        )}
         <button
           type="submit"
           className={styles.primaryButton}
@@ -155,8 +178,26 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
           {shares.map((share) => (
             <li key={share.user_id} className={styles.row}>
               <div>
-                <div className={styles.name}>{share.first_name} {share.last_name}</div>
+                <div className={styles.name}>
+                  <span className={styles.nameText}>{share.first_name} {share.last_name}</span>
+                  {share.can_manage_shares && (
+                    <span className={styles.managerBadge} title="Can manage this bank's sharing">
+                      Manager
+                    </span>
+                  )}
+                </div>
                 <div className={styles.email}>{share.email}</div>
+                {isCreator && (
+                  <label className={styles.checkboxField}>
+                    <input
+                      type="checkbox"
+                      checked={share.can_manage_shares}
+                      onChange={() => handleManageSharesToggle(share)}
+                      disabled={busyUserId === share.user_id}
+                    />
+                    Can also manage sharing
+                  </label>
+                )}
               </div>
               <div className={styles.rowActions}>
                 <select
