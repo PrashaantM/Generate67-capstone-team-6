@@ -516,3 +516,19 @@
   color: var(--text-3);
   text-transform: capitalize;
 }
+
+.rowActionGroup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .rowActionGroup {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
