@@ -24,11 +24,12 @@ export default function IconButton ({
   danger = false,
   type = 'button',
   className = '',
+  tooltipPosition = 'top',
 }) {
   const path = ICONS[icon]
 
   return (
-    <Tooltip content={label}>
+    <Tooltip content={label} placement={tooltipPosition}>
       <button
         type={type}
         className={`${styles.button} ${danger ? styles.danger : ''} ${className}`}

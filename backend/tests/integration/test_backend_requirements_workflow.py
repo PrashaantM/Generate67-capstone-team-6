@@ -236,6 +236,7 @@ def test_complete_backend_requirements_workflow(
             json={
                 "question_text": "What is two plus two?",
                 "difficulty": "easy",
+                "topic": "Arithmetic",
                 "learning_outcome": "Perform basic addition",
                 "status": "active",
                 "answer_options": [
@@ -254,15 +255,16 @@ def test_complete_backend_requirements_workflow(
         question_ids.append(direct_question["question_id"])
 
         assert direct_question["bank_id"] == bank_id
+        assert direct_question["topic"] == "Arithmetic"
         assert direct_question["labels"] == []
         assert direct_question["answer_options"][1]["is_correct"] is True
 
         question_csv = (
             "prompt,option_a,option_b,option_c,option_d,correct,"
-            "labels,difficulty,learning_outcome,status,"
+            "topic,labels,difficulty,learning_outcome,status,"
             "source_label,source_exam_name,source_year,notes\n"
             "Which value is even?,Three,Four,Five,Seven,B,"
-            "Number Theory,medium,Identify even numbers,active,"
+            "Number Theory,Number Theory,medium,Identify even numbers,active,"
             f"Q2,Requirements Exam {suffix},2026,"
             "Imported by the backend acceptance test\n"
         )
@@ -302,6 +304,7 @@ def test_complete_backend_requirements_workflow(
             if question["question_text"] == "Which value is even?"
         )
         assert imported_question["difficulty"] == "medium"
+        assert imported_question["topic"] == "Number Theory"
         assert [label["name"] for label in imported_question["labels"]] == ["Number Theory"]
         assert imported_question["learning_outcome"] == (
             "Identify even numbers"
@@ -656,14 +659,19 @@ def test_complete_backend_requirements_workflow(
                 SELECT
                     COUNT(*),
                     COUNT(*) FILTER (
-                        WHERE selected_variant_answer_option_id IS NULL
+                        WHERE NOT EXISTS (
+                            SELECT 1
+                            FROM student_response_selected_option srso
+                            WHERE srso.student_question_response_id =
+                                sqr.student_question_response_id
+                        )
                     )
                 FROM student_question_response sqr
                 JOIN student_exam_result ser
-                  ON ser.student_exam_result_id =
-                     sqr.student_exam_result_id
+                ON ser.student_exam_result_id =
+                    sqr.student_exam_result_id
                 JOIN result_upload ru
-                  ON ru.upload_id = ser.upload_id
+                ON ru.upload_id = ser.upload_id
                 WHERE ru.exam_id = %s
                 """,
                 (exam_id,),
@@ -699,6 +707,111 @@ def test_complete_backend_requirements_workflow(
         assert variant_summary["1"]["average_percentage"] == 50.0
         assert variant_summary["2"]["student_count"] == 1
         assert variant_summary["2"]["average_percentage"] == 100.0
+
+                # FR7.3: Exam analysis can be filtered to one generated variant.
+        variant_two = next(
+            variant
+            for variant in variants
+            if variant["variant_label"] == "2"
+        )
+
+        filtered_summary_response = api_client.get(
+            f"/api/v1/analysis/exams/{exam_id}/summary",
+            headers=owner_headers,
+            params={"variant_id": variant_two["variant_id"]},
+        )
+        filtered_summary = _assert_response(
+            filtered_summary_response,
+            200,
+        )
+
+        assert filtered_summary["exam_id"] == exam_id
+        assert filtered_summary["selected_variant_id"] == (
+            variant_two["variant_id"]
+        )
+        assert filtered_summary["student_count"] == 1
+        assert filtered_summary["average_percentage"] == 100.0
+        assert filtered_summary["median_percentage"] == 100.0
+        assert filtered_summary["min_percentage"] == 100.0
+        assert filtered_summary["max_percentage"] == 100.0
+        assert len(filtered_summary["questions"]) == 2
+        assert len(filtered_summary["variants"]) == 1
+        assert filtered_summary["variants"][0]["variant_id"] == (
+            variant_two["variant_id"]
+        )
+        assert filtered_summary["variants"][0]["variant_label"] == "2"
+        assert filtered_summary["variants"][0]["student_count"] == 1
+        assert filtered_summary["variants"][0][
+            "average_percentage"
+        ] == 100.0
+
+        # UR2.18: Course performance uses the results persisted by this
+        # connected workflow and supports filtering by exam title.
+        course_performance_response = api_client.get(
+            f"/api/v1/analysis/courses/{course_id}/performance",
+            headers=owner_headers,
+        )
+        course_performance = _assert_response(
+            course_performance_response,
+            200,
+        )
+
+        assert course_performance["course_id"] == course_id
+        assert course_performance["exam_count"] == 1
+
+        performance_exam = course_performance["exams"][0]
+
+        assert performance_exam["exam_id"] == exam_id
+        assert performance_exam["exam_title"] == (
+            f"Requirements Exam {suffix}"
+        )
+        assert performance_exam["offering_id"] == offering_id
+        assert performance_exam["section"] == "001"
+        assert performance_exam["term"] == "Winter"
+        assert performance_exam["year"] == 2026
+        assert performance_exam["student_count"] == 2
+        assert performance_exam["average_percentage"] == 75.0
+        assert performance_exam["median_percentage"] == 75.0
+        assert performance_exam["min_percentage"] == 50.0
+        assert performance_exam["max_percentage"] == 100.0
+
+        filtered_performance_response = api_client.get(
+            f"/api/v1/analysis/courses/{course_id}/performance",
+            headers=owner_headers,
+            params={
+                "section": "001",
+                "term": "Winter",
+                "year": 2026,
+                "exam_title": f"Requirements Exam {suffix}",
+            },
+        )
+        filtered_performance = _assert_response(
+            filtered_performance_response,
+            200,
+        )
+
+        assert filtered_performance["course_id"] == course_id
+        assert filtered_performance["exam_count"] == 1
+        assert filtered_performance["exams"][0]["exam_id"] == exam_id
+        assert filtered_performance["exams"][0][
+            "average_percentage"
+        ] == 75.0
+
+        unmatched_performance_response = api_client.get(
+            f"/api/v1/analysis/courses/{course_id}/performance",
+            headers=owner_headers,
+            params={"exam_title": "Exam That Does Not Exist"},
+        )
+        unmatched_performance = _assert_response(
+            unmatched_performance_response,
+            200,
+        )
+
+        assert unmatched_performance == {
+            "course_id": course_id,
+            "exam_count": 0,
+            "exams": [],
+        }
 
         similarity_response = api_client.get(
             f"/api/v1/analysis/exams/{exam_id}/similarity",

@@ -14,9 +14,10 @@
 --   [F1-FR12] deactivated@example.com has is_active = FALSE
 --
 -- Dev credentials (document in PR / team chat — NOT for production):
---   admin@example.com       → password123  (admin, active)
---   instructor@example.com  → password123  (instructor, active)
---   deactivated@example.com → password123  (inactive — login must fail)
+--   admin@example.com        → password123  (admin, active)
+--   instructor@example.com   → password123  (instructor, active)
+--   instructor2@example.com  → password123  (instructor, active — UR2.20 collab demos)
+--   deactivated@example.com  → password123  (inactive — login must fail)
 --
 -- Hash algorithm: bcrypt ($2b$, cost factor 12)
 -- Regenerate with:
@@ -50,6 +51,16 @@ VALUES
         'Instructor',
         'User',
         'instructor@example.com',
+        '$2b$12$E3qTNgEc6573zrElc91LR.OHW.hMTSsEO3twgfeI9rOqkRSoo5Zmy',
+        'instructor',
+        TRUE
+    ),
+
+    -- Second instructor — local UR2.20 co-instructor / sharing demos only
+    (
+        'Instructor',
+        'Two',
+        'instructor2@example.com',
         '$2b$12$E3qTNgEc6573zrElc91LR.OHW.hMTSsEO3twgfeI9rOqkRSoo5Zmy',
         'instructor',
         TRUE

@@ -145,6 +145,51 @@
   color: var(--text-2);
 }
 
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.label {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.input,
+.select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.input:focus,
+.select:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
 .listCard {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -449,6 +494,12 @@
   transform: translateY(-1px);
 }
 
+.cardExportButton {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
 /* ── collapsible course/bank index ── */
 
 .indexPanel {
@@ -562,10 +613,21 @@
   }
 }
 
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+}
+
 .cardTitle {
   font-size: 1.1rem;
   font-weight: 700;
-  margin: 0 0 0.4rem;
+  margin: 0;
+}
+
+.bankCard .cardTitle {
+  padding-right: 2.25rem;
 }
 
 .cardDesc {

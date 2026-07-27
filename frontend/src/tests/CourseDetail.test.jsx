@@ -6,10 +6,10 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CourseDetail from '../pages/CourseDetail'
-import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseMembers, fetchCourseOfferings } from '../api/courses'
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
-import { fetchExams } from '../api/client'
+import { fetchExams, fetchQuestions } from '../api/client'
 
 vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
@@ -18,6 +18,13 @@ vi.mock('../api/courses', () => ({
   updateCourseOffering: vi.fn(),
   archiveCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
+  fetchCourseMembers: vi.fn(),
+  addCourseMember: vi.fn(),
+  removeCourseMember: vi.fn(),
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { user_id: 1, email: 'instructor@example.com' } }),
 }))
 
 vi.mock('../api/roster', () => ({
@@ -35,10 +42,13 @@ vi.mock('../api/question_bank', () => ({
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+  fetchQuestions: vi.fn(() => Promise.resolve({ data: [] })),
+  downloadQuestionBankExport: vi.fn(),
 }))
 
 const COURSE = {
   course_id: 1,
+  created_by_user_id: 1,
   course_code: 'COSC499',
   course_name: 'Capstone Project',
   course_description: 'ExamForge course',
@@ -96,6 +106,7 @@ beforeEach(() => {
   fetchOfferingBanks.mockResolvedValue([])
   fetchExams.mockResolvedValue({ data: [] })
   fetchRoster.mockResolvedValue([])
+  fetchCourseMembers.mockResolvedValue({ data: [] })
   removeRosterStudent.mockResolvedValue(undefined)
   updateBankStatus.mockResolvedValue({ data: {} })
 })
@@ -272,6 +283,18 @@ describe('CourseDetail duplicate action buttons', () => {
 
     await screen.findByText('No offerings yet')
     expect(screen.getAllByRole('button', { name: 'Add New Offering' })).toHaveLength(1)
+  })
+
+  it('hides Add New Offering for co-instructors who do not own the course', async () => {
+    fetchCourse.mockResolvedValue({
+      data: { ...COURSE, created_by_user_id: 99 },
+    })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+
+    renderCourseDetail()
+
+    await screen.findByRole('heading', { name: 'Capstone Project' })
+    expect(screen.queryByRole('button', { name: 'Add New Offering' })).not.toBeInTheDocument()
   })
 
   it('does not duplicate the plus-icon action with a second empty-state button', async () => {
@@ -460,6 +483,34 @@ describe('CourseDetail question bank archiving', () => {
     await waitFor(() => {
       expect(fetchOfferingBanks).toHaveBeenCalledWith(10, { status: 'active' })
     })
+  })
+
+  it('does not show Export All Question Banks when there are no banks', async () => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchOfferingBanks.mockResolvedValue([])
+
+    renderCourseDetail()
+
+    await waitFor(() => expect(fetchOfferingBanks).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: 'Export All Question Banks' })).not.toBeInTheDocument()
+  })
+
+  it('opens the export modal for every bank assigned to the offering', async () => {
+    const user = userEvent.setup()
+    const SECOND_BANK = { bank_id: 6, bank_name: 'Final Bank', question_count: 1 }
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+    fetchOfferingBanks.mockResolvedValue([BANK, SECOND_BANK])
+
+    renderCourseDetail()
+
+    await screen.findByText('Midterm Bank')
+    await user.click(screen.getByRole('button', { name: 'Export All Question Banks' }))
+
+    expect(await screen.findByText('Export All Question Banks', { selector: 'h3' })).toBeInTheDocument()
+    await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith(5, 'active'))
+    await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith(6, 'active'))
   })
 
   it('archives a bank and removes it from the active list', async () => {

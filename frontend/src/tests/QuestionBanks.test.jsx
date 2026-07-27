@@ -10,11 +10,13 @@ import {
   updateQuestionBank,
   updateBankStatus,
   deleteQuestionBank,
+  duplicateQuestionBank,
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
 } from '../api/question_bank'
-import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 import QuestionBanks from '../pages/QuestionBanks'
 
 vi.mock('../api/question_bank', () => ({
@@ -23,6 +25,7 @@ vi.mock('../api/question_bank', () => ({
   updateQuestionBank: vi.fn(),
   updateBankStatus: vi.fn(),
   deleteQuestionBank: vi.fn(),
+  duplicateQuestionBank: vi.fn(),
   fetchOfferingBanks: vi.fn(),
   assignBankToOffering: vi.fn(),
   removeBankFromOffering: vi.fn(),
@@ -31,9 +34,20 @@ vi.mock('../api/question_bank', () => ({
 vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
   fetchCourseOfferings: vi.fn(),
+  fetchCourses: vi.fn(),
 }))
 
-const BANK = { bank_id: 1, bank_name: 'Midterm Bank', course_id: 1, status: 'active' }
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(),
+}))
+
+const BANK = {
+  bank_id: 1,
+  bank_name: 'Midterm Bank',
+  course_id: 1,
+  status: 'active',
+  created_by_user_id: 1,
+}
 
 function renderPage(initialEntry = '/courses/1/banks') {
   return render(
@@ -51,6 +65,9 @@ beforeEach(() => {
   fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchOfferingBanks.mockResolvedValue([])
+  fetchCourses.mockResolvedValue({ data: [] })
+  duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
 
 describe('QuestionBanks breadcrumb', () => {
@@ -252,7 +269,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this question bank' }))
     const nameInput = screen.getByDisplayValue('Midterm Bank')
     fireEvent.change(nameInput, { target: { value: 'Renamed Bank' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -275,7 +292,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this question bank' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Update failed')).toBeInTheDocument()
@@ -289,7 +306,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this question bank' }))
     const nameInput = screen.getByDisplayValue('Midterm Bank')
     fireEvent.change(nameInput, { target: { value: 'Final Bank' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -543,5 +560,74 @@ describe('QuestionBanks offering assignment', () => {
         description: '',
       })
     })
+  })
+})
+
+describe('QuestionBanks copy to another course', () => {
+  it('shows the Copy action only for banks the current user owns', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [
+        BANK,
+        { bank_id: 2, bank_name: 'Someone Else\'s Bank', course_id: 1, status: 'active', created_by_user_id: 2 },
+      ],
+    })
+
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    const copyButtons = screen.getAllByRole('button', { name: 'Copy to Another Course' })
+    expect(copyButtons).toHaveLength(1)
+  })
+
+  it('opens the copy modal filtered to other active courses the user can access', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchCourses.mockResolvedValue({
+      data: [
+        { course_id: 1, course_code: 'CS101', course_name: 'Current course', created_by_user_id: 1, status: 'active' },
+        { course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' },
+        { course_id: 9, course_code: 'CS404', course_name: 'Collaborator course', created_by_user_id: 2, status: 'active' },
+      ],
+    })
+
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+
+    expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(options).toContain('CS202 — Own other course')
+    expect(options).toContain('CS404 — Collaborator course')
+    expect(options).not.toContain('CS101 — Current course')
+  })
+
+  it('submits a copy with the chosen course/offering and navigates to the new bank', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+    fetchCourseOfferings.mockResolvedValue({
+      data: [{ offering_id: 41, term: 'Fall', year: 2026, section: 'A', status: 'active' }],
+    })
+
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+    await waitFor(() => expect(fetchCourseOfferings).toHaveBeenCalledWith('5'))
+    fireEvent.change(screen.getByLabelText(/Course offering/), { target: { value: '41' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith(1, {
+        targetCourseId: 5,
+        targetOfferingId: 41,
+        newName: '',
+      })
+    )
+    expect(await screen.findByText('Bank Detail Page')).toBeInTheDocument()
   })
 })

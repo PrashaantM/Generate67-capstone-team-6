@@ -14,6 +14,7 @@ from app.schemas.variant_assignments import (
     VariantAssignmentResponse,
     VariantAssignmentUpsert,
 )
+from app.services.audit_log import write_audit_log
 from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_labels import attach_sequential_version_numbers
 
@@ -33,7 +34,7 @@ _EXAM_OWNER_SELECT = """
     JOIN course c
       ON c.course_id = co.course_id
     WHERE e.exam_id = $1
-      AND c.created_by_user_id = $2
+      AND user_can_access_course(c.course_id, $2)
 """
 
 _ASSIGNMENT_SELECT = """
@@ -251,13 +252,24 @@ async def upsert_variant_assignment(
             payload.variant_id,
         )
 
-        return (
+        assignment = (
             await _enrich_assignments_with_version_numbers(
                 db,
                 exam_id,
                 [await _fetch_assignment(db, row["assignment_id"])],
             )
         )[0]
+
+    await write_audit_log(
+        db,
+        action="exam.variant_assignment.upsert",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        details=f"exam_id={exam_id}; variant_id={payload.variant_id}",
+    )
+    return assignment
 
 
 @router.delete(
@@ -294,3 +306,13 @@ async def delete_variant_assignment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Assignment not found",
         )
+
+    await write_audit_log(
+        db,
+        action="exam.variant_assignment.delete",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        details=f"exam_id={exam_id}",
+    )

@@ -282,6 +282,7 @@ def build_test_client(mock_db) -> TestClient:
 VALID_PAYLOAD = {
     "question_text": "What is 2 + 2?",
     "difficulty": "easy",
+    "topic": "Arithmetic",
     "learning_outcome": "Basic addition",
     "status": "active",
     "answer_options": [
@@ -311,7 +312,7 @@ def test_create_question_returns_created_question_with_answer_options():
     assert body["bank_id"] == 1
     assert body["question_text"] == "What is 2 + 2?"
     assert body["difficulty"] == "easy"
-    assert body["topic"] is None
+    assert body["topic"] == "Arithmetic"
     assert body["learning_outcome"] == "Basic addition"
     assert body["status"] == "active"
 
@@ -521,7 +522,7 @@ def test_update_question_updates_text_and_metadata():
         json={
             "question_text": "What is 3 + 3?",
             "difficulty": "medium",
-            "learning_outcome": "Addition",
+            "topic": "Addition",
         },
     )
 
@@ -529,7 +530,7 @@ def test_update_question_updates_text_and_metadata():
     body = response.json()
     assert body["question_text"] == "What is 3 + 3?"
     assert body["difficulty"] == "medium"
-    assert body["learning_outcome"] == "Addition"
+    assert body["topic"] == "Addition"
     assert len(body["answer_options"]) == 2
 
 
@@ -650,12 +651,13 @@ def test_update_question_rejects_changes_when_archived():
     response = client.patch(
         "/api/v1/banks/1/questions/10",
         headers=auth_headers(),
-        json={"status": "active"},
+        json={"status": "active", "topic": "Reactivated"},
     )
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Archived questions cannot be modified"
     assert mock_db.question["status"] == "archived"
+    assert mock_db.question["topic"] == "Arithmetic"
 
 
 def test_update_question_returns_404_when_missing_or_not_owned():
@@ -664,7 +666,7 @@ def test_update_question_returns_404_when_missing_or_not_owned():
     response = client.patch(
         "/api/v1/banks/1/questions/999",
         headers=auth_headers(),
-        json={"learning_outcome": "Algebra"},
+        json={"topic": "Algebra"},
     )
 
     assert response.status_code == 404
@@ -770,11 +772,11 @@ def test_used_question_allows_metadata_update():
     response = client.patch(
         "/api/v1/banks/1/questions/10",
         headers=auth_headers(),
-        json={"learning_outcome": "Algebra"},
+        json={"topic": "Algebra"},
     )
 
     assert response.status_code == 200
-    assert response.json()["learning_outcome"] == "Algebra"
+    assert response.json()["topic"] == "Algebra"
 
 
 def test_update_question_rejects_null_question_text():
@@ -1025,7 +1027,7 @@ def test_update_question_rejects_archived_parent_bank():
     response = client.patch(
         "/api/v1/banks/1/questions/10",
         headers=auth_headers(),
-        json={"learning_outcome": "Blocked"},
+        json={"topic": "Blocked"},
     )
 
     assert response.status_code == 409

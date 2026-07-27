@@ -4,22 +4,29 @@ import {
   archiveCourseOffering,
   createCourseOffering,
   fetchCourse,
+  fetchCourseMembers,
   fetchCourseOfferings,
+  addCourseMember,
+  removeCourseMember,
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
+import { getOfferingReportAvailability } from '../api/reports'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
+import ReportIconButton from '../components/common/ReportIconButton'
 import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
 import EditableText from '../components/common/EditableText'
 import { useSetPageMeta } from '../components/Layout'
+import { useAuth } from '../context/AuthContext'
 import styles from './CourseDetail.module.css'
 
 function formatEnrolledDate(value) {
@@ -37,6 +44,7 @@ export default function CourseDetail() {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { user } = useAuth() || {}
 
   const [course, setCourse] = useState(null)
   const [offerings, setOfferings] = useState([])
@@ -53,6 +61,7 @@ export default function CourseDetail() {
   const [banks, setBanks] = useState([])
   const [banksLoading, setBanksLoading] = useState(true)
   const [banksError, setBanksError] = useState('')
+  const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
   const [archivingBankId, setArchivingBankId] = useState(null)
 
   const [roster, setRoster] = useState([])
@@ -64,6 +73,21 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+
+  const [reportAvailability, setReportAvailability] = useState(null)
+  const [reportsLoading, setReportsLoading] = useState(false)
+  const [reportsError, setReportsError] = useState('')
+
+  const [members, setMembers] = useState([])
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersError, setMembersError] = useState('')
+  const [memberEmail, setMemberEmail] = useState('')
+  const [addingMember, setAddingMember] = useState(false)
+  const [removingMemberId, setRemovingMemberId] = useState(null)
+
+  const isCourseOwner = Boolean(
+    course && user?.user_id != null && Number(course.created_by_user_id) === Number(user.user_id)
+  )
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -86,9 +110,28 @@ export default function CourseDetail() {
     }
   }, [courseId])
 
+  const loadMembers = useCallback(async () => {
+    setMembersLoading(true)
+    setMembersError('')
+    try {
+      const response = await fetchCourseMembers(courseId)
+      setMembers(response.data || [])
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to load collaborators.'))
+      setMembers([])
+    } finally {
+      setMembersLoading(false)
+    }
+  }, [courseId])
+
   useEffect(() => {
     loadCourseWorkspace()
   }, [loadCourseWorkspace])
+
+  useEffect(() => {
+    if (!course) return
+    loadMembers()
+  }, [course, loadMembers])
 
   useEffect(() => {
     setExamsLoading(true)
@@ -267,12 +310,98 @@ export default function CourseDetail() {
     })
   }
 
+  async function handleAddMember(event) {
+    event.preventDefault()
+    if (!memberEmail.trim()) return
+    setAddingMember(true)
+    setMembersError('')
+    try {
+      await addCourseMember(courseId, memberEmail.trim())
+      setMemberEmail('')
+      await loadMembers()
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to add collaborator.'))
+    } finally {
+      setAddingMember(false)
+    }
+  }
+
+  async function handleRemoveMember(userId) {
+    setRemovingMemberId(userId)
+    setMembersError('')
+    try {
+      await removeCourseMember(courseId, userId)
+      await loadMembers()
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to remove collaborator.'))
+    } finally {
+      setRemovingMemberId(null)
+    }
+  }
+
   const offeringExams = useMemo(() => {
     if (!selectedOffering) return []
     return exams.filter(
       (exam) => String(exam.offering_id) === String(selectedOffering.offering_id)
     )
   }, [exams, selectedOffering])
+
+  useEffect(() => {
+    let active = true
+
+    if (!selectedOffering) {
+      setReportAvailability(null)
+      setReportsError('')
+      setReportsLoading(false)
+      return () => {
+        active = false
+      }
+    }
+
+    setReportsLoading(true)
+    setReportsError('')
+
+    getOfferingReportAvailability(selectedOffering.offering_id)
+      .then((data) => {
+        if (active) setReportAvailability(data)
+      })
+      .catch((err) => {
+        if (!active) return
+        setReportAvailability(null)
+        setReportsError(
+          getBackendErrorMessage(
+            err,
+            'Unable to check whether student reports are available.'
+          )
+        )
+      })
+      .finally(() => {
+        if (active) setReportsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedOffering])
+
+  const reportReadyExams = reportAvailability?.exams ?? []
+  const hasStudentReports = reportReadyExams.length > 0
+  const reportableStudentIds = useMemo(
+    () =>
+      new Set(
+        (reportAvailability?.student_results ?? []).map((item) =>
+          String(item.student_id)
+        )
+      ),
+    [reportAvailability]
+  )
+
+  function openStudentReports(studentId = null) {
+    if (!selectedOffering) return
+    const basePath = `/offerings/${selectedOffering.offering_id}/reports`
+    const studentPath = studentId ? `/students/${studentId}` : ''
+    navigate(`${basePath}${studentPath}?courseId=${courseId}`)
+  }
 
   function handleSelectOffering(offeringId) {
     setRosterLoading(true)
@@ -454,7 +583,7 @@ export default function CourseDetail() {
             </div>
           )}
 
-          {!isCourseArchived && (
+          {!isCourseArchived && isCourseOwner && (
             <PlusIconButton label="Add New Offering" onClick={openCreateOfferingModal} />
           )}
         </div>
@@ -472,6 +601,13 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
+                  {hasStudentReports && (
+                    <ReportIconButton
+                      label="View student reports"
+                      onClick={() => openStudentReports()}
+                      disabled={reportsLoading}
+                    />
+                  )}
                   {canMutateOffering && (
                     <PlusIconButton
                       label="Add/import students"
@@ -484,6 +620,12 @@ export default function CourseDetail() {
               {rosterError && (
                 <p className={styles.error} role="alert">
                   {rosterError}
+                </p>
+              )}
+
+              {reportsError && (
+                <p className={styles.error} role="alert">
+                  {reportsError}
                 </p>
               )}
 
@@ -508,17 +650,29 @@ export default function CourseDetail() {
                         </div>
                         <div className={styles.rosterSub}>{student.student_number}</div>
                       </button>
-                      {canMutateOffering && (
-                        <button
-                          type="button"
-                          className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
-                          onClick={() => handleRemoveStudent(student.student_id)}
-                          disabled={removingStudentId === student.student_id}
-                          aria-label={`Remove ${student.first_name} ${student.last_name}`}
-                        >
-                          {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
-                        </button>
-                      )}
+                      <div className={styles.rowActionGroup}>
+                        {reportableStudentIds.has(String(student.student_id)) && (
+                          <button
+                            type="button"
+                            className={styles.rowActionBtn}
+                            onClick={() => openStudentReports(student.student_id)}
+                            aria-label={`View report for ${student.first_name} ${student.last_name}`}
+                          >
+                            View report
+                          </button>
+                        )}
+                        {canMutateOffering && (
+                          <button
+                            type="button"
+                            className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
+                            onClick={() => handleRemoveStudent(student.student_id)}
+                            disabled={removingStudentId === student.student_id}
+                            aria-label={`Remove ${student.first_name} ${student.last_name}`}
+                          >
+                            {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -586,13 +740,31 @@ export default function CourseDetail() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <h2>Question Banks</h2>
-                {canMutateOffering && (
-                  <PlusIconButton
-                    label="Add Question Bank"
-                    onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
-                  />
-                )}
+                <div className={styles.panelHeaderActions}>
+                  {banks.length > 0 && (
+                    <button
+                      type="button"
+                      className={styles.exportAllButton}
+                      onClick={() => setExportAllModalOpen(true)}
+                    >
+                      Export All Question Banks
+                    </button>
+                  )}
+                  {canMutateOffering && (
+                    <PlusIconButton
+                      label="Add Question Bank"
+                      onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${selectedOfferingId}`)}
+                    />
+                  )}
+                </div>
               </div>
+
+              <QuestionBankExportModal
+                open={exportAllModalOpen}
+                onClose={() => setExportAllModalOpen(false)}
+                bankIds={banks.map((bank) => bank.bank_id)}
+                courseId={courseId}
+              />
 
               {banksError && (
                 <p className={styles.error} role="alert">
@@ -668,6 +840,76 @@ export default function CourseDetail() {
                         <span className={styles.linkRowTitle}>{exam.exam_title}</span>
                         <StatusBadge status={exam.status} />
                       </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <h2>Collaborators</h2>
+              </div>
+              <p className={styles.panelHint}>
+                Co-instructors can open this course&apos;s offerings, roster, banks, and exams.
+                Only the course owner can add or remove collaborators.
+              </p>
+
+              {membersError && (
+                <p className={styles.error} role="alert">
+                  {membersError}
+                </p>
+              )}
+
+              {isCourseOwner && (
+                <form className={styles.collaboratorForm} onSubmit={handleAddMember}>
+                  <FormField label="Instructor email">
+                    <input
+                      type="email"
+                      value={memberEmail}
+                      onChange={(event) => setMemberEmail(event.target.value)}
+                      placeholder="instructor2@example.com"
+                      required
+                    />
+                  </FormField>
+                  <button
+                    type="submit"
+                    className={styles.secondaryButton}
+                    disabled={addingMember || !memberEmail.trim()}
+                  >
+                    {addingMember ? 'Adding…' : 'Add co-instructor'}
+                  </button>
+                </form>
+              )}
+
+              {membersLoading ? (
+                <p className={styles.panelLoading}>Loading collaborators…</p>
+              ) : members.length === 0 ? (
+                <EmptyState
+                  title="No collaborators yet"
+                  description="Add an active instructor by email to share this course."
+                />
+              ) : (
+                <ul className={styles.rosterList}>
+                  {members.map((member) => (
+                    <li key={`${member.role}-${member.user_id}`} className={styles.rosterRow}>
+                      <div>
+                        <div className={styles.rosterName}>
+                          {member.first_name} {member.last_name}
+                          <span className={styles.memberRole}> · {member.role === 'owner' ? 'Owner' : 'Co-instructor'}</span>
+                        </div>
+                        <div className={styles.rosterSub}>{member.email}</div>
+                      </div>
+                      {isCourseOwner && member.role === 'co_instructor' && (
+                        <button
+                          type="button"
+                          className={styles.rowActionBtn}
+                          onClick={() => handleRemoveMember(member.user_id)}
+                          disabled={removingMemberId === member.user_id}
+                        >
+                          {removingMemberId === member.user_id ? 'Removing…' : 'Remove'}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

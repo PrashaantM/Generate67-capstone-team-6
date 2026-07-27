@@ -180,7 +180,7 @@ async def request_password_reset(
     """
     user = await db.fetchrow(
         """
-        SELECT user_id
+        SELECT user_id, email
         FROM "user"
         WHERE email = $1
           AND role IN ('instructor', 'admin')
@@ -225,6 +225,20 @@ async def request_password_reset(
                 user["user_id"],
             )
 
+    await write_audit_log(
+        db,
+        action="auth.password_reset.request",
+        success=True,
+        # Unauthenticated endpoint: never attribute the request to the matched
+        # account holder. The submitted email is only a claimed identifier.
+        actor_user_id=None,
+        actor_email=str(payload.email),
+        target_type="user" if user else None,
+        target_id=user["user_id"] if user else None,
+        target_label=user["email"] if user else None,
+        details="unauthenticated_request",
+    )
+
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
     }
@@ -258,6 +272,14 @@ async def confirm_password_reset(
     )
 
     if not otp_matches:
+        await write_audit_log(
+            db,
+            action="auth.password_reset.confirm",
+            success=False,
+            actor_email=str(payload.email),
+            target_type="user",
+            details="invalid_or_expired_otp",
+        )
         raise invalid
 
     password_hash = hash_password(payload.new_password)
@@ -287,6 +309,17 @@ async def confirm_password_reset(
             row["user_id"],
             row["token_id"],
         )
+
+    await write_audit_log(
+        db,
+        action="auth.password_reset.confirm",
+        success=True,
+        actor_user_id=row["user_id"],
+        actor_email=payload.email,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=payload.email,
+    )
 
     return {"message": "Password updated successfully"}
 
@@ -324,6 +357,14 @@ async def confirm_account_activation(
     )
 
     if not otp_matches:
+        await write_audit_log(
+            db,
+            action="auth.account_activation.confirm",
+            success=False,
+            actor_email=str(payload.email),
+            target_type="user",
+            details="invalid_or_expired_otp",
+        )
         raise invalid
 
     password_hash = hash_password(payload.new_password)
@@ -354,5 +395,16 @@ async def confirm_account_activation(
             row["user_id"],
             row["token_id"],
         )
+
+    await write_audit_log(
+        db,
+        action="auth.account_activation.confirm",
+        success=True,
+        actor_user_id=row["user_id"],
+        actor_email=payload.email,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=payload.email,
+    )
 
     return {"message": "Account activated successfully"}

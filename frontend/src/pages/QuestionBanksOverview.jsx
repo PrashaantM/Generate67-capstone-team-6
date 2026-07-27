@@ -14,6 +14,9 @@ import StatusBadge from '../components/common/StatusBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
+import ExportAllBanksModal from '../components/questions/ExportAllBanksModal'
+import IconButton from '../components/common/IconButton'
 import styles from './QuestionBanks.module.css'
 
 const COLLAPSED_VISIBLE_COUNT = 4
@@ -51,6 +54,7 @@ function BankCard({
   onToggleStatus,
   onOpenAssignModal,
   onUnassign,
+  onExport,
 }) {
   const [inlineError, setInlineError] = useState('')
   const archived = bank.status === 'archived'
@@ -82,6 +86,14 @@ function BankCard({
         })
       }
     >
+      <div className={styles.cardExportButton} onClick={e => e.stopPropagation()}>
+        <IconButton
+          icon="export"
+          label="Export Question Bank"
+          tooltipPosition="bottom"
+          onClick={() => onExport(course, bank)}
+        />
+      </div>
       <div className={styles.cardTitle}>{bank.bank_name}</div>
       {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
       {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
@@ -154,6 +166,7 @@ function CourseBankRow({
   onToggleStatus,
   onOpenAssignModal,
   onUnassign,
+  onExport,
 }) {
   const visibleBanks = expanded ? banks : banks.slice(0, COLLAPSED_VISIBLE_COUNT)
   const hiddenCount = banks.length - visibleBanks.length
@@ -174,6 +187,7 @@ function CourseBankRow({
         onToggleStatus={onToggleStatus}
         onOpenAssignModal={onOpenAssignModal}
         onUnassign={onUnassign}
+        onExport={onExport}
       />
     )
   }
@@ -244,6 +258,9 @@ export default function QuestionBanksOverview() {
   const [createOfferingsError, setCreateOfferingsError] = useState('')
 
   const [assignModalState, setAssignModalState] = useState(null)
+
+  const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
+  const [exportBankModalState, setExportBankModalState] = useState(null)
 
   const loadBankGroups = useCallback(async () => {
     try {
@@ -391,6 +408,14 @@ export default function QuestionBanksOverview() {
     setAssignModalState(null)
   }
 
+  function openExportBankModal(course, bank) {
+    setExportBankModalState({ course, bank })
+  }
+
+  function closeExportBankModal() {
+    setExportBankModalState(null)
+  }
+
   function handleSelectOffering(newOfferingId) {
     if (!assignModalState) return
     const { course, bank, mode, currentOfferingId } = assignModalState
@@ -475,7 +500,15 @@ export default function QuestionBanksOverview() {
             need, drag a card's handle to reorder it, and click a bank to manage its questions.
           </p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => setExportAllModalOpen(true)}
+            disabled={courseGroups.length === 0}
+          >
+            Export All Banks
+          </button>
           <button
             type="button"
             className={styles.primary}
@@ -668,6 +701,7 @@ export default function QuestionBanksOverview() {
                   onToggleStatus={handleToggleStatus}
                   onOpenAssignModal={openAssignModal}
                   onUnassign={handleUnassign}
+                  onExport={openExportBankModal}
                 />
               ))}
             </div>
@@ -755,6 +789,21 @@ export default function QuestionBanksOverview() {
           error={assignModalState.error}
           onSelect={handleSelectOffering}
           onClose={closeAssignModal}
+        />
+      )}
+
+      <ExportAllBanksModal
+        open={exportAllModalOpen}
+        onClose={() => setExportAllModalOpen(false)}
+        courseGroups={courseGroups}
+      />
+
+      {exportBankModalState && (
+        <QuestionBankExportModal
+          open
+          onClose={closeExportBankModal}
+          bankIds={[exportBankModalState.bank.bank_id]}
+          courseId={exportBankModalState.course.course_id}
         />
       )}
     </div>

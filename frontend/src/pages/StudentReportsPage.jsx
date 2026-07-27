@@ -1,0 +1,1182 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  NavLink,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+
+import {
+  downloadBulkStudentReports,
+  downloadStudentReport,
+  getExamReportOverview,
+  getOfferingReportAvailability,
+  getReportFilterOptions,
+} from "../api/reports";
+import { getBackendErrorMessage } from "../api/client";
+import { useSetPageMeta } from "../components/Layout";
+import styles from "./StudentReportsPage.module.css";
+
+
+function formatPercentage(value) {
+  if (value === null || value === undefined) return "Unavailable";
+  return `${Number(value).toFixed(2)}%`;
+}
+
+
+function formatMetric(value) {
+  if (value === null || value === undefined) return "Unavailable";
+  return Number(value).toFixed(2);
+}
+
+
+function fullName(student) {
+  return `${student.first_name} ${student.last_name}`.trim();
+}
+
+
+function clampPercentage(value) {
+  return Math.min(100, Math.max(0, Number(value) || 0));
+}
+
+
+function HelpPopover({ label, children }) {
+  return (
+    <details className={styles.helpPopover}>
+      <summary aria-label={label} title={label}>
+        ?
+      </summary>
+      <div className={styles.helpPopoverPanel} role="note">
+        {children || label}
+      </div>
+    </details>
+  );
+}
+
+
+function isPercentageInScoreBand(value, band) {
+  const percentage = clampPercentage(value);
+  return (
+    percentage >= band.lower &&
+    percentage < band.upperExclusive
+  );
+}
+
+
+function buildScoreDistribution(students) {
+  const bands = Array.from({ length: 10 }, (_, index) => ({
+    lower: index * 10,
+    upper: index === 9 ? 100 : index * 10 + 9,
+    upperExclusive: index === 9 ? 101 : (index + 1) * 10,
+    count: 0,
+  }));
+
+  students.forEach((student) => {
+    const band = bands.find((candidate) =>
+      isPercentageInScoreBand(student.percentage, candidate)
+    );
+    if (band) band.count += 1;
+  });
+
+  return bands;
+}
+
+
+function compareText(left, right) {
+  return String(left ?? "").localeCompare(String(right ?? ""), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
+
+function compareNumber(left, right) {
+  const leftNumber = Number(left);
+  const rightNumber = Number(right);
+  if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
+    return leftNumber - rightNumber;
+  }
+  return compareText(left, right);
+}
+
+
+function SortableHeader({
+  label,
+  sortKey,
+  activeSortKey,
+  direction,
+  onSort,
+}) {
+  const isActive = activeSortKey === sortKey;
+  const nextDirection =
+    isActive && direction === "asc" ? "descending" : "ascending";
+  const indicator = isActive ? (direction === "asc" ? "↑" : "↓") : "↕";
+
+  return (
+    <th
+      aria-sort={
+        isActive
+          ? direction === "asc"
+            ? "ascending"
+            : "descending"
+          : "none"
+      }
+    >
+      <button
+        type="button"
+        className={styles.sortButton}
+        onClick={() => onSort(sortKey)}
+        aria-label={`Sort by ${label} ${nextDirection}`}
+      >
+        <span>{label}</span>
+        <span className={styles.sortIndicator} aria-hidden="true">
+          {indicator}
+        </span>
+      </button>
+    </th>
+  );
+}
+
+
+export default function StudentReportsPage() {
+  const { offeringId } = useParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const courseIdFromUrl = searchParams.get("courseId");
+  const requestedExamId = searchParams.get("examId");
+
+  const [availability, setAvailability] = useState(null);
+  const [filterOptions, setFilterOptions] = useState(null);
+  const [overview, setOverview] = useState(null);
+  const [selectedExamId, setSelectedExamId] = useState("");
+  const [selectedStudentIds, setSelectedStudentIds] = useState(
+    () => new Set()
+  );
+  const [anonymize, setAnonymize] = useState(false);
+  const [includeAnswerKey, setIncludeAnswerKey] = useState(true);
+  const [studentGroupMode, setStudentGroupMode] = useState("all");
+  const [selectedScoreBand, setSelectedScoreBand] = useState(null);
+  const [sortConfig, setSortConfig] = useState({
+    key: null,
+    direction: "asc",
+  });
+  const [loadingAvailability, setLoadingAvailability] = useState(true);
+  const [loadingOverview, setLoadingOverview] = useState(false);
+  const [exportingKey, setExportingKey] = useState("");
+  const [error, setError] = useState("");
+
+  useSetPageMeta({ hideSidebar: true });
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadAvailability() {
+      setLoadingAvailability(true);
+      setError("");
+      try {
+        const [data, filters] = await Promise.all([
+          getOfferingReportAvailability(offeringId),
+          getReportFilterOptions(),
+        ]);
+        if (!active) return;
+        setAvailability(data);
+        setFilterOptions(filters);
+      } catch (err) {
+        if (!active) return;
+        setAvailability(null);
+        setFilterOptions(null);
+        setSelectedExamId("");
+        setError(
+          getBackendErrorMessage(
+            err,
+            "Unable to load student report availability."
+          )
+        );
+      } finally {
+        if (active) setLoadingAvailability(false);
+      }
+    }
+
+    loadAvailability();
+    return () => {
+      active = false;
+    };
+  }, [offeringId]);
+
+  useEffect(() => {
+    if (!availability) return;
+
+    const requestedExists = availability.exams.some(
+      (exam) => String(exam.exam_id) === String(requestedExamId)
+    );
+    const nextExamId = requestedExists
+      ? String(requestedExamId)
+      : availability.exams[0]
+        ? String(availability.exams[0].exam_id)
+        : "";
+
+    setSelectedExamId((current) =>
+      current === nextExamId ? current : nextExamId
+    );
+
+    if (nextExamId && String(requestedExamId) !== nextExamId) {
+      const next = new URLSearchParams(searchParams);
+      next.set("examId", nextExamId);
+      if (!next.get("courseId") && availability.course_id) {
+        next.set("courseId", String(availability.course_id));
+      }
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    availability,
+    requestedExamId,
+    searchParams,
+    setSearchParams,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedExamId) {
+      setOverview(null);
+      return () => {
+        active = false;
+      };
+    }
+
+    async function loadOverview() {
+      setLoadingOverview(true);
+      setError("");
+      setSelectedStudentIds(new Set());
+      setStudentGroupMode("all");
+      setSelectedScoreBand(null);
+      setSortConfig({ key: null, direction: "asc" });
+      try {
+        const data = await getExamReportOverview(selectedExamId);
+        if (active) setOverview(data);
+      } catch (err) {
+        if (!active) return;
+        setOverview(null);
+        setError(
+          getBackendErrorMessage(err, "Unable to load the exam report.")
+        );
+      } finally {
+        if (active) setLoadingOverview(false);
+      }
+    }
+
+    loadOverview();
+    return () => {
+      active = false;
+    };
+  }, [selectedExamId]);
+
+  const students = overview?.students ?? [];
+
+  const selectedIds = useMemo(
+    () => [...selectedStudentIds],
+    [selectedStudentIds]
+  );
+
+  const reportableOfferings = useMemo(() => {
+    const options = [...(filterOptions?.offerings ?? [])];
+    if (
+      availability &&
+      !options.some(
+        (offering) =>
+          String(offering.offering_id) === String(availability.offering_id)
+      )
+    ) {
+      options.unshift({
+        offering_id: availability.offering_id,
+        course_id: availability.course_id,
+        course_code: availability.course_code,
+        course_name: availability.course_name,
+        term: availability.term,
+        year: availability.year,
+        section: availability.section,
+        exams: availability.exams ?? [],
+      });
+    }
+    return options;
+  }, [availability, filterOptions]);
+
+  const courseOptions = useMemo(() => {
+    const unique = new Map();
+    reportableOfferings.forEach((offering) => {
+      unique.set(String(offering.course_id), {
+        course_id: offering.course_id,
+        course_code: offering.course_code,
+        course_name: offering.course_name,
+      });
+    });
+    return [...unique.values()];
+  }, [reportableOfferings]);
+
+  const selectedCourseId = String(availability?.course_id ?? "");
+  const yearOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          reportableOfferings
+            .filter(
+              (offering) =>
+                String(offering.course_id) === selectedCourseId
+            )
+            .map((offering) => Number(offering.year))
+        ),
+      ].sort((left, right) => right - left),
+    [reportableOfferings, selectedCourseId]
+  );
+  const selectedYear = String(availability?.year ?? "");
+  const offeringOptions = useMemo(
+    () =>
+      reportableOfferings.filter(
+        (offering) =>
+          String(offering.course_id) === selectedCourseId &&
+          String(offering.year) === selectedYear
+      ),
+    [reportableOfferings, selectedCourseId, selectedYear]
+  );
+
+  const groupedStudents = useMemo(
+    () =>
+      studentGroupMode === "selected"
+        ? students.filter((student) =>
+            selectedStudentIds.has(student.student_id)
+          )
+        : students,
+    [studentGroupMode, students, selectedStudentIds]
+  );
+
+  const visibleStudents = useMemo(
+    () =>
+      selectedScoreBand
+        ? groupedStudents.filter((student) => {
+            return isPercentageInScoreBand(
+              student.percentage,
+              selectedScoreBand
+            );
+          })
+        : groupedStudents,
+    [groupedStudents, selectedScoreBand]
+  );
+
+  const sortedVisibleStudents = useMemo(() => {
+    const next = [...visibleStudents];
+    if (!sortConfig.key) return next;
+
+    const direction = sortConfig.direction === "asc" ? 1 : -1;
+    next.sort((left, right) => {
+      let comparison = 0;
+      switch (sortConfig.key) {
+        case "student":
+          comparison = compareText(fullName(left), fullName(right));
+          break;
+        case "student_number":
+          comparison = compareNumber(
+            left.student_number,
+            right.student_number
+          );
+          break;
+        case "score":
+          comparison = compareNumber(left.total_score, right.total_score);
+          break;
+        case "percentage":
+          comparison = compareNumber(left.percentage, right.percentage);
+          break;
+        case "percentile":
+          comparison = compareNumber(left.percentile, right.percentile);
+          break;
+        case "variant":
+          comparison = compareText(left.variant_label, right.variant_label);
+          if (comparison === 0) {
+            comparison = compareNumber(
+              left.generation_id,
+              right.generation_id
+            );
+          }
+          break;
+        default:
+          comparison = 0;
+      }
+
+      if (comparison === 0) {
+        comparison = compareNumber(left.student_id, right.student_id);
+      }
+      return comparison * direction;
+    });
+
+    return next;
+  }, [sortConfig, visibleStudents]);
+
+  const visibleStudentIds = useMemo(
+    () => visibleStudents.map((student) => student.student_id),
+    [visibleStudents]
+  );
+  const allSelected =
+    visibleStudentIds.length > 0 &&
+    visibleStudentIds.every((studentId) =>
+      selectedStudentIds.has(studentId)
+    );
+
+  const scoreDistribution = useMemo(
+    () => buildScoreDistribution(students),
+    [students]
+  );
+  const distributionSummary = useMemo(() => {
+    const largestBand = Math.max(
+      1,
+      ...scoreDistribution.map((band) => band.count)
+    );
+    const meanValue = overview?.cohort?.mean_percentage;
+    const medianValue = overview?.cohort?.median_percentage;
+    const hasMean =
+      meanValue !== null &&
+      meanValue !== undefined &&
+      Number.isFinite(Number(meanValue));
+    const hasMedian =
+      medianValue !== null &&
+      medianValue !== undefined &&
+      Number.isFinite(Number(medianValue));
+    const atOrAboveMean = hasMean
+      ? students.filter(
+          (student) => Number(student.percentage) >= Number(meanValue)
+        ).length
+      : null;
+
+    return {
+      largestBand,
+      meanPosition: hasMean ? clampPercentage(meanValue) : null,
+      medianPosition: hasMedian ? clampPercentage(medianValue) : null,
+      atOrAboveMean,
+      belowMean:
+        atOrAboveMean === null ? null : students.length - atOrAboveMean,
+      mostPopulatedBand: scoreDistribution.reduce(
+        (current, band) => (band.count > current.count ? band : current),
+        scoreDistribution[0]
+      ),
+    };
+  }, [
+    overview?.cohort?.mean_percentage,
+    overview?.cohort?.median_percentage,
+    scoreDistribution,
+    students,
+  ]);
+  const {
+    largestBand: largestDistributionBand,
+    meanPosition,
+    medianPosition,
+    atOrAboveMean: atOrAboveMeanCount,
+    belowMean: belowMeanCount,
+    mostPopulatedBand,
+  } = distributionSummary;
+
+  const courseId =
+    courseIdFromUrl || availability?.course_id || overview?.context?.course_id;
+  const courseReturnUrl = courseId
+    ? `/courses/${courseId}?offering=${offeringId}`
+    : "/courses";
+
+  useEffect(() => {
+    if (studentGroupMode === "selected" && selectedIds.length === 0) {
+      setStudentGroupMode("all");
+    }
+  }, [selectedIds.length, studentGroupMode]);
+
+  function navigateToOffering(nextOffering) {
+    if (!nextOffering) return;
+    const next = new URLSearchParams();
+    next.set("courseId", String(nextOffering.course_id));
+    const nextExamId = nextOffering.exams?.[0]?.exam_id;
+    if (nextExamId) next.set("examId", String(nextExamId));
+    navigate(
+      `/offerings/${nextOffering.offering_id}/reports?${next.toString()}`
+    );
+  }
+
+  function handleCourseChange(event) {
+    const nextCourseId = event.target.value;
+    const candidates = reportableOfferings.filter(
+      (offering) =>
+        String(offering.course_id) === nextCourseId &&
+        (offering.exams?.length ?? 0) > 0
+    );
+    const preferred =
+      candidates.find(
+        (offering) => String(offering.year) === selectedYear
+      ) ?? candidates[0];
+    navigateToOffering(preferred);
+  }
+
+  function handleYearChange(event) {
+    const nextYear = event.target.value;
+    const preferred = reportableOfferings.find(
+      (offering) =>
+        String(offering.course_id) === selectedCourseId &&
+        String(offering.year) === nextYear &&
+        (offering.exams?.length ?? 0) > 0
+    );
+    navigateToOffering(preferred);
+  }
+
+  function handleOfferingChange(event) {
+    const preferred = reportableOfferings.find(
+      (offering) =>
+        String(offering.offering_id) === event.target.value
+    );
+    navigateToOffering(preferred);
+  }
+
+  function handleExamChange(event) {
+    const examId = event.target.value;
+    setSelectedExamId(examId);
+    const next = new URLSearchParams(searchParams);
+    if (examId) next.set("examId", examId);
+    else next.delete("examId");
+    if (courseId) next.set("courseId", String(courseId));
+    setSearchParams(next);
+  }
+
+  function handleScoreBandClick(band) {
+    if (band.count === 0) return;
+    setSelectedScoreBand((current) =>
+      current?.lower === band.lower ? null : band
+    );
+  }
+
+  function handleSort(sortKey) {
+    setSortConfig((current) => ({
+      key: sortKey,
+      direction:
+        current.key === sortKey && current.direction === "asc"
+          ? "desc"
+          : "asc",
+    }));
+  }
+
+  function toggleStudent(studentId) {
+    setSelectedStudentIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelectedStudentIds((previous) => {
+      const next = new Set(previous);
+      if (allSelected) {
+        visibleStudentIds.forEach((studentId) => next.delete(studentId));
+      } else {
+        visibleStudentIds.forEach((studentId) => next.add(studentId));
+      }
+      return next;
+    });
+  }
+
+  async function exportOne(student, format) {
+    const key = `${student.student_id}-${format}`;
+    setExportingKey(key);
+    setError("");
+    try {
+      await downloadStudentReport({
+        examId: selectedExamId,
+        studentId: student.student_id,
+        format,
+        anonymize,
+        includeAnswerKey,
+      });
+    } catch (err) {
+      setError(
+        getBackendErrorMessage(
+          err,
+          `Unable to export ${fullName(student)}'s report.`
+        )
+      );
+    } finally {
+      setExportingKey("");
+    }
+  }
+
+  async function exportBulk(format) {
+    const key = `bulk-${format}`;
+    setExportingKey(key);
+    setError("");
+    try {
+      await downloadBulkStudentReports({
+        examId: selectedExamId,
+        studentIds:
+          selectedIds.length > 0
+            ? selectedIds
+            : visibleStudents.map((student) => student.student_id),
+        format,
+        anonymize,
+        includeAnswerKey,
+      });
+    } catch (err) {
+      setError(
+        getBackendErrorMessage(err, "Unable to export student reports.")
+      );
+    } finally {
+      setExportingKey("");
+    }
+  }
+
+  if (loadingAvailability) {
+    return <p className={styles.loading}>Loading student reports…</p>;
+  }
+
+  return (
+    <main className={styles.page}>
+      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+        <NavLink to="/courses" className={styles.breadcrumbLink}>
+          Courses
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{">"}</span>
+        <NavLink to={courseReturnUrl} className={styles.breadcrumbLink}>
+          {availability
+            ? `${availability.term} ${availability.year} · Section ${availability.section}`
+            : "Course offering"}
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{">"}</span>
+        <span className={styles.breadcrumbCurrent}>Student Reports</span>
+      </nav>
+
+      <header className={styles.header}>
+        <div>
+          <p className={styles.eyebrow}>Student-level reporting</p>
+          <h1>Student Reports & Export</h1>
+        </div>
+      </header>
+
+      {availability && (
+        <section
+          className={styles.contextToolbar}
+          aria-label="Report filters"
+        >
+          <label className={styles.contextField}>
+            <span>Course</span>
+            <select
+              aria-label="Course"
+              value={selectedCourseId}
+              onChange={handleCourseChange}
+            >
+              {courseOptions.map((course) => (
+                <option
+                  key={course.course_id}
+                  value={course.course_id}
+                  title={`${course.course_code} · ${course.course_name}`}
+                >
+                  {course.course_code}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={styles.contextField}>
+            <span>Year</span>
+            <select
+              aria-label="Year"
+              value={selectedYear}
+              onChange={handleYearChange}
+            >
+              {yearOptions.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={styles.contextField}>
+            <span>Offering</span>
+            <select
+              aria-label="Offering"
+              value={String(availability.offering_id)}
+              onChange={handleOfferingChange}
+            >
+              {offeringOptions.map((offering) => (
+                <option
+                  key={offering.offering_id}
+                  value={offering.offering_id}
+                >
+                  {offering.term} · {offering.section}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={styles.contextField}>
+            <span>Exam</span>
+            <select
+              aria-label="Exam"
+              value={selectedExamId}
+              onChange={handleExamChange}
+              disabled={!availability.exams?.length}
+            >
+              {!availability.exams?.length && (
+                <option value="">No processed exams</option>
+              )}
+              {availability.exams.map((exam) => (
+                <option key={exam.exam_id} value={exam.exam_id}>
+                  {exam.exam_title} · {exam.result_count}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={styles.contextField}>
+            <span>Student group</span>
+            <select
+              aria-label="Student group"
+              value={studentGroupMode}
+              onChange={(event) =>
+                setStudentGroupMode(event.target.value)
+              }
+            >
+              <option value="all">All processed</option>
+              <option
+                value="selected"
+                disabled={selectedIds.length === 0}
+              >
+                Selected ({selectedIds.length})
+              </option>
+            </select>
+          </label>
+        </section>
+      )}
+
+
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      {!availability?.exams?.length ? (
+        <section className={styles.emptyCard}>
+          <h2>No processed results yet</h2>
+          <p>
+            Upload and process results for an exam in this offering before
+            opening student reports.
+          </p>
+        </section>
+      ) : loadingOverview ? (
+        <p className={styles.loading}>Loading report preview…</p>
+      ) : overview ? (
+        <>
+          <section className={styles.summaryGrid} aria-label="Cohort summary">
+            <article className={styles.summaryCard}>
+              <div className={styles.metricLabel}>
+                <span>Students</span>
+              </div>
+              <strong>{overview.cohort.student_count}</strong>
+            </article>
+            <article className={styles.summaryCard}>
+              <div className={styles.metricLabel}>
+                <span>Mean</span>
+              </div>
+              <strong>
+                {formatPercentage(overview.cohort.mean_percentage)}
+              </strong>
+            </article>
+            <article className={styles.summaryCard}>
+              <div className={styles.metricLabel}>
+                <span>Median</span>
+              </div>
+              <strong>
+                {formatPercentage(overview.cohort.median_percentage)}
+              </strong>
+            </article>
+            <article className={styles.summaryCard}>
+              <div className={styles.metricLabel}>
+                <span>Population SD</span>
+              </div>
+              <strong>{formatMetric(overview.cohort.population_sd)}</strong>
+            </article>
+            <article className={styles.summaryCard}>
+              <div className={styles.metricLabel}>
+                <span>Range</span>
+              </div>
+              <strong>
+                {overview.cohort.min_percentage === null
+                  ? "Unavailable"
+                  : `${formatPercentage(
+                      overview.cohort.min_percentage
+                    )} – ${formatPercentage(
+                      overview.cohort.max_percentage
+                    )}`}
+              </strong>
+            </article>
+          </section>
+
+          <section
+            className={styles.visualCard}
+            aria-labelledby="cohort-distribution-title"
+          >
+            <div className={styles.visualHeader}>
+              <div>
+                <p className={styles.visualEyebrow}>All processed results</p>
+                <div className={styles.headingWithHelp}>
+                  <h2 id="cohort-distribution-title">
+                    Cohort Score Distribution
+                  </h2>
+                  <HelpPopover label="About the cohort score distribution">
+                    The vertical axis shows the number of students in each
+                    ten-point percentage band. Select a bar to filter the
+                    roster to that score range. A Show all scores button
+                    appears above the chart to remove the filter. Mean and
+                    median always use the complete processed cohort.
+                  </HelpPopover>
+                </div>
+              </div>
+              <div className={styles.visualActions}>
+                {selectedScoreBand && (
+                  <>
+                    <span className={styles.activeScoreBand}>
+                      Showing {selectedScoreBand.lower}–
+                      {selectedScoreBand.upper}%
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.clearScoreFilter}
+                      onClick={() => setSelectedScoreBand(null)}
+                    >
+                      ← Show all scores
+                    </button>
+                  </>
+                )}
+                <span className={styles.cohortSize}>
+                  {overview.cohort.student_count} students
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.histogramPlot}>
+              <div className={styles.histogramYAxis} aria-hidden="true">
+                <span className={styles.yAxisTitle}>Students</span>
+                <span>{largestDistributionBand}</span>
+                <span>{Math.ceil(largestDistributionBand / 2)}</span>
+                <span>0</span>
+              </div>
+
+              <div className={styles.histogramCanvas}>
+                {meanPosition !== null && (
+                  <div
+                    className={`${styles.referenceMarker} ${styles.meanMarker}`}
+                    style={{ left: `${meanPosition}%` }}
+                  >
+                    <span>
+                      Mean {formatPercentage(overview.cohort.mean_percentage)}
+                    </span>
+                  </div>
+                )}
+                {medianPosition !== null && (
+                  <div
+                    className={`${styles.referenceMarker} ${styles.medianMarker}`}
+                    style={{ left: `${medianPosition}%` }}
+                  >
+                    <span>
+                      Median {formatPercentage(
+                        overview.cohort.median_percentage
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                <div
+                  className={styles.histogram}
+                  role="group"
+                  aria-label={`Cohort score distribution for ${overview.cohort.student_count} students. Mean ${formatPercentage(overview.cohort.mean_percentage)} and median ${formatPercentage(overview.cohort.median_percentage)}.`}
+                >
+                  {scoreDistribution.map((band) => {
+                    const label = `${band.lower}–${band.upper}%`;
+                    const studentLabel =
+                      band.count === 1
+                        ? "1 student"
+                        : `${band.count} students`;
+                    const height =
+                      band.count === 0
+                        ? "2px"
+                        : `${Math.max(
+                            8,
+                            (band.count / largestDistributionBand) * 100
+                          )}%`;
+                    const isActive =
+                      selectedScoreBand?.lower === band.lower;
+
+                    return (
+                      <div
+                        className={styles.histogramColumn}
+                        key={band.lower}
+                      >
+                        <button
+                          type="button"
+                          className={`${styles.histogramTrack} ${
+                            isActive ? styles.histogramTrackActive : ""
+                          }`}
+                          onClick={() => handleScoreBandClick(band)}
+                          disabled={band.count === 0}
+                          aria-pressed={isActive}
+                          aria-label={`${label}: ${studentLabel}. ${
+                            isActive
+                              ? "Remove this score filter"
+                              : "Filter roster to this score band"
+                          }`}
+                        >
+                          <span
+                            className={styles.histogramBar}
+                            style={{ height }}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <span className={styles.histogramLabel}>{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.distributionInsights}>
+              {atOrAboveMeanCount !== null && (
+                <div>
+                  <span>At or above mean</span>
+                  <strong>{atOrAboveMeanCount}</strong>
+                </div>
+              )}
+              {belowMeanCount !== null && (
+                <div>
+                  <span>Below mean</span>
+                  <strong>{belowMeanCount}</strong>
+                </div>
+              )}
+              <div>
+                <span>Most populated band</span>
+                <strong>
+                  {mostPopulatedBand.lower}–{mostPopulatedBand.upper}%
+                </strong>
+              </div>
+            </div>
+          </section>
+
+          <section className={styles.reportCard}>
+            <div className={styles.cardHeader}>
+              <div>
+                <h2>Student Roster</h2>
+                <p>
+                  {overview.context.course_code} · {overview.context.term}{" "}
+                  {overview.context.year} · Section{" "}
+                  {overview.context.section}
+                </p>
+              </div>
+
+              <div className={styles.exportOptions}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={anonymize}
+                    onChange={(event) =>
+                      setAnonymize(event.target.checked)
+                    }
+                  />
+                  Anonymize exports
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={includeAnswerKey}
+                    onChange={(event) =>
+                      setIncludeAnswerKey(event.target.checked)
+                    }
+                  />
+                  Include answer key
+                </label>
+              </div>
+            </div>
+
+            <div className={styles.bulkBar}>
+              <span>
+                {selectedIds.length > 0
+                  ? `${selectedIds.length} selected`
+                  : selectedScoreBand
+                    ? `${visibleStudents.length} students in the selected score band`
+                    : "No selection — export buttons include all students"}
+              </span>
+              <div className={styles.bulkButtons}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => exportBulk("csv")}
+                  disabled={
+                    students.length === 0 || Boolean(exportingKey)
+                  }
+                >
+                  {exportingKey === "bulk-csv"
+                    ? "Exporting…"
+                    : selectedIds.length
+                      ? "Export selected CSV"
+                      : selectedScoreBand
+                        ? "Export filtered CSV"
+                        : "Export all CSV"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => exportBulk("pdf")}
+                  disabled={
+                    students.length === 0 || Boolean(exportingKey)
+                  }
+                >
+                  {exportingKey === "bulk-pdf"
+                    ? "Exporting…"
+                    : selectedIds.length
+                      ? "Export selected PDF"
+                      : selectedScoreBand
+                        ? "Export filtered PDF"
+                        : "Export all PDF"}
+                </button>
+              </div>
+            </div>
+
+
+            <div className={styles.tableScroll}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th className={styles.checkboxCell}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all student reports"
+                        checked={allSelected}
+                        ref={(element) => {
+                          if (element) {
+                            element.indeterminate =
+                              selectedStudentIds.size > 0 && !allSelected;
+                          }
+                        }}
+                        onChange={toggleAll}
+                      />
+                    </th>
+                    <SortableHeader
+                      label="Student"
+                      sortKey="student"
+                      activeSortKey={sortConfig.key}
+                      direction={sortConfig.direction}
+                      onSort={handleSort}
+                    />
+                    <SortableHeader
+                      label="Student #"
+                      sortKey="student_number"
+                      activeSortKey={sortConfig.key}
+                      direction={sortConfig.direction}
+                      onSort={handleSort}
+                    />
+                    <SortableHeader
+                      label="Score"
+                      sortKey="score"
+                      activeSortKey={sortConfig.key}
+                      direction={sortConfig.direction}
+                      onSort={handleSort}
+                    />
+                    <SortableHeader
+                      label="Percentage"
+                      sortKey="percentage"
+                      activeSortKey={sortConfig.key}
+                      direction={sortConfig.direction}
+                      onSort={handleSort}
+                    />
+                    <SortableHeader
+                      label="Percentile"
+                      sortKey="percentile"
+                      activeSortKey={sortConfig.key}
+                      direction={sortConfig.direction}
+                      onSort={handleSort}
+                    />
+                    <SortableHeader
+                      label="Exam version"
+                      sortKey="variant"
+                      activeSortKey={sortConfig.key}
+                      direction={sortConfig.direction}
+                      onSort={handleSort}
+                    />
+                    <th className={styles.actionsHeader}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedVisibleStudents.map((student) => (
+                    <tr key={student.student_exam_result_id}>
+                      <td className={styles.checkboxCell}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select report for ${fullName(student)}`}
+                          checked={selectedStudentIds.has(
+                            student.student_id
+                          )}
+                          onChange={() =>
+                            toggleStudent(student.student_id)
+                          }
+                        />
+                      </td>
+                      <td>
+                        <strong>{fullName(student)}</strong>
+                        <span className={styles.studentEmail}>
+                          {student.email || "No email"}
+                        </span>
+                      </td>
+                      <td>{student.student_number}</td>
+                      <td>
+                        {Number(student.total_score).toFixed(2)} /{" "}
+                        {Number(overview.context.total_marks).toFixed(2)}
+                      </td>
+                      <td>{formatPercentage(student.percentage)}</td>
+                      <td>{formatPercentage(student.percentile)}</td>
+                      <td>
+                        Version {student.variant_label}
+                        {student.generation_id
+                          ? ` · Batch ${student.generation_id}`
+                          : ""}
+                      </td>
+                      <td>
+                        <div className={styles.rowActions}>
+                          <NavLink
+                            className={styles.viewButton}
+                            to={`/offerings/${offeringId}/reports/students/${student.student_id}?courseId=${courseId}&examId=${selectedExamId}`}
+                          >
+                            View report
+                          </NavLink>
+                          <button
+                            type="button"
+                            className={styles.exportButton}
+                            onClick={() => exportOne(student, "pdf")}
+                            disabled={Boolean(exportingKey)}
+                          >
+                            {exportingKey ===
+                            `${student.student_id}-pdf`
+                              ? "Exporting…"
+                              : "Export PDF"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {visibleStudents.length === 0 && (
+              <p className={styles.tableEmpty}>
+                {students.length === 0
+                  ? "No processed student results are available for this exam."
+                  : selectedScoreBand
+                    ? "No students match the selected score band and student group."
+                    : "No students are in the selected report group."}
+              </p>
+            )}
+          </section>
+        </>
+      ) : null}
+    </main>
+  );
+}

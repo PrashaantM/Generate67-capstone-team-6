@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import date, datetime
 import os
 from unittest.mock import AsyncMock
 
@@ -14,6 +15,7 @@ from app.routers.analysis import router
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 SIMILARITY_URL = "/api/v1/analysis/exams/1/similarity"
 SUMMARY_URL = "/api/v1/analysis/exams/1/summary"
+PERFORMANCE_URL = "/api/v1/analysis/courses/1/performance"
 
 analysis_app = FastAPI()
 analysis_app.include_router(router, prefix="/api/v1")
@@ -21,7 +23,10 @@ analysis_app.include_router(router, prefix="/api/v1")
 
 @pytest.fixture
 def client():
-    with TestClient(analysis_app, raise_server_exceptions=False) as test_client:
+    with TestClient(
+        analysis_app,
+        raise_server_exceptions=False,
+    ) as test_client:
         yield test_client
 
 
@@ -39,7 +44,9 @@ def create_test_token(role: str = "instructor"):
 
 
 def auth_headers(role: str = "instructor"):
-    return {"Authorization": f"Bearer {create_test_token(role)}"}
+    return {
+        "Authorization": f"Bearer {create_test_token(role)}"
+    }
 
 
 def make_analysis_row(
@@ -50,14 +57,21 @@ def make_analysis_row(
     question_number: int = 1,
     response_count: int,
     correct_count: int,
+    question_marks: float = 1.0,
+    marks_awarded: float | None = None,
 ):
+    if marks_awarded is None:
+        marks_awarded = correct_count * question_marks
+
     return {
         "variant_id": variant_id,
         "variant_label": variant_label,
         "exam_question_id": exam_question_id,
         "original_question_number": question_number,
+        "question_marks": question_marks,
         "response_count": response_count,
         "correct_count": correct_count,
+        "marks_awarded": marks_awarded,
     }
 
 
@@ -89,9 +103,26 @@ def make_variant_pair(
     ]
 
 
+def make_version_rows():
+    return [
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "generated_at": datetime(2026, 1, 1),
+        },
+        {
+            "variant_id": 2,
+            "variant_label": "2",
+            "generated_at": datetime(2026, 1, 2),
+        },
+    ]
+
+
 def make_mock_db(fetch_return=None, fetchrow_return=None):
     db = AsyncMock()
-    db.fetch.return_value = fetch_return if fetch_return is not None else []
+    db.fetch.return_value = (
+        fetch_return if fetch_return is not None else []
+    )
     db.fetchrow.return_value = fetchrow_return
     return db
 
@@ -127,13 +158,14 @@ def get_similarity(
     role: str = "instructor",
 ):
     rows = rows if rows is not None else []
-    version_rows = version_rows if version_rows is not None else []
+    version_rows = (
+        version_rows if version_rows is not None else []
+    )
 
     mock_db = AsyncMock()
 
     async def fetch_side_effect(query, *args):
-        # The variant-version-map query selects generated_at; the
-        # similarity query doesn't, so this distinguishes the two calls.
+        # this is the variant version query
         if "generated_at" in query:
             return version_rows
         return rows
@@ -150,7 +182,9 @@ def get_similarity(
     return response
 
 
-def test_similarity_returns_empty_result_when_exam_has_no_variant_data(client):
+def test_similarity_returns_empty_result_when_exam_has_no_variant_data(
+    client,
+):
     response = get_similarity(client, rows=[])
 
     assert response.status_code == 200
@@ -164,8 +198,14 @@ def test_similarity_returns_empty_result_when_exam_has_no_variant_data(client):
     assert data["questions"] == []
 
 
-def test_similarity_returns_404_when_exam_not_owned_by_instructor(client):
-    response = get_similarity(client, rows=[], exam_row=None)
+def test_similarity_returns_404_when_exam_not_owned_by_instructor(
+    client,
+):
+    response = get_similarity(
+        client,
+        rows=[],
+        exam_row=None,
+    )
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Exam not found"
@@ -186,7 +226,11 @@ def test_identical_variant_correct_rates_return_full_similarity(client):
         second_correct_count=8,
     )
 
-    response = get_similarity(client, rows=rows)
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
 
     assert response.status_code == 200
 
@@ -204,7 +248,11 @@ def test_different_variant_correct_rates_return_lower_similarity(client):
         second_correct_count=4,
     )
 
-    response = get_similarity(client, rows=rows)
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
 
     assert response.status_code == 200
 
@@ -215,6 +263,26 @@ def test_different_variant_correct_rates_return_lower_similarity(client):
     assert first_question["variant_stats"][1]["correct_rate"] == 0.4
     assert first_question["similarity_score"] == 0.5
     assert data["overall_similarity_score"] == 0.5
+
+
+def test_similarity_includes_variant_version_numbers(client):
+    rows = make_variant_pair(
+        first_correct_count=8,
+        second_correct_count=7,
+    )
+
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
+
+    assert response.status_code == 200
+
+    variant_stats = response.json()["questions"][0]["variant_stats"]
+
+    assert variant_stats[0]["version_number"] == 2
+    assert variant_stats[1]["version_number"] == 3
 
 
 def test_similarity_handles_multiple_questions(client):
@@ -238,7 +306,11 @@ def test_similarity_handles_multiple_questions(client):
         )
     )
 
-    response = get_similarity(client, rows=rows)
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
 
     assert response.status_code == 200
 
@@ -251,14 +323,20 @@ def test_similarity_handles_multiple_questions(client):
     assert data["overall_similarity_score"] == 0.85
 
 
-def test_similarity_handles_zero_responses_without_dividing_by_zero(client):
+def test_similarity_handles_zero_responses_without_dividing_by_zero(
+    client,
+):
     rows = make_variant_pair(
         first_correct_count=0,
         second_correct_count=0,
         response_count=0,
     )
 
-    response = get_similarity(client, rows=rows)
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
 
     assert response.status_code == 200
 
@@ -270,7 +348,9 @@ def test_similarity_handles_zero_responses_without_dividing_by_zero(client):
     assert first_question["similarity_score"] == 1.0
 
 
-def test_similarity_with_only_one_variant_returns_zero_similarity(client):
+def test_similarity_with_only_one_variant_returns_zero_similarity(
+    client,
+):
     rows = [
         make_analysis_row(
             variant_id=1,
@@ -280,7 +360,11 @@ def test_similarity_with_only_one_variant_returns_zero_similarity(client):
         )
     ]
 
-    response = get_similarity(client, rows=rows)
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows()[:1],
+    )
 
     assert response.status_code == 200
 
@@ -292,90 +376,227 @@ def test_similarity_with_only_one_variant_returns_zero_similarity(client):
     assert data["overall_similarity_score"] == 0.0
 
 
+def test_similarity_limits_responses_in_left_join(client):
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return make_version_rows()
+
+        return make_variant_pair(
+            first_correct_count=0,
+            second_correct_count=8,
+            response_count=10,
+        )
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = {"exam_id": 1}
+
+    with db_override(mock_db):
+        response = client.get(
+            SIMILARITY_URL,
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    similarity_query = mock_db.fetch.await_args_list[0].args[0]
+
+    assert "LEFT JOIN student_question_response sqr" in similarity_query
+    assert (
+        "AND sqr.student_exam_result_id IN"
+        in similarity_query
+    )
+    assert "FROM student_exam_result ser" in similarity_query
+    assert "JOIN result_upload ru" in similarity_query
+    assert "ru.exam_id = $1" in similarity_query
+    assert "ru.status = 'processed'" in similarity_query
+
+    assert "ORDER BY latest_ru.upload_id DESC" not in similarity_query
+    assert "LIMIT 1" not in similarity_query
+    assert (
+        "sqr.student_question_response_id IS NULL"
+        not in similarity_query
+    )
+    assert "OR ru.upload_id IS NOT NULL" not in similarity_query
+
+
 def get_summary(
     client,
     *,
     exam_row={"exam_id": 1},
+    variant_row={"variant_id": 1},
     score_rows=None,
     question_rows=None,
     variant_rows=None,
+    version_rows=None,
+    selected_variant_id=None,
     role: str = "instructor",
 ):
     score_rows = score_rows if score_rows is not None else []
-    question_rows = question_rows if question_rows is not None else []
+    question_rows = (
+        question_rows if question_rows is not None else []
+    )
     variant_rows = variant_rows if variant_rows is not None else []
+    version_rows = (
+        version_rows if version_rows is not None else []
+    )
 
     mock_db = AsyncMock()
 
     async def fetch_side_effect(query, *args):
-        if "COUNT(sqr.student_question_response_id)" in query:
+        # match each summary query
+        if "generated_at" in query:
+            return version_rows
+        if "student_question_response sqr" in query:
             return question_rows
-        if "ROUND(AVG(ser.percentage)" in query:
+        if "JOIN exam_variant ev" in query:
             return variant_rows
-        if "SELECT ser.percentage" in query:
+        if "ser.variant_id" in query:
             return score_rows
         return []
 
+    async def fetchrow_side_effect(query, *args):
+        if "FROM exam_variant" in query:
+            return variant_row
+        return exam_row
+
     mock_db.fetch.side_effect = fetch_side_effect
-    mock_db.fetchrow.return_value = exam_row
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+    url = SUMMARY_URL
+    if selected_variant_id is not None:
+        url = f"{SUMMARY_URL}?variant_id={selected_variant_id}"
 
     with db_override(mock_db):
         return client.get(
-            SUMMARY_URL,
+            url,
             headers=auth_headers(role=role),
         )
 
 
 def test_summary_returns_empty_state_when_no_results(client):
-    response = get_summary(client, score_rows=[], question_rows=[], variant_rows=[])
+    response = get_summary(client)
 
     assert response.status_code == 200
+
     data = response.json()
+
     assert data["exam_id"] == 1
+    assert data["selected_variant_id"] is None
     assert data["student_count"] == 0
     assert data["average_percentage"] == 0.0
+    assert data["standard_deviation"] == 0.0
     assert data["median_percentage"] == 0.0
+    assert data["min_percentage"] == 0.0
+    assert data["max_percentage"] == 0.0
     assert data["score_distribution"][-1]["label"] == "90-100%"
     assert data["questions"] == []
     assert data["variants"] == []
 
 
 def test_summary_returns_404_when_exam_not_owned(client):
-    response = get_summary(client, exam_row=None)
+    response = get_summary(
+        client,
+        exam_row=None,
+    )
+
     assert response.status_code == 404
     assert response.json()["detail"] == "Exam not found"
 
 
+def test_summary_rejects_admin_user(client):
+    response = client.get(
+        SUMMARY_URL,
+        headers=auth_headers(role="admin"),
+    )
+
+    assert response.status_code == 403
+
+
+def test_summary_rejects_variant_from_another_exam(client):
+    response = get_summary(
+        client,
+        selected_variant_id=99,
+        variant_row=None,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Variant not found"
+
+
+def test_summary_rejects_invalid_variant_id(client):
+    response = client.get(
+        f"{SUMMARY_URL}?variant_id=0",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 422
+
+
 def test_summary_calculates_class_statistics(client):
     score_rows = [
-        {"percentage": 60.0},
-        {"percentage": 80.0},
-        {"percentage": 100.0},
+        {"variant_id": 1, "percentage": 40.0},
+        {"variant_id": 1, "percentage": 60.0},
+        {"variant_id": 2, "percentage": 80.0},
+        {"variant_id": 2, "percentage": 100.0},
     ]
+
     question_rows = [
         {
             "exam_question_id": 10,
             "question_number": 1,
-            "response_count": 3,
-            "correct_count": 2,
-        }
+            "question_marks": 1.0,
+            "percentage": 40.0,
+            "is_correct": False,
+            "marks_awarded": 0.0,
+        },
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 1.0,
+            "percentage": 60.0,
+            "is_correct": False,
+            "marks_awarded": 0.0,
+        },
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 1.0,
+            "percentage": 80.0,
+            "is_correct": True,
+            "marks_awarded": 1.0,
+        },
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 1.0,
+            "percentage": 100.0,
+            "is_correct": True,
+            "marks_awarded": 1.0,
+        },
     ]
+
     variant_rows = [
         {
             "variant_id": 1,
             "variant_label": "1",
-            "student_count": 2,
-            "average_percentage": 70.0,
-            "min_percentage": 60.0,
-            "max_percentage": 80.0,
+            "percentage": 40.0,
+        },
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 60.0,
         },
         {
             "variant_id": 2,
             "variant_label": "2",
-            "student_count": 1,
-            "average_percentage": 100.0,
-            "min_percentage": 100.0,
-            "max_percentage": 100.0,
+            "percentage": 80.0,
+        },
+        {
+            "variant_id": 2,
+            "variant_label": "2",
+            "percentage": 100.0,
         },
     ]
 
@@ -384,24 +605,511 @@ def test_summary_calculates_class_statistics(client):
         score_rows=score_rows,
         question_rows=question_rows,
         variant_rows=variant_rows,
+        version_rows=make_version_rows(),
     )
 
     assert response.status_code == 200
+
     data = response.json()
-    assert data["student_count"] == 3
-    assert data["average_percentage"] == 80.0
-    assert data["median_percentage"] == 80.0
-    assert data["min_percentage"] == 60.0
+    question = data["questions"][0]
+
+    assert data["student_count"] == 4
+    assert data["average_percentage"] == 70.0
+    assert data["standard_deviation"] == 22.36
+    assert data["median_percentage"] == 70.0
+    assert data["min_percentage"] == 40.0
     assert data["max_percentage"] == 100.0
-    assert data["questions"][0]["correct_rate"] == round(2 / 3, 4)
+
+    assert question["response_count"] == 4
+    assert question["correct_count"] == 2
+    assert question["difficulty"] == 0.5
+    assert question["point_biserial"] == pytest.approx(0.8944)
+    assert question["discrimination_index"] == 1.0
+
     assert data["variants"][0]["variant_label"] == "1"
-    assert data["variants"][1]["average_percentage"] == 100.0
-    assert sum(bucket["count"] for bucket in data["score_distribution"]) == 3
+    assert data["variants"][0]["version_number"] == 2
+    assert data["variants"][0]["student_count"] == 2
+    assert data["variants"][0]["average_percentage"] == 50.0
+    assert data["variants"][0]["median_percentage"] == 50.0
+    assert data["variants"][0]["standard_deviation"] == 10.0
+
+    assert data["variants"][1]["variant_label"] == "2"
+    assert data["variants"][1]["version_number"] == 3
+    assert data["variants"][1]["average_percentage"] == 90.0
+
+    assert sum(
+        bucket["count"]
+        for bucket in data["score_distribution"]
+    ) == 4
 
 
-def test_summary_rejects_admin_user(client):
+def test_summary_histogram_counts_fractional_scores(client):
+    score_rows = [
+        {"variant_id": 1, "percentage": 49.5},
+        {"variant_id": 1, "percentage": 50.0},
+        {"variant_id": 1, "percentage": 59.5},
+        {"variant_id": 1, "percentage": 60.0},
+        {"variant_id": 1, "percentage": 89.5},
+        {"variant_id": 1, "percentage": 90.0},
+    ]
+
+    variant_rows = [
+        {
+            "variant_id": row["variant_id"],
+            "variant_label": "1",
+            "percentage": row["percentage"],
+        }
+        for row in score_rows
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=score_rows,
+        variant_rows=variant_rows,
+        version_rows=make_version_rows()[:1],
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["student_count"] == 6
+    assert data["score_distribution"] == [
+        {"label": "0-49%", "count": 1},
+        {"label": "50-59%", "count": 2},
+        {"label": "60-69%", "count": 1},
+        {"label": "70-79%", "count": 0},
+        {"label": "80-89%", "count": 1},
+        {"label": "90-100%", "count": 1},
+    ]
+
+    assert sum(
+        bucket["count"]
+        for bucket in data["score_distribution"]
+    ) == data["student_count"]
+
+
+def test_summary_filters_results_by_variant(client):
+    score_rows = [
+        {"variant_id": 2, "percentage": 80.0},
+        {"variant_id": 2, "percentage": 100.0},
+    ]
+
+    question_rows = [
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 1.0,
+            "percentage": 80.0,
+            "is_correct": True,
+            "marks_awarded": 1.0,
+        },
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 1.0,
+            "percentage": 100.0,
+            "is_correct": True,
+            "marks_awarded": 1.0,
+        },
+    ]
+
+    variant_rows = [
+        {
+            "variant_id": 2,
+            "variant_label": "2",
+            "percentage": 80.0,
+        },
+        {
+            "variant_id": 2,
+            "variant_label": "2",
+            "percentage": 100.0,
+        },
+    ]
+
+    response = get_summary(
+        client,
+        selected_variant_id=2,
+        variant_row={"variant_id": 2},
+        score_rows=score_rows,
+        question_rows=question_rows,
+        variant_rows=variant_rows,
+        version_rows=make_version_rows(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["selected_variant_id"] == 2
+    assert data["student_count"] == 2
+    assert data["average_percentage"] == 90.0
+    assert len(data["variants"]) == 1
+    assert data["variants"][0]["variant_id"] == 2
+
+
+def test_summary_queries_all_processed_uploads(client):
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return []
+        return []
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = {"exam_id": 1}
+
+    with db_override(mock_db):
+        response = client.get(
+            SUMMARY_URL,
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    summary_queries = [
+        call.args[0]
+        for call in mock_db.fetch.await_args_list
+        if "student_exam_result ser" in call.args[0]
+    ]
+
+    assert len(summary_queries) == 2
+
+    for query in summary_queries:
+        assert "ru.exam_id = $1" in query
+        assert "ru.status = 'processed'" in query
+        assert "ORDER BY latest_ru.upload_id DESC" not in query
+        assert "LIMIT 1" not in query
+
+
+def test_summary_item_statistics_account_for_partial_credit(client):
+    score_rows = [
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+    ]
+
+    question_rows = [
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 2.0,
+            "percentage": 50.0,
+            "is_correct": False,
+            "marks_awarded": 1.0,
+        },
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 2.0,
+            "percentage": 50.0,
+            "is_correct": False,
+            "marks_awarded": 1.0,
+        },
+    ]
+
+    variant_rows = [
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=score_rows,
+        question_rows=question_rows,
+        variant_rows=variant_rows,
+        version_rows=make_version_rows()[:1],
+    )
+
+    assert response.status_code == 200
+
+    question = response.json()["questions"][0]
+
+    assert question["response_count"] == 2
+    assert question["correct_count"] == 0
+    assert question["difficulty"] == 0.5
+    assert question["point_biserial"] == 0.0
+    assert question["discrimination_index"] == 0.0
+
+
+def test_similarity_queries_all_processed_uploads(client):
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return []
+        return []
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.return_value = {"exam_id": 1}
+
+    with db_override(mock_db):
+        response = client.get(
+            SIMILARITY_URL,
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+
+    similarity_query = mock_db.fetch.await_args_list[0].args[0]
+
+    assert "ru.exam_id = $1" in similarity_query
+    assert "ru.status = 'processed'" in similarity_query
+    assert "ORDER BY latest_ru.upload_id DESC" not in similarity_query
+    assert "LIMIT 1" not in similarity_query
+
+
+def get_course_performance(
+    client,
+    *,
+    course_row={"course_id": 1},
+    rows=None,
+    query_string="",
+    role: str = "instructor",
+):
+    rows = rows if rows is not None else []
+
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = course_row
+    mock_db.fetch.return_value = rows
+
+    url = PERFORMANCE_URL
+    if query_string:
+        url = f"{url}?{query_string}"
+
+    with db_override(mock_db):
+        response = client.get(
+            url,
+            headers=auth_headers(role=role),
+        )
+
+    return response, mock_db
+
+
+def make_performance_rows():
+    return [
+        {
+            "exam_id": 1,
+            "exam_title": "Midterm",
+            "exam_date": date(2023, 10, 15),
+            "offering_id": 10,
+            "section": "001",
+            "term": "Fall",
+            "year": 2023,
+            "percentage": 60.0,
+        },
+        {
+            "exam_id": 1,
+            "exam_title": "Midterm",
+            "exam_date": date(2023, 10, 15),
+            "offering_id": 10,
+            "section": "001",
+            "term": "Fall",
+            "year": 2023,
+            "percentage": 80.0,
+        },
+        {
+            "exam_id": 2,
+            "exam_title": "Midterm",
+            "exam_date": date(2024, 10, 15),
+            "offering_id": 20,
+            "section": "001",
+            "term": "Fall",
+            "year": 2024,
+            "percentage": 70.0,
+        },
+        {
+            "exam_id": 2,
+            "exam_title": "Midterm",
+            "exam_date": date(2024, 10, 15),
+            "offering_id": 20,
+            "section": "001",
+            "term": "Fall",
+            "year": 2024,
+            "percentage": 90.0,
+        },
+    ]
+
+
+def test_course_performance_compares_exams_across_years(client):
+    response, _ = get_course_performance(
+        client,
+        rows=make_performance_rows(),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["course_id"] == 1
+    assert data["exam_count"] == 2
+
+    assert data["exams"][0]["year"] == 2023
+    assert data["exams"][0]["student_count"] == 2
+    assert data["exams"][0]["average_percentage"] == 70.0
+    assert data["exams"][0]["standard_deviation"] == 10.0
+    assert data["exams"][0]["median_percentage"] == 70.0
+
+    assert data["exams"][1]["year"] == 2024
+    assert data["exams"][1]["student_count"] == 2
+    assert data["exams"][1]["average_percentage"] == 80.0
+
+
+def test_course_performance_queries_all_processed_uploads(client):
+    response, mock_db = get_course_performance(
+        client,
+        rows=[],
+    )
+
+    assert response.status_code == 200
+
+    performance_query = mock_db.fetch.await_args.args[0]
+
+    assert "ru.exam_id = e.exam_id" in performance_query
+    assert "ru.status = 'processed'" in performance_query
+    assert "ORDER BY latest_ru.upload_id DESC" not in performance_query
+    assert "LIMIT 1" not in performance_query
+
+
+def test_course_performance_returns_empty_state(client):
+    response, _ = get_course_performance(
+        client,
+        rows=[],
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "course_id": 1,
+        "exam_count": 0,
+        "exams": [],
+    }
+
+
+def test_course_performance_keeps_exam_without_results(client):
+    rows = [
+        {
+            "exam_id": 1,
+            "exam_title": "Final",
+            "exam_date": date(2024, 12, 10),
+            "offering_id": 20,
+            "section": "001",
+            "term": "Fall",
+            "year": 2024,
+            "percentage": None,
+        }
+    ]
+
+    response, _ = get_course_performance(
+        client,
+        rows=rows,
+    )
+
+    assert response.status_code == 200
+
+    exam = response.json()["exams"][0]
+
+    assert exam["student_count"] == 0
+    assert exam["average_percentage"] == 0.0
+    assert exam["standard_deviation"] == 0.0
+    assert exam["median_percentage"] == 0.0
+
+
+def test_course_performance_passes_filters_to_query(client):
+    response, mock_db = get_course_performance(
+        client,
+        rows=[],
+        query_string=(
+            "section=001&term=Fall&year=2024&exam_title=Midterm"
+        ),
+    )
+
+    assert response.status_code == 200
+
+    fetch_args = mock_db.fetch.await_args.args
+
+    assert fetch_args[1:] == (
+        1,
+        "001",
+        "Fall",
+        2024,
+        "Midterm",
+    )
+
+
+def test_course_performance_returns_404_when_course_not_owned(client):
+    response, _ = get_course_performance(
+        client,
+        course_row=None,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_course_performance_rejects_admin_user(client):
     response = client.get(
-        SUMMARY_URL,
+        PERFORMANCE_URL,
         headers=auth_headers(role="admin"),
     )
+
     assert response.status_code == 403
+
+
+def test_course_performance_rejects_invalid_year(client):
+    response = client.get(
+        f"{PERFORMANCE_URL}?year=1800",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 422
+
+
+def test_similarity_accounts_for_partial_credit(client):
+    rows = [
+        make_analysis_row(
+            variant_id=1,
+            variant_label="1",
+            response_count=2,
+            correct_count=0,
+            question_marks=2.0,
+            marks_awarded=2.0,
+        ),
+        make_analysis_row(
+            variant_id=2,
+            variant_label="2",
+            response_count=2,
+            correct_count=0,
+            question_marks=2.0,
+            marks_awarded=4.0,
+        ),
+    ]
+
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
+
+    assert response.status_code == 200
+
+    question = response.json()["questions"][0]
+
+    assert question["variant_stats"][0]["correct_count"] == 0
+    assert question["variant_stats"][0]["correct_rate"] == 0.5
+    assert question["variant_stats"][1]["correct_rate"] == 1.0
+    assert question["similarity_score"] == 0.5

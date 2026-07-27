@@ -30,11 +30,39 @@ vi.mock('../api/courses', () => ({
   createCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
   updateCourseOffering: vi.fn(),
+  fetchCourseMembers: vi.fn(() => Promise.resolve({ data: [] })),
+  addCourseMember: vi.fn(),
+  removeCourseMember: vi.fn(),
 }))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { user_id: 1, email: 'instructor@example.com' } }),
+}))
+
+vi.mock('../api/roster', () => ({
+  fetchRoster: vi.fn(() => Promise.resolve([])),
+  removeRosterStudent: vi.fn(),
+  updateRosterStudent: vi.fn(),
+}))
+
+vi.mock('../api/question_bank', () => ({
+  fetchOfferingBanks: vi.fn(() => Promise.resolve([])),
+  updateBankStatus: vi.fn(),
+}))
+
+vi.mock('../api/client', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
+    createBlankExam: vi.fn(),
+  }
+})
 
 const courses = [
   {
     course_id: 1,
+    created_by_user_id: 1,
     course_code: 'COSC499',
     course_name: 'Capstone Project',
     course_description: 'ExamForge course',
@@ -42,6 +70,7 @@ const courses = [
   },
   {
     course_id: 2,
+    created_by_user_id: 1,
     course_code: 'COSC310',
     course_name: 'Software Engineering',
     course_description: null,

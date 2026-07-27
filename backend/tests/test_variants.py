@@ -100,8 +100,10 @@ def _default_db():
 
 def _owner_side_effect(owner_id=2):
     async def side(query, *args):
-        if "FROM exam" in query and "created_by_user_id" in query:
-            return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+        if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
+            if len(args) > 1 and int(args[1]) != int(owner_id):
+                return None
+            return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
         if "FROM exam_variant" in query:
             return []
         return None
@@ -306,8 +308,10 @@ class TestListVariants:
 class TestVariantDetail:
     def _detail_side_effect(self, owner_id=2, variant_exists=True):
         async def side(query, *args):
-            if "FROM exam" in query and "created_by_user_id" in query:
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
+                if len(args) > 1 and int(args[1]) != int(owner_id):
+                    return None
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "FROM exam_variant" in query and "variant_id = $1" in query:
                 if not variant_exists:
                     return None
@@ -387,8 +391,10 @@ class TestWorkerEntryPoint:
 class TestVariantAnswerKey:
     def _answer_key_side_effect(self, owner_id=2, variant_exists=True):
         async def side(query, *args):
-            if "FROM exam" in query and "created_by_user_id" in query:
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
+                if len(args) > 1 and int(args[1]) != int(owner_id):
+                    return None
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "FROM exam_variant" in query and "variant_id" in query:
                 if not variant_exists:
                     return None
@@ -409,16 +415,20 @@ class TestVariantAnswerKey:
         answer_key_rows = [
             {
                 "variant_question_id": 100,
+                "exam_question_id": 55,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "answer_option_id": 701,
                 "option_label": "A",
                 "option_text": "1",
                 "is_correct": False,
             },
             {
                 "variant_question_id": 100,
+                "exam_question_id": 55,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "answer_option_id": 702,
                 "option_label": "B",
                 "option_text": "2",
                 "is_correct": True,
@@ -441,6 +451,8 @@ class TestVariantAnswerKey:
         assert body["issue_count"] == 0
         assert body["questions"][0]["correct_labels"] == ["B"]
         assert body["questions"][0]["correct_options"][0]["option_text"] == "2"
+        assert body["questions"][0]["exam_question_id"] == 55
+        assert body["questions"][0]["answer_options"][1]["answer_option_id"] == 702
 
     def test_reports_missing_correct_answer_mapping(self, client):
         mock_db = _mock_transaction(AsyncMock())

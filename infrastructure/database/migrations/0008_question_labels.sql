@@ -1,4 +1,6 @@
--- Phase 1 of the topic/tag -> reusable QuestionLabel migration.
+-- Phase 1 of the topic/tag -> reusable QuestionLabel migration. Applies to
+-- a database volume that already existed before this change was introduced
+-- (see init/20_question_labels.sql for the fresh-database equivalent).
 --
 -- Introduces a single reusable label entity (question_label) that many
 -- questions can share, replacing the free-text question.topic column and
