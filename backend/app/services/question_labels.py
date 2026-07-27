@@ -118,6 +118,37 @@ def label_in_scope(label: dict, course_id: int | None) -> bool:
     return not (label["scope_type"] == "course" and label["course_id"] != course_id)
 
 
+async def resolve_labels_in_scope(
+    db, label_ids: list[int], course_id: int | None
+) -> list[dict] | None:
+    """Look up every id in `label_ids`, verifying each is in scope for `course_id`.
+
+    Returns None -- a "reject the whole operation" signal -- the moment any
+    id is missing or out of scope, instead of returning the labels it did
+    find. Callers must not mutate any assignment until they've confirmed the
+    complete requested set is valid: resolving and applying one id at a time
+    lets an invalid id abort partway through, after already removing
+    assignments that were correct.
+
+    Duplicate ids in the input are deduped (first occurrence wins), same as
+    a set-based diff would do.
+    """
+    labels: list[dict] = []
+    seen_ids: set[int] = set()
+
+    for label_id in label_ids:
+        if label_id in seen_ids:
+            continue
+        seen_ids.add(label_id)
+
+        label = await get_label_by_id(db, label_id)
+        if label is None or not label_in_scope(label, course_id):
+            return None
+        labels.append(dict(label))
+
+    return labels
+
+
 async def create_label(
     db,
     *,
@@ -200,7 +231,40 @@ async def update_label(
     return row, False
 
 
-async def delete_label(db, label_id: int) -> bool:
+async def delete_label(
+    db, label_id: int, *, changed_by_user_id: int | None = None
+) -> bool:
+    """Delete a label, recording a 'removed' history entry for every question
+    it was still assigned to.
+
+    The question_label_assignment rows cascade-delete with the label (FK ON
+    DELETE CASCADE), but that cascade doesn't itself write history -- without
+    this, question_label_history would show a label being added but never
+    show its assignment ending, once the label (and its FK) is gone.
+    """
+    label = await get_label_by_id(db, label_id)
+    if label is None:
+        return False
+
+    assigned_rows = await db.fetch(
+        "SELECT question_id FROM question_label_assignment WHERE label_id = $1",
+        label_id,
+    )
+
+    for row in assigned_rows:
+        await db.execute(
+            """
+            INSERT INTO question_label_history (
+                question_id, label_id, label_name_snapshot, action, changed_by_user_id
+            )
+            VALUES ($1, $2, $3, 'removed', $4)
+            """,
+            row["question_id"],
+            label_id,
+            label["name"],
+            changed_by_user_id,
+        )
+
     deleted = await db.fetchrow(
         "DELETE FROM question_label WHERE label_id = $1 RETURNING label_id",
         label_id,
@@ -323,6 +387,7 @@ def build_label_filter_clause(
     label_ids: list[int],
     match: str,
     *,
+    course_id: int | None,
     question_alias: str = "q",
 ) -> str:
     """Return a SQL boolean fragment filtering `question_alias` by label_ids.
@@ -332,6 +397,12 @@ def build_label_filter_clause(
     larger WHERE clause. Returns the literal "TRUE" (no-op) when label_ids is
     empty. Shared by question-bank listing and exam available-question
     listing so both filter identically instead of duplicating the join.
+
+    `course_id` scopes the match to labels visible from that course (global,
+    or belonging to that course) -- without it, a caller who somehow learns
+    another course's label_id could filter by it and get a match/non-match
+    that confirms a foreign-course assignment exists, even though that label
+    would never appear in this course's own label list.
 
     match="any" -- question carries at least one of label_ids.
     match="all" -- question carries every one of label_ids.
@@ -347,42 +418,64 @@ def build_label_filter_clause(
     args.append(deduped_label_ids)
     label_ids_param = f"${len(args)}"
 
+    args.append(course_id)
+    course_id_param = f"${len(args)}"
+    scope_clause = f"(ql.scope_type = 'global' OR ql.course_id = {course_id_param})"
+
     if match == "all":
         args.append(len(deduped_label_ids))
         count_param = f"${len(args)}"
         return f"""(
             SELECT COUNT(DISTINCT qla.label_id)
             FROM question_label_assignment qla
+            JOIN question_label ql ON ql.label_id = qla.label_id
             WHERE qla.question_id = {question_alias}.question_id
               AND qla.label_id = ANY({label_ids_param}::int[])
+              AND {scope_clause}
         ) = {count_param}"""
 
     return f"""EXISTS (
         SELECT 1 FROM question_label_assignment qla
+        JOIN question_label ql ON ql.label_id = qla.label_id
         WHERE qla.question_id = {question_alias}.question_id
           AND qla.label_id = ANY({label_ids_param}::int[])
+          AND {scope_clause}
     )"""
 
 
-async def list_question_labels(db, question_id: int) -> list[dict]:
+async def list_question_labels(db, question_id: int, *, course_id: int | None) -> list[dict]:
+    """List labels assigned to `question_id`, visible from `course_id`.
+
+    A question can be linked to banks in more than one course. Without this
+    filter, a viewer would see every label ever assigned to the question
+    regardless of which course they're accessing it through -- including
+    another course's label names/colours/ids. `course_id` should be the
+    course the caller's access was actually authorized against (global
+    labels are always visible).
+    """
     rows = await db.fetch(
         """
         SELECT ql.label_id, ql.name, ql.description, ql.color, ql.usage_count
         FROM question_label ql
         JOIN question_label_assignment qla ON qla.label_id = ql.label_id
         WHERE qla.question_id = $1
+          AND (ql.scope_type = 'global' OR ql.course_id = $2)
         ORDER BY ql.name
         """,
         question_id,
+        course_id,
     )
     return [dict(row) for row in rows]
 
 
-async def list_labels_for_questions(db, question_ids: list[int]) -> dict[int, list[dict]]:
+async def list_labels_for_questions(
+    db, question_ids: list[int], *, course_id: int | None
+) -> dict[int, list[dict]]:
     """Batch-fetch assigned labels for many questions in one query.
 
     Used by exam-question listing endpoints, which return many questions at
-    once and would otherwise pay an N+1 query per row.
+    once and would otherwise pay an N+1 query per row. `course_id` scopes
+    the results the same way as list_question_labels -- see its docstring.
     """
     if not question_ids:
         return {}
@@ -393,9 +486,11 @@ async def list_labels_for_questions(db, question_ids: list[int]) -> dict[int, li
         FROM question_label_assignment qla
         JOIN question_label ql ON ql.label_id = qla.label_id
         WHERE qla.question_id = ANY($1::int[])
+          AND (ql.scope_type = 'global' OR ql.course_id = $2)
         ORDER BY ql.name
         """,
         question_ids,
+        course_id,
     )
 
     by_question: dict[int, list[dict]] = {question_id: [] for question_id in question_ids}
