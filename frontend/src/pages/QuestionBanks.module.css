@@ -145,6 +145,20 @@
   color: var(--text-2);
 }
 
+.linkButton {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--red);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--red-h);
+}
+
 .modalBody {
   display: flex;
   flex-direction: column;
