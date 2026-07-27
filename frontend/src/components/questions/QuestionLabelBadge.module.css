@@ -1,21 +1,17 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  background: var(--primary-light);
-  color: var(--primary-h);
+  gap: 4px;
+  background: var(--label-bg, var(--primary-light));
+  color: var(--label-text, var(--primary-h));
+  border: 1px solid var(--label-border, transparent);
   border-radius: 999px;
-  padding: 0.25rem 0.5rem 0.25rem 0.7rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--label-color);
-  flex-shrink: 0;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 .remove {
