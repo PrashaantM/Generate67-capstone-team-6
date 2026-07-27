@@ -12,10 +12,8 @@ import {
 import styles from './QuestionBankShareModal.module.css'
 
 const PERMISSION_OPTIONS = [
-  { value: 'view', label: 'View only', description: 'can view questions' },
-  { value: 'copy', label: 'Copy', description: 'can duplicate into their own course' },
-  { value: 'edit', label: 'Edit', description: 'can also edit this bank’s questions' },
-  { value: 'manage', label: 'Manage', description: 'can also manage who this bank is shared with' },
+  { value: 'copy', label: 'View-only', description: 'can duplicate into their own course' },
+  { value: 'manage', label: 'Edit', description: 'can also manage who this bank is shared with' },
 ]
 
 const PERMISSION_LABELS = Object.fromEntries(PERMISSION_OPTIONS.map((o) => [o.value, o.label]))
@@ -29,7 +27,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
-  const [permission, setPermission] = useState('view')
+  const [permission, setPermission] = useState('copy')
   const [adding, setAdding] = useState(false)
   const [busyUserId, setBusyUserId] = useState(null)
 
@@ -60,7 +58,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
     try {
       await addBankShare(bankId, email.trim(), permission)
       setEmail('')
-      setPermission('view')
+      setPermission('copy')
       await loadShares()
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Failed to share this question bank.'))
@@ -117,7 +115,11 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
           />
         </FormField>
         <FormField label="Permission">
-          <select value={permission} onChange={(event) => setPermission(event.target.value)}>
+          <select
+            value={permission}
+            onChange={(event) => setPermission(event.target.value)}
+            disabled={!email.trim()}
+          >
             {PERMISSION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label} — {option.description}

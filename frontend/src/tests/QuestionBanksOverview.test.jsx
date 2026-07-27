@@ -718,9 +718,8 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
 
     expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
-    expect(screen.getByText('View only')).toBeInTheDocument()
     expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
-    expect(screen.getByText('Copy')).toBeInTheDocument()
+    expect(screen.getByText('View-only')).toBeInTheDocument()
     expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
   })
 
