@@ -23,10 +23,10 @@ def _to_float(value) -> float:
 
 
 def _validate_item_values(
-    correctness_values: list[bool],
+    item_score_values: list[float],
     total_scores: list[float],
 ) -> None:
-    if len(correctness_values) != len(total_scores):
+    if len(item_score_values) != len(total_scores):
         raise ValueError(
             "Correctness values and total scores must have the same length."
         )
@@ -100,82 +100,67 @@ def summarize_percentages(percentages: list[float]) -> dict:
 
 
 def calculate_question_difficulty(
-    correctness_values: list[bool],
+    item_score_values: list[float],
 ) -> float:
-    if not correctness_values:
+    if not item_score_values:
         return 0.0
 
-    correct_count = sum(1 for value in correctness_values if value)
-    return round(correct_count / len(correctness_values), 4)
+    return round(
+        sum(item_score_values) / len(item_score_values),
+        4,
+    )
 
 
 def calculate_point_biserial(
-    correctness_values: list[bool],
+    item_score_values: list[float],
     total_scores: list[float],
 ) -> float:
-    _validate_item_values(correctness_values, total_scores)
+    _validate_item_values(item_score_values, total_scores)
 
-    if len(correctness_values) < 2:
+    if len(item_score_values) < 2:
         return 0.0
 
-    correct_scores = [
-        float(score)
-        for is_correct, score in zip(
-            correctness_values,
+    item_score_deviation = pstdev(item_score_values)
+    total_score_deviation = pstdev(total_scores)
+
+    if item_score_deviation == 0 or total_score_deviation == 0:
+        return 0.0
+
+    item_score_mean = sum(item_score_values) / len(item_score_values)
+    total_score_mean = sum(total_scores) / len(total_scores)
+
+    covariance = sum(
+        (item_score - item_score_mean)
+        * (total_score - total_score_mean)
+        for item_score, total_score in zip(
+            item_score_values,
             total_scores,
             strict=True,
         )
-        if is_correct
-    ]
-    incorrect_scores = [
-        float(score)
-        for is_correct, score in zip(
-            correctness_values,
-            total_scores,
-            strict=True,
-        )
-        if not is_correct
-    ]
+    ) / len(item_score_values)
 
-    # both groups are needed for a meaningful correlation
-    if not correct_scores or not incorrect_scores:
-        return 0.0
-
-    score_deviation = pstdev(total_scores)
-    if score_deviation == 0:
-        return 0.0
-
-    correct_mean = sum(correct_scores) / len(correct_scores)
-    incorrect_mean = sum(incorrect_scores) / len(incorrect_scores)
-
-    correct_proportion = len(correct_scores) / len(total_scores)
-    incorrect_proportion = len(incorrect_scores) / len(total_scores)
-
-    correlation = (
-        (correct_mean - incorrect_mean)
-        / score_deviation
-        * sqrt(correct_proportion * incorrect_proportion)
+    correlation = covariance / (
+        item_score_deviation * total_score_deviation
     )
 
-    # rounding can move the result slightly outside the valid range
     correlation = max(-1.0, min(1.0, correlation))
     return round(correlation, 4)
 
 
 def calculate_discrimination_index(
-    correctness_values: list[bool],
+    item_score_values: list[float],
     total_scores: list[float],
 ) -> float:
-    _validate_item_values(correctness_values, total_scores)
+    _validate_item_values(item_score_values, total_scores)
 
-    if len(correctness_values) < 2:
+    if len(item_score_values) < 2:
         return 0.0
 
     if max(total_scores) == min(total_scores):
         return 0.0
 
     ranked_results = sorted(
-        zip(total_scores, correctness_values, strict=True),
+        zip(total_scores, item_score_values, strict=True),
         key=lambda result: result[0],
     )
 
@@ -185,32 +170,32 @@ def calculate_discrimination_index(
     lower_group = ranked_results[:group_size]
     upper_group = ranked_results[-group_size:]
 
-    lower_correct_rate = (
-        sum(1 for _, is_correct in lower_group if is_correct)
+    lower_average_score = (
+        sum(item_score for _, item_score in lower_group)
         / group_size
     )
-    upper_correct_rate = (
-        sum(1 for _, is_correct in upper_group if is_correct)
+    upper_average_score = (
+        sum(item_score for _, item_score in upper_group)
         / group_size
     )
 
-    return round(upper_correct_rate - lower_correct_rate, 4)
+    return round(upper_average_score - lower_average_score, 4)
 
 
 def build_item_statistics(
-    correctness_values: list[bool],
+    item_score_values: list[float],
     total_scores: list[float],
 ) -> dict:
-    _validate_item_values(correctness_values, total_scores)
+    _validate_item_values(item_score_values, total_scores)
 
     return {
-        "difficulty": calculate_question_difficulty(correctness_values),
+        "difficulty": calculate_question_difficulty(item_score_values),
         "point_biserial": calculate_point_biserial(
-            correctness_values,
+            item_score_values,
             total_scores,
         ),
         "discrimination_index": calculate_discrimination_index(
-            correctness_values,
+            item_score_values,
             total_scores,
         ),
     }

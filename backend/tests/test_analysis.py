@@ -57,14 +57,21 @@ def make_analysis_row(
     question_number: int = 1,
     response_count: int,
     correct_count: int,
+    question_marks: float = 1.0,
+    marks_awarded: float | None = None,
 ):
+    if marks_awarded is None:
+        marks_awarded = correct_count * question_marks
+
     return {
         "variant_id": variant_id,
         "variant_label": variant_label,
         "exam_question_id": exam_question_id,
         "original_question_number": question_number,
+        "question_marks": question_marks,
         "response_count": response_count,
         "correct_count": correct_count,
+        "marks_awarded": marks_awarded,
     }
 
 
@@ -539,26 +546,34 @@ def test_summary_calculates_class_statistics(client):
         {
             "exam_question_id": 10,
             "question_number": 1,
+            "question_marks": 1.0,
             "percentage": 40.0,
             "is_correct": False,
+            "marks_awarded": 0.0,
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
+            "question_marks": 1.0,
             "percentage": 60.0,
             "is_correct": False,
+            "marks_awarded": 0.0,
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
+            "question_marks": 1.0,
             "percentage": 80.0,
             "is_correct": True,
+            "marks_awarded": 1.0,
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
+            "question_marks": 1.0,
             "percentage": 100.0,
             "is_correct": True,
+            "marks_awarded": 1.0,
         },
     ]
 
@@ -684,14 +699,18 @@ def test_summary_filters_results_by_variant(client):
         {
             "exam_question_id": 10,
             "question_number": 1,
+            "question_marks": 1.0,
             "percentage": 80.0,
             "is_correct": True,
+            "marks_awarded": 1.0,
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
+            "question_marks": 1.0,
             "percentage": 100.0,
             "is_correct": True,
+            "marks_awarded": 1.0,
         },
     ]
 
@@ -761,6 +780,71 @@ def test_summary_queries_all_processed_uploads(client):
         assert "ru.status = 'processed'" in query
         assert "ORDER BY latest_ru.upload_id DESC" not in query
         assert "LIMIT 1" not in query
+
+
+def test_summary_item_statistics_account_for_partial_credit(client):
+    score_rows = [
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+    ]
+
+    question_rows = [
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 2.0,
+            "percentage": 50.0,
+            "is_correct": False,
+            "marks_awarded": 1.0,
+        },
+        {
+            "exam_question_id": 10,
+            "question_number": 1,
+            "question_marks": 2.0,
+            "percentage": 50.0,
+            "is_correct": False,
+            "marks_awarded": 1.0,
+        },
+    ]
+
+    variant_rows = [
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+        {
+            "variant_id": 1,
+            "variant_label": "1",
+            "percentage": 50.0,
+        },
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=score_rows,
+        question_rows=question_rows,
+        variant_rows=variant_rows,
+        version_rows=make_version_rows()[:1],
+    )
+
+    assert response.status_code == 200
+
+    question = response.json()["questions"][0]
+
+    assert question["response_count"] == 2
+    assert question["correct_count"] == 0
+    assert question["difficulty"] == 0.5
+    assert question["point_biserial"] == 0.0
+    assert question["discrimination_index"] == 0.0
 
 
 def test_similarity_queries_all_processed_uploads(client):

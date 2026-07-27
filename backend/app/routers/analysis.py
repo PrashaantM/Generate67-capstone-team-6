@@ -105,9 +105,9 @@ async def get_exam_similarity(
     Instructor must be able to analyze generated exam statistics
     for similarity in answers per question.
 
-    This compares correctness rates for the same original exam question
-    across variants. It uses exam_question_id so shuffled question numbers
-    and shuffled answer labels do not break the comparison.
+    This compares average awarded-mark rates for the same original exam
+    question across variants. It uses exam_question_id so shuffled question
+    numbers and shuffled answer labels do not break the comparison.
     """
 
     user_id = int(current_user["sub"])
@@ -121,8 +121,10 @@ async def get_exam_similarity(
             ev.variant_label,
             eq.exam_question_id,
             eq.question_number AS original_question_number,
+            eq.marks AS question_marks,
             COUNT(sqr.student_question_response_id) AS response_count,
-            COUNT(*) FILTER (WHERE sqr.is_correct = TRUE) AS correct_count
+            COUNT(*) FILTER (WHERE sqr.is_correct = TRUE) AS correct_count,
+            COALESCE(SUM(sqr.marks_awarded), 0) AS marks_awarded
         FROM exam_variant ev
         JOIN variant_question vq
             ON vq.variant_id = ev.variant_id
@@ -143,7 +145,8 @@ async def get_exam_similarity(
             ev.variant_id,
             ev.variant_label,
             eq.exam_question_id,
-            eq.question_number
+            eq.question_number,
+            eq.marks
         ORDER BY
             eq.question_number,
             ev.variant_label
@@ -159,10 +162,15 @@ async def get_exam_similarity(
     for row in rows:
         response_count = int(row["response_count"])
         correct_count = int(row["correct_count"])
+        question_marks = float(row["question_marks"])
+        marks_awarded = float(row["marks_awarded"])
 
         correct_rate = 0.0
-        if response_count > 0:
-            correct_rate = round(correct_count / response_count, 4)
+        if response_count > 0 and question_marks > 0:
+            correct_rate = round(
+                marks_awarded / (response_count * question_marks),
+                4,
+            )
 
         variant_ids.add(row["variant_id"])
 
@@ -284,8 +292,10 @@ async def get_exam_summary(
         SELECT
             eq.exam_question_id,
             eq.question_number,
+            eq.marks AS question_marks,
             ser.percentage,
-            sqr.is_correct
+            sqr.is_correct,
+            sqr.marks_awarded
         FROM student_question_response sqr
         JOIN student_exam_result ser
             ON ser.student_exam_result_id =
@@ -314,6 +324,7 @@ async def get_exam_summary(
     question_results = defaultdict(
         lambda: {
             "question_number": 0,
+            "item_score_values": [],
             "correctness_values": [],
             "total_scores": [],
         }
@@ -323,10 +334,18 @@ async def get_exam_summary(
         if row["percentage"] is None:
             continue
 
+        question_marks = float(row["question_marks"])
+        marks_awarded = float(row["marks_awarded"])
+
+        item_score = 0.0
+        if question_marks > 0:
+            item_score = marks_awarded / question_marks
+
         question_result = question_results[
             row["exam_question_id"]
         ]
         question_result["question_number"] = row["question_number"]
+        question_result["item_score_values"].append(item_score)
         question_result["correctness_values"].append(
             bool(row["is_correct"])
         )
@@ -337,14 +356,15 @@ async def get_exam_summary(
     questions = []
 
     for exam_question_id, result in question_results.items():
+        item_score_values = result["item_score_values"]
         correctness_values = result["correctness_values"]
         total_scores = result["total_scores"]
         item_statistics = build_item_statistics(
-            correctness_values,
+            item_score_values,
             total_scores,
         )
 
-        response_count = len(correctness_values)
+        response_count = len(item_score_values)
         correct_count = sum(
             1 for is_correct in correctness_values if is_correct
         )

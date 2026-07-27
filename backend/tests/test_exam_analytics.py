@@ -228,4 +228,37 @@ def test_build_item_statistics():
         "point_biserial": pytest.approx(0.9701),
         "discrimination_index": 1.0,
     }
+
+
+def test_build_item_statistics_accounts_for_partial_credit():
+    statistics = build_item_statistics(
+        [0.5, 0.5, 0.5],
+        [40.0, 60.0, 80.0],
+    )
+
+    assert statistics == {
+        "difficulty": 0.5,
+        "point_biserial": 0.0,
+        "discrimination_index": 0.0,
+    }
+
+
+def test_partial_credit_item_correlation():
+    item_score_values = [0.0, 0.5, 0.5, 1.0]
+    total_scores = [40.0, 60.0, 70.0, 90.0]
+
+    assert calculate_point_biserial(
+        item_score_values,
+        total_scores,
+    ) == pytest.approx(0.9806)
+
+
+def test_partial_credit_discrimination_index():
+    item_score_values = [0.0, 0.5, 0.5, 1.0]
+    total_scores = [40.0, 60.0, 70.0, 90.0]
+
+    assert calculate_discrimination_index(
+        item_score_values,
+        total_scores,
+    ) == 0.5
     
