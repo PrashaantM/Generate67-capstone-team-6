@@ -14,11 +14,13 @@ import {
 import { fetchRoster, removeRosterStudent, updateRosterStudent } from '../api/roster'
 import { fetchOfferingBanks, updateBankStatus } from '../api/question_bank'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
+import { getOfferingReportAvailability } from '../api/reports'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import EmptyState from '../components/common/EmptyState'
 import PlusIconButton from '../components/common/PlusIconButton'
+import ReportIconButton from '../components/common/ReportIconButton'
 import FormField from '../components/common/FormField'
 import PopoverCard from '../components/common/PopoverCard'
 import EditableText from '../components/common/EditableText'
@@ -69,6 +71,10 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+
+  const [reportAvailability, setReportAvailability] = useState(null)
+  const [reportsLoading, setReportsLoading] = useState(false)
+  const [reportsError, setReportsError] = useState('')
 
   const [members, setMembers] = useState([])
   const [membersLoading, setMembersLoading] = useState(false)
@@ -338,6 +344,63 @@ export default function CourseDetail() {
     )
   }, [exams, selectedOffering])
 
+  useEffect(() => {
+    let active = true
+
+    if (!selectedOffering) {
+      setReportAvailability(null)
+      setReportsError('')
+      setReportsLoading(false)
+      return () => {
+        active = false
+      }
+    }
+
+    setReportsLoading(true)
+    setReportsError('')
+
+    getOfferingReportAvailability(selectedOffering.offering_id)
+      .then((data) => {
+        if (active) setReportAvailability(data)
+      })
+      .catch((err) => {
+        if (!active) return
+        setReportAvailability(null)
+        setReportsError(
+          getBackendErrorMessage(
+            err,
+            'Unable to check whether student reports are available.'
+          )
+        )
+      })
+      .finally(() => {
+        if (active) setReportsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedOffering])
+
+  const reportReadyExams = reportAvailability?.exams ?? []
+  const hasStudentReports = reportReadyExams.length > 0
+  const reportableStudentIds = useMemo(
+    () =>
+      new Set(
+        (reportAvailability?.student_results ?? []).map((item) =>
+          String(item.student_id)
+        )
+      ),
+    [reportAvailability]
+  )
+
+  function openStudentReports(studentId = null) {
+    if (!selectedOffering) return
+    const basePath = `/offerings/${selectedOffering.offering_id}/reports`
+    const studentPath = studentId ? `/students/${studentId}` : ''
+    navigate(`${basePath}${studentPath}?courseId=${courseId}`)
+  }
+
   function handleSelectOffering(offeringId) {
     setRosterLoading(true)
     setSelectedOfferingId(offeringId)
@@ -536,6 +599,13 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Student Roster</h2>
                 <div className={styles.panelHeaderActions}>
+                  {hasStudentReports && (
+                    <ReportIconButton
+                      label="View student reports"
+                      onClick={() => openStudentReports()}
+                      disabled={reportsLoading}
+                    />
+                  )}
                   {canMutateOffering && (
                     <PlusIconButton
                       label="Add/import students"
@@ -548,6 +618,12 @@ export default function CourseDetail() {
               {rosterError && (
                 <p className={styles.error} role="alert">
                   {rosterError}
+                </p>
+              )}
+
+              {reportsError && (
+                <p className={styles.error} role="alert">
+                  {reportsError}
                 </p>
               )}
 
@@ -572,17 +648,29 @@ export default function CourseDetail() {
                         </div>
                         <div className={styles.rosterSub}>{student.student_number}</div>
                       </button>
-                      {canMutateOffering && (
-                        <button
-                          type="button"
-                          className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
-                          onClick={() => handleRemoveStudent(student.student_id)}
-                          disabled={removingStudentId === student.student_id}
-                          aria-label={`Remove ${student.first_name} ${student.last_name}`}
-                        >
-                          {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
-                        </button>
-                      )}
+                      <div className={styles.rowActionGroup}>
+                        {reportableStudentIds.has(String(student.student_id)) && (
+                          <button
+                            type="button"
+                            className={styles.rowActionBtn}
+                            onClick={() => openStudentReports(student.student_id)}
+                            aria-label={`View report for ${student.first_name} ${student.last_name}`}
+                          >
+                            View report
+                          </button>
+                        )}
+                        {canMutateOffering && (
+                          <button
+                            type="button"
+                            className={`${styles.rowActionBtn} ${styles.rowActionBtnDanger}`}
+                            onClick={() => handleRemoveStudent(student.student_id)}
+                            disabled={removingStudentId === student.student_id}
+                            aria-label={`Remove ${student.first_name} ${student.last_name}`}
+                          >
+                            {removingStudentId === student.student_id ? 'Removing…' : 'Remove'}
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
