@@ -17,6 +17,7 @@ import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
@@ -73,6 +74,10 @@ export default function QuestionBankDetailPage () {
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
   const highlightQuestionId = searchParams.get('question')
+  // The global Question Banks overview links here with ?courseId=, while the
+  // course-scoped bank list doesn't -- use that to send the "Question Banks"
+  // breadcrumb back to wherever the user actually came from.
+  const cameFromOverview = searchParams.has('courseId')
   const [bank, setBank] = useState(null)
   const [offering, setOffering] = useState(null)
   const [questions, setQuestions] = useState([])
@@ -87,9 +92,12 @@ export default function QuestionBankDetailPage () {
   const [csvPreview, setCsvPreview] = useState(null)
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
+  const [statusFilter, setStatusFilter] = useState('active')
+  const [exportModalOpen, setExportModalOpen] = useState(false)
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
+  const bankArchived = bank?.status === 'archived'
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -126,14 +134,14 @@ export default function QuestionBankDetailPage () {
     setError('')
 
     try {
-      const response = await fetchQuestions(bankId)
+      const response = await fetchQuestions(bankId, statusFilter)
       setQuestions(response.data)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
       setLoading(false)
     }
-  }, [bankId, validBankId])
+  }, [bankId, validBankId, statusFilter])
 
   useEffect(() => {
     loadQuestions()
@@ -218,6 +226,20 @@ export default function QuestionBankDetailPage () {
     try {
       await archiveQuestion(bankId, question.question_id)
       setSuccess('Question archived successfully.')
+      await loadQuestions()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  async function handleUnarchive (question) {
+    setError('')
+    setSuccess('')
+    setImportErrors([])
+
+    try {
+      await updateQuestion(bankId, question.question_id, { status: 'active' })
+      setSuccess('Question activated successfully.')
       await loadQuestions()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -329,29 +351,37 @@ export default function QuestionBankDetailPage () {
       <div className={styles.header}>
         <div>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            <NavLink to="/courses" className={styles.breadcrumbLink}>
-              Courses
-            </NavLink>
-            {bank && offering && (
+            {cameFromOverview ? (
+              <NavLink to="/question-banks" className={styles.breadcrumbLink}>
+                Question Banks
+              </NavLink>
+            ) : (
               <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
-                  className={styles.breadcrumbLink}
-                >
-                  {offering.term} {offering.year} · Section {offering.section}
+                <NavLink to="/courses" className={styles.breadcrumbLink}>
+                  Courses
                 </NavLink>
-              </>
-            )}
-            {bank && (
-              <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
-                  className={styles.breadcrumbLink}
-                >
-                  Question Banks
-                </NavLink>
+                {bank && offering && (
+                  <>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      {offering.term} {offering.year} · Section {offering.section}
+                    </NavLink>
+                  </>
+                )}
+                {bank && (
+                  <>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      Question Banks
+                    </NavLink>
+                  </>
+                )}
               </>
             )}
             <span className={styles.breadcrumbSeparator}>{'>'}</span>
@@ -362,28 +392,83 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={openImportPanel}
-              disabled={!validBankId || saving}
+            <span
+              className={styles.tooltipWrap}
+              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
             >
-              Import CSV File
-            </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={openImportPanel}
+                disabled={!validBankId || saving || bankArchived}
+              >
+                Import CSV File
+              </button>
+            </span>
             <span className={styles.importHint}>
               Supports CSV
             </span>
+            <span
+              className={styles.tooltipWrap}
+              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+            >
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={openCreateForm}
+                disabled={!validBankId || saving || bankArchived}
+              >
+                New Question
+              </button>
+            </span>
             <button
               type="button"
-              className={styles.primary}
-              onClick={openCreateForm}
-              disabled={!validBankId || saving}
+              className={styles.secondary}
+              onClick={() => setExportModalOpen(true)}
+              disabled={!validBankId}
             >
-              New Question
+              Export
             </button>
           </div>
         )}
       </div>
+
+      <QuestionBankExportModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        bankIds={[bankId]}
+      />
+
+      {!formOpen && (
+        <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'active'}
+            className={
+              statusFilter === 'active'
+                ? `${styles.statusTab} ${styles.statusTabActive}`
+                : styles.statusTab
+            }
+            onClick={() => setStatusFilter('active')}
+          >
+            Active
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'archived'}
+            className={
+              statusFilter === 'archived'
+                ? `${styles.statusTab} ${styles.statusTabActive}`
+                : styles.statusTab
+            }
+            onClick={() => setStatusFilter('archived')}
+          >
+            Archived
+          </button>
+        </div>
+      )}
 
       {success && (
         <p className={styles.success} role="status">
@@ -476,8 +561,17 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
-          <h2>No questions yet</h2>
-          <p>Create a question or import questions from a CSV file.</p>
+          {statusFilter === 'archived' ? (
+            <>
+              <h2>No archived questions</h2>
+              <p>Questions you archive will show up here.</p>
+            </>
+          ) : (
+            <>
+              <h2>No questions yet</h2>
+              <p>Create a question or import questions from a CSV file.</p>
+            </>
+          )}
         </div>
       )}
 
@@ -495,7 +589,13 @@ export default function QuestionBankDetailPage () {
             >
               <div className={styles.questionHeader}>
                 <div>
-                  <span className={styles.status}>
+                  <span
+                    className={
+                      question.status === 'archived'
+                        ? `${styles.status} ${styles.statusArchived}`
+                        : styles.status
+                    }
+                  >
                     {question.status}
                   </span>
                   {question.difficulty && (
@@ -510,22 +610,52 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openEditForm(question)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    onClick={() => handleArchive(question)}
-                  >
-                    Archive
-                  </button>
-                </div>
+                {question.status === 'archived' ? (
+                  <div className={styles.actions}>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => handleUnarchive(question)}
+                        disabled={bankArchived}
+                      >
+                        Activate
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <div className={styles.actions}>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => openEditForm(question)}
+                        disabled={bankArchived}
+                      >
+                        Edit
+                      </button>
+                    </span>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={styles.danger}
+                        onClick={() => handleArchive(question)}
+                        disabled={bankArchived}
+                      >
+                        Archive
+                      </button>
+                    </span>
+                  </div>
+                )}
               </div>
 
               <h2 className={styles.questionText}>

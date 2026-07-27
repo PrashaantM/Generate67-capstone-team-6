@@ -28,6 +28,7 @@ vi.mock('../api/client', () => ({
   addQuestionTag: vi.fn(),
   removeQuestionTag: vi.fn(),
   fetchQuestionTagHistory: vi.fn(),
+  downloadQuestionBankExport: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -166,6 +167,17 @@ describe('QuestionBankDetailPage', () => {
     )
   })
 
+  it('roots the breadcrumb at Question Banks (not Courses) when arriving with ?courseId=', async () => {
+    renderPage('/banks/7?courseId=3')
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/question-banks'
+    )
+    expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+  })
+
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
@@ -188,7 +200,7 @@ describe('QuestionBankDetailPage', () => {
       await screen.findByText('Existing question')
     ).toBeInTheDocument()
 
-    expect(fetchQuestions).toHaveBeenCalledWith('7')
+    expect(fetchQuestions).toHaveBeenCalledWith('7', 'active')
     expect(screen.getByText('Q1')).toBeInTheDocument()
     expect(screen.getByText('Four (correct)')).toBeInTheDocument()
   })
@@ -313,6 +325,34 @@ describe('QuestionBankDetailPage', () => {
     expect(fetchQuestions).toHaveBeenCalledTimes(1)
   })
 
+  it('disables all question actions when the question bank itself is archived', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived' },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'New Question' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
+  })
+
+  it('disables the Activate button for an archived question when the bank is also archived', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, status: 'archived' }],
+    })
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived' },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('button', { name: 'Activate' })).toBeDisabled()
+  })
+
   it('displays backend validation errors from save requests', async () => {
     createQuestion.mockRejectedValueOnce({
       response: {
@@ -370,6 +410,17 @@ describe('QuestionBankDetailPage', () => {
 
     expect(headerButtons[0]).toBe(importButton)
     expect(headerButtons[1]).toBe(createButton)
+  })
+
+  it('opens the export modal from the Export button', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+
+    expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
   })
 
   function selectQuestionFile(content, filename = 'questions.csv') {

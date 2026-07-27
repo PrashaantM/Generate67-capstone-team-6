@@ -1,6 +1,6 @@
 import React from "react"
 import { useState, createContext, useContext, useEffect, useMemo } from 'react'
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
 
@@ -69,6 +69,23 @@ function getDefaultTitle(pathname) {
 }
 
 const TOP_LEVEL_PATHS = new Set([...INSTRUCTOR_LINKS, ...ADMIN_LINKS].map((l) => l.to))
+
+// Course-scoped bank pages (/courses/:id/banks) and bank detail pages
+// (/banks/:id) belong to Question Banks even though their URL doesn't start
+// with /question-banks, so the top nav item needs its own active check
+// instead of NavLink's default prefix match.
+function isNavItemActive(pathname, to) {
+  const isCourseBanksPage = pathname.startsWith('/courses/') && pathname.endsWith('/banks')
+
+  if (to === '/question-banks') {
+    return pathname === to || isCourseBanksPage || pathname.startsWith('/banks/')
+  }
+  if (to === '/courses') {
+    // /courses/:id/banks belongs to Question Banks, not Courses.
+    return (pathname === to || pathname.startsWith(`${to}/`)) && !isCourseBanksPage
+  }
+  return pathname === to || pathname.startsWith(`${to}/`)
+}
 
 // Generic back/breadcrumb trail for any nested route whose own page hasn't
 // opted into useSetPageMeta yet (e.g. real course/exam titles). Pages can
@@ -215,18 +232,20 @@ export default function Layout() {
         </div>
 
         <nav aria-label="Primary" className={styles.topNav}>
-          {navLinks.map(({ label, to, icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `${styles.navItem}${isActive ? ' ' + styles.active : ''}`
-              }
-            >
-              <NavIcon path={icon} />
-              {label}
-            </NavLink>
-          ))}
+          {navLinks.map(({ label, to, icon }) => {
+            const active = isNavItemActive(location.pathname, to)
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-current={active ? 'page' : undefined}
+                className={`${styles.navItem}${active ? ' ' + styles.active : ''}`}
+              >
+                <NavIcon path={icon} />
+                {label}
+              </Link>
+            )
+          })}
         </nav>
 
         <div className={styles.topbarRight}>

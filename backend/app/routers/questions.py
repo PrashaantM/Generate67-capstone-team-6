@@ -12,7 +12,7 @@ Future compatibility:
   label text.
 """
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -330,13 +330,22 @@ async def _persist_question(
 async def list_questions(
     bank_id: int,
     tag: str | None = None,
+    status_filter: str | None = Query(default="active", alias="status"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List non-archived questions in an instructor-owned question bank.
+    """List questions in an instructor-owned question bank.
 
-    Optionally filter to questions carrying a specific tag.
+    `status` selects which questions are returned: "active" (default,
+    excludes archived), "archived", or "all". Optionally filter to
+    questions carrying a specific tag.
     """
+
+    if status_filter not in ("active", "archived", "all"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="status must be one of 'active', 'archived', 'all'",
+        )
 
     instructor_id = int(current_user["sub"])
 
@@ -372,7 +381,11 @@ async def list_questions(
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
         WHERE qbq.bank_id = $1
-          AND q.status != 'archived'
+          AND (
+              $3::text = 'all'
+              OR ($3::text = 'active' AND q.status != 'archived')
+              OR ($3::text = 'archived' AND q.status = 'archived')
+          )
           AND (
               $2::text IS NULL
               OR EXISTS (
@@ -384,6 +397,7 @@ async def list_questions(
         """,
         bank_id,
         normalized_tag,
+        status_filter,
     )
 
     questions = []
@@ -543,7 +557,13 @@ async def update_question(
             require_mutable=True,
         )
 
-        if question_row["status"] == "archived":
+        is_unarchive = (
+            question_row["status"] == "archived"
+            and updates == {"status": "active"}
+            and not replace_options
+        )
+
+        if question_row["status"] == "archived" and not is_unarchive:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Archived questions cannot be modified",
@@ -639,6 +659,17 @@ async def update_question(
         updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
     ):
         await _recalculate_bank_stats(db, bank_id)
+
+    if is_unarchive:
+        await write_audit_log(
+            db,
+            action="question.unarchive",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question",
+            target_id=question_id,
+            target_label=f"bank:{bank_id}",
+        )
 
     tags = await _get_question_tags(db, question_id)
 

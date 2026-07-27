@@ -78,6 +78,49 @@
   transition: background-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
 }
 
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.tooltipWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.tooltipWrap::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  width: max-content;
+  max-width: 240px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 60ms ease;
+  z-index: 30;
+}
+
+.tooltipWrap:hover::after,
+.tooltipWrap:focus-within::after {
+  opacity: 1;
+  visibility: visible;
+}
+
 .primary {
   border: 1px solid var(--primary);
   background: var(--primary);
@@ -93,11 +136,6 @@
 .primary:active {
   transform: translateY(1px);
   box-shadow: none;
-}
-
-.primary:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .secondary {
@@ -214,6 +252,37 @@
 }
 
 .status {
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
+.statusArchived {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.statusTabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.statusTab {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.statusTab:hover {
+  background: var(--surface-hover);
+}
+
+.statusTabActive {
+  border-color: var(--primary);
   background: var(--primary-light);
   color: var(--primary-h);
 }
