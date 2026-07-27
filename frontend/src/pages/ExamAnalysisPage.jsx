@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import {
   getExamSimilarity,
@@ -16,6 +16,8 @@ import {
 } from "../components/analysis/AnalysisCharts";
 import { useSetPageMeta } from "../components/Layout";
 import styles from "./ExamAnalysisPage.module.css";
+import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
 
 const ANALYSIS_SECTIONS = [
   {
@@ -44,6 +46,23 @@ const ANALYSIS_SECTIONS = [
     description: "Cross-variant consistency",
   },
 ];
+
+function waitForRender() {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(resolve);
+    });
+  });
+}
+
+function getSafeFilename(value) {
+  return String(value || "exam")
+    .trim()
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+}
+
 
 function formatPercent(value) {
   const numericValue = Number(value);
@@ -180,10 +199,6 @@ function getPointBiserialClass(value) {
   return styles.statusWarning;
 }
 
-function getVariantOptionLabel(variant) {
-  return formatVariantDisplayLabel(variant);
-}
-
 function DashboardCard({
   title,
   subtitle,
@@ -216,13 +231,34 @@ export default function ExamAnalysisPage() {
   const [similarity, setSimilarity] = useState(null);
   const [summary, setSummary] = useState(null);
   const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [variantOptions, setVariantOptions] = useState([]);
   const [activeSection, setActiveSection] = useState("overview");
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isFiltering, setIsFiltering] = useState(false);
+
   const [errorMessage, setErrorMessage] = useState("");
+  const [filterErrorMessage, setFilterErrorMessage] = useState("");
+
   const [refreshToken, setRefreshToken] = useState(0);
+  const analysisContentRef = useRef(null);
+
+  const [isExporting, setIsExporting] = useState(false);
+  const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
+  const [pdfBlob, setPdfBlob] = useState(null);
+  const [exportErrorMessage, setExportErrorMessage] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
+
+  useEffect(() => {
+    return () => {
+      if (pdfPreviewUrl) {
+        URL.revokeObjectURL(pdfPreviewUrl);
+      }
+    };
+  }, [pdfPreviewUrl]);
 
   useEffect(() => {
     let ignore = false;
@@ -236,17 +272,15 @@ export default function ExamAnalysisPage() {
         }
 
         setErrorMessage("");
+        setFilterErrorMessage("");
 
         const numericExamId = Number(examId);
-        const variantId = selectedVariantId
-          ? Number(selectedVariantId)
-          : null;
 
         const [examData, similarityData, summaryData] =
           await Promise.all([
             fetchExam(examId),
             getExamSimilarity(numericExamId),
-            getExamSummary(numericExamId, variantId),
+            getExamSummary(numericExamId),
           ]);
 
         if (ignore) {
@@ -256,6 +290,8 @@ export default function ExamAnalysisPage() {
         setExam(examData);
         setSimilarity(similarityData);
         setSummary(summaryData);
+        setVariantOptions(summaryData.variants ?? []);
+        setSelectedVariantId("");
       } catch (error) {
         if (!ignore) {
           setErrorMessage(
@@ -278,7 +314,7 @@ export default function ExamAnalysisPage() {
     return () => {
       ignore = true;
     };
-  }, [examId, selectedVariantId, refreshToken]);
+  }, [examId, refreshToken]);
 
   const variants = summary?.variants ?? [];
   const similarityQuestions = similarity?.questions ?? [];
@@ -295,6 +331,196 @@ export default function ExamAnalysisPage() {
 
   function handleRetry() {
     setRefreshToken((currentToken) => currentToken + 1);
+  }
+
+  async function refreshAnalysis() {
+    const numericExamId = Number(examId);
+
+    const [similarityData, summaryData] = await Promise.all([
+      getExamSimilarity(numericExamId),
+      getExamSummary(numericExamId),
+    ]);
+
+    setSimilarity(similarityData);
+    setSummary(summaryData);
+    setVariantOptions(summaryData.variants ?? []);
+    setSelectedVariantId("");
+  }
+
+  async function handleVariantChange(event) {
+    const nextVariantId = event.target.value;
+
+    setSelectedVariantId(nextVariantId);
+    setFilterErrorMessage("");
+    setIsFiltering(true);
+
+    try {
+      const summaryData = await getExamSummary(
+        Number(examId),
+        nextVariantId || null
+      );
+
+      setSummary(summaryData);
+    } catch {
+      setFilterErrorMessage(
+        "Unable to update the analysis for the selected variant."
+      );
+    } finally {
+      setIsFiltering(false);
+    }
+  }
+
+  async function handleExport() {
+    if (isExporting || !hasResults) {
+      return;
+    }
+
+    const originalSection = activeSection;
+
+    setIsExporting(true);
+    setExportErrorMessage("");
+
+    try {
+      const pdf = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+        compress: true,
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      const headerHeight = 13;
+      const availableWidth = pageWidth - margin * 2;
+      const availableHeight =
+        pageHeight - margin * 2 - headerHeight;
+
+      for (
+        let index = 0;
+        index < ANALYSIS_SECTIONS.length;
+        index += 1
+      ) {
+        const section = ANALYSIS_SECTIONS[index];
+
+        setActiveSection(section.id);
+        await waitForRender();
+
+        const sectionElement =
+          analysisContentRef.current?.querySelector(
+            `.${styles.sectionPanel}`
+          );
+
+        if (!sectionElement) {
+          throw new Error(
+            `Unable to render the ${section.label} dashboard.`
+          );
+        }
+
+        const canvas = await html2canvas(sectionElement, {
+          scale: 1.5,
+          useCORS: true,
+          backgroundColor: "#f8fafc",
+          logging: false,
+          windowWidth: sectionElement.scrollWidth,
+          windowHeight: sectionElement.scrollHeight,
+        });
+
+        if (index > 0) {
+          pdf.addPage();
+        }
+
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(15);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text(
+          `${examTitle} Analysis - ${section.label}`,
+          margin,
+          margin + 5
+        );
+
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.setTextColor(100, 116, 139);
+        pdf.text(
+          selectedVariantId
+            ? "Filtered by selected exam variant"
+            : "All exam variants",
+          margin,
+          margin + 10
+        );
+
+        const imageData = canvas.toDataURL("image/png", 0.95);
+
+        const imageRatio = Math.min(
+          availableWidth / canvas.width,
+          availableHeight / canvas.height
+        );
+
+        const renderedWidth = canvas.width * imageRatio;
+        const renderedHeight = canvas.height * imageRatio;
+        const imageX =
+          margin + (availableWidth - renderedWidth) / 2;
+        const imageY = margin + headerHeight;
+
+        pdf.addImage(
+          imageData,
+          "PNG",
+          imageX,
+          imageY,
+          renderedWidth,
+          renderedHeight,
+          undefined,
+          "FAST"
+        );
+      }
+
+      setActiveSection(originalSection);
+      await waitForRender();
+
+      const nextPdfBlob = pdf.output("blob");
+      const nextPreviewUrl = URL.createObjectURL(nextPdfBlob);
+
+      if (pdfPreviewUrl) {
+        URL.revokeObjectURL(pdfPreviewUrl);
+      }
+
+      setPdfBlob(nextPdfBlob);
+      setPdfPreviewUrl(nextPreviewUrl);
+      setIsPdfPreviewOpen(true);
+    } catch (error) {
+      setActiveSection(originalSection);
+      setExportErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to create the analysis PDF."
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
+  function handleDownloadPdf() {
+    if (!pdfBlob) {
+      return;
+    }
+
+    const downloadUrl = URL.createObjectURL(pdfBlob);
+    const downloadLink = document.createElement("a");
+
+    downloadLink.href = downloadUrl;
+    downloadLink.download =
+      `${getSafeFilename(examTitle)}-analysis.pdf`;
+
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
+
+    URL.revokeObjectURL(downloadUrl);
+  }
+
+  function handleClosePdfPreview() {
+    setIsPdfPreviewOpen(false);
   }
 
   if (isLoading) {
@@ -345,20 +571,6 @@ export default function ExamAnalysisPage() {
               &gt;
             </span>
 
-            <NavLink
-              to={`/exams/${examId}`}
-              className={styles.breadcrumbLink}
-            >
-              {examTitle}
-            </NavLink>
-
-            <span
-              className={styles.breadcrumbSeparator}
-              aria-hidden="true"
-            >
-              &gt;
-            </span>
-
             <span
               className={styles.breadcrumbCurrent}
               aria-current="page"
@@ -370,12 +582,17 @@ export default function ExamAnalysisPage() {
 
         <div className={styles.headerRow}>
           <div>
-            <span className={styles.eyebrow}>Exam analytics</span>
             <h1>{examTitle} Analysis</h1>
-            <p className={styles.headerDescription}>
-              Review performance, question quality, and consistency.
-            </p>
           </div>
+
+          <button
+            type="button"
+            className={styles.exportButton}
+            onClick={handleExport}
+            disabled={isExporting || !hasResults}
+          >
+            {isExporting ? "Preparing PDF..." : "Export"}
+          </button>
         </div>
       </header>
 
@@ -406,19 +623,19 @@ export default function ExamAnalysisPage() {
               <select
                 id="analysis-variant-filter"
                 value={selectedVariantId}
-                onChange={(event) =>
-                  setSelectedVariantId(event.target.value)
+                onChange={handleVariantChange}
+                disabled={
+                  isFiltering || variantOptions.length === 0
                 }
-                disabled={isRefreshing || variants.length === 0}
               >
                 <option value="">All variants</option>
 
-                {variants.map((variant) => (
+                {variantOptions.map((variant) => (
                   <option
                     key={variant.variant_id}
-                    value={variant.variant_id}
+                    value={String(variant.variant_id)}
                   >
-                    {getVariantOptionLabel(variant)}
+                    {formatVariantDisplayLabel(variant)}
                   </option>
                 ))}
               </select>
@@ -428,13 +645,38 @@ export default function ExamAnalysisPage() {
               className={styles.filterStatus}
               aria-live="polite"
             >
-              {isRefreshing
+              {isFiltering
                 ? "Updating analysis..."
                 : selectedVariantId
                   ? "Selected variant"
                   : "All variants"}
             </p>
           </section>
+
+          {filterErrorMessage && (
+            <div className={styles.error} role="alert">
+              <div>
+                <strong>Filter could not be applied</strong>
+                <p>{filterErrorMessage}</p>
+              </div>
+            </div>
+          )}
+
+          {exportErrorMessage && (
+            <div className={styles.error} role="alert">
+              <div>
+                <strong>PDF could not be created</strong>
+                <p>{exportErrorMessage}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setExportErrorMessage("")}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {!hasResults ? (
             <section className={styles.empty}>
@@ -452,12 +694,13 @@ export default function ExamAnalysisPage() {
             </section>
           ) : (
             <div
+              ref={analysisContentRef}
               className={
-                isRefreshing
+                isRefreshing || isFiltering
                   ? `${styles.analysisContent} ${styles.refreshing}`
                   : styles.analysisContent
               }
-              aria-busy={isRefreshing}
+              aria-busy={isRefreshing || isFiltering}
             >
               <nav
                 className={styles.sectionNavigation}
@@ -485,14 +728,7 @@ export default function ExamAnalysisPage() {
                 <div className={styles.sectionPanel}>
                   <div className={styles.sectionHeading}>
                     <div>
-                      <span className={styles.sectionEyebrow}>
-                        At a glance
-                      </span>
                       <h2>Performance Overview</h2>
-                      <p>
-                        Key results and automatically identified
-                        insights.
-                      </p>
                     </div>
                   </div>
 
@@ -568,7 +804,10 @@ export default function ExamAnalysisPage() {
                     <article
                       className={`${styles.insightCard} ${styles.insightSimilarity}`}
                     >
-                      <div className={styles.insightIcon} aria-hidden="true">
+                      <div
+                        className={styles.insightIcon}
+                        aria-hidden="true"
+                      >
                         ≋
                       </div>
 
@@ -588,7 +827,10 @@ export default function ExamAnalysisPage() {
                     <article
                       className={`${styles.insightCard} ${styles.insightReview}`}
                     >
-                      <div className={styles.insightIcon} aria-hidden="true">
+                      <div
+                        className={styles.insightIcon}
+                        aria-hidden="true"
+                      >
                         !
                       </div>
 
@@ -599,6 +841,7 @@ export default function ExamAnalysisPage() {
                             ? `Q${lowestSimilarityQuestion.question_number}`
                             : "N/A"}
                         </strong>
+
                         <p>
                           {lowestSimilarityQuestion
                             ? `${formatPercent(
@@ -616,13 +859,7 @@ export default function ExamAnalysisPage() {
                 <div className={styles.sectionPanel}>
                   <div className={styles.sectionHeading}>
                     <div>
-                      <span className={styles.sectionEyebrow}>
-                        Class results
-                      </span>
                       <h2>Score Distribution</h2>
-                      <p>
-                        See where student scores are concentrated.
-                      </p>
                     </div>
                   </div>
 
@@ -678,13 +915,7 @@ export default function ExamAnalysisPage() {
                 <div className={styles.sectionPanel}>
                   <div className={styles.sectionHeading}>
                     <div>
-                      <span className={styles.sectionEyebrow}>
-                        Item quality
-                      </span>
                       <h2>Question Analysis</h2>
-                      <p>
-                        Identify questions that may require review.
-                      </p>
                     </div>
                   </div>
 
@@ -742,7 +973,9 @@ export default function ExamAnalysisPage() {
                                 </td>
 
                                 <td>
-                                  <div className={styles.statisticCell}>
+                                  <div
+                                    className={styles.statisticCell}
+                                  >
                                     <strong>
                                       {formatPercent(
                                         question.difficulty
@@ -762,7 +995,9 @@ export default function ExamAnalysisPage() {
                                 </td>
 
                                 <td>
-                                  <div className={styles.statisticCell}>
+                                  <div
+                                    className={styles.statisticCell}
+                                  >
                                     <strong>
                                       {formatStatistic(
                                         question.point_biserial
@@ -782,7 +1017,9 @@ export default function ExamAnalysisPage() {
                                 </td>
 
                                 <td>
-                                  <div className={styles.statisticCell}>
+                                  <div
+                                    className={styles.statisticCell}
+                                  >
                                     <strong>
                                       {formatStatistic(
                                         question.discrimination_index
@@ -817,13 +1054,7 @@ export default function ExamAnalysisPage() {
                 <div className={styles.sectionPanel}>
                   <div className={styles.sectionHeading}>
                     <div>
-                      <span className={styles.sectionEyebrow}>
-                        Version comparison
-                      </span>
                       <h2>Variant Performance</h2>
-                      <p>
-                        Compare results across generated exam variants.
-                      </p>
                     </div>
                   </div>
 
@@ -869,25 +1100,32 @@ export default function ExamAnalysisPage() {
                               <tr key={variant.variant_id}>
                                 <td>
                                   <strong>
-                                    {formatVariantDisplayLabel(variant)}
+                                    {formatVariantDisplayLabel(
+                                      variant
+                                    )}
                                   </strong>
                                 </td>
+
                                 <td>{variant.student_count}</td>
+
                                 <td>
                                   {formatScore(
                                     variant.average_percentage
                                   )}
                                 </td>
+
                                 <td>
                                   {formatScore(
                                     variant.median_percentage
                                   )}
                                 </td>
+
                                 <td>
                                   {formatScore(
                                     variant.standard_deviation
                                   )}
                                 </td>
+
                                 <td>
                                   {formatScore(
                                     variant.min_percentage
@@ -911,14 +1149,7 @@ export default function ExamAnalysisPage() {
                 <div className={styles.sectionPanel}>
                   <div className={styles.sectionHeading}>
                     <div>
-                      <span className={styles.sectionEyebrow}>
-                        Cross-variant consistency
-                      </span>
                       <h2>Question Similarity</h2>
-                      <p>
-                        Find questions that performed differently
-                        between variants.
-                      </p>
                     </div>
                   </div>
 
@@ -989,11 +1220,15 @@ export default function ExamAnalysisPage() {
                                 </td>
 
                                 <td>
-                                  <div className={styles.variantList}>
+                                  <div
+                                    className={styles.variantList}
+                                  >
                                     {(
                                       question.variant_stats ?? []
                                     ).map((variant) => (
-                                      <span key={variant.variant_id}>
+                                      <span
+                                        key={variant.variant_id}
+                                      >
                                         <strong>
                                           {formatVariantDisplayLabel(
                                             variant
@@ -1028,6 +1263,84 @@ export default function ExamAnalysisPage() {
             </div>
           )}
         </>
+      )}
+
+      {isExporting && (
+        <div
+          className={styles.exportOverlay}
+          role="status"
+          aria-live="polite"
+        >
+          <div className={styles.exportProgress}>
+            <span className={styles.spinner} aria-hidden="true" />
+            <strong>Preparing all five dashboards...</strong>
+            <p>This may take a few seconds.</p>
+          </div>
+        </div>
+      )}
+
+      {isPdfPreviewOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              handleClosePdfPreview();
+            }
+          }}
+        >
+          <section
+            className={styles.pdfModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="analysis-pdf-title"
+          >
+            <header className={styles.pdfModalHeader}>
+              <div>
+                <h2 id="analysis-pdf-title">
+                  Analysis PDF Preview
+                </h2>
+                <p>
+                  Review all five dashboards before downloading.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className={styles.modalCloseButton}
+                onClick={handleClosePdfPreview}
+                aria-label="Close PDF preview"
+              >
+                ×
+              </button>
+            </header>
+
+            <div className={styles.pdfPreview}>
+              <iframe
+                src={pdfPreviewUrl}
+                title={`${examTitle} analysis PDF preview`}
+              />
+            </div>
+
+            <footer className={styles.pdfModalActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={handleClosePdfPreview}
+              >
+                Close
+              </button>
+
+              <button
+                type="button"
+                className={styles.downloadButton}
+                onClick={handleDownloadPdf}
+              >
+                Download
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
     </main>
   );

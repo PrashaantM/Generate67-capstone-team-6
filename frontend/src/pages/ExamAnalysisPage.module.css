@@ -1378,3 +1378,207 @@
     transition: none;
   }
 }
+
+.exportButton {
+  flex: 0 0 auto;
+  min-width: 7rem;
+  min-height: 2.75rem;
+  padding: 0.7rem 1.15rem;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  background: #4f46e5;
+  border: 1px solid #4f46e5;
+  border-radius: 0.55rem;
+  cursor: pointer;
+}
+
+.exportButton:hover:not(:disabled) {
+  background: #4338ca;
+  border-color: #4338ca;
+}
+
+.exportButton:disabled {
+  color: #cbd5e1;
+  background: #94a3b8;
+  border-color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.exportButton:focus-visible,
+.modalCloseButton:focus-visible,
+.secondaryButton:focus-visible,
+.downloadButton:focus-visible {
+  outline: 3px solid rgba(79, 70, 229, 0.3);
+  outline-offset: 2px;
+}
+
+.exportOverlay {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+.exportProgress {
+  display: flex;
+  width: min(24rem, 100%);
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem;
+  text-align: center;
+  background: #ffffff;
+  border-radius: 0.9rem;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+}
+
+.exportProgress strong {
+  margin-top: 1rem;
+  color: #0f172a;
+}
+
+.exportProgress p {
+  margin: 0.4rem 0 0;
+  color: #64748b;
+}
+
+.modalBackdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.pdfModal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(1100px, 100%);
+  height: min(90vh, 850px);
+  overflow: hidden;
+  background: #ffffff;
+  border-radius: 0.9rem;
+  box-shadow: 0 28px 80px rgba(15, 23, 42, 0.35);
+}
+
+.pdfModalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pdfModalHeader h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.2rem;
+}
+
+.pdfModalHeader p {
+  margin: 0.3rem 0 0;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.modalCloseButton {
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  color: #475569;
+  font-size: 1.6rem;
+  line-height: 1;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.modalCloseButton:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.pdfPreview {
+  min-height: 0;
+  padding: 1rem;
+  background: #e2e8f0;
+}
+
+.pdfPreview iframe {
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  border: 0;
+  border-radius: 0.4rem;
+}
+
+.pdfModalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.secondaryButton,
+.downloadButton {
+  min-height: 2.6rem;
+  padding: 0.65rem 1.1rem;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.secondaryButton {
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.secondaryButton:hover {
+  background: #f8fafc;
+}
+
+.downloadButton {
+  color: #ffffff;
+  background: #4f46e5;
+  border: 1px solid #4f46e5;
+}
+
+.downloadButton:hover {
+  background: #4338ca;
+  border-color: #4338ca;
+}
+
+@media (max-width: 760px) {
+  .headerRow .exportButton {
+    width: 100%;
+  }
+
+  .modalBackdrop {
+    padding: 0.75rem;
+  }
+
+  .pdfModal {
+    height: 94vh;
+  }
+
+  .pdfModalActions {
+    flex-direction: column-reverse;
+  }
+
+  .secondaryButton,
+  .downloadButton {
+    width: 100%;
+  }
+}
