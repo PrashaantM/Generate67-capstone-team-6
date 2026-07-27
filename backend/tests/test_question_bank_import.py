@@ -347,7 +347,7 @@ class ImportFakePool:
         if "INSERT INTO question_bank" in query:
             course_id, user_id, bank_name = args
             return {"bank_id": 1, "course_id": course_id, "bank_name": bank_name}
-        if "INSERT INTO question" in query and "question_bank_question" not in query:
+        if "INSERT INTO question (" in query:
             question_id = self._next_question_id
             self._next_question_id += 1
             self.question_inserts.append({"question_text": args[0], "difficulty": args[1]})

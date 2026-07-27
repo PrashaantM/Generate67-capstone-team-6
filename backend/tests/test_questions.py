@@ -69,7 +69,7 @@ class FakeQuestionDB:
                 "course_id": 1,
             }
 
-        if "INSERT INTO question" in query:
+        if "INSERT INTO question (" in query:
             return {
                 "question_id": 10,
                 "question_text": args[0],
@@ -257,6 +257,7 @@ class FakeQuestionListDB:
                 "course_id": 1,
                 "bank_status": "active",
                 "course_status": "active",
+                "course_id": 1,
             }
 
         return None

@@ -19,6 +19,7 @@ from app.routers import (
     question_bank_export,
     question_bank_shares,
     question_banks,
+    question_labels,
     questions,
     reports,
     results,
@@ -102,6 +103,7 @@ app.include_router(question_banks.router, prefix="/api/v1")
 app.include_router(question_bank_export.router, prefix="/api/v1")
 app.include_router(offering_banks.router, prefix="/api/v1")
 app.include_router(questions.router,      prefix="/api/v1")
+app.include_router(question_labels.router, prefix="/api/v1")
 app.include_router(reports.router,        prefix="/api/v1")
 app.include_router(results.router,        prefix="/api/v1")
 app.include_router(courses.router,   prefix="/api/v1")
