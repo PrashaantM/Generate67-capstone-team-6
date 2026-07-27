@@ -475,3 +475,82 @@ def test_collaborator_can_assign_and_remove_question_labels(
     )
     assert remove_response.status_code == 200
     assert remove_response.json() == []
+
+
+@pytest.fixture
+def foreign_course_label(api_client, db_connection, question_in_bank):
+    """A label scoped to a second course owned by the same instructor --
+    proves label_ids is scoped per-course, not just per-user, since the
+    instructor legitimately owns both courses but the label still shouldn't
+    cross between them."""
+    owner_id, _course_id, _bank_id, _question_id = question_in_bank
+    suffix = uuid.uuid4().hex[:8]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course (created_by_user_id, course_name, course_code) VALUES (%s, %s, %s) RETURNING course_id",
+            (owner_id, "Other Course", f"OTH{suffix[:5].upper()}"),
+        )
+        other_course_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    label = _create_label(api_client, owner_id, other_course_id, "Foreign Label")
+
+    yield other_course_id, label
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM question_label WHERE course_id = %s", (other_course_id,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (other_course_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+
+def test_create_question_ignores_a_label_id_from_another_course(
+    api_client, question_in_bank, foreign_course_label
+):
+    """label_ids on question creation must be scoped to the question's own
+    course, same as the dedicated assign endpoint -- otherwise an instructor
+    could attach a label belonging to a different course (#1)."""
+    user_id, course_id, bank_id, _question_id = question_in_bank
+    _other_course_id, foreign_label = foreign_course_label
+    own_label = _create_label(api_client, user_id, course_id, "Own Course Label")
+
+    response = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=auth_headers(user_id),
+        json={
+            "question_text": "Cross-course label attempt",
+            "difficulty": "easy",
+            "status": "active",
+            "answer_options": [{"option_text": "Yes"}, {"option_text": "No"}],
+            "correct_option_indices": [0],
+            "label_ids": [own_label["label_id"], foreign_label["label_id"]],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    returned_label_ids = {row["label_id"] for row in response.json()["labels"]}
+    assert returned_label_ids == {own_label["label_id"]}
+
+
+def test_update_question_ignores_a_label_id_from_another_course(
+    api_client, question_in_bank, foreign_course_label
+):
+    """Same scoping guarantee on the update path: replacing a question's
+    labels must not be able to pull in a label from another course."""
+    user_id, course_id, bank_id, question_id = question_in_bank
+    _other_course_id, foreign_label = foreign_course_label
+    own_label = _create_label(api_client, user_id, course_id, "Own Course Label")
+
+    response = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}",
+        headers=auth_headers(user_id),
+        json={"label_ids": [own_label["label_id"], foreign_label["label_id"]]},
+    )
+
+    assert response.status_code == 200, response.text
+    returned_label_ids = {row["label_id"] for row in response.json()["labels"]}
+    assert returned_label_ids == {own_label["label_id"]}

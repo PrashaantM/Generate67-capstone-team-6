@@ -339,7 +339,11 @@ async def _persist_question(
 
     for label_id in payload.label_ids:
         label = await question_labels.get_label_by_id(db, label_id)
-        if label is not None and label["label_id"] not in assigned_label_ids:
+        if (
+            label is not None
+            and label["label_id"] not in assigned_label_ids
+            and not (label["scope_type"] == "course" and label["course_id"] != course_id)
+        ):
             await question_labels.assign_label(
                 db,
                 question_id=question_id,
@@ -768,7 +772,9 @@ async def update_question(
 
         for label_id in requested_label_ids - current_label_ids:
             label = await question_labels.get_label_by_id(db, label_id)
-            if label is not None:
+            if label is not None and not (
+                label["scope_type"] == "course" and label["course_id"] != question_row["course_id"]
+            ):
                 await question_labels.assign_label(
                     db,
                     question_id=question_id,
