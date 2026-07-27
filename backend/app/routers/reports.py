@@ -585,7 +585,7 @@ async def get_report_filter_options(
     current_user: dict[str, Any] = Depends(require_instructor),
     db: Any = Depends(get_db),
 ):
-    """Return every reportable course offering owned by the instructor.
+    """Return every reportable course offering accessible to the instructor.
 
     Course and year filtering is performed by the client against this compact
     list. Only offerings with at least one processed student result are
@@ -613,13 +613,12 @@ async def get_report_filter_options(
           ON co.course_id = c.course_id
         JOIN exam e
           ON e.offering_id = co.offering_id
-         AND e.created_by_user_id = $1
         JOIN result_upload ru
           ON ru.exam_id = e.exam_id
          AND ru.status = 'processed'
         JOIN student_exam_result ser
           ON ser.upload_id = ru.upload_id
-        WHERE c.created_by_user_id = $1
+        WHERE user_can_access_course(c.course_id, $1)
         GROUP BY
             co.offering_id,
             co.course_id,
@@ -808,6 +807,21 @@ def _format_answer(answer: dict[str, Any] | None) -> str:
     return f"{answer['label']} — {answer['text']}"
 
 
+def _escape_spreadsheet_formula(value: Any) -> Any:
+    """Prefix formula-like text so spreadsheet apps treat it as literal data."""
+
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+        return f"'{value}"
+    return value
+
+
+def _escape_spreadsheet_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: _escape_spreadsheet_formula(value)
+        for key, value in row.items()
+    }
+
+
 def _student_reports_csv(
     reports: list[dict[str, Any]],
     *,
@@ -877,75 +891,75 @@ def _student_reports_csv(
                     for answer in question["correct_answers"]
                 )
 
-            writer.writerow(
-                {
-                    "course_code": context["course_code"],
-                    "course_name": context["course_name"],
-                    "term": context["term"],
-                    "year": context["year"],
-                    "section": context["section"],
-                    "exam_title": context["exam_title"],
-                    "exam_date": context["exam_date"] or "",
-                    "student_name": _display_name(report, anonymized_label),
-                    "student_number": (
-                        masked_student_numbers.get(
-                            int(student["student_id"]),
-                            "",
-                        )
-                        if anonymize
-                        else student["student_number"]
-                    ),
-                    "email": "" if anonymize else (student["email"] or ""),
-                    "score": report["performance"]["total_score"],
-                    "total_marks": report["performance"]["total_marks"],
-                    "percentage": report["performance"]["percentage"],
-                    "percentile": (
-                        report["performance"]["percentile"]
-                        if report["performance"]["percentile"] is not None
-                        else ""
-                    ),
-                    "cohort_mean": (
-                        cohort["mean_percentage"]
-                        if cohort["mean_percentage"] is not None
-                        else ""
-                    ),
-                    "cohort_median": (
-                        cohort["median_percentage"]
-                        if cohort["median_percentage"] is not None
-                        else ""
-                    ),
-                    "cohort_population_sd": (
-                        cohort["population_sd"]
-                        if cohort["population_sd"] is not None
-                        else ""
-                    ),
-                    "question_number": question["question_number"],
-                    "question_text": question["question_text"],
-                    "topics": " | ".join(question["topics"]),
-                    "selected_answer": _format_answer(
-                        question["selected_answer"]
-                    ),
-                    "correct_answer": correct_answer,
-                    "is_correct": question["is_correct"],
-                    "marks_awarded": question["marks_awarded"],
-                    "marks_possible": question["marks_possible"],
-                    "item_difficulty": (
-                        question["item_difficulty"]
-                        if question["item_difficulty"] is not None
-                        else ""
-                    ),
-                    "point_biserial": (
-                        question["point_biserial"]
-                        if question["point_biserial"] is not None
-                        else ""
-                    ),
-                    "discrimination_index": (
-                        question["discrimination_index"]
-                        if question["discrimination_index"] is not None
-                        else ""
-                    ),
-                }
-            )
+            row = {
+                "course_code": context["course_code"],
+                "course_name": context["course_name"],
+                "term": context["term"],
+                "year": context["year"],
+                "section": context["section"],
+                "exam_title": context["exam_title"],
+                "exam_date": context["exam_date"] or "",
+                "student_name": _display_name(report, anonymized_label),
+                "student_number": (
+                    masked_student_numbers.get(
+                        int(student["student_id"]),
+                        "",
+                    )
+                    if anonymize
+                    else student["student_number"]
+                ),
+                "email": "" if anonymize else (student["email"] or ""),
+                "score": report["performance"]["total_score"],
+                "total_marks": report["performance"]["total_marks"],
+                "percentage": report["performance"]["percentage"],
+                "percentile": (
+                    report["performance"]["percentile"]
+                    if report["performance"]["percentile"] is not None
+                    else ""
+                ),
+                "cohort_mean": (
+                    cohort["mean_percentage"]
+                    if cohort["mean_percentage"] is not None
+                    else ""
+                ),
+                "cohort_median": (
+                    cohort["median_percentage"]
+                    if cohort["median_percentage"] is not None
+                    else ""
+                ),
+                "cohort_population_sd": (
+                    cohort["population_sd"]
+                    if cohort["population_sd"] is not None
+                    else ""
+                ),
+                "question_number": question["question_number"],
+                "question_text": question["question_text"],
+                "topics": " | ".join(question["topics"]),
+                "selected_answer": _format_answer(
+                    question["selected_answer"]
+                ),
+                "correct_answer": correct_answer,
+                "is_correct": question["is_correct"],
+                "marks_awarded": question["marks_awarded"],
+                "marks_possible": question["marks_possible"],
+                "item_difficulty": (
+                    question["item_difficulty"]
+                    if question["item_difficulty"] is not None
+                    else ""
+                ),
+                "point_biserial": (
+                    question["point_biserial"]
+                    if question["point_biserial"] is not None
+                    else ""
+                ),
+                "discrimination_index": (
+                    question["discrimination_index"]
+                    if question["discrimination_index"] is not None
+                    else ""
+                ),
+            }
+
+            writer.writerow(_escape_spreadsheet_row(row))
 
     return output.getvalue().encode("utf-8-sig")
 
