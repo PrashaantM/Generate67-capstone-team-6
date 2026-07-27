@@ -26,6 +26,87 @@ This cycle focused on strengthening the exam lifecycle and generated-variant wor
 
 ---
 
+<br><br>
+# Cycle Date Range: July 25, 2026 - July 27, 2026
+
+* **Total Hours this Cycle:** 17:15:00
+
+## Cycle Summary
+
+This short cycle covered OMR and result-import maintenance, teammate branch re-reviews, short-answer/cloze and multiple-answer schema checks, and a new frontend polish PR for export icons and shared name validation.
+
+### Cycle Goal Review
+
+* **What went well:** Focused reviews caught data-preservation and validation gaps, while the new frontend rules were mirrored in backend schemas and covered by regression tests.
+* **What was completed:** OMR branch validation and documentation, teammate branch reviews, multiple-answer pipeline verification, export icon correction, 24-character name validation, and PR publication.
+* **What did not go well:** The full frontend build remains blocked locally because the checkout's installed dependencies are missing the already-declared `mammoth` package.
+* **Process retrospective:** Keeping environment failures separate from code changes made the feature branch easier to verify and publish.
+
+---
+
+## July 27, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 05:45:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Frontend export affordances, shared name validation, backend schema alignment, and PR preparation.
+* **Associated Pull Requests:** [Frontend export/icon and text-box validation PR]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented export icon and naming validation changes | [Frontend export/icon and text-box validation PR] | 03:15:00 | Completed | L | Changed export controls to use an upward/outgoing arrow, added shared 24-character validation for course, exam, and question-bank names, and added inline text-box guidance. |
+| Added backend validation and regression tests | [Frontend export/icon and text-box validation PR] | 01:45:00 | Completed | M | Mirrored the allowed-character and length rules in Pydantic schemas and added backend/frontend tests for valid, blank, unsupported, and over-length values. |
+| Verified, committed, and pushed the branch | [Frontend export/icon and text-box validation PR] | 00:45:00 | Completed | S | Fixed accessible label regressions, passed focused tests, documented the PR locally, committed, and pushed `fix/frontend-export-icon-textbox-validation-hint`. |
+
+---
+
+## July 26, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 06:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Short-answer/cloze review, multiple-answer result imports, and teammate branch follow-up.
+* **Associated Pull Requests:** [PR #557 / feature/512/short-answer-cloze, feature/adapt-answer-schema]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Re-reviewed the short-answer/cloze branch | [PR #557 / feature/512/short-answer-cloze] | 02:15:00 | Changes requested | L | Checked the latest branch head against `dev`; bank duplication, question-type transitions, mixed answer payloads, and lossy exports still required follow-up. |
+| Verified the multiple-answer results schema and grading path | [feature/adapt-answer-schema] | 01:45:00 | Completed | M | Confirmed comma/space-separated selections, all-or-nothing and partial-credit grading, selected-option link storage, and migration backfill behavior. |
+| Ran focused regression tests and communicated review results | [PR #557 / feature/adapt-answer-schema] | 02:00:00 | Completed | M | Ran the results suite successfully, recorded the remaining review findings, and kept unrelated branch changes out of the answer-schema work. |
+
+---
+
+## July 25, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 05:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** OMR results-import maintenance, teammate branch reviews, Docker troubleshooting, and integration planning.
+* **Associated Pull Requests:** [feature/omr_results_imports, feature/526/report-filters-export-privacy, feature/505/import-qb-respondus, feature/500/export-archive-qb]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Rebased and validated the OMR results-import branch | [feature/omr_results_imports] | 02:00:00 | Completed | M | Rebased against current `dev`, checked full-row validation behavior, prepared local PR documentation, and organized manual test guidance. |
+| Re-reviewed teammate export and import branches | [feature/526/report-filters-export-privacy, feature/505/import-qb-respondus, feature/500/export-archive-qb] | 02:00:00 | Completed | L | Compared requested fixes with current branch heads, checked dependency and export behavior, and provided concise follow-up review messages. |
+| Diagnosed local Docker/frontend environment issues | [N/A - local integration work] | 01:30:00 | Completed | M | Investigated backend health failures, missing frontend dependencies, and CORS/network symptoms while keeping application code changes separate from environment fixes. |
+
+---
+
 ## July 23, 2026 daily log
 
 ### Time Reporting
