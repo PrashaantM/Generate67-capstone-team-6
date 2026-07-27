@@ -669,9 +669,7 @@ export default function QuestionBanksOverview() {
                 {f.charAt(0).toUpperCase() + f.slice(1)}
               </button>
             ))}
-          </div>
 
-          <div className={styles.filters}>
             <select
               aria-label="Difficulty"
               className={styles.filterBtn}
@@ -882,9 +880,7 @@ export default function QuestionBanksOverview() {
                 {f.charAt(0).toUpperCase() + f.slice(1)}
               </button>
             ))}
-          </div>
 
-          <div className={styles.filters}>
             <select
               aria-label="Difficulty"
               className={styles.filterBtn}
