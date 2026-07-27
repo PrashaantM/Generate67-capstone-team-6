@@ -293,13 +293,28 @@ function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
   )
 }
 
-// UR2.27: banks the caller owns that are currently shared out — manage/revoke from here.
-function ManageSharesBankCard({ bank, course, navigate, onOpenShareModal }) {
+// UR2.27: banks the caller owns that are currently shared out — manage only, no navigation.
+function ManageSharesBankCard({ bank, course, onOpenShareModal }) {
   const shareCount = bank.share_count ?? 0
+
+  function openManage(event) {
+    event.stopPropagation()
+    onOpenShareModal(bank)
+  }
+
   return (
     <div
-      className={styles.bankCard}
-      onClick={() => navigate(`/banks/${bank.bank_id}?courseId=${course.course_id}`)}
+      className={`${styles.bankCard} ${styles.manageShareCard}`}
+      onClick={openManage}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openManage(event)
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={`Manage access for ${bank.bank_name}`}
     >
       <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
       <div className={styles.cardMeta}>
@@ -316,10 +331,7 @@ function ManageSharesBankCard({ bank, course, navigate, onOpenShareModal }) {
           <button
             type="button"
             className={styles.primary}
-            onClick={(e) => {
-              e.stopPropagation()
-              onOpenShareModal(bank)
-            }}
+            onClick={openManage}
           >
             Manage access
           </button>
@@ -1060,7 +1072,6 @@ export default function QuestionBanksOverview() {
                   key={bank.bank_id}
                   bank={bank}
                   course={course}
-                  navigate={navigate}
                   onOpenShareModal={setShareBank}
                 />
               ))}

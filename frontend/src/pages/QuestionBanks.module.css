@@ -735,6 +735,20 @@
   color: var(--text);
 }
 
+.manageShareCard {
+  cursor: pointer;
+}
+
+.manageShareCard:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.manageShareCard:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
 /* Overview page bank cards: Status badge and action buttons must always
    stay on one line, never wrap under each other, even at the card's
    narrowest fixed width. */
