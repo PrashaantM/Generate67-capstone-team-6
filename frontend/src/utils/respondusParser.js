@@ -132,6 +132,17 @@ function isDiscardableContentLine (stripped) {
   return stripped.startsWith('~') || stripped.startsWith('@')
 }
 
+// Converts a 0-based option position into a display label (0 -> A, 1 -> B,
+// ...), matching how the backend assigns default_label at persistence time
+// (see _default_label in app/routers/questions.py). Source files aren't
+// required to use contiguous letters (e.g. "a." then "c.", skipping "b."),
+// but the persisted bank always relabels by position -- so the preview
+// must too, or a source label like "C" would show correct in the preview
+// while the same option shows as "B" once actually imported.
+function indexToDisplayLabel (index) {
+  return String.fromCharCode('A'.charCodeAt(0) + index)
+}
+
 function isTfChoiceSet (options) {
   if (options.length !== 2) return false
   const firstText = options[0].text.trim().toLowerCase()
@@ -271,13 +282,18 @@ function finalizeBlock (block, answerEntry) {
     qType = 'MC'
   }
 
-  const displayOptions = options.map(({ label, text }) => ({ label, text }))
+  // Displayed with contiguous labels (by position), not the source file's
+  // own letters -- see indexToDisplayLabel.
+  const displayOptions = options.map(({ text }, index) => ({
+    label: indexToDisplayLabel(index),
+    text,
+  }))
 
   if (issues.length > 0) {
     return { row: firstRow, questionText, options: displayOptions, correctLabels: [], issues, warnings: [] }
   }
 
-  const { correctLabels, issue, warning } = resolveCorrectLabels(
+  const { correctLabels: sourceCorrectLabels, issue, warning } = resolveCorrectLabels(
     qType, labels, starredLabels, answerEntry, questionNumber
   )
   if (issue) {
@@ -285,6 +301,12 @@ function finalizeBlock (block, answerEntry) {
       row: firstRow, questionText, options: displayOptions, correctLabels: [], issues: [issue], warnings: [],
     }
   }
+
+  // resolveCorrectLabels returns labels as written in the source file --
+  // remap them to the same contiguous, position-based labels displayOptions
+  // uses, so a correct option is marked correct under the label it's
+  // actually shown (and later imported) as.
+  const correctLabels = sourceCorrectLabels.map((label) => indexToDisplayLabel(labels.indexOf(label)))
 
   return {
     row: firstRow,

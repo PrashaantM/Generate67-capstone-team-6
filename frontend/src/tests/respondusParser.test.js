@@ -18,6 +18,22 @@ describe('parseRespondusText', () => {
     expect(questions[0].correctLabels).toEqual(['B'])
   })
 
+  it('relabels options and correctLabels to contiguous positions when the source skips a letter', () => {
+    // Source uses "a." then "c." (skipping "b."). The persisted bank always
+    // relabels by position (see _default_label on the backend), so the
+    // preview must show "B" for the second option too, not the source's
+    // own "C" -- and the correct-answer label must follow the same
+    // remapping, not the original source letter.
+    const { questions } = parseRespondusText('1. Which is correct?\na. Wrong one\n*c. Right one\n')
+
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].options).toEqual([
+      { label: 'A', text: 'Wrong one' },
+      { label: 'B', text: 'Right one' },
+    ])
+    expect(questions[0].correctLabels).toEqual(['B'])
+  })
+
   it('defaults to choice A when no star or Answers list is present, and warns about it', () => {
     const { questions } = parseRespondusText('1. What is 2+2?\nA. 3\nB. 4\n')
 
