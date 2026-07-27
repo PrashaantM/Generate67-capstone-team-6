@@ -1168,6 +1168,10 @@
   }
 }
 
+.emptyIcon {
+  align-self: flex-start;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
