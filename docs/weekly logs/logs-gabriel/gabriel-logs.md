@@ -9,14 +9,14 @@
 
 ## Cycle Summary
 
-This cycle focused on strengthening the exam lifecycle and generated-variant workflow. I implemented clearer exam-completion guidance, persisted question exclusions, ensured excluded questions stay out of previews and generated variants, reviewed the AIKEN question-bank import work, and improved edited-variant draft copies so their question and answer changes are preserved without modifying the finalized source exam.
+This cycle focused on exam lifecycle integrity, generated-variant editing, result-import identity, and teammate branch review. I strengthened exam-completion guidance and exclusion handling, preserved edited questions and answers in draft copies, reviewed AIKEN and CSV import workflows, revalidated ambiguous variant-label handling, and checked multiple exam and question-bank branches against the current development baseline.
 
 ### Cycle Goal Review
 
-* **What went well:** Finalized exam content remains immutable while edited draft copies receive independent question and answer records. Focused backend and frontend tests also exposed integration issues before the branches were submitted for review.
-* **What was completed:** Exam completion availability, exclusion and re-inclusion controls, finalization filtering, teammate import review, generated-variant preview editing, edited draft-copy persistence, user feedback, and CI repairs.
+* **What went well:** Finalized exam content remained immutable while edited draft copies received independent question and answer records. Focused backend and frontend tests exposed integration issues before branches were submitted for review.
+* **What was completed:** Exam completion availability, exclusion and re-inclusion controls, finalization filtering, results-import variant identity, AIKEN/CSV import review, generated-variant preview editing, edited draft-copy persistence, and CI repairs.
 * **What did not go well:** Some existing tests assumed automatic bank selection or read-only preview content and needed compatibility fixes after the workflows changed.
-* **Process retrospective:** Smaller follow-up commits and targeted regression suites made it easier to isolate workflow issues without disturbing unrelated exam behavior.
+* **Process retrospective:** Small follow-up commits, explicit branch comparisons, and targeted regression suites made it easier to isolate workflow issues without disturbing unrelated exam behavior.
 
 ### Next Cycle Goals
 
@@ -27,20 +27,41 @@ This cycle focused on strengthening the exam lifecycle and generated-variant wor
 ---
 
 <br><br>
-# Cycle Date Range: July 25, 2026 - July 27, 2026
+# Cycle Date Range: July 24, 2026 - July 27, 2026
 
-* **Total Hours this Cycle:** 17:15:00
+* **Total Hours this Cycle:** 21:15:00
 
 ## Cycle Summary
 
-This short cycle covered OMR and result-import maintenance, teammate branch re-reviews, short-answer/cloze and multiple-answer schema checks, and a new frontend polish PR for export icons and shared name validation.
+This short cycle covered label-scope and answer-schema reviews, OMR and result-import maintenance, teammate branch re-reviews, short-answer/cloze checks, and a new frontend polish PR for export icons and shared name validation.
 
 ### Cycle Goal Review
 
 * **What went well:** Focused reviews caught data-preservation and validation gaps, while the new frontend rules were mirrored in backend schemas and covered by regression tests.
-* **What was completed:** OMR branch validation and documentation, teammate branch reviews, multiple-answer pipeline verification, export icon correction, 24-character name validation, and PR publication.
+* **What was completed:** Label-scope review, OMR branch validation and documentation, teammate branch reviews, multiple-answer pipeline verification, export icon correction, 24-character name validation, and PR publication.
 * **What did not go well:** The full frontend build remains blocked locally because the checkout's installed dependencies are missing the already-declared `mammoth` package.
 * **Process retrospective:** Keeping environment failures separate from code changes made the feature branch easier to verify and publish.
+
+---
+
+## July 24, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 04:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Question-label access isolation, answer-schema review, OMR branch maintenance, and teammate follow-up.
+* **Associated Pull Requests:** [pr1-backend-question-labels, feature/adapt-answer-schema, feature/omr_results_imports]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Re-reviewed the question-label scope fixes | [pr1-backend-question-labels] | 01:15:00 | Completed | M | Checked cross-course shared-question reads, archived-course mutation guards, replacement validation, and branch ancestry against `dev`. |
+| Returned to the answer-schema branch and verified MA result handling | [feature/adapt-answer-schema] | 01:15:00 | Completed | M | Confirmed multi-label CSV parsing, selected-option link storage, all-or-nothing and partial-credit grading, and existing regression coverage. |
+| Maintained and documented the OMR branch | [feature/omr_results_imports] | 01:30:00 | Completed | M | Checked the rebase, full-row error reporting, manual test steps, and local PR documentation while keeping unrelated test files untracked. |
 
 ---
 
