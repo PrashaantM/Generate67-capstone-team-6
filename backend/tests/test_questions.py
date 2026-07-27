@@ -118,6 +118,7 @@ class FakeQuestionEditDB:
             "learning_outcome": "Basic addition",
             "status": "active",
             "course_status": "archived" if course_archived else "active",
+            "course_id": 1,
         }
         self.options = [
             {
@@ -246,6 +247,7 @@ class FakeQuestionListDB:
                 "bank_id": args[0],
                 "bank_status": "active",
                 "course_status": "active",
+                "course_id": 1,
             }
 
         return None

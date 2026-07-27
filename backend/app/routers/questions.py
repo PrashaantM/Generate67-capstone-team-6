@@ -253,10 +253,25 @@ async def _persist_question(
     independently of the legacy `payload.topic` write below -- both systems
     are kept in sync with their own inputs until the frontend cuts over to
     labels.
+
+    `payload.label_ids` is validated in full before anything is inserted: a
+    missing or out-of-scope id raises 404, matching the dedicated assign
+    endpoint's contract, instead of silently skipping it. `label_names`
+    (CSV import) stays best-effort/reuse-or-create -- there's no id for a
+    caller to have gotten wrong, only a name to resolve or create.
     """
 
     correct_indices = set(payload.correct_option_indices)
     source_meta = source_meta or {}
+
+    resolved_selected_labels = await question_labels.resolve_labels_in_scope(
+        db, payload.label_ids, course_id
+    )
+    if resolved_selected_labels is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Label not found",
+        )
 
     question_row = await db.fetchrow(
         """
@@ -331,27 +346,21 @@ async def _persist_question(
 
         answer_option_rows.append(dict(answer_option_row))
 
-    # Assign explicitly selected labels (manual creation) and/or reuse-or-create
-    # labels by name (CSV import). Best-effort -- a missing/uncreatable label
-    # is skipped rather than failing the whole request.
+    # Assign the already-validated selected labels (manual creation) and/or
+    # reuse-or-create labels by name (CSV import, still best-effort -- a
+    # blank/uncreatable name is skipped rather than failing the whole row).
     assigned_labels: list[dict] = []
     assigned_label_ids: set[int] = set()
 
-    for label_id in payload.label_ids:
-        label = await question_labels.get_label_by_id(db, label_id)
-        if (
-            label is not None
-            and label["label_id"] not in assigned_label_ids
-            and question_labels.label_in_scope(label, course_id)
-        ):
-            await question_labels.assign_label(
-                db,
-                question_id=question_id,
-                label_id=label_id,
-                changed_by_user_id=instructor_id,
-            )
-            assigned_labels.append(dict(label))
-            assigned_label_ids.add(label["label_id"])
+    for label in resolved_selected_labels:
+        await question_labels.assign_label(
+            db,
+            question_id=question_id,
+            label_id=label["label_id"],
+            changed_by_user_id=instructor_id,
+        )
+        assigned_labels.append(label)
+        assigned_label_ids.add(label["label_id"])
 
     for name in label_names or []:
         label = await question_labels.get_or_create_label(
@@ -413,7 +422,7 @@ async def list_questions(
 
     bank = await db.fetchrow(
         """
-        SELECT bank_id
+        SELECT bank_id, course_id
         FROM question_bank
         WHERE bank_id = $1
           AND user_can_access_course(course_id, $2)
@@ -431,7 +440,9 @@ async def list_questions(
     normalized_tag = tag.strip().lower() if tag else None
 
     args: list = [bank_id, normalized_tag, status_filter]
-    label_filter = question_labels.build_label_filter_clause(args, label_ids, match)
+    label_filter = question_labels.build_label_filter_clause(
+        args, label_ids, match, course_id=bank["course_id"]
+    )
 
     question_rows = await db.fetch(
         f"""
@@ -465,7 +476,9 @@ async def list_questions(
     )
 
     question_ids = [question_row["question_id"] for question_row in question_rows]
-    labels_by_question = await question_labels.list_labels_for_questions(db, question_ids)
+    labels_by_question = await question_labels.list_labels_for_questions(
+        db, question_ids, course_id=bank["course_id"]
+    )
 
     questions = []
 
@@ -763,11 +776,32 @@ async def update_question(
         )
 
         if replace_labels:
+            # Validate the complete requested set before touching any
+            # assignment: an invalid/out-of-scope id must reject the whole
+            # replacement (matching the dedicated assign endpoint's 404
+            # contract), not remove already-correct labels and then silently
+            # skip the bad id, which would leave the question with fewer
+            # labels than either the old or the new requested state.
+            resolved_requested_labels = await question_labels.resolve_labels_in_scope(
+                db, payload.label_ids or [], question_row["course_id"]
+            )
+            if resolved_requested_labels is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Label not found",
+                )
+
+            # Scoped to the viewing course (+ global): a question shared with
+            # another course's bank may carry that course's label too, but
+            # this replacement must never see or touch an assignment outside
+            # the course this request was authorized against.
             current_label_ids = {
                 label["label_id"]
-                for label in await question_labels.list_question_labels(db, question_id)
+                for label in await question_labels.list_question_labels(
+                    db, question_id, course_id=question_row["course_id"]
+                )
             }
-            requested_label_ids = set(payload.label_ids or [])
+            requested_label_ids = {label["label_id"] for label in resolved_requested_labels}
 
             for label_id in current_label_ids - requested_label_ids:
                 await question_labels.remove_label(
@@ -778,16 +812,12 @@ async def update_question(
                 )
 
             for label_id in requested_label_ids - current_label_ids:
-                label = await question_labels.get_label_by_id(db, label_id)
-                if label is not None and question_labels.label_in_scope(
-                    label, question_row["course_id"]
-                ):
-                    await question_labels.assign_label(
-                        db,
-                        question_id=question_id,
-                        label_id=label_id,
-                        changed_by_user_id=instructor_id,
-                    )
+                await question_labels.assign_label(
+                    db,
+                    question_id=question_id,
+                    label_id=label_id,
+                    changed_by_user_id=instructor_id,
+                )
 
     if replace_options or replace_labels or (
         updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
@@ -806,7 +836,9 @@ async def update_question(
         )
 
     tags = await _get_question_tags(db, question_id)
-    labels = await question_labels.list_question_labels(db, question_id)
+    labels = await question_labels.list_question_labels(
+        db, question_id, course_id=question_row["course_id"]
+    )
 
     await write_audit_log(
         db,
@@ -1025,5 +1057,4 @@ async def get_question_tag_history(
     )
 
     return [dict(row) for row in rows]
-
 
