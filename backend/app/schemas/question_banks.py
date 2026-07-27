@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.questions import QuestionImportRowError
+
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
     offering_id: int | None = Field(default=None, gt=0)
@@ -116,3 +118,12 @@ class QuestionBankImportResponse(BaseModel):
     bank_name: str
     question_count: int
     skipped: list[QuestionBankImportSkipped] = []
+    # Non-blocking, per-question notices for questions that WERE imported
+    # (e.g. Respondus defaulting an unmarked correct answer to choice A).
+    # Same shape as `skipped` -- question_number is the block's 1-based
+    # position among every question located in the file.
+    warnings: list[QuestionBankImportSkipped] = []
+    # File-level notices not tied to any one question (e.g. a blank line
+    # inside a Respondus "Answers:" list). `row` refers to a line number
+    # for line-numbered formats, or is otherwise best-effort.
+    file_warnings: list[QuestionImportRowError] = []

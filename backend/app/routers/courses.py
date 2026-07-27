@@ -16,6 +16,8 @@ from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.courses import (
     CourseCreate,
+    CourseMemberAdd,
+    CourseMemberResponse,
     CourseOfferingCreate,
     CourseOfferingResponse,
     CourseOfferingUpdate,
@@ -23,6 +25,7 @@ from app.schemas.courses import (
     CourseUpdate,
 )
 from app.services.audit_log import write_audit_log
+from app.services.course_access import ensure_course_owner
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -37,7 +40,15 @@ def get_current_user_id(current_user: dict) -> int:
 
 async def get_owned_course_or_404(course_id: int, user_id: int, db):
     """
-    Finds a course only if it belongs to the current instructor.
+    Finds a course only if the current instructor can access it — either
+    because they created it, or because the owner added them as a
+    course_member (UR2.20 course collaboration).
+
+    Despite the name (kept to avoid touching every call site), this is an
+    *access* check, not an ownership check. Routes that must stay
+    owner-only (renaming/archiving the course, creating offerings, managing
+    collaborators) additionally call `ensure_course_owner` on the row this
+    returns.
 
     Returning 404 instead of 403 avoids revealing whether another instructor's
     course exists.
@@ -53,7 +64,7 @@ async def get_owned_course_or_404(course_id: int, user_id: int, db):
             status
         FROM course
         WHERE course_id = $1
-          AND created_by_user_id = $2
+          AND user_can_access_course(course_id, $2)
         """,
         course_id,
         user_id,
@@ -182,7 +193,8 @@ async def list_courses(
     db=Depends(get_db),
 ):
     """
-    Lists all courses owned by the logged-in instructor.
+    Lists all courses the logged-in instructor can access — either as the
+    owner, or as a co-instructor added via UR2.20 course collaboration.
 
     Archived courses are included because historical course data should stay
     visible for future comparison and record keeping.
@@ -199,7 +211,7 @@ async def list_courses(
             course_description,
             status
         FROM course
-        WHERE created_by_user_id = $1
+        WHERE user_can_access_course(course_id, $1)
         ORDER BY course_code ASC, course_name ASC
         """,
         user_id,
@@ -238,6 +250,7 @@ async def update_course(
     """
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
     ensure_course_is_active(course)
 
     updates = payload.model_dump(exclude_unset=True)
@@ -289,6 +302,7 @@ async def archive_course(
     """
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
     ensure_course_is_active(course)
 
     row = await db.fetchrow(
@@ -339,6 +353,7 @@ async def unarchive_course(
 ):
     user_id = get_current_user_id(current_user)
     course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
     ensure_course_is_archived(course)
 
     row = await db.fetchrow(
@@ -373,7 +388,8 @@ async def unarchive_course(
 
 async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
     """
-    Finds a course offering only if its parent course belongs to the current instructor.
+    Finds a course offering only if the current instructor can access its
+    parent course (owner or UR2.20 co-instructor).
     """
     offering = await db.fetchrow(
         """
@@ -389,7 +405,7 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         offering_id,
         user_id,
@@ -510,6 +526,7 @@ async def create_course_offering(
         )
 
     course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
     ensure_course_is_active(course)
 
     await ensure_course_offering_is_unique(
@@ -760,3 +777,174 @@ async def unarchive_course_offering(
     )
 
     return dict(row)
+
+
+# --- UR2.20: Course collaborator management (owner only) -------------------
+
+
+@router.get("/{course_id}/members", response_model=list[CourseMemberResponse])
+async def list_course_members(
+    course_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Lists the course owner plus every co-instructor added to the course.
+
+    Any instructor with course access (owner or member) can view this list;
+    only the owner can add or remove collaborators.
+    """
+    user_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+
+    owner = await db.fetchrow(
+        'SELECT user_id, email, first_name, last_name FROM "user" WHERE user_id = $1',
+        course["created_by_user_id"],
+    )
+
+    member_rows = await db.fetch(
+        """
+        SELECT u.user_id, u.email, u.first_name, u.last_name
+        FROM course_member cm
+        JOIN "user" u ON u.user_id = cm.user_id
+        WHERE cm.course_id = $1
+        ORDER BY u.last_name, u.first_name
+        """,
+        course_id,
+    )
+
+    members = [{**dict(owner), "role": "owner"}]
+    members.extend({**dict(row), "role": "co_instructor"} for row in member_rows)
+    return members
+
+
+@router.post(
+    "/{course_id}/members",
+    response_model=CourseMemberResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_course_member(
+    course_id: int,
+    payload: CourseMemberAdd,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Adds an active instructor as a co-instructor on this course. Owner only.
+    """
+    user_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
+
+    invitee = await db.fetchrow(
+        """
+        SELECT user_id, email, first_name, last_name, role, is_active
+        FROM "user"
+        WHERE LOWER(email) = LOWER($1)
+        """,
+        str(payload.email),
+    )
+
+    if invitee is None or invitee["role"] != "instructor" or not invitee["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active instructor was found with this email",
+        )
+
+    if invitee["user_id"] == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You already own this course",
+        )
+
+    existing_member = await db.fetchrow(
+        "SELECT 1 FROM course_member WHERE course_id = $1 AND user_id = $2",
+        course_id,
+        invitee["user_id"],
+    )
+    if existing_member is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This instructor is already a collaborator on this course",
+        )
+
+    await db.execute(
+        """
+        INSERT INTO course_member (course_id, user_id, role)
+        VALUES ($1, $2, 'co_instructor')
+        """,
+        course_id,
+        invitee["user_id"],
+    )
+
+    await write_audit_log(
+        db,
+        action="course.member.add",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course",
+        target_id=course_id,
+        target_label=course["course_code"],
+        details=f"added user_id={invitee['user_id']}",
+    )
+
+    return {
+        "user_id": invitee["user_id"],
+        "email": invitee["email"],
+        "first_name": invitee["first_name"],
+        "last_name": invitee["last_name"],
+        "role": "co_instructor",
+    }
+
+
+@router.delete(
+    "/{course_id}/members/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def remove_course_member(
+    course_id: int,
+    user_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Removes a co-instructor from this course. Owner only; the owner
+    themselves cannot be removed this way (they would need to archive or
+    transfer the course instead, which is out of scope here).
+    """
+    owner_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, owner_id, db)
+    ensure_course_owner(course, owner_id)
+
+    if user_id == course["created_by_user_id"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The course owner cannot be removed as a collaborator",
+        )
+
+    deleted = await db.fetchrow(
+        """
+        DELETE FROM course_member
+        WHERE course_id = $1 AND user_id = $2
+        RETURNING course_member_id
+        """,
+        course_id,
+        user_id,
+    )
+
+    if deleted is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Collaborator not found on this course",
+        )
+
+    await write_audit_log(
+        db,
+        action="course.member.remove",
+        success=True,
+        actor_user_id=owner_id,
+        target_type="course",
+        target_id=course_id,
+        target_label=course["course_code"],
+        details=f"removed user_id={user_id}",
+    )

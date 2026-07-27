@@ -1,0 +1,346 @@
+.page {
+  width: min(1440px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 30px 0 56px;
+  color: #20242c;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+
+.breadcrumbLink {
+  color: #506a86;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator,
+.breadcrumbCurrent {
+  color: #8a94a3;
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  margin-bottom: 24px;
+}
+
+.header h1 {
+  margin: 3px 0 8px;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.05;
+}
+
+.header p {
+  max-width: 760px;
+  margin: 0;
+  color: #667085;
+}
+
+.eyebrow {
+  color: #526f8f !important;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.examField {
+  min-width: min(360px, 100%);
+  display: grid;
+  gap: 7px;
+  color: #475467;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.examField select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 38px 9px 12px;
+  border: 1px solid #cfd7e2;
+  border-radius: 10px;
+  background: #fff;
+  color: #20242c;
+  font: inherit;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(150px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.summaryCard,
+.reportCard,
+.emptyCard {
+  border: 1px solid #dfe5ec;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(32, 43, 57, 0.06);
+}
+
+.summaryCard {
+  min-height: 112px;
+  padding: 20px;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+
+.summaryCard span {
+  color: #7a8494;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.summaryCard strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.reportCard {
+  overflow: hidden;
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid #e3e8ee;
+}
+
+.cardHeader h2 {
+  margin: 0 0 4px;
+  font-size: 23px;
+}
+
+.cardHeader p {
+  margin: 0;
+  color: #7a8494;
+}
+
+.exportOptions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 14px 20px;
+  color: #475467;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.exportOptions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.bulkBar {
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 24px;
+  background: #f7f9fb;
+  border-bottom: 1px solid #e3e8ee;
+  color: #667085;
+  font-size: 13px;
+}
+
+.bulkButtons,
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.primaryButton,
+.secondaryButton,
+.viewButton,
+.exportButton {
+  border-radius: 9px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.primaryButton,
+.viewButton {
+  background: #46698d;
+  color: #fff;
+}
+
+.primaryButton:hover:not(:disabled),
+.viewButton:hover {
+  background: #375a7d;
+}
+
+.secondaryButton,
+.exportButton {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #344054;
+}
+
+.secondaryButton:hover:not(:disabled),
+.exportButton:hover:not(:disabled) {
+  background: #eef3f7;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.exportButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 1040px;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e3e8ee;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  background: #fbfcfd;
+  color: #667085;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.checkboxCell {
+  width: 44px;
+  text-align: center !important;
+}
+
+.actionsHeader {
+  min-width: 220px;
+}
+
+.studentEmail {
+  display: block;
+  margin-top: 3px;
+  color: #8a94a3;
+  font-size: 12px;
+}
+
+.emptyCard {
+  padding: 40px;
+  text-align: center;
+}
+
+.emptyCard h2 {
+  margin: 0 0 8px;
+}
+
+.emptyCard p,
+.tableEmpty {
+  color: #667085;
+}
+
+.tableEmpty {
+  padding: 30px;
+  text-align: center;
+}
+
+.loading {
+  padding: 36px;
+  color: #667085;
+  text-align: center;
+}
+
+.error {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #f4b7b7;
+  border-radius: 10px;
+  background: #fff1f1;
+  color: #a32929;
+}
+
+@media (max-width: 1100px) {
+  .summaryGrid {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+  }
+
+  .header,
+  .cardHeader,
+  .bulkBar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .exportOptions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    width: min(100% - 24px, 1440px);
+    padding-top: 20px;
+  }
+
+  .summaryGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bulkButtons,
+  .rowActions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .primaryButton,
+  .secondaryButton,
+  .viewButton,
+  .exportButton {
+    width: 100%;
+  }
+}

@@ -1,5 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -103,6 +104,35 @@ describe('OfferingRoster page', () => {
     expect(screen.getByRole('columnheader', { name: 'Email' })).toBeInTheDocument()
     expect(screen.getByText('12345678')).toBeInTheDocument()
     expect(screen.getByText('ada@example.com')).toBeInTheDocument()
+  })
+
+  it('refetches the roster with anonymize=true when the privacy toggle is enabled', async () => {
+    const user = userEvent.setup()
+    const anonymizedRow = {
+      ...ROSTER_ROW,
+      student_number: 'S000042',
+      first_name: 'Student',
+      last_name: '000042',
+      email: 'redacted@example.invalid',
+      anonymous_id: 'S000042',
+    }
+    fetchRoster
+      .mockResolvedValueOnce([ROSTER_ROW])
+      .mockResolvedValueOnce([anonymizedRow])
+
+    renderPage()
+    await screen.findByText('Ada')
+    expect(fetchRoster).toHaveBeenCalledWith('5', { anonymize: false })
+
+    await user.click(screen.getByLabelText(/use anonymized ids/i))
+
+    await waitFor(() => {
+      expect(fetchRoster).toHaveBeenCalledWith('5', { anonymize: true })
+    })
+    await waitFor(() => {
+      expect(screen.getAllByText('S000042').length).toBeGreaterThan(0)
+    })
+    expect(screen.queryByText('Ada')).not.toBeInTheDocument()
   })
 
   it('shows empty state when roster is empty', async () => {

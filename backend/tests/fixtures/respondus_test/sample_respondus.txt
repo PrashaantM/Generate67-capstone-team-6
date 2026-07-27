@@ -1,0 +1,51 @@
+Title: Speed of Light
+Points: 2.5
+1) Who determined the exact speed of light?
+~ Yes. Albert Michelson won the Nobel Prize for Physics.
+@ No. The correct answer is Albert Michelson.
+a. Albert Einstein
+*b) Albert Michelson
+c) Thomas Edison
+d. Guglielmo Marconi
+
+2. A stack uses LIFO ordering?
+*a. True
+b. False
+
+Type: MR
+Title: Sorting
+3) Which of the following are sorting algorithms?
+a. Binary Search
+@ No. Binary search is a search algorithm.
+*b. Merge Sort
+@ Yes.
+*c. Quick Sort
+d. Hash Table
+
+Type: MA
+4) Which of the following are valid HTTP methods?
+a. FETCH
+*b. GET
+*c. PUT
+*d. DELETE
+
+5) The interferometer, shown here [img: "interferometer.jpg" "Picture of an interferometer"], was used by which scientist?
+a. Albert Einstein
+*b. Albert Michelson
+c. Thomas Edison
+
+6) [HTML] <b>Which</b> data structure uses FIFO ordering? [/HTML]
+a. Stack
+*b. Queue
+c. Hash Table
+
+7. Merge sort has a worst-case complexity of O(n^2)?
+a. True
+*b. False
+
+Type: MR
+8) Which of these are prime?
+*a. 2
+b. 4
+*c. 7
+d. 9

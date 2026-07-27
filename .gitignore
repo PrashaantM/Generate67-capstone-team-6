@@ -1,6 +1,9 @@
 .DS_Store
 Thumbs.db
 
+# Ignore docker-compose override files, which are used for local development and should not be committed to the repository.
+docker-compose.override.yml
+
 # Environment files: never commit secrets
 .env
 .env.local

@@ -87,6 +87,18 @@ def test_connected_empty_workflow_returns_stable_responses(
         assert offerings_response.status_code == 200
         assert offerings_response.json() == []
 
+        # Course performance remains stable when the owned course has no exams.
+        course_performance_response = api_client.get(
+            f"/api/v1/analysis/courses/{empty_course_id}/performance",
+            headers=headers,
+        )
+        assert course_performance_response.status_code == 200
+        assert course_performance_response.json() == {
+            "course_id": empty_course_id,
+            "exam_count": 0,
+            "exams": [],
+        }
+
         # Offering exists, but has no roster entries.
         roster_response = api_client.get(
             f"/api/v1/offerings/{offering_id}/roster",

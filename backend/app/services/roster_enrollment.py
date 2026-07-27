@@ -129,7 +129,20 @@ async def resolve_or_create_student_id(db: Any, payload: StudentEnrollmentInput)
         payload.last_name,
         payload.email,
     )
-    return created["student_id"]
+    student_id = created["student_id"]
+
+    # FR2.1: every student gets a stable anonymous_id at creation time so it
+    # can always be returned to instructors, regardless of the `anonymize`
+    # roster toggle.
+    await db.execute(
+        """
+        UPDATE student
+        SET anonymous_id = 'S' || LPAD(student_id::text, 6, '0')
+        WHERE student_id = $1 AND anonymous_id IS NULL
+        """,
+        student_id,
+    )
+    return student_id
 
 
 async def enroll_student(db: Any, offering_id: int, payload: StudentEnrollmentInput) -> int:
@@ -205,9 +218,10 @@ async def update_student(
     Update a student's profile fields, enforcing the same uniqueness rules as
     enrollment. The `student` table is shared across offerings, so edits here
     would otherwise be visible on every roster the student appears on. To
-    keep one instructor from silently overwriting how a student's identity
-    shows up on another instructor's roster, the edit is blocked whenever the
-    student is enrolled in any offering owned by a different instructor.
+    keep an instructor from silently overwriting how a student's identity
+    shows up on a roster they cannot access, the edit is blocked whenever the
+    student is enrolled in any offering whose course this instructor (or
+    their course_member collaborators, UR2.20) cannot access.
     """
     enrolled = await db.fetchrow(
         """
@@ -223,25 +237,25 @@ async def update_student(
             detail="Student not found on this roster",
         )
 
-    other_instructor_enrollment = await db.fetchrow(
+    inaccessible_enrollment = await db.fetchrow(
         """
         SELECT 1
         FROM offering_roster r
         JOIN course_offering co ON co.offering_id = r.offering_id
         JOIN course c ON c.course_id = co.course_id
         WHERE r.student_id = $1
-          AND c.created_by_user_id != $2
+          AND NOT user_can_access_course(c.course_id, $2)
         LIMIT 1
         """,
         student_id,
         instructor_id,
     )
-    if other_instructor_enrollment is not None:
+    if inaccessible_enrollment is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "This student is enrolled in an offering owned by another "
-                "instructor, so shared profile fields cannot be edited here"
+                "This student is enrolled in an offering you cannot access, "
+                "so shared profile fields cannot be edited here"
             ),
         )
 

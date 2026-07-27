@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.auth_utils import require_instructor, require_owner
+from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.exam_questions import (
     AvailableQuestionResponse,
@@ -15,6 +15,7 @@ from app.schemas.exam_questions import (
     ExamConstructionConfigPatch,
     ExamConstructionConfigUpdate,
     ExamQuestionBulkCreate,
+    ExamQuestionBulkGradingUpdate,
     ExamQuestionPoolCreate,
     ExamQuestionPoolResponse,
     ExamQuestionReorder,
@@ -53,23 +54,29 @@ router = APIRouter(prefix="/exams", tags=["exam-questions"])
 
 _EXAM_OWNER_SELECT = """
     SELECT
-        exam_id,
-        offering_id,
-        created_by_user_id,
-        status
-    FROM exam
-    WHERE exam_id = $1
+        e.exam_id,
+        e.offering_id,
+        e.created_by_user_id,
+        e.status,
+        c.course_id
+    FROM exam e
+    JOIN course_offering co ON co.offering_id = e.offering_id
+    JOIN course c ON c.course_id = co.course_id
+    WHERE e.exam_id = $1
+      AND user_can_access_course(c.course_id, $2)
 """
 
 
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     """
-    Return an exam only when it exists and belongs to the current instructor.
+    Return an exam only when it exists and the current instructor can access
+    its course (UR2.20: owner or course_member), not only when they created
+    the exam itself.
 
     Feature 11 should not reveal whether another instructor's exam exists, so
-    missing exams and non-owned exams both end up as 404 responses.
+    missing exams and inaccessible exams both end up as 404 responses.
     """
-    exam = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id)
+    exam = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id, int(current_user["sub"]))
 
     if not exam:
         raise HTTPException(
@@ -77,7 +84,6 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
             detail="Exam not found",
         )
 
-    require_owner(exam["created_by_user_id"], current_user)
     return dict(exam)
 
 
@@ -211,14 +217,19 @@ async def _raise_auto_generation_error(exc: Exception) -> None:
 async def _fetch_exam_question_rows(
     db,
     exam_id: int,
-    instructor_id: int,
     exam_question_ids: list[int] | None = None,
 ) -> list[dict]:
+    """
+    Callers must already hold access to `exam_id`'s course (via
+    `_require_owned_exam`) before calling this â€” the query below only
+    re-scopes by exam_id, not by creator, so any course collaborator's
+    exam_question rows are returned (UR2.20).
+    """
     id_filter = ""
-    args = [exam_id, instructor_id]
+    args = [exam_id]
 
     if exam_question_ids is not None:
-        id_filter = "AND eq.exam_question_id = ANY($3::int[])"
+        id_filter = "AND eq.exam_question_id = ANY($2::int[])"
         args.append(exam_question_ids)
 
     rows = await db.fetch(
@@ -231,6 +242,7 @@ async def _fetch_exam_question_rows(
             eq.marks::float AS marks,
             eq.is_mandatory,
             eq.is_excluded,
+            eq.grading_mode,
             q.question_text,
             q.difficulty,
             q.topic,
@@ -249,15 +261,17 @@ async def _fetch_exam_question_rows(
           ON e.exam_id = eq.exam_id
         JOIN question q
           ON q.question_id = eq.question_id
-        JOIN question_bank_question qbq
-          ON qbq.question_id = q.question_id
-        JOIN question_bank qb
-          ON qb.bank_id = qbq.bank_id
-        JOIN course_offering co
-          ON co.offering_id = e.offering_id
-         AND co.course_id = qb.course_id
+        LEFT JOIN LATERAL (
+            SELECT qb.bank_id, qb.bank_name
+            FROM question_bank_question qbq
+            JOIN question_bank qb ON qb.bank_id = qbq.bank_id
+            JOIN course_offering co ON co.offering_id = e.offering_id
+                                   AND co.course_id = qb.course_id
+            WHERE qbq.question_id = q.question_id
+            ORDER BY qb.bank_id
+            LIMIT 1
+        ) qb ON TRUE
         WHERE eq.exam_id = $1
-          AND e.created_by_user_id = $2
           {id_filter}
         ORDER BY eq.exam_question_id, eq.question_number, qb.bank_id
         """,
@@ -303,9 +317,8 @@ async def list_available_questions(
       (default) requires at least one of `label_ids`; `match=all` requires
       every one of them (same semantics/helper as the question-bank listing).
     """
-    instructor_id = int(current_user["sub"])
-
     await _require_owned_exam(db, exam_id, current_user)
+    instructor_id = int(current_user["sub"])
 
     args: list = [exam_id, instructor_id]
     label_filter = question_labels.build_label_filter_clause(args, label_ids, match)
@@ -337,8 +350,8 @@ async def list_available_questions(
         LEFT JOIN answer_option ao
           ON ao.question_id = q.question_id
         WHERE e.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND qb.created_by_user_id = $2
+          AND user_can_access_course(co.course_id, $2)
+          AND user_can_access_course(qb.course_id, $2)
           AND qb.status = 'active'
           AND q.status = 'active'
           AND ({label_filter})
@@ -641,7 +654,7 @@ async def list_exam_question_pools(
         JOIN offering_question_bank oqb
           ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
-          AND e.created_by_user_id = $2
+          AND user_can_access_course(co.course_id, $2)
           AND qb.status = 'active'
         ORDER BY qb.bank_name, p.pool_id
         """,
@@ -686,8 +699,8 @@ async def add_exam_question_pool(
         JOIN offering_question_bank oqb
           ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE e.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND qb.created_by_user_id = $2
+          AND user_can_access_course(co.course_id, $2)
+          AND user_can_access_course(qb.course_id, $2)
           AND qb.bank_id = $3
           AND qb.status = 'active'
         """,
@@ -767,10 +780,11 @@ async def remove_exam_question_pool(
         """
         DELETE FROM exam_question_pool p
         USING exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE p.exam_id = e.exam_id
           AND p.exam_id = $1
           AND p.pool_id = $2
-          AND e.created_by_user_id = $3
+          AND user_can_access_course(co.course_id, $3)
         RETURNING p.pool_id
         """,
         exam_id,
@@ -836,7 +850,7 @@ async def get_pool_availability(
         JOIN offering_question_bank oqb
           ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
-          AND e.created_by_user_id = $2
+          AND user_can_access_course(co.course_id, $2)
           AND qb.status = 'active'
         ORDER BY qb.bank_name, p.pool_id
         """,
@@ -947,7 +961,7 @@ async def auto_generate_exam(
         )
         await _raise_auto_generation_error(exc)
 
-    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    questions = await _fetch_exam_question_rows(db, exam_id)
 
     await write_audit_log(
         db,
@@ -986,7 +1000,7 @@ async def reconcile_questions_preview(
     """
     Read-only diff between the exam's currently attached questions and a
     proposed questions_per_exam / difficulty_distribution target. Attaches
-    or excludes nothing — Save Preset calls this first so the instructor
+    or excludes nothing â€” Save Preset calls this first so the instructor
     (or the panel itself) can decide how to proceed before anything changes.
     """
     exam = await _require_owned_exam(db, exam_id, current_user)
@@ -1048,7 +1062,7 @@ async def reconcile_questions_apply(
         )
         await _raise_auto_generation_error(exc)
 
-    questions = await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    questions = await _fetch_exam_question_rows(db, exam_id)
 
     await write_audit_log(
         db,
@@ -1088,11 +1102,9 @@ async def list_exam_questions(
     Questions are returned in exam order and include their source bank metadata
     so the frontend can show where each attached question came from.
     """
-    instructor_id = int(current_user["sub"])
-
     await _require_owned_exam(db, exam_id, current_user)
 
-    return await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    return await _fetch_exam_question_rows(db, exam_id)
 
 
 @router.post(
@@ -1113,7 +1125,6 @@ async def bulk_add_exam_questions(
     questions and does not copy question text, create answer keys, generate
     variants, update marks later, or reorder existing exam questions.
     """
-    instructor_id = int(current_user["sub"])
     exam = await _require_owned_exam(db, exam_id, current_user)
     _require_draft_exam(exam)
 
@@ -1147,14 +1158,11 @@ async def bulk_add_exam_questions(
         JOIN question q
           ON q.question_id = qbq.question_id
         WHERE e.exam_id = $1
-          AND e.created_by_user_id = $2
-          AND qb.created_by_user_id = $2
           AND qb.status = 'active'
           AND q.status = 'active'
-          AND q.question_id = ANY($3::int[])
+          AND q.question_id = ANY($2::int[])
         """,
         exam_id,
-        instructor_id,
         question_ids,
     )
 
@@ -1215,10 +1223,11 @@ async def bulk_add_exam_questions(
                 question_id,
                 question_number,
                 marks,
-                is_mandatory
-                , is_excluded
+                is_mandatory,
+                is_excluded,
+                grading_mode
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING exam_question_id
             """,
             exam_id,
@@ -1227,13 +1236,13 @@ async def bulk_add_exam_questions(
             question.marks,
             question.is_mandatory,
             question.is_excluded,
+            question.grading_mode,
         )
         created_ids.append(row["exam_question_id"])
 
     return await _fetch_exam_question_rows(
         db,
         exam_id,
-        instructor_id,
         exam_question_ids=created_ids,
     )
 
@@ -1285,8 +1294,9 @@ async def reorder_exam_questions(
         FROM exam_question eq
         JOIN exam e
           ON e.exam_id = eq.exam_id
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = $1
-          AND e.created_by_user_id = $2
+          AND user_can_access_course(co.course_id, $2)
           AND eq.exam_question_id = ANY($3::int[])
         """,
         exam_id,
@@ -1326,7 +1336,7 @@ async def reorder_exam_questions(
     # positions, e.g. 1 -> 2 and 2 -> 1.
     #
     # Each pass builds its own args list so every placeholder referenced in
-    # its query text is present in that call's argument list — asyncpg cannot
+    # its query text is present in that call's argument list â€” asyncpg cannot
     # infer the type of a parameter that isn't used anywhere in the query.
     temporary_args = [exam_id, instructor_id]
     temporary_case_clauses = []
@@ -1369,9 +1379,10 @@ async def reorder_exam_questions(
                 ELSE eq.question_number
             END
             FROM exam e
+            JOIN course_offering co ON co.offering_id = e.offering_id
             WHERE eq.exam_id = e.exam_id
               AND eq.exam_id = $1
-              AND e.created_by_user_id = $2
+              AND user_can_access_course(co.course_id, $2)
               AND eq.exam_question_id = ANY(${temporary_ids_index}::int[])
             RETURNING eq.exam_question_id
             """,
@@ -1386,16 +1397,52 @@ async def reorder_exam_questions(
                 ELSE eq.question_number
             END
             FROM exam e
+            JOIN course_offering co ON co.offering_id = e.offering_id
             WHERE eq.exam_id = e.exam_id
               AND eq.exam_id = $1
-              AND e.created_by_user_id = $2
+              AND user_can_access_course(co.course_id, $2)
               AND eq.exam_question_id = ANY(${final_ids_index}::int[])
             RETURNING eq.exam_question_id
             """,
             *final_args,
         )
 
-    return await _fetch_exam_question_rows(db, exam_id, instructor_id)
+    return await _fetch_exam_question_rows(db, exam_id)
+
+
+@router.patch(
+    "/{exam_id}/questions/grading-mode",
+    response_model=list[ExamQuestionResponse],
+)
+async def bulk_update_exam_question_grading_mode(
+    exam_id: int,
+    payload: ExamQuestionBulkGradingUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Apply one grading mode to every question attached to a draft exam.
+    """
+    instructor_id = int(current_user["sub"])
+    exam = await _require_owned_exam(db, exam_id, current_user)
+    _require_draft_exam(exam)
+
+    await db.execute(
+        """
+        UPDATE exam_question eq
+        SET grading_mode = $3
+        FROM exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
+        WHERE eq.exam_id = e.exam_id
+          AND eq.exam_id = $1
+          AND user_can_access_course(co.course_id, $2)
+        """,
+        exam_id,
+        instructor_id,
+        payload.grading_mode,
+    )
+
+    return await _fetch_exam_question_rows(db, exam_id)
 
 
 @router.patch(
@@ -1410,7 +1457,7 @@ async def update_exam_question(
     db=Depends(get_db),
 ):
     """
-    Update marks, order, and/or mandatory status for one attached question in a draft exam.
+    Update marks, order, mandatory status, and/or grading mode for one attached question in a draft exam.
 
     This endpoint only updates the exam_question join row. It does not edit
     the underlying question bank question, answer options, exam shell metadata,
@@ -1425,10 +1472,11 @@ async def update_exam_question(
         and payload.marks is None
         and payload.is_mandatory is None
         and payload.is_excluded is None
+        and payload.grading_mode is None
     ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="At least one of question_number, marks, or is_mandatory is required",
+            detail="At least one of question_number, marks, is_mandatory, is_excluded, or grading_mode is required",
         )
 
     if payload.question_number is not None:
@@ -1458,12 +1506,14 @@ async def update_exam_question(
             question_number = COALESCE($4, eq.question_number),
             marks = COALESCE($5, eq.marks),
             is_mandatory = COALESCE($6, eq.is_mandatory)
-            , is_excluded = COALESCE($7, eq.is_excluded)
+            , is_excluded = COALESCE($7, eq.is_excluded),
+            grading_mode = COALESCE($8, eq.grading_mode)
         FROM exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
           AND eq.exam_question_id = $2
-          AND e.created_by_user_id = $3
+          AND user_can_access_course(co.course_id, $3)
         RETURNING eq.exam_question_id
         """,
         exam_id,
@@ -1473,6 +1523,7 @@ async def update_exam_question(
         payload.marks,
         payload.is_mandatory,
         payload.is_excluded,
+        payload.grading_mode,
     )
 
     if not row:
@@ -1484,7 +1535,6 @@ async def update_exam_question(
     rows = await _fetch_exam_question_rows(
         db,
         exam_id,
-        instructor_id,
         exam_question_ids=[exam_question_id],
     )
 
@@ -1516,10 +1566,11 @@ async def remove_exam_question(
         """
         DELETE FROM exam_question eq
         USING exam e
+        JOIN course_offering co ON co.offering_id = e.offering_id
         WHERE eq.exam_id = e.exam_id
           AND eq.exam_id = $1
           AND eq.exam_question_id = $2
-          AND e.created_by_user_id = $3
+          AND user_can_access_course(co.course_id, $3)
         RETURNING eq.exam_question_id
         """,
         exam_id,

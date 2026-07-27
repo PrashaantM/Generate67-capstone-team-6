@@ -19,6 +19,7 @@ from app.routers import (
     question_banks,
     question_labels,
     questions,
+    reports,
     results,
     roster,
     variant_assignments,
@@ -83,6 +84,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -98,6 +100,7 @@ app.include_router(question_banks.router, prefix="/api/v1")
 app.include_router(offering_banks.router, prefix="/api/v1")
 app.include_router(questions.router,      prefix="/api/v1")
 app.include_router(question_labels.router, prefix="/api/v1")
+app.include_router(reports.router,        prefix="/api/v1")
 app.include_router(results.router,        prefix="/api/v1")
 app.include_router(courses.router,   prefix="/api/v1")
 app.include_router(analysis.router, prefix="/api/v1")

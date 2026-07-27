@@ -24,6 +24,7 @@ Docker Compose passes the value through as blank when unset (`GOD_ADMIN_EMAIL: $
 |-------|----------|--------|
 | `admin@example.com` | `password123` | Default god admin when `GOD_ADMIN_EMAIL=admin@example.com` |
 | `instructor@example.com` | `password123` | Active instructor |
+| `instructor2@example.com` | `password123` | Second active instructor for UR2.20 co-instructor testing (dev seed only) |
 | `deactivated@example.com` | `password123` | Inactive (cannot log in) |
 
 ## Local email = Mailpit (dev profile only)

@@ -700,7 +700,7 @@ def test_update_question_bank_status_valid_query():
     query = status_update_pool.last_query
     assert query is not None
     normalized_query = " ".join(query.split())
-    assert "WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4" in normalized_query
+    assert "WHERE bank_id = $2 AND course_id = $3" in normalized_query
     assert status_update_pool.last_args == ("archived", bank_id, 1, course_id)
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == "archived"

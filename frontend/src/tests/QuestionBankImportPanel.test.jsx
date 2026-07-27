@@ -88,7 +88,10 @@ describe('QuestionBankImportPanel', () => {
   it('disables the confirm button when the file has no valid questions', async () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
-    await selectFile('Broken question with no answer line\nA. only one option\n')
+    // Keeps an unambiguous AIKEN "ANSWER:" signal so the file is still
+    // auto-detected (not routed to the manual-format picker) while
+    // remaining invalid for having only one option.
+    await selectFile('Broken question with no answer line\nA. only one option\nANSWER: A\n')
 
     const submit = screen.getByRole('button', { name: /Import 0 of 1 Questions/ })
     expect(submit).toBeDisabled()
@@ -414,5 +417,82 @@ describe('QuestionBankImportPanel', () => {
     expect(screen.getByText('Select all primes')).toBeInTheDocument()
     expect(screen.getByText(/Unsupported question type \(ESS\)/)).toBeInTheDocument()
     expect(screen.getByText('3 questions detected · 1 invalid')).toBeInTheDocument()
+  })
+
+  it('auto-detects a Respondus text file from its content and previews it', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile('1. What is 2+2?\nA. 3\n*B. 4\n')
+
+    expect(screen.getByText('What is 2+2?')).toBeInTheDocument()
+    expect(screen.getByText('1 question detected · 0 invalid')).toBeInTheDocument()
+  })
+
+  it('shows a warning (not an invalid row) for a Respondus question with no indicated answer', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile('1. What is 2+2?\nA. 3\nB. 4\n')
+
+    expect(screen.getByText('1 question detected · 0 invalid')).toBeInTheDocument()
+    expect(screen.getByText(/No correct answer indicated; defaulted to A/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Question' })).not.toBeDisabled()
+  })
+
+  it('shows a file-level notice for a blank line inside a Respondus Answers: list', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile(
+      '1. Q1?\nA. 3\nB. 4\n2. Q2?\nA. 3\nB. 4\nAnswers:\n1. B\n\n2. A\n'
+    )
+
+    expect(screen.getByText(/Blank line in Answers: list/)).toBeInTheDocument()
+  })
+
+  it('dispatches a .csv file to the Respondus CSV parser by extension, and omits the line prefix for its issues', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile('MC,,,"What is 2+2?",B,3,4\nFB,,,"Fill in the blank",blank\n', 'bank.csv')
+
+    expect(screen.getByText('What is 2+2?')).toBeInTheDocument()
+    expect(screen.getByText('2 questions detected · 1 invalid')).toBeInTheDocument()
+    // No "Line X:" prefix -- CSV positions are question numbers, not lines.
+    expect(screen.getByText('Unsupported question type (FB)')).toBeInTheDocument()
+  })
+
+  it('dispatches a .rtf file to the Respondus text parser after stripping RTF markup', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const rtf = (
+      '{\\rtf1\\ansi\\deff0' +
+      '\\f0\\fs24 1. What is 2+2?\\par ' +
+      'A. 3\\par ' +
+      '*B. 4\\par' +
+      '}'
+    )
+    await selectFile(rtf, 'bank.rtf')
+
+    expect(screen.getByText('What is 2+2?')).toBeInTheDocument()
+    expect(screen.getByText('1 question detected · 0 invalid')).toBeInTheDocument()
+  })
+
+  it('shows the non-text formatting notice for .rtf/.doc/.docx files', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const rtf = '{\\rtf1\\ansi 1. What is 2+2?\\par A. 3\\par *B. 4\\par}'
+    await selectFile(rtf, 'bank.rtf')
+
+    expect(screen.getByText(/Formatting such as bold, italics, and embedded images/)).toBeInTheDocument()
+  })
+
+  it('rejects a .doc file with a clear message instead of attempting to preview it', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const input = screen.getByLabelText('Question bank import file')
+    fireEvent.change(input, {
+      target: { files: [new File(['not a real doc file'], 'bank.doc', { type: 'application/msword' })] },
+    })
+
+    await screen.findByText(/Legacy \.doc files are not supported/)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })

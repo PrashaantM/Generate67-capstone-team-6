@@ -91,6 +91,12 @@ def test_login_failure_wrong_password_writes_audit_log(client, db_cursor):
 
 
 def test_login_failure_inactive_account_writes_audit_log(client, db_cursor):
+    db_cursor.execute(
+        'SELECT user_id FROM "user" WHERE email = %s',
+        ("deactivated@example.com",),
+    )
+    deactivated_user_id = db_cursor.fetchone()[0]
+
     response = client.post(
         "/api/v1/auth/login",
         json={"email": "deactivated@example.com", "password": "password123"},
@@ -102,7 +108,7 @@ def test_login_failure_inactive_account_writes_audit_log(client, db_cursor):
     assert action == "auth.login.failure"
     assert success is False
     assert actor_email == "deactivated@example.com"
-    assert target_id == 3
+    assert target_id == deactivated_user_id
     assert details == "inactive_account"
 
 

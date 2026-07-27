@@ -7,9 +7,17 @@ from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.routers.courses import ensure_course_is_active
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.parsers.common import detect_import_format
+from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
+from app.parsers.question_respondus import parse_question_respondus
+from app.parsers.question_respondus_csv import parse_question_respondus_csv
+from app.parsers.respondus_binary import (
+    DOC_UNSUPPORTED_MESSAGE,
+    extract_docx_text,
+    extract_rtf_text,
+    renumber_blocks_by_position,
+)
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
@@ -54,7 +62,7 @@ async def verify_course_owner(
         SELECT course_id, created_by_user_id, status
         FROM course
         WHERE course_id = $1
-          AND created_by_user_id = $2
+          AND user_can_access_course(course_id, $2)
         {"FOR UPDATE" if for_update else ""}
         """,
         course_id,
@@ -88,12 +96,10 @@ async def ensure_question_bank_name_is_unique(
             SELECT bank_id
             FROM question_bank
             WHERE course_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
               AND status != 'archived'
             """,
             course_id,
-            user_id,
             bank_name,
         )
     else:
@@ -102,13 +108,11 @@ async def ensure_question_bank_name_is_unique(
             SELECT bank_id
             FROM question_bank
             WHERE course_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
-              AND bank_id != $4
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
+              AND bank_id != $3
               AND status != 'archived'
             """,
             course_id,
-            user_id,
             bank_name,
             bank_id,
         )
@@ -231,11 +235,11 @@ async def get_question_bank(
                    WHERE q.status != 'archived'
                ) AS question_count
         FROM question_bank qb
-            INNER JOIN course c ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN course c ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
-          AND qb.created_by_user_id = $2
+          AND user_can_access_course(qb.course_id, $2)
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                  qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
         """,
@@ -281,11 +285,11 @@ async def list_question_banks(
                    )
                END AS is_assigned
         FROM course c
-            INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN question_bank qb ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE c.course_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
           AND ($3::text IS NULL OR qb.status = $3::text)
           AND ($4::text IS NULL OR qb.difficulty = $4::text)
           AND ($5::text IS NULL OR $5::text = ANY(qb.topics))
@@ -336,7 +340,8 @@ async def update_question_bank(
         SET bank_name = COALESCE($1, bank_name),
             description = COALESCE($2, description),
             status = COALESCE($3, status)
-        WHERE bank_id = $4 AND created_by_user_id = $5 AND course_id = $6
+        WHERE bank_id = $4 AND course_id = $5
+          AND user_can_access_course(course_id, $6)
         RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
                   difficulty, topics, learning_outcomes
         """,
@@ -344,8 +349,8 @@ async def update_question_bank(
         payload.description,
         payload.status,
         bank_id,
+        course_id,
         user_id,
-        course_id
     )
 
     if row is None:
@@ -381,14 +386,14 @@ async def delete_question_bank(
         UPDATE question_bank
         SET status = 'archived'
         WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND course_id = $3
+          AND course_id = $2
+          AND user_can_access_course(course_id, $3)
           AND status <> 'archived'
         RETURNING bank_id, bank_name, status
         """,
         bank_id,
-        user_id,
         course_id,
+        user_id,
     )
 
     if row is None:
@@ -397,12 +402,12 @@ async def delete_question_bank(
             SELECT bank_id, status
             FROM question_bank
             WHERE bank_id = $1
-              AND created_by_user_id = $2
-              AND course_id = $3
+              AND course_id = $2
+              AND user_can_access_course(course_id, $3)
             """,
             bank_id,
-            user_id,
             course_id,
+            user_id,
         )
 
         if existing is None:
@@ -443,13 +448,14 @@ async def update_question_bank_status(
         """
         UPDATE question_bank
         SET status = $1
-        WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4
+        WHERE bank_id = $2 AND course_id = $3
+          AND user_can_access_course(course_id, $4)
         RETURNING bank_id, status, course_id
         """,
         status.status,
         bank_id,
+        course_id,
         user_id,
-        course_id
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
@@ -467,7 +473,14 @@ async def update_question_bank_status(
     return dict(row)
 
 
+def _extension_of(filename: Optional[str]) -> str:
+    if not filename or "." not in filename:
+        return ""
+    return filename.rsplit(".", 1)[-1].lower()
+
+
 _DIFFICULTY_VALUES = ("easy", "medium", "hard")
+_MANUAL_FORMAT_VALUES = ("aiken", "blackboard", "respondus")
 
 
 def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "hard"]]:
@@ -501,13 +514,21 @@ def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "
     return result
 
 
-# Import a new question bank from an AIKEN or Blackboard tab-delimited file.
+# Import a new question bank from an AIKEN, Blackboard tab-delimited, or
+# Respondus (text, CSV, RTF, or DOCX) file.
 #
-# The format is auto-detected from the file's content (a Blackboard file's
-# first non-blank line starts with a type code immediately followed by a
-# tab; anything else is parsed as AIKEN). An import always creates a brand
-# new question bank; it never appends to an existing one. Nothing is written
-# to the database when the file fails to parse.
+# The format is chosen by file extension first: .csv is Respondus CSV; .rtf
+# and .docx are Respondus text extracted from the document (formatting is
+# not preserved); .doc is rejected outright, since there is no reliable way
+# to extract text from the legacy binary Word format. Any other extension
+# (including .txt) uses the caller-supplied `format` field when present
+# (the client's own detection may have come back ambiguous and asked the
+# user to pick manually); otherwise it falls back to content-based
+# detection (see detect_import_format). Either way, "unknown"/an
+# unrecognized manual value is rejected outright rather than silently
+# guessed as AIKEN. An import always creates a brand new question bank; it
+# never appends to an existing one. Nothing is written to the database when
+# the file fails to parse.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),
@@ -515,6 +536,7 @@ async def import_question_bank(
     bank_name: str = Form(...),
     difficulties: str = Form(...),
     offering_id: Optional[int] = Form(default=None),
+    manual_format: Optional[str] = Form(default=None, alias="format"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -546,10 +568,73 @@ async def import_question_bank(
             detail=f"File exceeds the {MAX_IMPORT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit",
         )
 
-    if detect_import_format(content) == "blackboard":
-        blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
+    extension = _extension_of(file.filename)
+
+    if extension == "doc":
+        return JSONResponse(
+            status_code=400,
+            content=QuestionImportResponse(
+                added=0,
+                errors=[QuestionImportRowError(row=1, message=DOC_UNSUPPORTED_MESSAGE)],
+            ).model_dump(),
+        )
+
+    file_warnings: list[QuestionImportRowError] = []
+
+    if extension == "csv":
+        blocks, file_errors = parse_question_respondus_csv(content, parsed_difficulties)
+    elif extension in ("rtf", "docx"):
+        try:
+            extracted_text = (
+                extract_rtf_text(content) if extension == "rtf" else extract_docx_text(content)
+            )
+        except Exception as exc:
+            return JSONResponse(
+                status_code=400,
+                content=QuestionImportResponse(
+                    added=0,
+                    errors=[
+                        QuestionImportRowError(
+                            row=1, message=f"Could not read {extension.upper()} file: {exc}"
+                        )
+                    ],
+                ).model_dump(),
+            )
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            extracted_text.encode("utf-8"), parsed_difficulties
+        )
+        if not file_errors:
+            blocks = renumber_blocks_by_position(blocks)
     else:
-        blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
+        if manual_format is not None:
+            normalized_manual_format = manual_format.strip().lower()
+            if normalized_manual_format not in _MANUAL_FORMAT_VALUES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="format must be aiken, blackboard, or respondus",
+                )
+            detected_format = normalized_manual_format
+        else:
+            detected_format = detect_import_format(content)
+
+        if detected_format == "blackboard":
+            blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
+        elif detected_format == "respondus":
+            blocks, file_errors, file_warnings = parse_question_respondus(content, parsed_difficulties)
+        elif detected_format == "unknown":
+            # An empty file has no signal for any format -- there's nothing
+            # to disambiguate, so say so directly rather than asking the
+            # user to pick a format that can't change the outcome.
+            message = "File is empty" if not content.strip() else UNKNOWN_FORMAT_MESSAGE
+            return JSONResponse(
+                status_code=400,
+                content=QuestionImportResponse(
+                    added=0,
+                    errors=[QuestionImportRowError(row=1, message=message)],
+                ).model_dump(),
+            )
+        else:
+            blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
 
     if file_errors:
         return JSONResponse(
@@ -572,6 +657,11 @@ async def import_question_bank(
         (question_number, block)
         for question_number, block in numbered_blocks
         if block.payload is None
+    ]
+    warned_blocks = [
+        (question_number, block)
+        for question_number, block in numbered_blocks
+        if block.payload is not None and block.warnings
     ]
 
     if not valid_blocks:
@@ -648,4 +738,13 @@ async def import_question_bank(
             )
             for question_number, block in skipped_blocks
         ],
+        warnings=[
+            QuestionBankImportSkipped(
+                question_number=question_number,
+                row=block.row,
+                message="; ".join(block.warnings),
+            )
+            for question_number, block in warned_blocks
+        ],
+        file_warnings=file_warnings,
     )

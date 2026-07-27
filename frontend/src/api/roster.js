@@ -1,7 +1,11 @@
 import client from './client'
 
-export function fetchRoster(offeringId) {
-  return client.get(`/offerings/${offeringId}/roster`).then((res) => res.data)
+export function fetchRoster(offeringId, { anonymize = false } = {}) {
+  return client
+    .get(`/offerings/${offeringId}/roster`, {
+      params: anonymize ? { anonymize: true } : undefined,
+    })
+    .then((res) => res.data)
 }
 
 export function addRosterStudent(offeringId, payload) {

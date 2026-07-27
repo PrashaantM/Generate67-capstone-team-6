@@ -37,6 +37,7 @@ ROSTER_ROW = {
     "first_name": "Ada",
     "last_name": "Lovelace",
     "email": "ada@university.edu",
+    "anonymous_id": "S000005",
     "enrolled_at": "2026-06-18T12:00:00",
 }
 
@@ -429,7 +430,7 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
-            if "c.created_by_user_id != $2" in query:
+            if "NOT user_can_access_course" in query:
                 return None
             if "created_by_user_id" in query:
                 requested_user_id = args[1] if len(args) > 1 else None
@@ -529,7 +530,7 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
-            if "c.created_by_user_id != $2" in query:
+            if "NOT user_can_access_course" in query:
                 return None
             if "created_by_user_id" in query:
                 requested_user_id = args[1] if len(args) > 1 else None
@@ -573,7 +574,7 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
-            if "c.created_by_user_id != $2" in query:
+            if "NOT user_can_access_course" in query:
                 return None
             if "created_by_user_id" in query:
                 requested_user_id = args[1] if len(args) > 1 else None
@@ -658,7 +659,7 @@ class TestUpdateRosterEntry:
         mock_db = AsyncMock()
 
         async def fetchrow_side(query, *args):
-            if "c.created_by_user_id != $2" in query:
+            if "NOT user_can_access_course" in query:
                 # Ada (student_id=5) is also enrolled on offering 20, owned
                 # by a different instructor (99), so instructor 2 (the
                 # caller) must be blocked from editing her shared fields.
@@ -690,7 +691,7 @@ class TestUpdateRosterEntry:
             )
 
         assert response.status_code == 409
-        assert "another" in response.json()["detail"]
+        assert "cannot access" in response.json()["detail"]
 
 
 class TestRemoveRosterEntry:

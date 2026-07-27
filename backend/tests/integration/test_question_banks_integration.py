@@ -3,10 +3,12 @@ Integration tests for GET /api/v1/banks/{course_id} question counts.
 """
 
 import uuid
+from pathlib import Path
 
 import pytest
 
 import app.routers.question_banks as question_banks_router
+from app.parsers.common import UNKNOWN_FORMAT_MESSAGE
 from tests.integration.conftest import auth_headers
 
 VALID_AIKEN = (
@@ -15,6 +17,9 @@ VALID_AIKEN = (
     "B. 4\n"
     "ANSWER: B\n"
 )
+
+TRICKY_FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "txt_format_tricky_tests"
+RESPONDUS_FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "respondus_test"
 
 
 @pytest.fixture
@@ -201,3 +206,265 @@ def test_import_rolls_back_entirely_when_bank_stat_recalculation_fails(
         files={"file": ("bank.txt", VALID_AIKEN, "text/plain")},
     )
     assert retry_response.status_code == 201, retry_response.text
+
+
+@pytest.mark.parametrize(
+    "fixture_name",
+    [
+        # Meant to be AIKEN, but "ANSWER:" is misspelled "Answers:" -- no
+        # valid signal for any format.
+        "tricky_4_aiken_mistyped_answers.txt",
+        # Meant to be Blackboard, but the delimiter is spaces, not real TAB
+        # characters -- no valid signal for any format.
+        "tricky_6_blackboard_spaces_not_tabs.txt",
+        # Plain question + lettered options: not valid AIKEN (no ANSWER:
+        # line) and not valid Respondus (no numbering or markers).
+        "tricky_8_ambiguous.txt",
+    ],
+)
+def test_import_txt_with_undetectable_format_is_rejected_without_creating_a_bank(
+    db_connection, api_client, instructor_user, offering_id, fixture_name
+):
+    """detect_import_format returns "unknown" for a .txt file that matches
+    none of AIKEN/Blackboard/Respondus's signals. Previously this silently
+    fell through to the AIKEN parser regardless, producing a garbled
+    preview with no indication anything was wrong. It must instead be
+    rejected outright with a clear message, and no bank should be created.
+    """
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    headers = auth_headers(instructor_user)
+    content = (TRICKY_FIXTURES_DIR / fixture_name).read_bytes()
+    bank_name = f"Undetectable Format Bank {fixture_name}"
+
+    response = api_client.post(
+        "/api/v1/banks/import",
+        headers=headers,
+        data={"course_id": course_id, "bank_name": bank_name, "difficulties": "{}"},
+        files={"file": ("bank.txt", content, "text/plain")},
+    )
+
+    assert response.status_code == 400, response.text
+    body = response.json()
+    assert body["errors"] == [{"row": 1, "message": UNKNOWN_FORMAT_MESSAGE}]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT bank_id FROM question_bank WHERE course_id = %s AND bank_name = %s",
+            (course_id, bank_name),
+        )
+        assert cursor.fetchone() is None, (
+            "An undetectable-format import must not create a bank"
+        )
+
+
+def _fetch_persisted_questions(db_connection, bank_id):
+    """Returns [{question_text, options: [{option_text, default_label, is_correct}, ...]}, ...]
+    for a bank, in insertion order (matching the source file's question order).
+    """
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT q.question_id, q.question_text
+            FROM question q
+            JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+            WHERE qbq.bank_id = %s
+            ORDER BY q.question_id
+            """,
+            (bank_id,),
+        )
+        questions = cursor.fetchall()
+
+        result = []
+        for question_id, question_text in questions:
+            cursor.execute(
+                """
+                SELECT option_text, default_label, is_correct
+                FROM answer_option
+                WHERE question_id = %s
+                ORDER BY answer_option_id
+                """,
+                (question_id,),
+            )
+            options = [
+                {"option_text": text, "default_label": label, "is_correct": is_correct}
+                for text, label, is_correct in cursor.fetchall()
+            ]
+            result.append({"question_text": question_text, "options": options})
+        return result
+
+
+class TestRespondusImportPersistence:
+    """Respondus CSV/RTF/DOCX go through extra, format-specific machinery
+    before reaching the shared text parser (csv.reader, python-docx,
+    striprtf) -- parser-level unit tests never exercise that machinery or
+    real persistence. These hit the actual /api/v1/banks/import endpoint
+    against the real database and verify what actually landed in
+    question/answer_option, including which options ended up marked
+    correct.
+    """
+
+    def test_csv_import_persists_options_and_correctness(
+        self, db_connection, api_client, instructor_user, offering_id
+    ):
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT course_id FROM course_offering WHERE offering_id = %s",
+                (offering_id,),
+            )
+            course_id = cursor.fetchone()[0]
+
+        headers = auth_headers(instructor_user)
+        content = (RESPONDUS_FIXTURES_DIR / "sample_respondus.csv").read_bytes()
+
+        response = api_client.post(
+            "/api/v1/banks/import",
+            headers=headers,
+            data={"course_id": course_id, "bank_name": "Respondus CSV Bank", "difficulties": "{}"},
+            files={"file": ("bank.csv", content, "text/csv")},
+        )
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["question_count"] == 6
+        # Records 7 (ES) and 8 (FB) are not supported types -- skipped, not
+        # persisted, but the other 6 must still import cleanly.
+        assert [skipped["message"] for skipped in body["skipped"]] == [
+            "Unsupported question type (ES)",
+            "Unsupported question type (FB)",
+        ]
+
+        questions = _fetch_persisted_questions(db_connection, body["bank_id"])
+        assert len(questions) == 6
+
+        # Record 1: MC, correct answer given by letter (B).
+        assert questions[0]["question_text"] == "Who determined the exact speed of light?"
+        assert questions[0]["options"] == [
+            {"option_text": "Albert Einstein", "default_label": "A", "is_correct": False},
+            {"option_text": "Albert Michelson", "default_label": "B", "is_correct": True},
+            {"option_text": "Thomas Edison", "default_label": "C", "is_correct": False},
+            {"option_text": "Guglielmo Marconi", "default_label": "D", "is_correct": False},
+        ]
+
+        # Record 3: MR, correct answer "b,c".
+        assert questions[2]["question_text"] == "Which of the following are sorting algorithms?"
+        assert questions[2]["options"] == [
+            {"option_text": "Binary Search", "default_label": "A", "is_correct": False},
+            {"option_text": "Merge Sort", "default_label": "B", "is_correct": True},
+            {"option_text": "Quick Sort", "default_label": "C", "is_correct": True},
+            {"option_text": "Hash Table", "default_label": "D", "is_correct": False},
+        ]
+
+        # Record 6: MR, correct answer "a c" (space-separated).
+        assert questions[5]["question_text"] == "Which of these are prime?"
+        assert questions[5]["options"] == [
+            {"option_text": "2", "default_label": "A", "is_correct": True},
+            {"option_text": "4", "default_label": "B", "is_correct": False},
+            {"option_text": "7", "default_label": "C", "is_correct": True},
+            {"option_text": "9", "default_label": "D", "is_correct": False},
+        ]
+
+    def test_rtf_import_persists_options_and_correctness(
+        self, db_connection, api_client, instructor_user, offering_id
+    ):
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT course_id FROM course_offering WHERE offering_id = %s",
+                (offering_id,),
+            )
+            course_id = cursor.fetchone()[0]
+
+        headers = auth_headers(instructor_user)
+        content = (RESPONDUS_FIXTURES_DIR / "sample_respondus.rtf").read_bytes()
+
+        response = api_client.post(
+            "/api/v1/banks/import",
+            headers=headers,
+            data={"course_id": course_id, "bank_name": "Respondus RTF Bank", "difficulties": "{}"},
+            files={"file": ("bank.rtf", content, "application/rtf")},
+        )
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["question_count"] == 8
+        assert body["skipped"] == []
+
+        questions = _fetch_persisted_questions(db_connection, body["bank_id"])
+        assert len(questions) == 8
+
+        # Q5: the [img: ...] tag must not have merged Q6 into it, and must
+        # be replaced by its alt text rather than corrupting the question.
+        assert questions[4]["question_text"] == (
+            "The interferometer, shown here Picture of an interferometer, "
+            "was used by which scientist?"
+        )
+        assert questions[4]["options"] == [
+            {"option_text": "Albert Einstein", "default_label": "A", "is_correct": False},
+            {"option_text": "Albert Michelson", "default_label": "B", "is_correct": True},
+            {"option_text": "Thomas Edison", "default_label": "C", "is_correct": False},
+        ]
+
+        # Q6: the [HTML] block must have its tags stripped, not merge Q7 in.
+        assert questions[5]["question_text"] == "Which data structure uses FIFO ordering?"
+        assert questions[5]["options"] == [
+            {"option_text": "Stack", "default_label": "A", "is_correct": False},
+            {"option_text": "Queue", "default_label": "B", "is_correct": True},
+            {"option_text": "Hash Table", "default_label": "C", "is_correct": False},
+        ]
+
+    def test_docx_import_persists_options_and_correctness(
+        self, db_connection, api_client, instructor_user, offering_id
+    ):
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT course_id FROM course_offering WHERE offering_id = %s",
+                (offering_id,),
+            )
+            course_id = cursor.fetchone()[0]
+
+        headers = auth_headers(instructor_user)
+        content = (RESPONDUS_FIXTURES_DIR / "sample_respondus.docx").read_bytes()
+
+        response = api_client.post(
+            "/api/v1/banks/import",
+            headers=headers,
+            data={"course_id": course_id, "bank_name": "Respondus DOCX Bank", "difficulties": "{}"},
+            files={
+                "file": (
+                    "bank.docx",
+                    content,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["question_count"] == 8
+        assert body["skipped"] == []
+
+        questions = _fetch_persisted_questions(db_connection, body["bank_id"])
+        assert len(questions) == 8
+
+        # Q4: MA, correct B/C/D (GET/PUT/DELETE).
+        assert questions[3]["question_text"] == "Which of the following are valid HTTP methods?"
+        assert questions[3]["options"] == [
+            {"option_text": "FETCH", "default_label": "A", "is_correct": False},
+            {"option_text": "GET", "default_label": "B", "is_correct": True},
+            {"option_text": "PUT", "default_label": "C", "is_correct": True},
+            {"option_text": "DELETE", "default_label": "D", "is_correct": True},
+        ]
+
+        # Q8: MR, correct A/C (2 / 7).
+        assert questions[7]["question_text"] == "Which of these are prime?"
+        assert questions[7]["options"] == [
+            {"option_text": "2", "default_label": "A", "is_correct": True},
+            {"option_text": "4", "default_label": "B", "is_correct": False},
+            {"option_text": "7", "default_label": "C", "is_correct": True},
+            {"option_text": "9", "default_label": "D", "is_correct": False},
+        ]

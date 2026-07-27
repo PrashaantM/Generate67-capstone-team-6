@@ -140,8 +140,7 @@ async def _get_owned_question(
           ON c.course_id = qb.course_id
         WHERE qb.bank_id = $1
           AND q.question_id = $2
-          AND qb.created_by_user_id = $3
-          AND c.created_by_user_id = $3
+          AND user_can_access_course(c.course_id, $3)
         """,
         bank_id,
         question_id,
@@ -195,8 +194,7 @@ async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
         JOIN course c
           ON c.course_id = qb.course_id
         WHERE qb.bank_id = $1
-          AND qb.created_by_user_id = $2
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         bank_id,
         instructor_id,
@@ -401,7 +399,7 @@ async def list_questions(
         SELECT bank_id
         FROM question_bank
         WHERE bank_id = $1
-          AND created_by_user_id = $2
+          AND user_can_access_course(course_id, $2)
         """,
         bank_id,
         instructor_id,
