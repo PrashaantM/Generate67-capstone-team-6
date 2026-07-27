@@ -426,3 +426,76 @@ async def test_password_reset_request_writes_exactly_one_audit_entry(monkeypatch
     )
 
     assert audit_log.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_write_audit_log_does_not_raise_on_db_failure():
+    """write_audit_log silently swallows db failures per its docstring."""
+    from app.services.audit_log import write_audit_log as _write
+
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=RuntimeError("connection lost"))
+
+    await _write(db, action="test.action", success=True, actor_user_id=1)
+
+
+@pytest.mark.asyncio
+async def test_failed_otp_password_reset_writes_audit(monkeypatch):
+    """Invalid OTP on password reset writes an audit entry with success=False."""
+    db = AsyncMock()
+    audit_log = AsyncMock()
+    monkeypatch.setattr(auth, "write_audit_log", audit_log)
+
+    db.fetchrow.return_value = {
+        "user_id": 5,
+        "email": "user@example.com",
+        "otp_hash": "wrong_hash",
+        "otp_expires_at": "2099-01-01T00:00:00Z",
+    }
+    monkeypatch.setattr(auth, "verify_password", lambda _a, _b: False)
+
+    with pytest.raises(Exception):
+        await auth.confirm_password_reset(
+            PasswordResetConfirmRequest(
+                email="user@example.com",
+                otp_code="000000",
+                new_password="NewPass123!",
+            ),
+            db,
+        )
+
+    failed_calls = [c for c in audit_log.await_args_list if c.kwargs.get("success") is False]
+    assert failed_calls
+    assert failed_calls[0].kwargs["action"] == "auth.password_reset.confirm"
+    assert failed_calls[0].kwargs["details"] == "invalid_or_expired_otp"
+
+
+@pytest.mark.asyncio
+async def test_failed_otp_activation_writes_audit(monkeypatch):
+    """Invalid OTP on account activation writes an audit entry with success=False."""
+    db = AsyncMock()
+    audit_log = AsyncMock()
+    monkeypatch.setattr(auth, "write_audit_log", audit_log)
+
+    db.fetchrow.return_value = {
+        "user_id": 9,
+        "email": "new@example.com",
+        "otp_hash": "wrong_hash",
+        "otp_expires_at": "2099-01-01T00:00:00Z",
+    }
+    monkeypatch.setattr(auth, "verify_password", lambda _a, _b: False)
+
+    with pytest.raises(Exception):
+        await auth.confirm_account_activation(
+            AccountActivationConfirmRequest(
+                email="new@example.com",
+                otp_code="000000",
+                new_password="ActivateMe123!",
+            ),
+            db,
+        )
+
+    failed_calls = [c for c in audit_log.await_args_list if c.kwargs.get("success") is False]
+    assert failed_calls
+    assert failed_calls[0].kwargs["action"] == "auth.account_activation.confirm"
+    assert failed_calls[0].kwargs["details"] == "invalid_or_expired_otp"

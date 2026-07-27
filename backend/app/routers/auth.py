@@ -272,6 +272,14 @@ async def confirm_password_reset(
     )
 
     if not otp_matches:
+        await write_audit_log(
+            db,
+            action="auth.password_reset.confirm",
+            success=False,
+            actor_email=str(payload.email),
+            target_type="user",
+            details="invalid_or_expired_otp",
+        )
         raise invalid
 
     password_hash = hash_password(payload.new_password)
@@ -349,6 +357,14 @@ async def confirm_account_activation(
     )
 
     if not otp_matches:
+        await write_audit_log(
+            db,
+            action="auth.account_activation.confirm",
+            success=False,
+            actor_email=str(payload.email),
+            target_type="user",
+            details="invalid_or_expired_otp",
+        )
         raise invalid
 
     password_hash = hash_password(payload.new_password)
