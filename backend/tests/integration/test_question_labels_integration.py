@@ -376,3 +376,102 @@ def test_list_questions_filters_by_multiple_labels_match_all(api_client, questio
     assert both_labels.status_code == 200
     assert len(both_labels.json()) == 1
     assert both_labels.json()[0]["question_id"] == question_id
+
+
+@pytest.fixture
+def collaborator_in_bank(db_connection, question_in_bank):
+    """Adds a second instructor as a course_member (co_instructor) on the
+    same course as `question_in_bank`, to exercise the shared-course access
+    model (user_can_access_course) rather than sole-creator ownership."""
+    _owner_id, course_id, _bank_id, _question_id = question_in_bank
+    suffix = uuid.uuid4().hex[:8]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO "user" (first_name, last_name, email, password_hash, role)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING user_id
+            """,
+            (
+                "Collaborator",
+                "Instructor",
+                f"label-collab-{suffix}@example.com",
+                "hashed_pass",
+                "instructor",
+            ),
+        )
+        collaborator_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO course_member (course_id, user_id, role) VALUES (%s, %s, 'co_instructor')",
+            (course_id, collaborator_id),
+        )
+    db_connection.commit()
+
+    yield collaborator_id
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM course_member WHERE course_id = %s AND user_id = %s",
+                (course_id, collaborator_id),
+            )
+            cursor.execute('DELETE FROM "user" WHERE user_id = %s', (collaborator_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+
+def test_collaborator_can_manage_course_labels(
+    api_client, question_in_bank, collaborator_in_bank
+):
+    """A course_member (not the creator) can list/create labels for the
+    course -- the shared-course access model, not sole-creator ownership."""
+    _owner_id, course_id, _bank_id, _question_id = question_in_bank
+    collaborator_id = collaborator_in_bank
+
+    label = _create_label(api_client, collaborator_id, course_id, "Algebra")
+    assert label["name"] == "Algebra"
+
+    listed = api_client.get(
+        f"/api/v1/courses/{course_id}/labels",
+        headers=auth_headers(collaborator_id),
+    )
+    assert listed.status_code == 200
+    assert [row["label_id"] for row in listed.json()] == [label["label_id"]]
+
+
+def test_collaborator_can_assign_and_remove_question_labels(
+    api_client, question_in_bank, collaborator_in_bank
+):
+    """A course_member can also assign/remove/list labels on a question it
+    doesn't own, since question label routes resolve access through the
+    same user_can_access_course check as course-level label management."""
+    owner_id, course_id, _bank_id, question_id = question_in_bank
+    collaborator_id = collaborator_in_bank
+
+    label = _create_label(api_client, owner_id, course_id, "Geometry")
+
+    assign_response = api_client.post(
+        f"/api/v1/questions/{question_id}/labels",
+        headers=auth_headers(collaborator_id),
+        json={"label_id": label["label_id"]},
+    )
+    assert assign_response.status_code == 201, assign_response.text
+    assert [row["label_id"] for row in assign_response.json()] == [label["label_id"]]
+
+    listed = api_client.get(
+        f"/api/v1/questions/{question_id}/labels",
+        headers=auth_headers(collaborator_id),
+    )
+    assert listed.status_code == 200
+    assert [row["label_id"] for row in listed.json()] == [label["label_id"]]
+
+    remove_response = api_client.delete(
+        f"/api/v1/questions/{question_id}/labels/{label['label_id']}",
+        headers=auth_headers(collaborator_id),
+    )
+    assert remove_response.status_code == 200
+    assert remove_response.json() == []

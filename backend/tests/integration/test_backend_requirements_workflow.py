@@ -236,6 +236,7 @@ def test_complete_backend_requirements_workflow(
             json={
                 "question_text": "What is two plus two?",
                 "difficulty": "easy",
+                "topic": "Arithmetic",
                 "learning_outcome": "Perform basic addition",
                 "status": "active",
                 "answer_options": [
@@ -254,15 +255,16 @@ def test_complete_backend_requirements_workflow(
         question_ids.append(direct_question["question_id"])
 
         assert direct_question["bank_id"] == bank_id
+        assert direct_question["topic"] == "Arithmetic"
         assert direct_question["labels"] == []
         assert direct_question["answer_options"][1]["is_correct"] is True
 
         question_csv = (
             "prompt,option_a,option_b,option_c,option_d,correct,"
-            "labels,difficulty,learning_outcome,status,"
+            "topic,labels,difficulty,learning_outcome,status,"
             "source_label,source_exam_name,source_year,notes\n"
             "Which value is even?,Three,Four,Five,Seven,B,"
-            "Number Theory,medium,Identify even numbers,active,"
+            "Number Theory,Number Theory,medium,Identify even numbers,active,"
             f"Q2,Requirements Exam {suffix},2026,"
             "Imported by the backend acceptance test\n"
         )
@@ -302,6 +304,7 @@ def test_complete_backend_requirements_workflow(
             if question["question_text"] == "Which value is even?"
         )
         assert imported_question["difficulty"] == "medium"
+        assert imported_question["topic"] == "Number Theory"
         assert [label["name"] for label in imported_question["labels"]] == ["Number Theory"]
         assert imported_question["learning_outcome"] == (
             "Identify even numbers"

@@ -34,11 +34,11 @@ class QuestionLabelAssignmentCreate(BaseModel):
 
 
 async def _get_owned_label(db, label_id: int, instructor_id: int) -> dict:
-    """Validate that the label exists and its course belongs to instructor_id.
+    """Validate that the label exists and instructor_id can access its course.
 
-    Global-scope labels (course_id IS NULL) have no clear owner under the
-    current course-scoped ownership model, so they are not manageable
-    through these instructor-facing endpoints.
+    Global-scope labels (course_id IS NULL) have no single owning course
+    under the current shared-course access model, so they are not
+    manageable through these instructor-facing endpoints.
     """
     row = await db.fetchrow(
         """
@@ -48,7 +48,7 @@ async def _get_owned_label(db, label_id: int, instructor_id: int) -> dict:
         JOIN course c ON c.course_id = ql.course_id
         WHERE ql.label_id = $1
           AND ql.scope_type = 'course'
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         label_id,
         instructor_id,
@@ -79,8 +79,7 @@ async def _get_owned_question_context(db, question_id: int, instructor_id: int) 
         JOIN question_bank qb ON qb.bank_id = qbq.bank_id
         JOIN course c ON c.course_id = qb.course_id
         WHERE q.question_id = $1
-          AND qb.created_by_user_id = $2
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         question_id,
         instructor_id,

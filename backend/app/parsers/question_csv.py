@@ -4,8 +4,10 @@ CSV parser for Feature 9: Question Import.
 Expected columns (case-insensitive headers):
     prompt, option_a, option_b, correct, difficulty
 Optional:
-    option_c .. option_z, labels, learning_outcome, status,
+    option_c .. option_z, topic, labels, learning_outcome, status,
     source_label, source_exam_name, source_year, notes
+
+`topic` is the legacy free-text topic, written straight to question.topic.
 
 `labels` is a semicolon-separated list of reusable label names (e.g.
 "Algebra; Word Problems"). Names are trimmed and matched case-insensitively
@@ -13,6 +15,8 @@ against existing course labels; unmatched names are created. Resolving the
 names to label rows requires a DB connection, so this parser only extracts
 the trimmed name list -- the caller (see app.routers.questions.import_questions)
 is responsible for reuse-or-create + assignment via app.services.question_labels.
+`topic` and `labels` are independent columns, both optional and both honored,
+until the frontend cuts over to labels-only.
 """
 import csv
 import io
@@ -27,6 +31,7 @@ from app.schemas.questions import (
 _REQUIRED_COLUMNS = ("prompt", "option_a", "option_b", "correct", "difficulty")
 _OPTION_COLUMNS = tuple(f"option_{chr(ord('a') + i)}" for i in range(26))
 _OPTIONAL_COLUMNS = (
+    "topic",
     "labels",
     "learning_outcome",
     "status",
@@ -166,6 +171,7 @@ def _row_to_question_create(
     payload_data = {
         "question_text": prompt,
         "difficulty": difficulty,
+        "topic": row.get("topic", "").strip() or None,
         "learning_outcome": row.get("learning_outcome", "").strip() or None,
         "status": status,
         "answer_options": [AnswerOptionCreate(option_text=text) for text in options],
