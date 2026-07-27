@@ -699,6 +699,25 @@
   margin-bottom: 0.75rem;
 }
 
+.cardMetaRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.shareBadge {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  white-space: nowrap;
+  cursor: default;
+}
+
 /* Overview page bank cards: Status badge and action buttons must always
    stay on one line, never wrap under each other, even at the card's
    narrowest fixed width. */

@@ -14,6 +14,7 @@ import {
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
+  fetchBankShares,
 } from '../api/question_bank'
 import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
@@ -29,6 +30,10 @@ vi.mock('../api/question_bank', () => ({
   fetchOfferingBanks: vi.fn(),
   assignBankToOffering: vi.fn(),
   removeBankFromOffering: vi.fn(),
+  fetchBankShares: vi.fn(),
+  addBankShare: vi.fn(),
+  updateBankShare: vi.fn(),
+  removeBankShare: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -67,6 +72,7 @@ beforeEach(() => {
   fetchOfferingBanks.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  fetchBankShares.mockResolvedValue({ data: [] })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
 
@@ -282,6 +288,40 @@ describe('QuestionBanks page', () => {
     })
 
     expect(await screen.findByText('Renamed Bank')).toBeInTheDocument()
+  })
+
+  it('opens the share modal for the owner via the share icon', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share this question bank' }))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+    expect(fetchBankShares).toHaveBeenCalledWith(1)
+  })
+
+  it('does not show the share icon when the current user does not own the bank', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, created_by_user_id: 2 }] })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
+  })
+
+  it('shows a share-count badge only when the bank has been shared', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 2 }] })
+    renderPage()
+
+    expect(await screen.findByTitle('Shared with 2 instructors')).toHaveTextContent('2')
+  })
+
+  it('hides the share-count badge when the bank has not been shared', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 0 }] })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.queryByTitle(/Shared with/)).not.toBeInTheDocument()
   })
 
   it('shows a backend error message when editing fails', async () => {

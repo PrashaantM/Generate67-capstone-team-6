@@ -18,6 +18,7 @@ import {
   importQuestionBank,
   fetchSharedWithMe,
   duplicateQuestionBank,
+  fetchBankShares,
 } from '../api/question_bank'
 import { useAuth } from '../context/AuthContext'
 
@@ -37,6 +38,10 @@ vi.mock('../api/question_bank', () => ({
   importQuestionBank: vi.fn(),
   fetchSharedWithMe: vi.fn(),
   duplicateQuestionBank: vi.fn(),
+  fetchBankShares: vi.fn(),
+  addBankShare: vi.fn(),
+  updateBankShare: vi.fn(),
+  removeBankShare: vi.fn(),
 }))
 
 vi.mock('../context/AuthContext', () => ({
@@ -106,6 +111,7 @@ beforeEach(() => {
   })
   fetchSharedWithMe.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 999 } })
+  fetchBankShares.mockResolvedValue({ data: [] })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
 
@@ -198,6 +204,34 @@ describe('QuestionBanksOverview', () => {
 
     expect(await screen.findAllByText('Renamed Bank')).not.toHaveLength(0)
     expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('opens the share modal from a bank card without navigating to it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const card = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(card).getByRole('button', { name: 'Share this question bank' }))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+    expect(fetchBankShares).toHaveBeenCalledWith(10)
+    expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('shows a share-count badge only when a bank has been shared', async () => {
+    fetchQuestionBanks.mockImplementation((courseId) =>
+      Promise.resolve({
+        data: courseId === 1
+          ? [{ ...BANKS_1[0], share_count: 3 }, BANKS_1[1]]
+          : BANKS_2,
+      })
+    )
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(await screen.findByTitle('Shared with 3 instructors')).toHaveTextContent('3')
+    expect(screen.getAllByTitle(/Shared with/)).toHaveLength(1)
   })
 
   it('shows an archived bank under its course when the Archived filter is applied, and it can be unarchived', async () => {

@@ -21,7 +21,7 @@ import QuestionBankCreateForm from '../components/questions/QuestionBankCreateFo
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
 import Modal from '../components/common/Modal'
 import EmptyState from '../components/common/EmptyState'
-import { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
+import QuestionBankShareModal, { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
 
 const CAN_COPY_PERMISSIONS = new Set(['copy', 'edit', 'manage'])
@@ -69,6 +69,7 @@ function BankCard({
   onEditFormChange,
   onSubmitEdit,
   onCancelEdit,
+  onOpenShareModal,
 }) {
   const [inlineError, setInlineError] = useState('')
   const archived = bank.status === 'archived'
@@ -139,11 +140,29 @@ function BankCard({
             onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
             disabled={busyBankId === bank.bank_id}
           />
+          <IconButton
+            icon="share"
+            label="Share this question bank"
+            onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
+            disabled={busyBankId === bank.bank_id}
+          />
         </div>
         {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-        {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-        <div className={styles.cardMeta}>
-          {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+        <div className={styles.cardMetaRow}>
+          <div>
+            {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+            <div className={styles.cardMeta}>
+              {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+            </div>
+          </div>
+          {bank.share_count > 0 && (
+            <span
+              className={styles.shareBadge}
+              title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+            >
+              👥 {bank.share_count}
+            </span>
+          )}
         </div>
         <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
           <StatusBadge status={bank.status} />
@@ -251,6 +270,7 @@ function CourseBankRow({
   onEditFormChange,
   onSubmitEdit,
   onCancelEdit,
+  onOpenShareModal,
 }) {
   const visibleBanks = expanded ? banks : banks.slice(0, COLLAPSED_VISIBLE_COUNT)
   const hiddenCount = banks.length - visibleBanks.length
@@ -276,6 +296,7 @@ function CourseBankRow({
         onEditFormChange={onEditFormChange}
         onSubmitEdit={onSubmitEdit}
         onCancelEdit={onCancelEdit}
+        onOpenShareModal={onOpenShareModal}
         onToggleStatus={onToggleStatus}
         onOpenAssignModal={onOpenAssignModal}
         onUnassign={onUnassign}
@@ -445,6 +466,7 @@ export default function QuestionBanksOverview() {
   const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
   const [editFormError, setEditFormError] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
+  const [shareBank, setShareBank] = useState(null)
 
   function handleStartEdit(bank) {
     setEditingBankId(bank.bank_id)
@@ -1091,6 +1113,7 @@ export default function QuestionBanksOverview() {
                   onEditFormChange={setEditForm}
                   onSubmitEdit={handleEditSubmit}
                   onCancelEdit={handleCancelEdit}
+                  onOpenShareModal={setShareBank}
                 />
               ))}
             </div>
@@ -1180,6 +1203,13 @@ export default function QuestionBanksOverview() {
           onClose={closeAssignModal}
         />
       )}
+
+      <QuestionBankShareModal
+        open={shareBank != null}
+        bankId={shareBank?.bank_id}
+        bankName={shareBank?.bank_name}
+        onClose={() => { setShareBank(null); loadBankGroups() }}
+      />
       </>
       )}
     </div>
