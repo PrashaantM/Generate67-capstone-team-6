@@ -73,6 +73,13 @@
   font-size: 0.9rem;
 }
 
+.sectionTitle {
+  margin: 0 0 0.65rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
 .list {
   list-style: none;
   margin: 0;

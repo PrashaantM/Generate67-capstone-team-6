@@ -591,14 +591,14 @@ export default function QuestionBankDetailPage () {
                 </span>
               )}
               {canManageShares && (
-                <span className={styles.tooltipWrap} data-tooltip="Share this question bank with another instructor">
+                <span className={styles.tooltipWrap} data-tooltip="Share this bank or manage who has access">
                   <button
                     type="button"
                     className={styles.secondary}
                     onClick={() => setShareModalOpen(true)}
                     disabled={!validBankId}
                   >
-                    Share
+                    Share / Manage
                   </button>
                 </span>
               )}

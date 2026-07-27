@@ -518,7 +518,7 @@ export default function QuestionBanks() {
                   {bank.can_manage_shares && (
                     <IconButton
                       icon="share"
-                      label="Share this question bank"
+                      label="Manage sharing for this question bank"
                       onClick={e => { e.stopPropagation(); setShareBank(bank) }}
                       disabled={busyBankId === bank.bank_id}
                     />

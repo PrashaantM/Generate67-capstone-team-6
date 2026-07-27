@@ -94,10 +94,10 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={`Share "${bankName}"`}>
+    <Modal open={open} onClose={onClose} title={`Manage sharing — "${bankName}"`}>
       <p className={styles.hint}>
-        Share this question bank with another instructor. View access is read-only;
-        edit access lets them change questions and copy the bank into their courses.
+        Invite another instructor by email, change their permission, or remove access.
+        View is read-only; edit lets them change questions and copy the bank.
       </p>
 
       {error && (
@@ -139,19 +139,21 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
           className={styles.primaryButton}
           disabled={adding || !email.trim()}
         >
-          {adding ? 'Sharing…' : 'Share'}
+          {adding ? 'Sharing…' : 'Add access'}
         </button>
       </form>
+
+      <h3 className={styles.sectionTitle}>People with access</h3>
 
       {loading ? (
         <p className={styles.loading}>Loading shares…</p>
       ) : shares.length === 0 ? (
         <EmptyState
           title="Not shared yet"
-          description="Share this bank by email to let another instructor view or edit it."
+          description="Add an instructor above to give them view or edit access. You can remove them anytime."
         />
       ) : (
-        <ul className={styles.list}>
+        <ul className={styles.list} aria-label="People with access">
           {shares.map((share) => (
             <li key={share.user_id} className={styles.row}>
               <div>
@@ -177,7 +179,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
                   onClick={() => handleRemove(share.user_id)}
                   disabled={busyUserId === share.user_id}
                 >
-                  {busyUserId === share.user_id ? 'Removing…' : 'Remove'}
+                  {busyUserId === share.user_id ? 'Removing…' : 'Remove access'}
                 </button>
               </div>
             </li>
