@@ -623,15 +623,6 @@
   color: var(--red);
 }
 
-.analysisAvailabilityChecking {
-  border-color: color-mix(in srgb, var(--primary) 20%, transparent);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
-  color: var(--primary);
-}
-
-.analysisAvailabilityChecking .analysisAvailabilityDot {
-  animation: analysisPulse 1.2s ease-in-out infinite;
-}
 
 .analysisNotice {
   margin: 0;
@@ -710,11 +701,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .analysisAvailabilityChecking .analysisAvailabilityDot {
-    animation: none;
-  }
-}
 
 @media (max-width: 560px) {
   .analysisError {

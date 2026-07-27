@@ -95,6 +95,7 @@ function renderCourseDetail(initialPath = '/courses/1') {
         <Route path="/courses/:courseId/banks" element={<LocationProbe />} />
         <Route path="/offerings/:offeringId/roster" element={<LocationProbe />} />
         <Route path="/exams/new" element={<LocationProbe />} />
+        <Route path="/exams/:examId/analysis" element={<LocationProbe />} />
         <Route path="/exams/:examId" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>
@@ -577,5 +578,126 @@ describe('CourseDetail question bank archiving', () => {
         '/courses/1/banks?offeringId=10'
       )
     })
+  })
+})
+
+describe('CourseDetail analysis availability', () => {
+  beforeEach(() => {
+    fetchCourse.mockResolvedValue({ data: COURSE })
+    fetchCourseOfferings.mockResolvedValue({ data: [ACTIVE_OFFERING] })
+  })
+
+  it('derives analysis availability from exam status using one exam-list request', async () => {
+    const user = userEvent.setup()
+
+    fetchExams.mockResolvedValue({
+      data: [
+        {
+          exam_id: 101,
+          offering_id: ACTIVE_OFFERING.offering_id,
+          exam_title: 'Midterm With Results',
+          status: 'analytics_available',
+        },
+        {
+          exam_id: 102,
+          offering_id: ACTIVE_OFFERING.offering_id,
+          exam_title: 'Midterm Without Results',
+          status: 'completed',
+        },
+      ],
+    })
+
+    renderCourseDetail(
+      `/courses/${COURSE.course_id}?offering=${ACTIVE_OFFERING.offering_id}`
+    )
+
+    const availableButton = await screen.findByRole('button', {
+      name: 'Midterm With Results: analysis available',
+    })
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Midterm Without Results: analysis unavailable',
+      })
+    ).toBeInTheDocument()
+
+    await user.click(availableButton)
+
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      '/exams/101/analysis'
+    )
+
+    expect(fetchExams).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not navigate when the exam status has no available analysis', async () => {
+    const user = userEvent.setup()
+
+    fetchExams.mockResolvedValue({
+      data: [
+        {
+          exam_id: 102,
+          offering_id: ACTIVE_OFFERING.offering_id,
+          exam_title: 'Midterm Without Results',
+          status: 'completed',
+        },
+      ],
+    })
+
+    renderCourseDetail(
+      `/courses/${COURSE.course_id}?offering=${ACTIVE_OFFERING.offering_id}`
+    )
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Midterm Without Results: analysis unavailable',
+      })
+    )
+
+    expect(
+      screen.getByText(
+        "No analysis is available for Midterm Without Results. Import and process this exam's results from the Exams page."
+      )
+    ).toBeInTheDocument()
+
+    expect(screen.queryByTestId('location-probe')).not.toBeInTheDocument()
+    expect(fetchExams).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a retryable error instead of marking exams unavailable when the exam list fails', async () => {
+    const user = userEvent.setup()
+
+    fetchExams
+      .mockRejectedValueOnce(new Error('Network failure'))
+      .mockResolvedValueOnce({
+        data: [
+          {
+            exam_id: 101,
+            offering_id: ACTIVE_OFFERING.offering_id,
+            exam_title: 'Recovered Midterm',
+            status: 'analytics_available',
+          },
+        ],
+      })
+
+    renderCourseDetail(
+      `/courses/${COURSE.course_id}?offering=${ACTIVE_OFFERING.offering_id}`
+    )
+
+    expect(
+      await screen.findByText(
+        'Unable to load exams and determine analysis availability.'
+      )
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try Again' }))
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Recovered Midterm: analysis available',
+      })
+    ).toBeInTheDocument()
+
+    expect(fetchExams).toHaveBeenCalledTimes(2)
   })
 })
