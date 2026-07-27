@@ -513,17 +513,37 @@ export default function QuestionBanks() {
                     onClick={e => handleEdit(e, bank)}
                     disabled={busyBankId === bank.bank_id}
                   />
+                  {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
+                    <IconButton
+                      icon="share"
+                      label="Share this question bank"
+                      onClick={e => { e.stopPropagation(); setShareBank(bank) }}
+                      disabled={busyBankId === bank.bank_id}
+                    />
+                  )}
                 </div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-                {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-                {bank.topics?.length > 0 && (
-                  <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
-                )}
-                {bank.learning_outcomes?.length > 0 && (
-                  <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
-                )}
-                <div className={styles.cardMeta}>
-                  {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                <div className={styles.cardMetaRow}>
+                  <div>
+                    {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                    {bank.topics?.length > 0 && (
+                      <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
+                    )}
+                    {bank.learning_outcomes?.length > 0 && (
+                      <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
+                    )}
+                    <div className={styles.cardMeta}>
+                      {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  {bank.share_count > 0 && (
+                    <span
+                      className={styles.shareBadge}
+                      title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                    >
+                      👥 {bank.share_count}
+                    </span>
+                  )}
                 </div>
                 {offeringId && (
                   <div className={styles.assignmentRow} onClick={e => e.stopPropagation()}>
@@ -564,22 +584,13 @@ export default function QuestionBanks() {
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
-                      <>
-                        <button
-                          className={styles.secondary}
-                          disabled={busyBankId === bank.bank_id}
-                          onClick={e => { e.stopPropagation(); openCopyModal(bank) }}
-                        >
-                          Copy to Another Course
-                        </button>
-                        <button
-                          className={styles.secondary}
-                          disabled={busyBankId === bank.bank_id}
-                          onClick={e => { e.stopPropagation(); setShareBank(bank) }}
-                        >
-                          Share
-                        </button>
-                      </>
+                      <button
+                        className={styles.secondary}
+                        disabled={busyBankId === bank.bank_id}
+                        onClick={e => { e.stopPropagation(); openCopyModal(bank) }}
+                      >
+                        Copy to Another Course
+                      </button>
                     )}
                     <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
                       {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
@@ -689,7 +700,7 @@ export default function QuestionBanks() {
         open={shareBank != null}
         bankId={shareBank?.bank_id}
         bankName={shareBank?.bank_name}
-        onClose={() => setShareBank(null)}
+        onClose={() => { setShareBank(null); loadBanks() }}
       />
 
       {confirmDelete && (
