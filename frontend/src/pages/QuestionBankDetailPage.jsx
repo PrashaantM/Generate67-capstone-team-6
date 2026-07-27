@@ -495,7 +495,11 @@ export default function QuestionBankDetailPage () {
               <>
                 <span
                   className={styles.tooltipWrap}
-                  data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : 'Import questions in bulk from a CSV file'
+                  }
                 >
                   <button
                     type="button"
@@ -511,7 +515,11 @@ export default function QuestionBankDetailPage () {
                 </span>
                 <span
                   className={styles.tooltipWrap}
-                  data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : 'Add a single question to this bank'
+                  }
                 >
                   <button
                     type="button"
@@ -524,33 +532,39 @@ export default function QuestionBankDetailPage () {
                 </span>
               </>
             )}
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setExportModalOpen(true)}
-              disabled={!validBankId}
-            >
-              Export
-            </button>
-            {canCopyBank && (
+            <span className={styles.tooltipWrap} data-tooltip="Export this question bank">
               <button
                 type="button"
                 className={styles.secondary}
-                onClick={openCopyModal}
+                onClick={() => setExportModalOpen(true)}
                 disabled={!validBankId}
               >
-                Copy to Another Course
+                Export
               </button>
+            </span>
+            {canCopyBank && (
+              <span className={styles.tooltipWrap} data-tooltip="Deep-copy this bank into another course">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={openCopyModal}
+                  disabled={!validBankId}
+                >
+                  Copy to Another Course
+                </button>
+              </span>
             )}
             {canManageShares && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setShareModalOpen(true)}
-                disabled={!validBankId}
-              >
-                Share
-              </button>
+              <span className={styles.tooltipWrap} data-tooltip="Share this question bank with another instructor">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => setShareModalOpen(true)}
+                  disabled={!validBankId}
+                >
+                  Share
+                </button>
+              </span>
             )}
           </div>
         )}
