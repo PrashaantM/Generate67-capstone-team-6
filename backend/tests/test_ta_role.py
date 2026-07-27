@@ -1,7 +1,7 @@
 """Focused RBAC unit + API coverage for teaching assistants."""
 
 import os
-from unittest.mock import AsyncMock
+import uuid
 
 import pytest
 from fastapi import HTTPException
@@ -65,6 +65,10 @@ def test_instructor_owner_can_invite_new_ta(client, db_cursor, monkeypatch):
         lambda *args, **kwargs: True,
     )
 
+    unique = str(uuid.uuid4())[:8]
+    invite_email = f"new.helper.ta.{unique}@example.com"
+    course_code = f"TAINV{unique.upper()}"
+
     # Ensure instructor owns a course
     db_cursor.execute(
         'SELECT user_id FROM "user" WHERE email = %s',
@@ -74,10 +78,10 @@ def test_instructor_owner_can_invite_new_ta(client, db_cursor, monkeypatch):
     db_cursor.execute(
         """
         INSERT INTO course (created_by_user_id, course_name, course_code, status)
-        VALUES (%s, 'TA Invite Course', 'TAINV1', 'active')
+        VALUES (%s, 'TA Invite Course', %s, 'active')
         RETURNING course_id
         """,
-        (owner_id,),
+        (owner_id, course_code),
     )
     course_id = db_cursor.fetchone()[0]
     db_cursor.connection.commit()
@@ -87,7 +91,7 @@ def test_instructor_owner_can_invite_new_ta(client, db_cursor, monkeypatch):
         json={
             "first_name": "New",
             "last_name": "Helper",
-            "email": "new.helper.ta@example.com",
+            "email": invite_email,
         },
         headers=_headers(owner_id, "instructor"),
     )
@@ -98,7 +102,7 @@ def test_instructor_owner_can_invite_new_ta(client, db_cursor, monkeypatch):
 
     db_cursor.execute(
         'SELECT role, activated_at FROM "user" WHERE email = %s',
-        ("new.helper.ta@example.com",),
+        (invite_email,),
     )
     role, activated_at = db_cursor.fetchone()
     assert role == "ta"
@@ -111,12 +115,13 @@ def test_instructor_owner_can_invite_new_ta(client, db_cursor, monkeypatch):
         JOIN "user" u ON u.user_id = cm.user_id
         WHERE cm.course_id = %s AND u.email = %s
         """,
-        (course_id, "new.helper.ta@example.com"),
+        (course_id, invite_email),
     )
     assert db_cursor.fetchone()[0] == "ta"
 
 
 def test_admin_cannot_invite_ta(client, db_cursor):
+    unique = str(uuid.uuid4())[:8]
     db_cursor.execute(
         'SELECT user_id FROM "user" WHERE email = %s',
         ("instructor@example.com",),
@@ -125,10 +130,10 @@ def test_admin_cannot_invite_ta(client, db_cursor):
     db_cursor.execute(
         """
         INSERT INTO course (created_by_user_id, course_name, course_code, status)
-        VALUES (%s, 'Admin Block Course', 'TABLK1', 'active')
+        VALUES (%s, 'Admin Block Course', %s, 'active')
         RETURNING course_id
         """,
-        (owner_id,),
+        (owner_id, f"TABLK{unique.upper()}"),
     )
     course_id = db_cursor.fetchone()[0]
     db_cursor.connection.commit()
@@ -141,7 +146,7 @@ def test_admin_cannot_invite_ta(client, db_cursor):
         json={
             "first_name": "Nope",
             "last_name": "Admin",
-            "email": "admin.invited.ta@example.com",
+            "email": f"admin.invited.ta.{unique}@example.com",
         },
         headers=_headers(admin_id, "admin"),
     )
