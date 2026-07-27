@@ -795,6 +795,14 @@ def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "
 # guessed as AIKEN. An import always creates a brand new question bank; it
 # never appends to an existing one. Nothing is written to the database when
 # the file fails to parse.
+#
+# Reusable question_label creation/assignment (see app.services.question_labels)
+# is CSV-only for now, via the `labels` column in app.parsers.question_csv
+# (used by the per-bank /banks/{bank_id}/questions/import endpoint, not this
+# one). AIKEN, Blackboard, and Respondus have no equivalent column for
+# label names, so blocks parsed here are persisted via _persist_question()
+# without label_names -- only the legacy `topic` field, if present in the
+# source format, is carried over.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),

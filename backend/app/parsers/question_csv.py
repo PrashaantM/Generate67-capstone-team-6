@@ -29,6 +29,8 @@ from app.schemas.questions import (
     QuestionImportRowError,
 )
 
+_MAX_LABEL_NAME_LENGTH = 100  # matches question_label.name VARCHAR(100) / QuestionLabelCreate
+
 _REQUIRED_COLUMNS = ("prompt", "option_a", "option_b", "correct", "difficulty")
 _OPTION_COLUMNS = tuple(f"option_{chr(ord('a') + i)}" for i in range(26))
 _OPTIONAL_COLUMNS = (
@@ -168,6 +170,14 @@ def _row_to_question_create(
     }
 
     label_names = _parse_labels(row.get("labels", ""))
+    for name in label_names:
+        if len(name) > _MAX_LABEL_NAME_LENGTH:
+            return (
+                None,
+                {},
+                [],
+                f"labels: '{name}' exceeds {_MAX_LABEL_NAME_LENGTH} characters",
+            )
 
     payload_data = {
         "question_text": prompt,

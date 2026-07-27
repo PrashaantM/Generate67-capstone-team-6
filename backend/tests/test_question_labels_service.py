@@ -81,15 +81,33 @@ class FakeLabelDB:
             self.assignments.remove(key)
             return {"question_label_assignment_id": 1}
 
+        if query.strip().startswith("DELETE FROM question_label"):
+            (label_id,) = args
+            if label_id not in self.labels:
+                return None
+            del self.labels[label_id]
+            return {"label_id": label_id}
+
         return None
 
+    def _label_in_scope(self, label: dict, course_id) -> bool:
+        return label["scope_type"] == "global" or label["course_id"] == course_id
+
     async def fetch(self, query, *args):
-        if "FROM question_label ql" in query:
-            (question_id,) = args
+        if "FROM question_label ql" in query and "question_label_assignment qla" in query:
+            question_id, course_id = args
             return [
                 self.labels[label_id]
                 for (q_id, label_id) in sorted(self.assignments)
-                if q_id == question_id
+                if q_id == question_id and self._label_in_scope(self.labels[label_id], course_id)
+            ]
+
+        if query.strip().startswith("SELECT question_id FROM question_label_assignment"):
+            (label_id,) = args
+            return [
+                {"question_id": q_id}
+                for (q_id, lid) in sorted(self.assignments)
+                if lid == label_id
             ]
 
         if "FROM question_label_history" in query:
@@ -225,12 +243,106 @@ async def test_list_question_labels_returns_only_assigned_labels():
     geometry = await labels_service.get_or_create_label(db, course_id=1, name="Geometry")
     await labels_service.assign_label(db, question_id=10, label_id=algebra["label_id"])
 
-    question_10_labels = await labels_service.list_question_labels(db, 10)
-    question_11_labels = await labels_service.list_question_labels(db, 11)
+    question_10_labels = await labels_service.list_question_labels(db, 10, course_id=1)
+    question_11_labels = await labels_service.list_question_labels(db, 11, course_id=1)
 
     assert [label["name"] for label in question_10_labels] == ["Algebra"]
     assert question_11_labels == []
     assert geometry["label_id"] not in {label["label_id"] for label in question_10_labels}
+
+
+@pytest.mark.asyncio
+async def test_list_question_labels_excludes_a_different_course_label():
+    """A label assigned under course 1 must not appear when the caller is
+    viewing the question through course 2 -- only global labels or labels
+    belonging to the viewing course should be visible."""
+    db = FakeLabelDB()
+    course_1_label = await labels_service.get_or_create_label(db, course_id=1, name="Algebra")
+    await labels_service.assign_label(db, question_id=10, label_id=course_1_label["label_id"])
+
+    from_course_1 = await labels_service.list_question_labels(db, 10, course_id=1)
+    from_course_2 = await labels_service.list_question_labels(db, 10, course_id=2)
+
+    assert [label["name"] for label in from_course_1] == ["Algebra"]
+    assert from_course_2 == []
+
+
+@pytest.mark.asyncio
+async def test_list_question_labels_includes_global_labels_from_any_course():
+    db = FakeLabelDB()
+    global_label = await labels_service.get_or_create_label(db, course_id=None, name="Global")
+    await labels_service.assign_label(db, question_id=10, label_id=global_label["label_id"])
+
+    from_course_1 = await labels_service.list_question_labels(db, 10, course_id=1)
+    from_course_2 = await labels_service.list_question_labels(db, 10, course_id=2)
+
+    assert [label["name"] for label in from_course_1] == ["Global"]
+    assert [label["name"] for label in from_course_2] == ["Global"]
+
+
+@pytest.mark.asyncio
+async def test_resolve_labels_in_scope_returns_none_for_out_of_scope_id():
+    db = FakeLabelDB()
+    course_1_label = await labels_service.get_or_create_label(db, course_id=1, name="Algebra")
+
+    result = await labels_service.resolve_labels_in_scope(
+        db, [course_1_label["label_id"]], course_id=2
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_labels_in_scope_returns_none_for_missing_id():
+    db = FakeLabelDB()
+
+    result = await labels_service.resolve_labels_in_scope(db, [999], course_id=1)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_labels_in_scope_returns_deduped_labels_when_all_valid():
+    db = FakeLabelDB()
+    algebra = await labels_service.get_or_create_label(db, course_id=1, name="Algebra")
+    geometry = await labels_service.get_or_create_label(db, course_id=1, name="Geometry")
+
+    result = await labels_service.resolve_labels_in_scope(
+        db,
+        [algebra["label_id"], algebra["label_id"], geometry["label_id"]],
+        course_id=1,
+    )
+
+    assert {label["label_id"] for label in result} == {
+        algebra["label_id"],
+        geometry["label_id"],
+    }
+    assert len(result) == 2
+
+
+@pytest.mark.asyncio
+async def test_delete_label_writes_removed_history_for_active_assignments():
+    db = FakeLabelDB()
+    label = await labels_service.get_or_create_label(db, course_id=1, name="Algebra")
+    await labels_service.assign_label(db, question_id=10, label_id=label["label_id"])
+    await labels_service.assign_label(db, question_id=11, label_id=label["label_id"])
+
+    deleted = await labels_service.delete_label(db, label["label_id"], changed_by_user_id=5)
+
+    assert deleted is True
+    removed_entries = [h for h in db.history if h["action"] == "removed"]
+    assert {h["question_id"] for h in removed_entries} == {10, 11}
+    assert all(h["label_name_snapshot"] == "Algebra" for h in removed_entries)
+
+
+@pytest.mark.asyncio
+async def test_delete_label_missing_returns_false_and_writes_no_history():
+    db = FakeLabelDB()
+
+    deleted = await labels_service.delete_label(db, 999)
+
+    assert deleted is False
+    assert db.history == []
 
 
 @pytest.mark.asyncio

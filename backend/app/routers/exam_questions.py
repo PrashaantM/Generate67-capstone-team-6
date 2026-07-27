@@ -217,6 +217,7 @@ async def _raise_auto_generation_error(exc: Exception) -> None:
 async def _fetch_exam_question_rows(
     db,
     exam_id: int,
+    course_id: int | None,
     exam_question_ids: list[int] | None = None,
 ) -> list[dict]:
     """
@@ -224,6 +225,11 @@ async def _fetch_exam_question_rows(
     `_require_owned_exam`) before calling this â€” the query below only
     re-scopes by exam_id, not by creator, so any course collaborator's
     exam_question rows are returned (UR2.20).
+
+    `course_id` should be the exam's own course (from `_require_owned_exam`).
+    A question can be linked to banks in more than one course; without
+    scoping the label lookup to the exam's course, this would return every
+    label the question carries anywhere, including another course's.
     """
     id_filter = ""
     args = [exam_id]
@@ -281,7 +287,7 @@ async def _fetch_exam_question_rows(
     result = [dict(row) for row in rows]
 
     labels_by_question = await question_labels.list_labels_for_questions(
-        db, [row["question_id"] for row in result]
+        db, [row["question_id"] for row in result], course_id=course_id
     )
     for row in result:
         row["labels"] = labels_by_question.get(row["question_id"], [])
@@ -317,11 +323,13 @@ async def list_available_questions(
       (default) requires at least one of `label_ids`; `match=all` requires
       every one of them (same semantics/helper as the question-bank listing).
     """
-    await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_owned_exam(db, exam_id, current_user)
     instructor_id = int(current_user["sub"])
 
     args: list = [exam_id, instructor_id]
-    label_filter = question_labels.build_label_filter_clause(args, label_ids, match)
+    label_filter = question_labels.build_label_filter_clause(
+        args, label_ids, match, course_id=exam["course_id"]
+    )
 
     rows = await db.fetch(
         f"""
@@ -373,7 +381,7 @@ async def list_available_questions(
     result = [dict(row) for row in rows]
 
     labels_by_question = await question_labels.list_labels_for_questions(
-        db, [row["question_id"] for row in result]
+        db, [row["question_id"] for row in result], course_id=exam["course_id"]
     )
     for row in result:
         row["labels"] = labels_by_question.get(row["question_id"], [])
@@ -981,7 +989,7 @@ async def auto_generate_exam(
         )
         await _raise_auto_generation_error(exc)
 
-    questions = await _fetch_exam_question_rows(db, exam_id)
+    questions = await _fetch_exam_question_rows(db, exam_id, exam["course_id"])
 
     await write_audit_log(
         db,
@@ -1082,7 +1090,7 @@ async def reconcile_questions_apply(
         )
         await _raise_auto_generation_error(exc)
 
-    questions = await _fetch_exam_question_rows(db, exam_id)
+    questions = await _fetch_exam_question_rows(db, exam_id, exam["course_id"])
 
     await write_audit_log(
         db,
@@ -1122,9 +1130,9 @@ async def list_exam_questions(
     Questions are returned in exam order and include their source bank metadata
     so the frontend can show where each attached question came from.
     """
-    await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_owned_exam(db, exam_id, current_user)
 
-    return await _fetch_exam_question_rows(db, exam_id)
+    return await _fetch_exam_question_rows(db, exam_id, exam["course_id"])
 
 
 @router.post(
@@ -1263,6 +1271,7 @@ async def bulk_add_exam_questions(
     created = await _fetch_exam_question_rows(
         db,
         exam_id,
+        exam["course_id"],
         exam_question_ids=created_ids,
     )
     await write_audit_log(
@@ -1437,7 +1446,7 @@ async def reorder_exam_questions(
             *final_args,
         )
 
-    rows = await _fetch_exam_question_rows(db, exam_id)
+    rows = await _fetch_exam_question_rows(db, exam_id, exam["course_id"])
     await write_audit_log(
         db,
         action="exam.question.reorder",
@@ -1482,7 +1491,7 @@ async def bulk_update_exam_question_grading_mode(
         payload.grading_mode,
     )
 
-    rows = await _fetch_exam_question_rows(db, exam_id)
+    rows = await _fetch_exam_question_rows(db, exam_id, exam["course_id"])
     await write_audit_log(
         db,
         action="exam.question.grading_mode.update",
@@ -1585,6 +1594,7 @@ async def update_exam_question(
     rows = await _fetch_exam_question_rows(
         db,
         exam_id,
+        exam["course_id"],
         exam_question_ids=[exam_question_id],
     )
 

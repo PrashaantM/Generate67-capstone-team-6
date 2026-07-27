@@ -281,6 +281,35 @@ class TestParseQuestionCsv:
         _, _, _, label_names = rows[0]
         assert label_names == []
 
+    def test_rejects_label_name_over_100_characters_as_row_error(self):
+        """A label name longer than question_label.name's VARCHAR(100) must
+        be caught as a row-level import error, not reach Postgres and raise
+        a truncation error at insert time."""
+        too_long_name = "A" * 101
+        csv_content = _csv_bytes(
+            "prompt,option_a,option_b,correct,difficulty,labels\n"
+            f"Question?,yes,no,A,easy,{too_long_name}\n"
+        )
+
+        rows, errors = parse_question_csv(csv_content)
+
+        assert rows == []
+        assert len(errors) == 1
+        assert "100 characters" in errors[0].message
+
+    def test_accepts_label_name_at_exactly_100_characters(self):
+        exactly_100 = "A" * 100
+        csv_content = _csv_bytes(
+            "prompt,option_a,option_b,correct,difficulty,labels\n"
+            f"Question?,yes,no,A,easy,{exactly_100}\n"
+        )
+
+        rows, errors = parse_question_csv(csv_content)
+
+        assert errors == []
+        _, _, _, label_names = rows[0]
+        assert label_names == [exactly_100]
+
 
 class FakeImportWithLabelsDB:
     """Stateful fake covering question creation + label reuse-or-create.
