@@ -207,6 +207,16 @@ async def create_question_bank(
                 row["bank_id"],
             )
 
+    await write_audit_log(
+        db,
+        action="question_bank.create",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=row["bank_id"],
+        target_label=row["bank_name"],
+    )
+
     return dict(row)
 
 
@@ -347,6 +357,15 @@ async def update_question_bank(
 
     if row is None:
         raise HTTPException(status_code=404,detail="Question bank not found")
+    await write_audit_log(
+        db,
+        action="question_bank.update",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=row["bank_id"],
+        target_label=row["bank_name"],
+    )
     return dict(row)
 
 
@@ -456,6 +475,15 @@ async def update_question_bank_status(
         await write_audit_log(
             db,
             action="question_bank.archive",
+            success=True,
+            actor_user_id=user_id,
+            target_type="question_bank",
+            target_id=row["bank_id"],
+        )
+    else:
+        await write_audit_log(
+            db,
+            action="question_bank.unarchive",
             success=True,
             actor_user_id=user_id,
             target_type="question_bank",
@@ -624,6 +652,17 @@ async def import_question_bank(
         # back the whole import rather than leave a committed bank behind
         # while the client is told the import failed.
         await _recalculate_bank_stats(db, bank_id)
+
+    await write_audit_log(
+        db,
+        action="question_bank.import",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=bank_id,
+        target_label=trimmed_name,
+        details=f"questions={len(valid_blocks)}",
+    )
 
     return QuestionBankImportResponse(
         bank_id=bank_id,

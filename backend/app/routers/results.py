@@ -996,6 +996,16 @@ async def upload_exam_results(
                 upload["upload_id"],
             )
             processing_error = exc
+            await write_audit_log(
+                db,
+                action="results.upload",
+                success=False,
+                actor_user_id=instructor_id,
+                target_type="exam",
+                target_id=exam_id,
+                target_label=exam["exam_title"],
+                details=f"upload_id={upload['upload_id']}; error={exc.detail}",
+            )
         else:
             processed_upload = await db.fetchrow(
                 """

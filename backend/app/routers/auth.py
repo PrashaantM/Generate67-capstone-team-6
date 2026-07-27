@@ -225,6 +225,18 @@ async def request_password_reset(
                 user["user_id"],
             )
 
+    await write_audit_log(
+        db,
+        action="auth.password_reset.request",
+        success=True,
+        actor_user_id=user["user_id"] if user else None,
+        actor_email=payload.email,
+        target_type="user" if user else None,
+        target_id=user["user_id"] if user else None,
+        target_label=payload.email,
+        details="requested",
+    )
+
     return {
         "message": _PASSWORD_RESET_REQUEST_MESSAGE,
     }
@@ -287,6 +299,17 @@ async def confirm_password_reset(
             row["user_id"],
             row["token_id"],
         )
+
+    await write_audit_log(
+        db,
+        action="auth.password_reset.confirm",
+        success=True,
+        actor_user_id=row["user_id"],
+        actor_email=payload.email,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=payload.email,
+    )
 
     return {"message": "Password updated successfully"}
 
@@ -354,5 +377,16 @@ async def confirm_account_activation(
             row["user_id"],
             row["token_id"],
         )
+
+    await write_audit_log(
+        db,
+        action="auth.account_activation.confirm",
+        success=True,
+        actor_user_id=row["user_id"],
+        actor_email=payload.email,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=payload.email,
+    )
 
     return {"message": "Account activated successfully"}
