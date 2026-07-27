@@ -165,6 +165,29 @@ def test_returns_404_for_a_bank_owned_by_another_instructor(
     assert response.status_code == 404
 
 
+def test_returns_200_for_a_bank_only_shared_via_question_bank_share(
+    db_connection, api_client, other_instructor, bank_with_export_questions
+):
+    """UR2.27: export must honor question_bank_share, not just course access
+    (a "view"-level share is enough since exporting is read-only)."""
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank_share (bank_id, user_id, permission) VALUES (%s, %s, %s)",
+            (bank_id, other_instructor, "view"),
+        )
+    db_connection.commit()
+
+    response = api_client.get(
+        f"/api/v1/banks/{bank_id}/export",
+        headers=auth_headers(other_instructor),
+        params={"format": "aiken"},
+    )
+
+    assert response.status_code == 200
+
+
 @pytest.fixture
 def second_bank_in_same_course(db_connection, bank_with_export_questions):
     """A second bank in the same course as bank_with_export_questions, with
@@ -247,6 +270,28 @@ def test_bulk_export_returns_404_when_any_bank_is_not_owned(
     )
 
     assert response.status_code == 404
+
+
+def test_bulk_export_succeeds_when_all_banks_are_shared_via_question_bank_share(
+    db_connection, api_client, other_instructor, bank_with_export_questions, second_bank_in_same_course
+):
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    second_bank_id, _second_question_id = second_bank_in_same_course
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank_share (bank_id, user_id, permission) VALUES (%s, %s, %s), (%s, %s, %s)",
+            (bank_id, other_instructor, "view", second_bank_id, other_instructor, "view"),
+        )
+    db_connection.commit()
+
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(other_instructor),
+        params={"bank_ids": f"{bank_id},{second_bank_id}", "format": "aiken"},
+    )
+
+    assert response.status_code == 200
 
 
 def test_bulk_export_rejects_malformed_bank_ids(api_client, instructor_user):
