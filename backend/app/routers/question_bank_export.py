@@ -110,6 +110,7 @@ async def export_question_bank(
 
 @router.get("/exports/bulk")
 async def export_question_banks_bulk(
+    course_id: int,
     bank_ids: str,
     export_format: Literal["aiken", "blackboard", "respondus"] = Query(alias="format"),
     status_filter: Literal["active", "archived", "all"] = Query(
@@ -121,9 +122,9 @@ async def export_question_banks_bulk(
 ):
     """Download every listed question bank's export as a single zip file.
 
-    bank_ids is a comma-separated list, e.g. "5,6,7". The zip is named after
-    the (shared) course, since these banks are exported together as one
-    course-level backup/archive rather than individually.
+    bank_ids is a comma-separated list, e.g. "5,6,7", and every bank must
+    belong to course_id. The zip is named after that course, since this is a
+    course-level backup/archive rather than an export of individual banks.
     """
     _validate_format_extension(export_format, extension)
 
@@ -143,16 +144,31 @@ async def export_question_banks_bulk(
 
     instructor_id = int(current_user["sub"])
 
+    course_row = await db.fetchrow(
+        """
+        SELECT course_name
+        FROM course
+        WHERE course_id = $1
+          AND user_can_access_course(course_id, $2)
+        """,
+        course_id,
+        instructor_id,
+    )
+    if course_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course not found",
+        )
+
     bank_rows = await db.fetch(
         """
-        SELECT qb.bank_id, qb.bank_name, c.course_name
+        SELECT qb.bank_id, qb.bank_name
         FROM question_bank qb
-        JOIN course c ON c.course_id = qb.course_id
         WHERE qb.bank_id = ANY($1::int[])
-          AND user_can_access_course(qb.course_id, $2)
+          AND qb.course_id = $2
         """,
         parsed_bank_ids,
-        instructor_id,
+        course_id,
     )
     bank_rows_by_id = {row["bank_id"]: row for row in bank_rows}
 
@@ -163,7 +179,7 @@ async def export_question_banks_bulk(
             detail=f"Question bank not found: {missing[0]}",
         )
 
-    course_name = bank_rows[0]["course_name"]
+    course_name = course_row["course_name"]
     total_included_count = 0
 
     zip_buffer = io.BytesIO()

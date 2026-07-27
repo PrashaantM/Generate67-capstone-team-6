@@ -16,7 +16,7 @@ function countAikenSkips (questions) {
   ).length
 }
 
-export default function QuestionBankExportModal ({ open, onClose, bankIds }) {
+export default function QuestionBankExportModal ({ open, onClose, bankIds, courseId }) {
   const {
     format,
     setFormat,
@@ -28,7 +28,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds }) {
     error,
     lastExported,
     handleExport,
-  } = useQuestionBankExport(bankIds)
+  } = useQuestionBankExport(bankIds, courseId)
 
   const isBulk = bankIds.length > 1
 

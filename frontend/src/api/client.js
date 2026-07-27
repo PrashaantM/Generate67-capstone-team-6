@@ -264,11 +264,11 @@ export async function downloadQuestionBankExport (bankId, { format, status, exte
   triggerBlobDownload(response.data, mimeType, filename)
 }
 
-export async function downloadQuestionBankExportBulk (bankIds, { format, status, extension }) {
+export async function downloadQuestionBankExportBulk (courseId, bankIds, { format, status, extension }) {
   const response = await client.get(
     '/banks/exports/bulk',
     {
-      params: { bank_ids: bankIds.join(','), format, status, extension },
+      params: { course_id: courseId, bank_ids: bankIds.join(','), format, status, extension },
       responseType: 'blob',
     }
   )

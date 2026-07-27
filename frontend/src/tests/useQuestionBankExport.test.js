@@ -87,12 +87,12 @@ describe('useQuestionBankExport', () => {
 
   it('uses the bulk zip download for multiple bank IDs', async () => {
     downloadQuestionBankExportBulk.mockResolvedValueOnce()
-    const { result } = renderHook(() => useQuestionBankExport([471, 472, 473]))
+    const { result } = renderHook(() => useQuestionBankExport([471, 472, 473], 9))
 
     await act(async () => result.current.handleExport())
 
     expect(downloadQuestionBankExportBulk).toHaveBeenCalledTimes(1)
-    expect(downloadQuestionBankExportBulk).toHaveBeenCalledWith([471, 472, 473], {
+    expect(downloadQuestionBankExportBulk).toHaveBeenCalledWith(9, [471, 472, 473], {
       format: 'aiken',
       status: 'active',
       extension: 'txt',
@@ -105,7 +105,7 @@ describe('useQuestionBankExport', () => {
     downloadQuestionBankExportBulk.mockRejectedValueOnce({
       response: { data: { detail: 'Question bank not found: 472' } },
     })
-    const { result } = renderHook(() => useQuestionBankExport([471, 472]))
+    const { result } = renderHook(() => useQuestionBankExport([471, 472], 9))
 
     await act(async () => result.current.handleExport())
 

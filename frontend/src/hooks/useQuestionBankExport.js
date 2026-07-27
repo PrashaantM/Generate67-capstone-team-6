@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { downloadQuestionBankExport, downloadQuestionBankExportBulk } from '../api/client'
 
-export default function useQuestionBankExport (bankIds) {
+export default function useQuestionBankExport (bankIds, courseId) {
   const [format, setFormat] = useState('aiken')
   const [statusFilter, setStatusFilter] = useState('active')
   const [extension, setExtension] = useState('txt')
@@ -31,7 +31,7 @@ export default function useQuestionBankExport (bankIds) {
       if (bankIds.length === 1) {
         await downloadQuestionBankExport(bankIds[0], options)
       } else {
-        await downloadQuestionBankExportBulk(bankIds, options)
+        await downloadQuestionBankExportBulk(courseId, bankIds, options)
       }
       setLastExported(true)
     } catch (requestError) {

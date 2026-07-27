@@ -210,16 +210,53 @@ def second_bank_in_same_course(db_connection, bank_with_export_questions):
         raise
 
 
+@pytest.fixture
+def bank_in_other_course(db_connection, instructor_user):
+    """A bank in a different course than bank_with_export_questions, owned by
+    the same instructor, for the cross-course bulk-export rejection test."""
+    suffix = uuid.uuid4().hex[:8]
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course (created_by_user_id, course_name, course_code) "
+            "VALUES (%s, %s, %s) RETURNING course_id",
+            (instructor_user, "Other Export Course", f"OEC{suffix[:5].upper()}"),
+        )
+        other_course_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name) "
+            "VALUES (%s, %s, %s) RETURNING bank_id",
+            (other_course_id, instructor_user, "Other Course Bank"),
+        )
+        bank_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    yield bank_id
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (other_course_id,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+
 def test_bulk_export_zips_one_file_per_bank_named_after_the_course(
     api_client, instructor_user, bank_with_export_questions, second_bank_in_same_course
 ):
-    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
     second_bank_id, _second_question_id = second_bank_in_same_course
 
     response = api_client.get(
         "/api/v1/banks/exports/bulk",
         headers=auth_headers(instructor_user),
-        params={"bank_ids": f"{bank_id},{second_bank_id}", "format": "aiken"},
+        params={
+            "course_id": course_id,
+            "bank_ids": f"{bank_id},{second_bank_id}",
+            "format": "aiken",
+        },
     )
 
     assert response.status_code == 200
@@ -237,23 +274,50 @@ def test_bulk_export_zips_one_file_per_bank_named_after_the_course(
 def test_bulk_export_returns_404_when_any_bank_is_not_owned(
     api_client, other_instructor, bank_with_export_questions, second_bank_in_same_course
 ):
-    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
     second_bank_id, _second_question_id = second_bank_in_same_course
 
     response = api_client.get(
         "/api/v1/banks/exports/bulk",
         headers=auth_headers(other_instructor),
-        params={"bank_ids": f"{bank_id},{second_bank_id}", "format": "aiken"},
+        params={
+            "course_id": course_id,
+            "bank_ids": f"{bank_id},{second_bank_id}",
+            "format": "aiken",
+        },
     )
 
     assert response.status_code == 404
 
 
-def test_bulk_export_rejects_malformed_bank_ids(api_client, instructor_user):
+def test_bulk_export_rejects_malformed_bank_ids(
+    api_client, instructor_user, bank_with_export_questions
+):
+    course_id, _bank_id, _active_id, _archived_id = bank_with_export_questions
+
     response = api_client.get(
         "/api/v1/banks/exports/bulk",
         headers=auth_headers(instructor_user),
-        params={"bank_ids": "not-a-number", "format": "aiken"},
+        params={"course_id": course_id, "bank_ids": "not-a-number", "format": "aiken"},
     )
 
     assert response.status_code == 400
+
+
+def test_bulk_export_rejects_bank_from_a_different_course(
+    api_client, instructor_user, bank_with_export_questions, bank_in_other_course
+):
+    course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    other_course_bank_id = bank_in_other_course
+
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(instructor_user),
+        params={
+            "course_id": course_id,
+            "bank_ids": f"{bank_id},{other_course_bank_id}",
+            "format": "aiken",
+        },
+    )
+
+    assert response.status_code == 404

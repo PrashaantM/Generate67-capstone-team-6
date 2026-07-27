@@ -763,6 +763,7 @@ export default function CourseDetail() {
                 open={exportAllModalOpen}
                 onClose={() => setExportAllModalOpen(false)}
                 bankIds={banks.map((bank) => bank.bank_id)}
+                courseId={courseId}
               />
 
               {banksError && (
