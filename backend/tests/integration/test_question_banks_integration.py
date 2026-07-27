@@ -110,6 +110,43 @@ def test_list_question_banks_question_count_excludes_archived(
     assert bank["question_count"] == 3
 
 
+def test_list_question_banks_share_count_defaults_to_zero(
+    api_client, bank_with_mixed_questions
+):
+    user_id, course_id, bank_id = bank_with_mixed_questions
+
+    response = api_client.get(
+        f"/api/v1/banks/{course_id}",
+        headers=auth_headers(user_id),
+    )
+
+    banks = response.json()
+    bank = next(b for b in banks if b["bank_id"] == bank_id)
+    assert bank["share_count"] == 0
+
+
+def test_list_question_banks_share_count_reflects_active_shares(
+    db_connection, api_client, bank_with_mixed_questions, other_instructor
+):
+    user_id, course_id, bank_id = bank_with_mixed_questions
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank_share (bank_id, user_id, permission) VALUES (%s, %s, %s)",
+            (bank_id, other_instructor, "view"),
+        )
+    db_connection.commit()
+
+    response = api_client.get(
+        f"/api/v1/banks/{course_id}",
+        headers=auth_headers(user_id),
+    )
+
+    banks = response.json()
+    bank = next(b for b in banks if b["bank_id"] == bank_id)
+    assert bank["share_count"] == 1
+
+
 def test_list_question_banks_offering_id_annotates_is_assigned(
     db_connection, api_client, instructor_user, offering_id
 ):
