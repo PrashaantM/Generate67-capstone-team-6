@@ -24,6 +24,7 @@ from app.schemas.question_labels import (
     QuestionLabelUpdate,
 )
 from app.services import question_labels
+from app.services.audit_log import write_audit_log
 
 
 router = APIRouter(tags=["question-labels"])
@@ -64,7 +65,13 @@ async def _get_owned_label(db, label_id: int, instructor_id: int) -> dict:
 
 
 async def _get_owned_question_context(db, question_id: int, instructor_id: int) -> dict:
-    """Resolve a question's owning bank/course without a bank_id in the path."""
+    """Resolve a question's owning bank/course without a bank_id in the path.
+
+    A question can be linked to more than one bank (question_bank_question is
+    only unique on (bank_id, question_id)), so DISTINCT ON needs an explicit
+    ORDER BY -- without one, Postgres may return an arbitrary matching
+    bank/course row instead of a consistent one. Lowest bank_id wins.
+    """
     row = await db.fetchrow(
         """
         SELECT DISTINCT ON (q.question_id)
@@ -80,6 +87,7 @@ async def _get_owned_question_context(db, question_id: int, instructor_id: int) 
         JOIN course c ON c.course_id = qb.course_id
         WHERE q.question_id = $1
           AND user_can_access_course(c.course_id, $2)
+        ORDER BY q.question_id, qb.bank_id
         """,
         question_id,
         instructor_id,
@@ -104,6 +112,11 @@ def _require_mutable_question(question: dict) -> None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Archived question banks are read-only",
+        )
+    if question["status"] == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived questions cannot be modified",
         )
 
 
@@ -153,6 +166,16 @@ async def create_course_label(
             detail="A label with this name already exists in this course",
         )
 
+    await write_audit_log(
+        db,
+        action="question_label.create",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question_label",
+        target_id=label["label_id"],
+        target_label=label["name"],
+    )
+
     return dict(label)
 
 
@@ -181,7 +204,9 @@ async def update_label(
         db,
         label_id=label_id,
         name=updates.get("name"),
+        update_description="description" in updates,
         description=updates.get("description"),
+        update_color="color" in updates,
         color=updates.get("color"),
     )
 
@@ -190,6 +215,22 @@ async def update_label(
             status_code=status.HTTP_409_CONFLICT,
             detail="A label with this name already exists in this course",
         )
+
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Label not found",
+        )
+
+    await write_audit_log(
+        db,
+        action="question_label.update",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question_label",
+        target_id=label_id,
+        target_label=row["name"],
+    )
 
     return dict(row)
 
@@ -206,9 +247,20 @@ async def delete_label(
     """Delete a label. Question label history keeps a name snapshot, so past
     audit entries remain readable after the label itself is gone."""
     instructor_id = int(current_user["sub"])
-    await _get_owned_label(db, label_id, instructor_id)
+    label = await _get_owned_label(db, label_id, instructor_id)
 
     await question_labels.delete_label(db, label_id)
+
+    await write_audit_log(
+        db,
+        action="question_label.delete",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question_label",
+        target_id=label_id,
+        target_label=label["name"],
+    )
+
     return None
 
 
@@ -245,9 +297,7 @@ async def assign_question_label(
     _require_mutable_question(question)
 
     label = await question_labels.get_label_by_id(db, payload.label_id)
-    if label is None or (
-        label["scope_type"] == "course" and label["course_id"] != question["course_id"]
-    ):
+    if label is None or not question_labels.label_in_scope(label, question["course_id"]):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Label not found",
@@ -260,6 +310,16 @@ async def assign_question_label(
         changed_by_user_id=instructor_id,
     )
     await _recalculate_bank_stats(db, question["bank_id"])
+
+    await write_audit_log(
+        db,
+        action="question_label.assign",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=label["name"],
+    )
 
     return await question_labels.list_question_labels(db, question_id)
 
@@ -279,6 +339,8 @@ async def remove_question_label(
     question = await _get_owned_question_context(db, question_id, instructor_id)
     _require_mutable_question(question)
 
+    label = await question_labels.get_label_by_id(db, label_id)
+
     removed = await question_labels.remove_label(
         db,
         question_id=question_id,
@@ -293,6 +355,16 @@ async def remove_question_label(
         )
 
     await _recalculate_bank_stats(db, question["bank_id"])
+
+    await write_audit_log(
+        db,
+        action="question_label.remove",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=label["name"] if label else None,
+    )
 
     return await question_labels.list_question_labels(db, question_id)
 
