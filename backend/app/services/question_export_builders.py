@@ -134,17 +134,62 @@ def build_respondus_txt(questions: list[dict]) -> str:
     return "\n\n".join(blocks)
 
 
+def _rtf_utf16_units(code_point: int):
+    """UTF-16 code unit(s) for a Unicode code point, as RTF \\uN expects.
+
+    Code points above the BMP (>0xFFFF) have no single UTF-16 unit, so RTF
+    readers expect them written as a surrogate pair, one \\uN per unit.
+    """
+    if code_point <= 0xFFFF:
+        yield code_point
+        return
+    shifted = code_point - 0x10000
+    yield 0xD800 + (shifted >> 10)
+    yield 0xDC00 + (shifted & 0x3FF)
+
+
+def _rtf_escape(text: str) -> str:
+    """Escapes RTF-special characters and non-ASCII text for RTF markup.
+
+    RTF's \\uN control word takes a *signed* 16-bit decimal UTF-16 code
+    unit (so units >= 0x8000 wrap to negative), followed by a fallback
+    character for readers without Unicode support — Python's
+    str.encode("ascii", errors="backslashreplace") instead emits Python's
+    own "\\u2019"-style escapes, which RTF readers treat as literal text
+    rather than the character U+2019, corrupting smart quotes, accents,
+    and any other non-ASCII question/answer text.
+    """
+    out: list[str] = []
+    for char in text:
+        code_point = ord(char)
+        if char == "\\":
+            out.append("\\\\")
+        elif char == "{":
+            out.append("\\{")
+        elif char == "}":
+            out.append("\\}")
+        elif char == "\n":
+            out.append("\\par\n")
+        elif code_point < 0x80:
+            out.append(char)
+        else:
+            for unit in _rtf_utf16_units(code_point):
+                signed = unit - 0x10000 if unit >= 0x8000 else unit
+                out.append(f"\\u{signed}?")
+    return "".join(out)
+
+
 def build_respondus_rtf(questions: list[dict]) -> bytes:
     """Wraps build_respondus_txt's output in minimal valid RTF markup.
 
     No RTF-writing library is available (striprtf only reads), so this
-    hand-escapes the RTF-special characters and converts newlines to \\par.
+    hand-escapes the RTF-special characters, encodes non-ASCII text as
+    RTF \\uN Unicode escapes, and converts newlines to \\par.
     """
     text = build_respondus_txt(questions)
-    escaped = text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
-    body = escaped.replace("\n", "\\par\n")
+    body = _rtf_escape(text)
     rtf = f"{{\\rtf1\\ansi\\deff0\n{body}\n}}"
-    return rtf.encode("ascii", errors="backslashreplace")
+    return rtf.encode("ascii")
 
 
 def build_respondus_docx(questions: list[dict]) -> bytes:

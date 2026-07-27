@@ -227,6 +227,40 @@ class TestBuildRespondusRtf:
 
         assert b"\\{2+2\\}\\\\3" in rtf_bytes
 
+    def test_round_trips_smart_quotes_and_accented_text(self):
+        question = _mc_question(text="Café's “special” naïve résumé?")
+        rtf_bytes = build_respondus_rtf([question])
+
+        # The output must stay pure ASCII: RTF \uN escapes, not raw UTF-8/Python escapes.
+        rtf_bytes.decode("ascii")
+        assert "é".encode("utf-8") not in rtf_bytes
+        assert b"\\u233?" in rtf_bytes  # é (e-acute)
+        assert b"\\u8220?" in rtf_bytes  # “ (left double quote)
+        assert b"\\u8221?" in rtf_bytes  # ” (right double quote)
+        assert b"\\u239?" in rtf_bytes  # ï (i-diaeresis)
+
+        extracted = extract_rtf_text(rtf_bytes)
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            extracted.encode("utf-8"), difficulties={1: "easy"}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 1
+        assert blocks[0].payload.question_text == question["question_text"]
+
+    def test_encodes_astral_characters_as_a_surrogate_pair(self):
+        # U+1F600 (\U0001f600) is above the BMP, so RTF represents it as
+        # the two UTF-16 surrogate units, each as its own signed \uN escape.
+        # (striprtf's reader can't recombine surrogate pairs back into a
+        # single code point, so this checks the emitted bytes directly
+        # rather than round-tripping through extract_rtf_text/the parser.)
+        question = _mc_question(text="Emoji check: \U0001f600 works?")
+        rtf_bytes = build_respondus_rtf([question])
+
+        rtf_bytes.decode("ascii")
+        assert b"\\u-10179?\\u-8704?" in rtf_bytes
+
 
 class TestBuildRespondusDocx:
     def test_round_trips_through_docx_extraction_and_the_respondus_parser(self):
