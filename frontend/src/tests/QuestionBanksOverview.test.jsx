@@ -709,6 +709,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     status: 'active',
     question_count: 3,
     permission: 'view',
+    can_copy: false,
   }
 
   const EDIT_BANK = {
@@ -718,6 +719,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     status: 'archived',
     question_count: 5,
     permission: 'edit',
+    can_copy: true,
   }
 
   it('defaults to the "My Question Banks" tab', async () => {

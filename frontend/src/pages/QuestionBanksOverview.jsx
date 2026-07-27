@@ -26,8 +26,6 @@ import EmptyState from '../components/common/EmptyState'
 import QuestionBankShareModal, { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
 
-const CAN_COPY_PERMISSIONS = new Set(['edit'])
-
 const COLLAPSED_VISIBLE_COUNT = 4
 
 // Splits a course's banks into an "Unassigned" bucket and one bucket per
@@ -273,7 +271,7 @@ function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
       <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
         <span className={styles.permissionBadge}>{PERMISSION_LABELS[bank.permission]}</span>
         <div className={styles.cardFooterActions}>
-          {(bank.can_copy ?? CAN_COPY_PERMISSIONS.has(bank.permission)) && (
+          {bank.can_copy && (
             <button
               type="button"
               className={styles.secondary}
