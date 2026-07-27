@@ -62,6 +62,12 @@ vi.mock(
       </div>
     ),
 
+    DifficultyDiscriminationScatter: ({ questions }) => (
+        <div data-testid="difficulty-discrimination-scatter">
+            Scatter questions: {questions.length}
+        </div>
+    ),
+
     ScoreHistogram: ({ buckets }) => (
       <div data-testid="score-histogram">
         Histogram buckets: {buckets.length}
@@ -82,33 +88,6 @@ vi.mock(
   })
 );
 
-vi.mock(
-  "../components/analysis/ResultsImportModal",
-  () => ({
-    default: ({
-      isOpen,
-      examId,
-      examTitle,
-      onClose,
-      onAnalysisReady,
-    }) =>
-      isOpen ? (
-        <div role="dialog" aria-label="Import Results">
-          <p>
-            Importing results for {examTitle} ({examId})
-          </p>
-
-          <button type="button" onClick={onAnalysisReady}>
-            Complete Import
-          </button>
-
-          <button type="button" onClick={onClose}>
-            Close Import
-          </button>
-        </div>
-      ) : null,
-  })
-);
 
 const examFixture = {
   exam_id: 42,
@@ -436,23 +415,58 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     expect(
-      screen.getByTestId("analysis-insights")
+        screen.getByTestId("analysis-insights")
     ).toHaveTextContent(
-      "Insights: 3 questions, 2 similarity questions"
+        "Insights: 3 questions, 2 similarity questions"
     );
 
     expect(
-      screen.getByTestId("score-histogram")
+        screen.getByTestId("score-histogram")
     ).toHaveTextContent("Histogram buckets: 6");
 
     expect(
-      screen.getByTestId("variant-performance-chart")
+        screen.getByTestId("variant-performance-chart")
     ).toHaveTextContent("Variant results: 2");
 
     expect(
-      screen.getByTestId("similarity-overview")
+        screen.getByTestId("difficulty-discrimination-scatter")
+    ).toHaveTextContent("Scatter questions: 3");
+
+    expect(
+        screen.getByTestId("similarity-overview")
     ).toHaveTextContent("Similarity questions: 2");
-  });
+
+    expect(
+        screen.getByRole("heading", {
+        name: "Question Difficulty and Discrimination",
+        })
+    ).toBeInTheDocument();
+    });
+
+
+  it("passes item statistics to the difficulty and discrimination scatter plot", async () => {
+    mockSuccessfulAnalysis();
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    expect(
+        screen.getByTestId("difficulty-discrimination-scatter")
+    ).toHaveTextContent("Scatter questions: 3");
+
+    expect(
+        screen.getByRole("heading", {
+        name: "Question Difficulty and Discrimination",
+        })
+    ).toBeInTheDocument();
+
+    expect(
+        screen.getByText(
+        /Compare each question's average awarded credit/
+        )
+    ).toBeInTheDocument();
+    });
 
   it("renders the overall and lowest question similarity", async () => {
     mockSuccessfulAnalysis();
@@ -587,8 +601,28 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("requests a filtered summary when a variant is selected", async () => {
-    mockSuccessfulAnalysis();
+  it("requests a filtered summary and refreshes the scatter plot when a variant is selected", async () => {
+    const filteredSummary = {
+        ...summaryFixture,
+        student_count: 10,
+        questions: [
+        {
+            exam_question_id: 101,
+            question_number: 1,
+            difficulty: 0.7,
+            point_biserial: 0.28,
+            discrimination_index: 0.3,
+            correct_count: 7,
+            response_count: 10,
+        },
+        ],
+    };
+
+    fetchExam.mockResolvedValue(examFixture);
+    getExamSimilarity.mockResolvedValue(similarityFixture);
+    getExamSummary
+        .mockResolvedValueOnce(summaryFixture)
+        .mockResolvedValueOnce(filteredSummary);
 
     renderPage();
 
@@ -597,33 +631,48 @@ describe("ExamAnalysisPage", () => {
     const variantFilter = screen.getByLabelText("Variant");
 
     expect(variantFilter).toHaveValue("");
+
     expect(
-      screen.getByText(
+        screen.getByTestId(
+        "difficulty-discrimination-scatter"
+        )
+    ).toHaveTextContent("Scatter questions: 3");
+
+    expect(
+        screen.getByText(
         "Showing results across all variants."
-      )
+        )
     ).toBeInTheDocument();
 
     fireEvent.change(variantFilter, {
-      target: {
+        target: {
         value: "202",
-      },
+        },
     });
 
     await waitFor(() => {
-      expect(getExamSummary).toHaveBeenLastCalledWith(
+        expect(getExamSummary).toHaveBeenLastCalledWith(
         42,
         202
-      );
+        );
     });
 
     expect(variantFilter).toHaveValue("202");
 
     expect(
-      screen.getByText(
+        await screen.findByText(
         "Showing the selected variant."
-      )
+        )
     ).toBeInTheDocument();
-  });
+
+    await waitFor(() => {
+        expect(
+        screen.getByTestId(
+            "difficulty-discrimination-scatter"
+        )
+        ).toHaveTextContent("Scatter questions: 1");
+    });
+    });
 
   it("shows the no-results state and disables variant filtering", async () => {
     mockSuccessfulAnalysis({
@@ -643,7 +692,7 @@ describe("ExamAnalysisPage", () => {
 
     expect(
       screen.getByText(
-        /Import a processed results CSV to generate exam statistics/
+         /Import a processed results CSV through the exam results workflow/
       )
     ).toBeInTheDocument();
 
@@ -685,6 +734,10 @@ describe("ExamAnalysisPage", () => {
         "No variant performance data is available."
       )
     ).toHaveLength(2);
+
+    expect(
+        screen.getByTestId("difficulty-discrimination-scatter")
+    ).toHaveTextContent("Scatter questions: 0");
 
     expect(
       screen.getByText(

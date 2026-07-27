@@ -9,6 +9,7 @@ import { fetchExam } from "../api/exams";
 import { formatVariantDisplayLabel } from "../api/variants";
 import {
   AnalysisInsights,
+  DifficultyDiscriminationScatter,
   ScoreHistogram,
   SimilarityOverview,
   VariantPerformanceChart,
@@ -165,8 +166,6 @@ export default function ExamAnalysisPage() {
     useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isImportModalOpen, setIsImportModalOpen] =
-    useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -240,11 +239,6 @@ export default function ExamAnalysisPage() {
 
   const hasResults = (summary?.student_count ?? 0) > 0;
   const examTitle = exam?.exam_title ?? "Exam";
-
-  function handleAnalysisReady() {
-    setSelectedVariantId("");
-    setRefreshToken((currentToken) => currentToken + 1);
-  }
 
   function handleRetry() {
     setRefreshToken((currentToken) => currentToken + 1);
@@ -349,14 +343,6 @@ export default function ExamAnalysisPage() {
               cross-variant similarity.
             </p>
           </div>
-
-          <button
-            type="button"
-            className={styles.importButton}
-            onClick={() => setIsImportModalOpen(true)}
-          >
-            Import Results
-          </button>
         </div>
       </header>
 
@@ -430,18 +416,11 @@ export default function ExamAnalysisPage() {
                 <h2>No results available yet</h2>
 
                 <p>
-                  Import a processed results CSV to generate exam
-                  statistics, item analysis, and visual insights.
+                  Import a processed results CSV through the exam
+                  results workflow to generate statistics, item
+                  analysis, and visual insights.
                 </p>
               </div>
-
-              <button
-                type="button"
-                className={styles.importButton}
-                onClick={() => setIsImportModalOpen(true)}
-              >
-                Import Results
-              </button>
             </section>
           ) : (
             <div
@@ -588,6 +567,26 @@ export default function ExamAnalysisPage() {
                   )}
                 </section>
               </div>
+
+              <section className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <div>
+                    <h2>
+                      Question Difficulty and Discrimination
+                    </h2>
+
+                    <p>
+                      Compare each question&apos;s average awarded
+                      credit with its ability to distinguish between
+                      stronger and weaker overall exam performance.
+                    </p>
+                  </div>
+                </div>
+
+                <DifficultyDiscriminationScatter
+                  questions={questions}
+                />
+              </section>
 
               <section className={styles.card}>
                 <div className={styles.cardHeader}>
