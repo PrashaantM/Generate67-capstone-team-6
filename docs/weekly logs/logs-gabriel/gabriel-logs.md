@@ -6,7 +6,7 @@
 <br><br>
 # Cycle Date Range: July 24, 2026 - July 27, 2026
 
-* **Total Hours this Cycle:** 21:15:00
+* **Total Hours this Cycle:** 16:30:00
 
 ## Cycle Summary
 
@@ -47,7 +47,7 @@ This short cycle covered label-scope and answer-schema reviews, OMR and result-i
 
 ### Time Reporting
 
-* **Total Hours:** 06:00:00
+* **Total Hours:** 03:00:00
 
 ### Tasks & Features Overview
 
@@ -58,9 +58,9 @@ This short cycle covered label-scope and answer-schema reviews, OMR and result-i
 
 | Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Re-reviewed the short-answer/cloze branch | [PR #557 / feature/512/short-answer-cloze] | 02:15:00 | Changes requested | L | Checked the latest branch head against `dev`; bank duplication, question-type transitions, mixed answer payloads, and lossy exports still required follow-up. |
-| Verified the multiple-answer results schema and grading path | [feature/adapt-answer-schema] | 01:45:00 | Completed | M | Confirmed comma/space-separated selections, all-or-nothing and partial-credit grading, selected-option link storage, and migration backfill behavior. |
-| Ran focused regression tests and communicated review results | [PR #557 / feature/adapt-answer-schema] | 02:00:00 | Completed | M | Ran the results suite successfully, recorded the remaining review findings, and kept unrelated branch changes out of the answer-schema work. |
+| Re-reviewed the short-answer/cloze branch | [PR #557 / feature/512/short-answer-cloze] | 01:15:00 | Changes requested | L | Checked the latest branch head against `dev`; bank duplication, question-type transitions, mixed answer payloads, and lossy exports still required follow-up. |
+| Verified the multiple-answer results schema and grading path | [feature/adapt-answer-schema] | 00:45:00 | Completed | M | Confirmed comma/space-separated selections, all-or-nothing and partial-credit grading, selected-option link storage, and migration backfill behavior. |
+| Ran focused regression tests and communicated review results | [PR #557 / feature/adapt-answer-schema] | 01:00:00 | Completed | M | Ran the results suite successfully, recorded the remaining review findings, and kept unrelated branch changes out of the answer-schema work. |
 
 ---
 
@@ -68,7 +68,7 @@ This short cycle covered label-scope and answer-schema reviews, OMR and result-i
 
 ### Time Reporting
 
-* **Total Hours:** 05:30:00
+* **Total Hours:** 04:30:00
 
 ### Tasks & Features Overview
 
@@ -79,7 +79,7 @@ This short cycle covered label-scope and answer-schema reviews, OMR and result-i
 
 | Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Rebased and validated the OMR results-import branch | [feature/omr_results_imports] | 02:00:00 | Completed | M | Rebased against current `dev`, checked full-row validation behavior, prepared local PR documentation, and organized manual test guidance. |
+| Rebased and validated the OMR results-import branch | [feature/omr_results_imports] | 01:00:00 | Completed | M | Rebased against current `dev`, checked full-row validation behavior, prepared local PR documentation, and organized manual test guidance. |
 | Re-reviewed teammate export and import branches | [feature/526/report-filters-export-privacy, feature/505/import-qb-respondus, feature/500/export-archive-qb] | 02:00:00 | Completed | L | Compared requested fixes with current branch heads, checked dependency and export behavior, and provided concise follow-up review messages. |
 | Diagnosed local Docker/frontend environment issues | [N/A - local integration work] | 01:30:00 | Completed | M | Investigated backend health failures, missing frontend dependencies, and CORS/network symptoms while keeping application code changes separate from environment fixes. |
 
@@ -88,7 +88,7 @@ This short cycle covered label-scope and answer-schema reviews, OMR and result-i
 
 ### Time Reporting
 
-* **Total Hours:** 04:00:00
+* **Total Hours:** 03:15:00
 
 ### Tasks & Features Overview
 
@@ -99,9 +99,9 @@ This short cycle covered label-scope and answer-schema reviews, OMR and result-i
 
 | Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Re-reviewed the question-label scope fixes | [pr1-backend-question-labels] | 01:15:00 | Completed | M | Checked cross-course shared-question reads, archived-course mutation guards, replacement validation, and branch ancestry against `dev`. |
+| Re-reviewed the question-label scope fixes | [pr1-backend-question-labels] | 01:00:00 | Completed | M | Checked cross-course shared-question reads, archived-course mutation guards, replacement validation, and branch ancestry against `dev`. |
 | Returned to the answer-schema branch and verified MA result handling | [feature/adapt-answer-schema] | 01:15:00 | Completed | M | Confirmed multi-label CSV parsing, selected-option link storage, all-or-nothing and partial-credit grading, and existing regression coverage. |
-| Maintained and documented the OMR branch | [feature/omr_results_imports] | 01:30:00 | Completed | M | Checked the rebase, full-row error reporting, manual test steps, and local PR documentation while keeping unrelated test files untracked. |
+| Maintained and documented the OMR branch | [feature/omr_results_imports] | 00:45:00 | Completed | M | Checked the rebase, full-row error reporting, manual test steps, and local PR documentation while keeping unrelated test files untracked. |
 
 ---
 
@@ -143,7 +143,7 @@ This cycle focused on exam lifecycle integrity, generated-variant editing, resul
 
 ### Tasks & Features Overview
 
-* **Features Currently Working On:** Edited variant draft copies, backend content cloning, CI stabilization, and PR preparation.
+* **Features Currently Working On:** Edited variant draft copies, backend content cloning, CI stabilization, and PR reviews.
 * **Associated Pull Requests:** [Generate Variants page PR]
 
 #### Detailed Task Breakdown
