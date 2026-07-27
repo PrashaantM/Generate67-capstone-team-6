@@ -295,12 +295,7 @@ export default function ExamAnalysisPage() {
               &gt;
             </span>
 
-            <NavLink
-              to={`/exams/${examId}`}
-              className={styles.breadcrumbLink}
-            >
-              {examTitle}
-            </NavLink>
+            
 
             <span
               className={styles.breadcrumbSeparator}
@@ -318,30 +313,9 @@ export default function ExamAnalysisPage() {
           </nav>
         )}
 
-        <NavLink
-          to={
-            exam
-              ? `/courses/${exam.course_id}?offering=${exam.offering_id}`
-              : "/courses"
-          }
-          className={styles.backLink}
-        >
-          ← Back to Course Offering
-        </NavLink>
-
         <div className={styles.headerRow}>
           <div>
-            <p className={styles.eyebrow}>
-              Exam performance
-            </p>
-
             <h1>{examTitle} Analysis</h1>
-
-            <p className={styles.headerDescription}>
-              Review overall performance, score distribution,
-              question quality, variant results, and
-              cross-variant similarity.
-            </p>
           </div>
         </div>
       </header>
