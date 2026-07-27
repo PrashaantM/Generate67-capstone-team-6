@@ -115,8 +115,8 @@
   z-index: 30;
 }
 
-.tooltipWrap:hover::after,
-.tooltipWrap:focus-within::after {
+.tooltipWrap[data-tooltip]:hover::after,
+.tooltipWrap[data-tooltip]:focus-within::after {
   opacity: 1;
   visibility: visible;
 }
