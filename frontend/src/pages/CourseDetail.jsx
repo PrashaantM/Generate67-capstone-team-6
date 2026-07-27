@@ -25,6 +25,7 @@ import EditableText from '../components/common/EditableText'
 import { useSetPageMeta } from '../components/Layout'
 import { useAuth } from '../context/AuthContext'
 import styles from './CourseDetail.module.css'
+import { getExamSummary } from '../api/analysis'
 
 function formatEnrolledDate(value) {
   if (!value) return 'Unknown'
@@ -69,6 +70,11 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+
+  const [analysisAvailability, setAnalysisAvailability] = useState({})
+  const [analysisAvailabilityLoading, setAnalysisAvailabilityLoading] = useState(false)
+  const [analysisAvailabilityError, setAnalysisAvailabilityError] = useState('')
+  const [analysisMessage, setAnalysisMessage] = useState('')
 
   const [members, setMembers] = useState([])
   const [membersLoading, setMembersLoading] = useState(false)
@@ -132,6 +138,18 @@ export default function CourseDetail() {
       .catch(() => setExams([]))
       .finally(() => setExamsLoading(false))
   }, [courseId])
+
+  useEffect(() => {
+    if (!analysisMessage) return undefined
+
+    const timeoutId = window.setTimeout(() => {
+      setAnalysisMessage('')
+    }, 15000)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [analysisMessage])
 
   const activeOfferings = useMemo(
     () => offerings.filter((offering) => offering.status === 'active'),
@@ -203,6 +221,7 @@ export default function CourseDetail() {
   }, [loadRoster])
 
   const banksRequestRef = useRef(0)
+  const analysisAvailabilityRequestRef = useRef(0)
 
   const loadBanks = useCallback(() => {
     banksRequestRef.current += 1
@@ -338,12 +357,94 @@ export default function CourseDetail() {
     )
   }, [exams, selectedOffering])
 
+  const loadAnalysisAvailability = useCallback(async () => {
+    analysisAvailabilityRequestRef.current += 1
+    const requestId = analysisAvailabilityRequestRef.current
+
+    setAnalysisMessage('')
+    setAnalysisAvailabilityError('')
+
+    if (offeringExams.length === 0) {
+      setAnalysisAvailability({})
+      setAnalysisAvailabilityLoading(false)
+      return
+    }
+
+    setAnalysisAvailabilityLoading(true)
+
+    const availabilityEntries = await Promise.all(
+      offeringExams.map(async (exam) => {
+        try {
+          const summary = await getExamSummary(exam.exam_id)
+
+          return [
+            String(exam.exam_id),
+            {
+              available: Number(summary?.student_count ?? 0) > 0,
+              failed: false,
+            },
+          ]
+        } catch {
+          return [
+            String(exam.exam_id),
+            {
+              available: false,
+              failed: true,
+            },
+          ]
+        }
+      })
+    )
+
+    if (requestId !== analysisAvailabilityRequestRef.current) {
+      return
+    }
+
+    const nextAvailability = Object.fromEntries(availabilityEntries)
+    const allRequestsFailed = availabilityEntries.every(
+      ([, availability]) => availability.failed
+    )
+
+    setAnalysisAvailability(nextAvailability)
+
+    if (allRequestsFailed) {
+      setAnalysisAvailabilityError(
+        'Unable to determine whether analysis is available. Try refreshing the page.'
+      )
+    }
+
+    setAnalysisAvailabilityLoading(false)
+  }, [offeringExams])
+
+  useEffect(() => {
+    loadAnalysisAvailability()
+  }, [loadAnalysisAvailability])
+
   function handleSelectOffering(offeringId) {
     setRosterLoading(true)
+    setAnalysisMessage('')
+    setAnalysisAvailabilityError('')
     setSelectedOfferingId(offeringId)
+
     const next = new URLSearchParams(searchParams)
     next.set('offering', offeringId)
     setSearchParams(next, { replace: true })
+  }
+
+  function handleAnalysisClick(exam) {
+    const availability =
+      analysisAvailability[String(exam.exam_id)]
+
+    setAnalysisMessage('')
+
+    if (!availability?.available) {
+      setAnalysisMessage(
+        `No analysis is available for ${exam.exam_title}. Import and process this exam's results from the Exams page.`
+      )
+      return
+    }
+
+    navigate(`/exams/${exam.exam_id}/analysis`)
   }
 
   function openCreateOfferingModal() {
@@ -743,6 +844,29 @@ export default function CourseDetail() {
                 <h2>Analysis</h2>
               </div>
 
+              {analysisMessage && (
+                <p className={styles.analysisNotice} role="status">
+                  {analysisMessage}
+                </p>
+              )}
+
+              {analysisAvailabilityError && (
+                <div className={styles.analysisError} role="alert">
+                  <p>{analysisAvailabilityError}</p>
+
+                  <button
+                    type="button"
+                    className={styles.analysisRetryButton}
+                    onClick={loadAnalysisAvailability}
+                    disabled={analysisAvailabilityLoading}
+                  >
+                    {analysisAvailabilityLoading
+                      ? 'Checking…'
+                      : 'Try Again'}
+                  </button>
+                </div>
+              )}
+
               {examsLoading ? (
                 <p className={styles.panelLoading}>Loading exams…</p>
               ) : offeringExams.length === 0 ? (
@@ -751,20 +875,76 @@ export default function CourseDetail() {
                   description="Create an exam before viewing exam analysis."
                 />
               ) : (
-                <ul className={styles.linkList}>
-                  {offeringExams.map((exam) => (
-                    <li key={exam.exam_id}>
-                      <button
-                        type="button"
-                        className={styles.linkRow}
-                        onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
-                      >
-                        <span className={styles.linkRowTitle}>{exam.exam_title}</span>
-                        <span className={styles.linkRowMeta}>View analysis</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  {analysisAvailabilityLoading && (
+                    <p
+                      className={styles.panelLoading}
+                      aria-live="polite"
+                    >
+                      Checking analysis availability…
+                    </p>
+                  )}
+
+                  <ul className={styles.linkList}>
+                    {offeringExams.map((exam) => {
+                      const availability =
+                        analysisAvailability[String(exam.exam_id)]
+
+                      const isChecking =
+                        analysisAvailabilityLoading &&
+                        availability === undefined
+
+                      const isAvailable =
+                        availability?.available === true
+
+                      return (
+                        <li key={exam.exam_id}>
+                          <button
+                            type="button"
+                            className={`${styles.linkRow} ${
+                              isAvailable
+                                ? styles.analysisAvailableRow
+                                : styles.analysisUnavailableRow
+                            }`}
+                            onClick={() => handleAnalysisClick(exam)}
+                            aria-label={
+                              isChecking
+                                ? `${exam.exam_title}: checking analysis availability`
+                                : isAvailable
+                                  ? `${exam.exam_title}: analysis available`
+                                  : `${exam.exam_title}: analysis unavailable`
+                            }
+                          >
+                            <span className={styles.linkRowTitle}>
+                              {exam.exam_title}
+                            </span>
+
+                            <span
+                              className={`${styles.analysisAvailabilityTag} ${
+                                isChecking
+                                  ? styles.analysisAvailabilityChecking
+                                  : isAvailable
+                                    ? styles.analysisAvailabilityAvailable
+                                    : styles.analysisAvailabilityUnavailable
+                              }`}
+                            >
+                              <span
+                                className={styles.analysisAvailabilityDot}
+                                aria-hidden="true"
+                              />
+
+                              {isChecking
+                                ? 'Checking'
+                                : isAvailable
+                                  ? 'Available'
+                                  : 'Unavailable'}
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </>
               )}
             </section>
 
