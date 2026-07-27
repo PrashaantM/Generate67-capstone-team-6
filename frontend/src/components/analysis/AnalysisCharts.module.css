@@ -513,6 +513,10 @@
     grid-template-columns: 1fr;
   }
 
+  .trendSvg {
+    min-width: 620px;
+  }
+
   .variantRow {
     grid-template-columns: minmax(6rem, 0.8fr) minmax(8rem, 2fr) 4rem;
   }
@@ -531,6 +535,14 @@
   .histogram {
     grid-template-columns: 2rem minmax(0, 1fr);
     min-height: 220px;
+  }
+
+  .trendSvg {
+    min-width: 580px;
+  }
+
+  .trendDataWrapper {
+    margin-top: 1rem;
   }
 
   .bars {
@@ -597,7 +609,192 @@
   .histogramBar,
   .variantBar,
   .scatterPoint circle,
+  .trendPoint circle,
   .similarityTile {
     transition: none;
   }
+}
+
+/* Course performance trend */
+
+.trendShell {
+  width: 100%;
+}
+
+.trendChart {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.trendSvg {
+  display: block;
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+  overflow: visible;
+}
+
+.trendGridLine {
+  stroke: #dbe3ee;
+  stroke-dasharray: 4 5;
+  stroke-width: 1;
+}
+
+.trendAxis {
+  stroke: #64748b;
+  stroke-width: 1.5;
+}
+
+.trendReferenceLine {
+  stroke: #f59e0b;
+  stroke-dasharray: 7 5;
+  stroke-width: 1.5;
+}
+
+.trendReferenceLabel {
+  fill: #b45309;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.trendTick {
+  fill: #64748b;
+  font-size: 0.7rem;
+}
+
+.trendAxisLabel {
+  fill: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.trendLine {
+  fill: none;
+  stroke: #4f46e5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.16));
+}
+
+.trendPoint {
+  cursor: default;
+  outline: none;
+}
+
+.trendPoint circle {
+  fill: #4f46e5;
+  stroke: #ffffff;
+  stroke-width: 3;
+  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.25));
+  transition:
+    fill 160ms ease,
+    r 160ms ease,
+    filter 160ms ease;
+}
+
+.trendPoint:hover circle,
+.trendPoint:focus circle {
+  r: 11px;
+  fill: #3730a3;
+  filter: drop-shadow(0 5px 8px rgba(79, 70, 229, 0.35));
+}
+
+.trendPoint:focus circle {
+  stroke: #fbbf24;
+  stroke-width: 4;
+}
+
+.trendValue {
+  fill: #312e81;
+  font-size: 0.7rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.trendExamLabel {
+  fill: #475569;
+  font-size: 0.68rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.trendEmpty {
+  display: grid;
+  place-items: center;
+  min-height: 230px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.85rem;
+  padding: 2rem;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.trendEmpty strong {
+  color: #334155;
+  font-size: 0.95rem;
+}
+
+.trendEmpty p {
+  max-width: 32rem;
+  margin: 0.45rem 0 0;
+  color: #64748b;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.trendDataWrapper {
+  margin-top: 1.25rem;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+}
+
+.trendDataTable {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.8rem;
+}
+
+.trendDataTable caption {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.trendDataTable th,
+.trendDataTable td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid #edf2f7;
+  text-align: left;
+}
+
+.trendDataTable thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.trendDataTable tbody th {
+  color: #312e81;
+  font-weight: 750;
+}
+
+.trendDataTable tbody tr:last-child th,
+.trendDataTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.trendDataTable tbody tr:hover {
+  background: #f8fafc;
 }
