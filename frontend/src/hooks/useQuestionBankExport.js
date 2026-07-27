@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { downloadQuestionBankExport, downloadQuestionBankExportBulk } from '../api/client'
+
+const SUCCESS_MESSAGE_TIMEOUT_MS = 5000
 
 export default function useQuestionBankExport (bankIds, courseId) {
   const [format, setFormat] = useState('aiken')
@@ -8,6 +10,9 @@ export default function useQuestionBankExport (bankIds, courseId) {
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState('')
   const [lastExported, setLastExported] = useState(false)
+  const successTimeoutRef = useRef(null)
+
+  useEffect(() => () => clearTimeout(successTimeoutRef.current), [])
 
   function setFormatAndResetExtension (nextFormat) {
     setFormat(nextFormat)
@@ -20,6 +25,7 @@ export default function useQuestionBankExport (bankIds, courseId) {
     setDownloading(true)
     setError('')
     setLastExported(false)
+    clearTimeout(successTimeoutRef.current)
 
     const options = {
       format,
@@ -34,6 +40,7 @@ export default function useQuestionBankExport (bankIds, courseId) {
         await downloadQuestionBankExportBulk(courseId, bankIds, options)
       }
       setLastExported(true)
+      successTimeoutRef.current = setTimeout(() => setLastExported(false), SUCCESS_MESSAGE_TIMEOUT_MS)
     } catch (requestError) {
       const detail = requestError.response?.data?.detail
       setError(typeof detail === 'string' ? detail : 'Failed to export question bank.')

@@ -23,6 +23,7 @@ export default function IconButton ({
   danger = false,
   type = 'button',
   className = '',
+  tooltipPosition = 'top',
 }) {
   const path = ICONS[icon]
 
@@ -39,7 +40,12 @@ export default function IconButton ({
           <path d={path} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <span className={styles.tooltip} role="tooltip">{label}</span>
+      <span
+        className={`${styles.tooltip} ${tooltipPosition === 'bottom' ? styles.tooltipBottom : ''}`}
+        role="tooltip"
+      >
+        {label}
+      </span>
     </span>
   )
 }

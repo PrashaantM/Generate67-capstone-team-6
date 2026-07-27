@@ -449,6 +449,12 @@
   transform: translateY(-1px);
 }
 
+.cardExportButton {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
 /* ── collapsible course/bank index ── */
 
 .indexPanel {
@@ -566,6 +572,10 @@
   font-size: 1.1rem;
   font-weight: 700;
   margin: 0 0 0.4rem;
+}
+
+.bankCard .cardTitle {
+  padding-right: 2.25rem;
 }
 
 .cardDesc {

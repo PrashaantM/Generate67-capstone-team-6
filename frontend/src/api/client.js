@@ -265,12 +265,12 @@ export async function downloadQuestionBankExport (bankId, { format, status, exte
 }
 
 export async function downloadQuestionBankExportBulk (courseId, bankIds, { format, status, extension }) {
+  const params = { bank_ids: bankIds.join(','), format, status, extension }
+  if (courseId != null) params.course_id = courseId
+
   const response = await client.get(
     '/banks/exports/bulk',
-    {
-      params: { course_id: courseId, bank_ids: bankIds.join(','), format, status, extension },
-      responseType: 'blob',
-    }
+    { params, responseType: 'blob' }
   )
   const filename = filenameFromContentDisposition(
     response.headers['content-disposition'],

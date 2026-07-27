@@ -16,7 +16,7 @@ function countAikenSkips (questions) {
   ).length
 }
 
-export default function QuestionBankExportModal ({ open, onClose, bankIds, courseId }) {
+export default function QuestionBankExportModal ({ open, onClose, bankIds, courseId, title, topSlot }) {
   const {
     format,
     setFormat,
@@ -69,7 +69,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
     <Modal
       open={open}
       onClose={onClose}
-      title={isBulk ? 'Export All Question Banks' : 'Export Question Bank'}
+      title={title || (isBulk ? 'Export All Question Banks' : 'Export Question Bank')}
       footer={
         <div className={styles.footerActions}>
           <button type="button" className={styles.secondary} onClick={onClose} disabled={downloading}>
@@ -94,6 +94,8 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
           {isBulk ? 'Zip file downloaded.' : 'Export downloaded.'}
         </p>
       )}
+
+      {topSlot}
 
       <div className={styles.fieldGroup}>
         <label className={styles.label} htmlFor="export-format-select">Format</label>

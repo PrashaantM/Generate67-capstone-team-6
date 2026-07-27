@@ -321,3 +321,36 @@ def test_bulk_export_rejects_bank_from_a_different_course(
     )
 
     assert response.status_code == 404
+
+
+def test_bulk_export_without_course_id_nests_banks_by_course_folder(
+    api_client, instructor_user, bank_with_export_questions, bank_in_other_course
+):
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+    other_course_bank_id = bank_in_other_course
+
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(instructor_user),
+        params={"bank_ids": f"{bank_id},{other_course_bank_id}", "format": "aiken"},
+    )
+
+    assert response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = archive.namelist()
+        assert "Export Course/Export Bank_1_question_AIKEN.txt" in names
+        assert "Other Export Course/Other Course Bank_0_questions_AIKEN.txt" in names
+
+
+def test_bulk_export_without_course_id_returns_404_for_a_bank_not_owned(
+    api_client, other_instructor, bank_with_export_questions
+):
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(other_instructor),
+        params={"bank_ids": str(bank_id), "format": "aiken"},
+    )
+
+    assert response.status_code == 404
