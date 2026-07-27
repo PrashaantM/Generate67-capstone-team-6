@@ -4,8 +4,15 @@ CSV parser for Feature 9: Question Import.
 Expected columns (case-insensitive headers):
     prompt, option_a, option_b, correct, difficulty
 Optional:
-    option_c .. option_z, topic, learning_outcome, status,
+    option_c .. option_z, labels, learning_outcome, status,
     source_label, source_exam_name, source_year, notes
+
+`labels` is a semicolon-separated list of reusable label names (e.g.
+"Algebra; Word Problems"). Names are trimmed and matched case-insensitively
+against existing course labels; unmatched names are created. Resolving the
+names to label rows requires a DB connection, so this parser only extracts
+the trimmed name list -- the caller (see app.routers.questions.import_questions)
+is responsible for reuse-or-create + assignment via app.services.question_labels.
 """
 import csv
 import io
@@ -20,7 +27,7 @@ from app.schemas.questions import (
 _REQUIRED_COLUMNS = ("prompt", "option_a", "option_b", "correct", "difficulty")
 _OPTION_COLUMNS = tuple(f"option_{chr(ord('a') + i)}" for i in range(26))
 _OPTIONAL_COLUMNS = (
-    "topic",
+    "labels",
     "learning_outcome",
     "status",
     "source_label",
@@ -86,6 +93,24 @@ def _extract_options(row: dict[str, str]) -> tuple[list[str], str | None]:
     return options, None
 
 
+def _parse_labels(raw_value: str) -> list[str]:
+    """Split a semicolon-separated labels cell into trimmed, deduplicated names."""
+    seen_casefold: set[str] = set()
+    names: list[str] = []
+
+    for part in raw_value.split(";"):
+        name = part.strip()
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen_casefold:
+            continue
+        seen_casefold.add(key)
+        names.append(name)
+
+    return names
+
+
 def _parse_source_year(raw_value: str) -> tuple[int | None, str | None]:
     if not raw_value:
         return None, None
@@ -98,36 +123,36 @@ def _parse_source_year(raw_value: str) -> tuple[int | None, str | None]:
 
 def _row_to_question_create(
     row: dict[str, str],
-) -> tuple[QuestionCreate | None, dict[str, object], str | None]:
+) -> tuple[QuestionCreate | None, dict[str, object], list[str], str | None]:
     prompt = row.get("prompt", "").strip()
     if not prompt:
-        return None, {}, "Missing required field: prompt"
+        return None, {}, [], "Missing required field: prompt"
 
     options, option_error = _extract_options(row)
     if option_error:
-        return None, {}, option_error
+        return None, {}, [], option_error
 
     correct_raw = row.get("correct", "").strip()
     try:
         correct_indices = _parse_correct(correct_raw, len(options))
     except ValueError as exc:
-        return None, {}, str(exc)
+        return None, {}, [], str(exc)
 
     difficulty = row.get("difficulty", "").strip().lower()
     if not difficulty:
-        return None, {}, "Missing required field: difficulty"
+        return None, {}, [], "Missing required field: difficulty"
     if difficulty not in ("easy", "medium", "hard"):
-        return None, {}, "difficulty must be easy, medium, or hard"
+        return None, {}, [], "difficulty must be easy, medium, or hard"
 
     status = row.get("status", "").strip().lower() or "active"
     # Imported rows may be archived when migrating legacy banks; list endpoints
     # already exclude archived questions from the active bank view.
     if status not in ("draft", "active", "archived"):
-        return None, {}, "status must be draft, active, or archived"
+        return None, {}, [], "status must be draft, active, or archived"
 
     source_year, source_year_error = _parse_source_year(row.get("source_year", "").strip())
     if source_year_error:
-        return None, {}, source_year_error
+        return None, {}, [], source_year_error
 
     source_meta = {
         "source_label": row.get("source_label", "").strip() or None,
@@ -136,10 +161,11 @@ def _row_to_question_create(
         "notes": row.get("notes", "").strip() or None,
     }
 
+    label_names = _parse_labels(row.get("labels", ""))
+
     payload_data = {
         "question_text": prompt,
         "difficulty": difficulty,
-        "topic": row.get("topic", "").strip() or None,
         "learning_outcome": row.get("learning_outcome", "").strip() or None,
         "status": status,
         "answer_options": [AnswerOptionCreate(option_text=text) for text in options],
@@ -149,14 +175,17 @@ def _row_to_question_create(
     try:
         payload = QuestionCreate.model_validate(payload_data)
     except ValidationError as exc:
-        return None, {}, exc.errors()[0]["msg"]
+        return None, {}, [], exc.errors()[0]["msg"]
 
-    return payload, source_meta, None
+    return payload, source_meta, label_names, None
 
 
 def parse_question_csv(
     content: bytes,
-) -> tuple[list[tuple[int, QuestionCreate, dict[str, object]]], list[QuestionImportRowError]]:
+) -> tuple[
+    list[tuple[int, QuestionCreate, dict[str, object], list[str]]],
+    list[QuestionImportRowError],
+]:
     try:
         text = content.decode("utf-8-sig").strip()
     except UnicodeDecodeError:
@@ -217,7 +246,7 @@ def parse_question_csv(
             )
         ]
 
-    parsed_rows: list[tuple[int, QuestionCreate, dict[str, object]]] = []
+    parsed_rows: list[tuple[int, QuestionCreate, dict[str, object], list[str]]] = []
     errors: list[QuestionImportRowError] = []
 
     try:
@@ -249,12 +278,12 @@ def parse_question_csv(
         if not any(row.values()):
             continue
 
-        payload, source_meta, row_error = _row_to_question_create(row)
+        payload, source_meta, label_names, row_error = _row_to_question_create(row)
         if row_error:
             errors.append(QuestionImportRowError(row=row_number, message=row_error))
             continue
 
-        parsed_rows.append((row_number, payload, source_meta))
+        parsed_rows.append((row_number, payload, source_meta, label_names))
 
     if not parsed_rows and not errors:
         errors.append(

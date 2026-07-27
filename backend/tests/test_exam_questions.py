@@ -114,6 +114,7 @@ def test_instructor_can_list_available_questions_for_owned_exam():
             "status": "active",
             "option_count": 4,
             "usage_count": 2,
+            "labels": [],
         }
     ]
 
@@ -596,6 +597,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "bank_id": 3,
             "bank_name": "COSC 121 Midterm Bank",
             "answer_options": [],
+            "labels": [],
         }
     ]
 

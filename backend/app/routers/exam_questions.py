@@ -1,8 +1,9 @@
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import require_instructor, require_owner
 from app.database import get_db
@@ -28,6 +29,7 @@ from app.schemas.exam_questions import (
     ReconciliationPreviewResponse,
     SelectionPreviewResponse,
 )
+from app.services import question_labels
 from app.services.audit_log import write_audit_log
 from app.services.exam_auto_generation import (
     DIFFICULTY_LEVELS,
@@ -263,6 +265,13 @@ async def _fetch_exam_question_rows(
     )
 
     result = [dict(row) for row in rows]
+
+    labels_by_question = await question_labels.list_labels_for_questions(
+        db, [row["question_id"] for row in result]
+    )
+    for row in result:
+        row["labels"] = labels_by_question.get(row["question_id"], [])
+
     return sorted(result, key=lambda row: row["question_number"])
 
 
@@ -272,6 +281,8 @@ async def _fetch_exam_question_rows(
 )
 async def list_available_questions(
     exam_id: int,
+    label_ids: list[int] = Query(default_factory=list),
+    match: Literal["any", "all"] = "any",
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -288,13 +299,19 @@ async def list_available_questions(
     - the exam's offering determines the course
     - only active question banks for that same course are searched
     - only active questions are returned
+    - optionally, only questions carrying the given label(s): `match=any`
+      (default) requires at least one of `label_ids`; `match=all` requires
+      every one of them (same semantics/helper as the question-bank listing).
     """
     instructor_id = int(current_user["sub"])
 
     await _require_owned_exam(db, exam_id, current_user)
 
+    args: list = [exam_id, instructor_id]
+    label_filter = question_labels.build_label_filter_clause(args, label_ids, match)
+
     rows = await db.fetch(
-        """
+        f"""
         SELECT
             q.question_id,
             qb.bank_id,
@@ -324,6 +341,7 @@ async def list_available_questions(
           AND qb.created_by_user_id = $2
           AND qb.status = 'active'
           AND q.status = 'active'
+          AND ({label_filter})
         GROUP BY
             q.question_id,
             qb.bank_id,
@@ -336,11 +354,18 @@ async def list_available_questions(
             q.usage_count
         ORDER BY qb.bank_name, q.question_id
         """,
-        exam_id,
-        instructor_id,
+        *args,
     )
 
-    return [dict(row) for row in rows]
+    result = [dict(row) for row in rows]
+
+    labels_by_question = await question_labels.list_labels_for_questions(
+        db, [row["question_id"] for row in result]
+    )
+    for row in result:
+        row["labels"] = labels_by_question.get(row["question_id"], [])
+
+    return result
 
 
 

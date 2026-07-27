@@ -12,7 +12,9 @@ Future compatibility:
   label text.
 """
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -22,10 +24,9 @@ from app.schemas.questions import (
     QuestionImportResponse,
     QuestionImportRowError,
     QuestionResponse,
-    QuestionTagCreate,
-    QuestionTagHistoryEntry,
     QuestionUpdate,
 )
+from app.services import question_labels
 from app.services.audit_log import write_audit_log
 
 
@@ -35,8 +36,11 @@ router = APIRouter(prefix="/banks", tags=["questions"])
 async def _recalculate_bank_stats(db, bank_id: int) -> None:
     """Recompute and store difficulty, topics, learning_outcomes on the question bank.
 
-    Only non-archived questions contribute to stats.
-    Topics and learning_outcomes are lowercased and trimmed before aggregation.
+    Only non-archived questions contribute to stats. `topics` is kept only
+    for backward compatibility with existing bank-filter consumers -- its
+    values now come from each question's assigned labels (via
+    question_label_assignment/question_label) rather than the legacy
+    question.topic column. learning_outcomes is lowercased/trimmed as before.
     """
     await db.execute(
         """
@@ -68,13 +72,13 @@ async def _recalculate_bank_stats(db, bank_id: int) -> None:
                   AND q.difficulty IS NOT NULL
             ),
             topics = (
-                SELECT ARRAY_AGG(DISTINCT LOWER(TRIM(q.topic)))
+                SELECT ARRAY_AGG(DISTINCT LOWER(ql.name))
                 FROM question q
                 JOIN question_bank_question qbq ON qbq.question_id = q.question_id
+                JOIN question_label_assignment qla ON qla.question_id = q.question_id
+                JOIN question_label ql ON ql.label_id = qla.label_id
                 WHERE qbq.bank_id = $1
                   AND q.status != 'archived'
-                  AND q.topic IS NOT NULL
-                  AND TRIM(q.topic) <> ''
             ),
             learning_outcomes = (
                 SELECT ARRAY_AGG(DISTINCT LOWER(TRIM(q.learning_outcome)))
@@ -125,7 +129,8 @@ async def _get_owned_question(
             q.learning_outcome,
             q.status,
             qb.status AS bank_status,
-            c.status AS course_status
+            c.status AS course_status,
+            c.course_id AS course_id
         FROM question q
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
@@ -184,7 +189,8 @@ async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
         SELECT
             qb.bank_id,
             qb.status AS bank_status,
-            c.status AS course_status
+            c.status AS course_status,
+            c.course_id AS course_id
         FROM question_bank qb
         JOIN course c
           ON c.course_id = qb.course_id
@@ -235,11 +241,20 @@ async def _get_question_tags(db, question_id: int) -> list[str]:
 async def _persist_question(
     db,
     bank_id: int,
+    course_id: int | None,
     payload: QuestionCreate,
     *,
     source_meta: dict | None = None,
+    instructor_id: int | None = None,
+    label_names: list[str] | None = None,
 ) -> dict:
-    """Insert a question, link it to the bank, and create answer options."""
+    """Insert a question, link it to the bank, and create answer options.
+
+    Labels come from two sources: `payload.label_ids` (existing labels
+    selected by id, the manual-creation path) and `label_names` (free-text
+    names to reuse-or-create, the CSV-import path). question.topic is no
+    longer a write target -- it stays NULL for every newly created question.
+    """
 
     correct_indices = set(payload.correct_option_indices)
     source_meta = source_meta or {}
@@ -264,7 +279,7 @@ async def _persist_question(
         """,
         payload.question_text,
         payload.difficulty,
-        payload.topic,
+        None,
         payload.learning_outcome,
         payload.status,
     )
@@ -317,11 +332,47 @@ async def _persist_question(
 
         answer_option_rows.append(dict(answer_option_row))
 
+    # Assign explicitly selected labels (manual creation) and/or reuse-or-create
+    # labels by name (CSV import). Best-effort -- a missing/uncreatable label
+    # is skipped rather than failing the whole request.
+    assigned_labels: list[dict] = []
+    assigned_label_ids: set[int] = set()
+
+    for label_id in payload.label_ids:
+        label = await question_labels.get_label_by_id(db, label_id)
+        if label is not None and label["label_id"] not in assigned_label_ids:
+            await question_labels.assign_label(
+                db,
+                question_id=question_id,
+                label_id=label_id,
+                changed_by_user_id=instructor_id,
+            )
+            assigned_labels.append(dict(label))
+            assigned_label_ids.add(label["label_id"])
+
+    for name in label_names or []:
+        label = await question_labels.get_or_create_label(
+            db,
+            course_id=course_id,
+            name=name,
+            created_by_user_id=instructor_id,
+        )
+        if label is not None and label["label_id"] not in assigned_label_ids:
+            await question_labels.assign_label(
+                db,
+                question_id=question_id,
+                label_id=label["label_id"],
+                changed_by_user_id=instructor_id,
+            )
+            assigned_labels.append(dict(label))
+            assigned_label_ids.add(label["label_id"])
+
     return {
         **dict(question_row),
         "bank_id": bank_id,
         "answer_options": answer_option_rows,
         "tags": [],
+        "labels": assigned_labels,
     }
 
 
@@ -331,13 +382,16 @@ async def _persist_question(
 )
 async def list_questions(
     bank_id: int,
-    tag: str | None = None,
+    label_ids: list[int] = Query(default_factory=list),
+    match: Literal["any", "all"] = "any",
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """List non-archived questions in an instructor-owned question bank.
 
-    Optionally filter to questions carrying a specific tag.
+    Optionally filter to questions carrying the given label(s): `match=any`
+    (default) returns questions with at least one of `label_ids`; `match=all`
+    requires every one of them.
     """
 
     instructor_id = int(current_user["sub"])
@@ -359,10 +413,11 @@ async def list_questions(
             detail="Question bank not found",
         )
 
-    normalized_tag = tag.strip().lower() if tag else None
+    args: list = [bank_id]
+    label_filter = question_labels.build_label_filter_clause(args, label_ids, match)
 
     question_rows = await db.fetch(
-        """
+        f"""
         SELECT
             q.question_id,
             q.question_text,
@@ -375,17 +430,10 @@ async def list_questions(
           ON qbq.question_id = q.question_id
         WHERE qbq.bank_id = $1
           AND q.status != 'archived'
-          AND (
-              $2::text IS NULL
-              OR EXISTS (
-                  SELECT 1 FROM question_tag qt
-                  WHERE qt.question_id = q.question_id AND qt.tag = $2::text
-              )
-          )
+          AND ({label_filter})
         ORDER BY q.question_id
         """,
-        bank_id,
-        normalized_tag,
+        *args,
     )
 
     questions = []
@@ -405,6 +453,7 @@ async def list_questions(
             question_row["question_id"],
         )
         tags = await _get_question_tags(db, question_row["question_id"])
+        labels = await question_labels.list_question_labels(db, question_row["question_id"])
 
         questions.append(
             {
@@ -414,6 +463,7 @@ async def list_questions(
                     dict(row) for row in answer_option_rows
                 ],
                 "tags": tags,
+                "labels": labels,
             }
         )
 
@@ -450,10 +500,16 @@ async def create_question(
     """
     instructor_id = int(current_user["sub"])
 
-    await _get_active_owned_bank(db, bank_id, instructor_id)
+    bank = await _get_active_owned_bank(db, bank_id, instructor_id)
 
     async with db.transaction():
-        result = await _persist_question(db, bank_id, payload)
+        result = await _persist_question(
+            db,
+            bank_id,
+            bank.get("course_id"),
+            payload,
+            instructor_id=instructor_id,
+        )
 
     await _recalculate_bank_stats(db, bank_id)
 
@@ -478,7 +534,7 @@ async def import_questions(
     """
     instructor_id = int(current_user["sub"])
 
-    await _get_active_owned_bank(db, bank_id, instructor_id)
+    bank = await _get_active_owned_bank(db, bank_id, instructor_id)
 
     content = await file.read()
     filename = (file.filename or "").lower()
@@ -501,8 +557,16 @@ async def import_questions(
         )
 
     async with db.transaction():
-        for _, payload, source_meta in rows:
-            await _persist_question(db, bank_id, payload, source_meta=source_meta)
+        for _, payload, source_meta, label_names in rows:
+            await _persist_question(
+                db,
+                bank_id,
+                bank.get("course_id"),
+                payload,
+                source_meta=source_meta,
+                instructor_id=instructor_id,
+                label_names=label_names,
+            )
 
     if rows:
         await _recalculate_bank_stats(db, bank_id)
@@ -526,11 +590,12 @@ async def update_question(
     instructor_id = int(current_user["sub"])
     updates = payload.model_dump(
         exclude_unset=True,
-        exclude={"answer_options", "correct_option_indices"},
+        exclude={"answer_options", "correct_option_indices", "label_ids"},
     )
     replace_options = "answer_options" in payload.model_fields_set
+    replace_labels = "label_ids" in payload.model_fields_set
 
-    if not updates and not replace_options:
+    if not updates and not replace_options and not replace_labels:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No fields to update",
@@ -637,17 +702,44 @@ async def update_question(
             question_id,
         )
 
-    if replace_options or (
-        updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
+    if replace_labels:
+        current_label_ids = {
+            label["label_id"]
+            for label in await question_labels.list_question_labels(db, question_id)
+        }
+        requested_label_ids = set(payload.label_ids or [])
+
+        for label_id in current_label_ids - requested_label_ids:
+            await question_labels.remove_label(
+                db,
+                question_id=question_id,
+                label_id=label_id,
+                changed_by_user_id=instructor_id,
+            )
+
+        for label_id in requested_label_ids - current_label_ids:
+            label = await question_labels.get_label_by_id(db, label_id)
+            if label is not None:
+                await question_labels.assign_label(
+                    db,
+                    question_id=question_id,
+                    label_id=label_id,
+                    changed_by_user_id=instructor_id,
+                )
+
+    if replace_options or replace_labels or (
+        updates and {"difficulty", "learning_outcome", "status"}.intersection(updates)
     ):
         await _recalculate_bank_stats(db, bank_id)
 
     tags = await _get_question_tags(db, question_id)
+    labels = await question_labels.list_question_labels(db, question_id)
 
     return {
         **dict(question_row),
         "bank_id": bank_id,
         "answer_options": [dict(row) for row in answer_option_rows],
+        "labels": labels,
         "tags": tags,
     }
 
@@ -697,136 +789,3 @@ async def archive_question(
     await _recalculate_bank_stats(db, bank_id)
 
 
-@router.post(
-    "/{bank_id}/questions/{question_id}/tags",
-    response_model=list[str],
-    status_code=status.HTTP_201_CREATED,
-)
-async def add_question_tag(
-    bank_id: int,
-    question_id: int,
-    payload: QuestionTagCreate,
-    current_user: dict = Depends(require_instructor),
-    db=Depends(get_db),
-):
-    """Add a tag to a question, recording the change in the tag history."""
-
-    instructor_id = int(current_user["sub"])
-
-    await _get_owned_question(
-        db,
-        bank_id,
-        question_id,
-        instructor_id,
-        require_mutable=True,
-    )
-
-    inserted = await db.fetchrow(
-        """
-        INSERT INTO question_tag (question_id, tag)
-        VALUES ($1, $2)
-        ON CONFLICT (question_id, tag) DO NOTHING
-        RETURNING question_tag_id
-        """,
-        question_id,
-        payload.tag,
-    )
-
-    if inserted is not None:
-        await db.execute(
-            """
-            INSERT INTO question_tag_history (
-                question_id, tag, action, changed_by_user_id
-            )
-            VALUES ($1, $2, 'added', $3)
-            """,
-            question_id,
-            payload.tag,
-            instructor_id,
-        )
-
-    return await _get_question_tags(db, question_id)
-
-
-@router.delete(
-    "/{bank_id}/questions/{question_id}/tags/{tag}",
-    response_model=list[str],
-)
-async def remove_question_tag(
-    bank_id: int,
-    question_id: int,
-    tag: str,
-    current_user: dict = Depends(require_instructor),
-    db=Depends(get_db),
-):
-    """Remove a tag from a question, recording the change in the tag history."""
-
-    instructor_id = int(current_user["sub"])
-    normalized_tag = tag.strip().lower()
-
-    await _get_owned_question(
-        db,
-        bank_id,
-        question_id,
-        instructor_id,
-        require_mutable=True,
-    )
-
-    deleted = await db.fetchrow(
-        """
-        DELETE FROM question_tag
-        WHERE question_id = $1 AND tag = $2
-        RETURNING question_tag_id
-        """,
-        question_id,
-        normalized_tag,
-    )
-
-    if deleted is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Tag not found on this question",
-        )
-
-    await db.execute(
-        """
-        INSERT INTO question_tag_history (
-            question_id, tag, action, changed_by_user_id
-        )
-        VALUES ($1, $2, 'removed', $3)
-        """,
-        question_id,
-        normalized_tag,
-        instructor_id,
-    )
-
-    return await _get_question_tags(db, question_id)
-
-
-@router.get(
-    "/{bank_id}/questions/{question_id}/tags/history",
-    response_model=list[QuestionTagHistoryEntry],
-)
-async def get_question_tag_history(
-    bank_id: int,
-    question_id: int,
-    current_user: dict = Depends(require_instructor),
-    db=Depends(get_db),
-):
-    """Return the full add/remove history for a question's tags, newest first."""
-
-    instructor_id = int(current_user["sub"])
-
-    await _get_owned_question(db, bank_id, question_id, instructor_id)
-
-    rows = await db.fetch(
-        """
-        SELECT tag, action, changed_by_user_id, changed_at
-        FROM question_tag_history
-        WHERE question_id = $1
-        ORDER BY changed_at DESC, question_tag_history_id DESC
-        """,
-        question_id,
-    )
-
-    return [dict(row) for row in rows]

@@ -610,7 +610,14 @@ async def import_question_bank(
         bank_id = bank_row["bank_id"]
 
         for block in valid_blocks:
-            await _persist_question(db, bank_id, block.payload, source_meta=block.source_meta)
+            await _persist_question(
+                db,
+                bank_id,
+                course_id,
+                block.payload,
+                source_meta=block.source_meta,
+                instructor_id=user_id,
+            )
 
         if offering_id is not None:
             await db.execute(

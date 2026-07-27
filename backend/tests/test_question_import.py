@@ -45,9 +45,9 @@ def _csv_bytes(content: str) -> bytes:
 
 
 VALID_CSV = _csv_bytes(
-    "prompt,option_a,option_b,option_c,option_d,correct,topic,difficulty\n"
+    "prompt,option_a,option_b,option_c,option_d,correct,labels,difficulty\n"
     '"What is 2+2?",4,3,5,6,A,Arithmetic,easy\n'
-    '"Capital of France?",London,Paris,Berlin,Madrid,B,Geography,medium\n'
+    '"Capital of France?",London,Paris,Berlin,Madrid,B,Geography;Europe,medium\n'
 )
 
 
@@ -109,7 +109,7 @@ def _active_bank_side_effect(owner_id: int = 1):
             if args[1] == owner_id:
                 return {"bank_id": args[0], "course_status": "active"}
             return None
-        if "INSERT INTO question" in query:
+        if "INSERT INTO question (" in query:
             question_id = getattr(side, "next_id", 10)
             side.next_id = question_id + 1
             return {
@@ -165,7 +165,7 @@ class TestParseQuestionCsv:
 
         assert errors == []
         assert len(rows) == 1
-        _, _, source_meta = rows[0]
+        _, _, source_meta, _ = rows[0]
         assert source_meta == {
             "source_label": "Final 2024",
             "source_exam_name": "COSC 499",
@@ -254,6 +254,143 @@ class TestParseQuestionCsv:
 
         assert errors == []
         assert len(rows) == 1
+
+    def test_parses_labels_column_into_trimmed_name_list(self):
+        csv_content = _csv_bytes(
+            "prompt,option_a,option_b,correct,difficulty,labels\n"
+            'Question?,yes,no,A,easy," Algebra ; algebra ;Geometry"\n'
+        )
+
+        rows, errors = parse_question_csv(csv_content)
+
+        assert errors == []
+        assert len(rows) == 1
+        _, _, _, label_names = rows[0]
+        # Case-insensitive dedup keeps the first-seen casing.
+        assert label_names == ["Algebra", "Geometry"]
+
+    def test_missing_labels_column_yields_empty_list(self):
+        rows, errors = parse_question_csv(VALID_CSV_NO_LABELS)
+
+        assert errors == []
+        _, _, _, label_names = rows[0]
+        assert label_names == []
+
+
+class FakeImportWithLabelsDB:
+    """Stateful fake covering question creation + label reuse-or-create.
+
+    Combines the question/answer_option insert simulation from
+    _active_bank_side_effect with real relational semantics for
+    question_label/question_label_assignment (see FakeLabelDB in
+    test_question_labels_service.py for the same pattern).
+    """
+
+    def __init__(self, *, existing_labels: list[dict] | None = None):
+        self.owner_id = 1
+        self.course_id = 42
+        self.next_question_id = 100
+        self.labels: dict[int, dict] = {label["label_id"]: label for label in (existing_labels or [])}
+        self.assignments: set[tuple[int, int]] = set()
+        self._next_label_id = max([l["label_id"] for l in self.labels.values()], default=0) + 1
+
+    def transaction(self):
+        return _fake_transaction()
+
+    async def fetchrow(self, query, *args):
+        if "FROM question_bank qb" in query and "JOIN course c" in query:
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "active",
+                "course_id": self.course_id,
+            }
+
+        if "INSERT INTO question (" in query:
+            question_id = self.next_question_id
+            self.next_question_id += 1
+            return {
+                "question_id": question_id,
+                "question_text": args[0],
+                "difficulty": args[1],
+                "topic": args[2],
+                "learning_outcome": args[3],
+                "status": args[4],
+            }
+
+        if "INSERT INTO answer_option" in query:
+            return {
+                "answer_option_id": 1,
+                "option_text": args[1],
+                "default_label": args[2],
+                "is_correct": args[3],
+            }
+
+        if query.strip().startswith("SELECT") and "scope_type = 'course'" in query:
+            course_id, name = args
+            for label in self.labels.values():
+                if (
+                    label["scope_type"] == "course"
+                    and label["course_id"] == course_id
+                    and label["name"].lower() == name.lower()
+                ):
+                    return label
+            return None
+
+        if "WHERE label_id = $1" in query and query.strip().startswith("SELECT"):
+            return self.labels.get(args[0])
+
+        if "INSERT INTO question_label (" in query:
+            name, description, color, scope_type, course_id, created_by_user_id = args
+            for label in self.labels.values():
+                if (
+                    label["scope_type"] == scope_type
+                    and label.get("course_id") == course_id
+                    and label["name"].lower() == name.lower()
+                ):
+                    return None
+            label_id = self._next_label_id
+            self._next_label_id += 1
+            label = {
+                "label_id": label_id,
+                "name": name,
+                "description": description,
+                "color": color,
+                "scope_type": scope_type,
+                "course_id": course_id,
+                "usage_count": 0,
+                "created_at": "2026-01-01T00:00:00",
+            }
+            self.labels[label_id] = label
+            return label
+
+        if "INSERT INTO question_label_assignment" in query:
+            question_id, label_id = args
+            key = (question_id, label_id)
+            if key in self.assignments:
+                return None
+            self.assignments.add(key)
+            return {"question_label_assignment_id": len(self.assignments)}
+
+        return None
+
+    async def fetch(self, query, *args):
+        return []
+
+    async def execute(self, query, *args):
+        if query.strip().startswith("UPDATE question_label") and "usage_count" in query:
+            (label_id,) = args
+            if label_id in self.labels:
+                self.labels[label_id]["usage_count"] = sum(
+                    1 for (_, lid) in self.assignments if lid == label_id
+                )
+        return "OK"
+
+
+VALID_CSV_NO_LABELS = _csv_bytes(
+    "prompt,option_a,option_b,correct,difficulty\n"
+    "Question?,yes,no,A,easy\n"
+)
 
 
 class TestImportQuestionsCsv:
@@ -459,6 +596,60 @@ class TestImportQuestionsCsv:
         body = response.json()
         assert body["added"] == 0
         assert "Unsupported import format" in body["errors"][0]["message"]
+
+    def test_import_creates_missing_labels(self, client):
+        """No labels exist yet in the course -- both label names get created."""
+        mock_db = FakeImportWithLabelsDB()
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.csv", VALID_CSV, "text/csv")},
+            )
+
+        assert response.status_code == 201
+        assert response.json()["added"] == 2
+
+        label_names = {label["name"] for label in mock_db.labels.values()}
+        assert label_names == {"Arithmetic", "Geography", "Europe"}
+        assert all(label["course_id"] == mock_db.course_id for label in mock_db.labels.values())
+
+    def test_import_reuses_existing_labels(self, client):
+        """A label matching an existing course label (case-insensitively) is reused, not duplicated."""
+        mock_db = FakeImportWithLabelsDB(
+            existing_labels=[
+                {
+                    "label_id": 1,
+                    "name": "arithmetic",
+                    "description": None,
+                    "color": None,
+                    "scope_type": "course",
+                    "course_id": 42,
+                    "usage_count": 0,
+                    "created_at": "2026-01-01T00:00:00",
+                }
+            ]
+        )
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.csv", VALID_CSV, "text/csv")},
+            )
+
+        assert response.status_code == 201
+
+        # "Arithmetic" (row 1) reused the existing "arithmetic" label rather
+        # than creating a second, near-duplicate one.
+        arithmetic_labels = [l for l in mock_db.labels.values() if l["name"].lower() == "arithmetic"]
+        assert len(arithmetic_labels) == 1
+        assert arithmetic_labels[0]["label_id"] == 1
+        assert arithmetic_labels[0]["usage_count"] == 1
+
+        # "Geography" and "Europe" (row 2) were newly created.
+        assert {l["name"] for l in mock_db.labels.values()} == {"arithmetic", "Geography", "Europe"}
 
 
 def test_parser_rejects_duplicate_normalized_headers():
