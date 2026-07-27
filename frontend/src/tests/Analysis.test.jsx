@@ -12,6 +12,9 @@ vi.mock('../api/client', () => ({
   default: {
     get: vi.fn(),
   },
+  getBackendErrorMessage: vi.fn(
+    (_error, fallbackMessage) => fallbackMessage
+  ),
 }))
 
 vi.mock('../api/exams', () => ({
@@ -47,7 +50,9 @@ const SUMMARY_RESPONSE = {
       question_number: 1,
       response_count: 3,
       correct_count: 2,
-      correct_rate: 0.6667,
+      difficulty: 0.6667,
+      point_biserial: 0.42,
+      discrimination_index: 0.5,
     },
   ],
   variants: [
@@ -89,7 +94,10 @@ function renderPage(examId = '10') {
   return render(
     <MemoryRouter initialEntries={[`/exams/${examId}/analysis`]}>
       <Routes>
-        <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />
+        <Route
+          path="/exams/:examId/analysis"
+          element={<ExamAnalysisPage />}
+        />
       </Routes>
     </MemoryRouter>
   )
@@ -115,7 +123,10 @@ describe('analysis api', () => {
 
     const result = await analysisApi.getExamSummary(1)
 
-    expect(api.get).toHaveBeenCalledWith('/analysis/exams/1/summary')
+    expect(api.get).toHaveBeenCalledWith(
+      '/analysis/exams/1/summary',
+      { params: {} }
+    )
     expect(result).toEqual(SUMMARY_RESPONSE)
   })
 })
@@ -128,21 +139,33 @@ describe('ExamAnalysisPage', () => {
   })
 
   it('shows loading state while analysis data is fetched', () => {
-    analysisApi.getExamSimilarity.mockImplementation(() => new Promise(() => {}))
-    analysisApi.getExamSummary.mockImplementation(() => new Promise(() => {}))
+    analysisApi.getExamSimilarity.mockImplementation(
+      () => new Promise(() => {})
+    )
+    analysisApi.getExamSummary.mockImplementation(
+      () => new Promise(() => {})
+    )
 
     renderPage()
 
-    expect(screen.getByText('Loading exam analysis...')).toBeInTheDocument()
+    expect(
+      screen.getByText('Loading exam analysis...')
+    ).toBeInTheDocument()
   })
 
   it('shows error message when the API call fails', async () => {
-    analysisApi.getExamSimilarity.mockRejectedValue(new Error('network error'))
-    analysisApi.getExamSummary.mockRejectedValue(new Error('network error'))
+    analysisApi.getExamSimilarity.mockRejectedValue(
+      new Error('network error')
+    )
+    analysisApi.getExamSummary.mockRejectedValue(
+      new Error('network error')
+    )
 
     renderPage()
 
-    expect(await screen.findByText('Unable to load exam analysis.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Unable to load exam analysis.')
+    ).toBeInTheDocument()
   })
 
   it('shows empty state when no uploaded results exist', async () => {
@@ -156,65 +179,109 @@ describe('ExamAnalysisPage', () => {
       student_count: 0,
       questions: [],
       variants: [],
-      score_distribution: SUMMARY_RESPONSE.score_distribution.map((bucket) => ({
-        ...bucket,
-        count: 0,
-      })),
+      score_distribution: SUMMARY_RESPONSE.score_distribution.map(
+        (bucket) => ({
+          ...bucket,
+          count: 0,
+        })
+      ),
     })
 
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Exam Analysis' })).toBeInTheDocument()
     expect(
-      screen.getByText(/No uploaded results are available for this exam yet/i)
+      await screen.findByRole('heading', {
+        name: 'Midterm A Analysis',
+      })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'No results available yet',
+      })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText(
+        /Import a processed results CSV to generate exam statistics/i
+      )
     ).toBeInTheDocument()
   })
 
   it('renders a breadcrumb to Courses, Offering, and the exam', async () => {
-    analysisApi.getExamSimilarity.mockResolvedValue(SIMILARITY_RESPONSE)
+    analysisApi.getExamSimilarity.mockResolvedValue(
+      SIMILARITY_RESPONSE
+    )
     analysisApi.getExamSummary.mockResolvedValue(SUMMARY_RESPONSE)
 
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Exam Analysis' })
+    await screen.findByRole('heading', {
+      name: 'Midterm A Analysis',
+    })
 
-    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/courses')
-    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
-      'href',
-      '/courses/3?offering=1'
-    )
-    expect(screen.getByRole('link', { name: 'Midterm A' })).toHaveAttribute(
-      'href',
-      '/exams/10'
-    )
-    expect(screen.getByText('Analysis', { selector: 'span' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Courses' })
+    ).toHaveAttribute('href', '/courses')
+
+    expect(
+      screen.getByRole('link', {
+        name: 'Fall 2026 · Section A',
+      })
+    ).toHaveAttribute('href', '/courses/3?offering=1')
+
+    expect(
+      screen.getByRole('link', { name: 'Midterm A' })
+    ).toHaveAttribute('href', '/exams/10')
+
+    expect(
+      screen.getByText('Analysis', { selector: 'span' })
+    ).toBeInTheDocument()
   })
 
   it('renders summary and similarity sections when data is available', async () => {
-    analysisApi.getExamSimilarity.mockResolvedValue(SIMILARITY_RESPONSE)
+    analysisApi.getExamSimilarity.mockResolvedValue(
+      SIMILARITY_RESPONSE
+    )
     analysisApi.getExamSummary.mockResolvedValue(SUMMARY_RESPONSE)
 
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Exam Analysis' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Midterm A Analysis',
+      })
+    ).toBeInTheDocument()
+
     expect(screen.getByText('Average Score')).toBeInTheDocument()
-    expect(screen.getAllByText('80.0%').length).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByText('80.0%').length
+    ).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Score Distribution')).toBeInTheDocument()
-    expect(screen.getByText('Question Performance')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Item Analysis' })
+    ).toBeInTheDocument()
     expect(screen.getByText('Variant Comparison')).toBeInTheDocument()
-    expect(screen.getByText('Question-Level Similarity')).toBeInTheDocument()
+    expect(
+      screen.getByText('Question-Level Similarity')
+    ).toBeInTheDocument()
     expect(screen.getByText('67%')).toBeInTheDocument()
-    expect(screen.getByText('90%')).toBeInTheDocument()
+    expect(screen.getAllByText('90%').length).toBeGreaterThanOrEqual(1)
   })
 
   it('loads analysis for the exam id from the route', async () => {
-    analysisApi.getExamSimilarity.mockResolvedValue(SIMILARITY_RESPONSE)
+    analysisApi.getExamSimilarity.mockResolvedValue(
+      SIMILARITY_RESPONSE
+    )
     analysisApi.getExamSummary.mockResolvedValue(SUMMARY_RESPONSE)
 
     renderPage('42')
 
-    await screen.findByRole('heading', { name: 'Exam Analysis' })
+    await screen.findByRole('heading', {
+      name: 'Midterm A Analysis',
+    })
+
     expect(analysisApi.getExamSimilarity).toHaveBeenCalledWith(42)
-    expect(analysisApi.getExamSummary).toHaveBeenCalledWith(42)
+    expect(analysisApi.getExamSummary).toHaveBeenCalledWith(42, null)
   })
 })
