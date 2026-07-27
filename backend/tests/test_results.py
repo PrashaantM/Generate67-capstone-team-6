@@ -1667,6 +1667,40 @@ class TestResultImportValidationSummary:
         assert any("Invalid email address" in msg for msg in messages)
         assert any("Duplicate student_number" in msg for msg in messages)
 
+    def test_upload_results_collects_all_database_row_errors(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,A,A,B\n"
+            "99999999,Noah,Lee,noah@example.com,999,A,Z\n"
+            "100999,Asha,Patel,existing@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        assert detail_message(response) == "Results CSV validation failed."
+        summary = detail_summary(response)
+        assert summary is not None
+        assert summary["rows_total"] == 3
+        assert summary["rows_accepted"] == 0
+        assert summary["rows_rejected"] == 3
+        assert summary["error_count"] == 4
+        assert [
+            (issue["row"], issue["code"])
+            for issue in summary["issues"]
+            if issue["severity"] == "error"
+        ] == [
+            (2, "invalid_variant_label"),
+            (3, "variant_mismatch"),
+            (3, "unrecognized_student"),
+            (4, "duplicate_result"),
+        ]
+        assert self.pool.result_inserts == []
+
     def test_upload_results_rejects_all_rows_when_one_student_invalid(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1,q2\n"

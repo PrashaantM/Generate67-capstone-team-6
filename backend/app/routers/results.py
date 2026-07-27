@@ -110,6 +110,31 @@ def _raise_import_error(
     )
 
 
+def _collect_import_error(
+    exc: HTTPException,
+    issues: list[ResultImportIssue],
+    status_codes: list[int],
+) -> None:
+    """Add a structured row error to an aggregate validation response."""
+    detail = exc.detail
+    if not (
+        isinstance(detail, dict)
+        and isinstance(detail.get("code"), str)
+        and isinstance(detail.get("message"), str)
+    ):
+        raise exc
+
+    issues.append(
+        ResultImportIssue(
+            row=detail.get("row"),
+            severity="error",
+            code=detail["code"],
+            message=detail["message"],
+        )
+    )
+    status_codes.append(exc.status_code)
+
+
 def _read_csv_rows(
     file_contents: bytes,
 ) -> tuple[list[dict[str, str]], list[str]]:
@@ -735,37 +760,75 @@ async def upload_exam_results(
 
                 total_marks = grading_config["total_marks"]
 
+                prepared_rows: list[dict[str, Any]] = []
+                error_status_codes: list[int] = []
+
                 for row_number, row in enumerate(rows, start=2):
                     variant_label = row["variant_label"].strip()
-                    parsed_variant_id = _parse_optional_positive_int(
-                        row.get("variant_id"),
-                        "variant_id",
-                        row_number,
-                    )
-                    parsed_generation_id = _parse_optional_positive_int(
-                        row.get("generation_id"),
-                        "generation_id",
-                        row_number,
-                    )
+                    row_error_count = len(error_status_codes)
+                    identifiers_valid = True
+                    parsed_variant_id = None
+                    parsed_generation_id = None
+
+                    try:
+                        parsed_variant_id = _parse_optional_positive_int(
+                            row.get("variant_id"),
+                            "variant_id",
+                            row_number,
+                        )
+                    except HTTPException as exc:
+                        _collect_import_error(
+                            exc,
+                            issues,
+                            error_status_codes,
+                        )
+                        identifiers_valid = False
+
+                    try:
+                        parsed_generation_id = _parse_optional_positive_int(
+                            row.get("generation_id"),
+                            "generation_id",
+                            row_number,
+                        )
+                    except HTTPException as exc:
+                        _collect_import_error(
+                            exc,
+                            issues,
+                            error_status_codes,
+                        )
+                        identifiers_valid = False
 
                     if not variant_label.isdigit():
-                        _raise_import_error(
-                            (
-                                f"Row {row_number}: "
-                                "Variant label must be a number."
-                            ),
-                            code="invalid_variant_label",
-                            row=row_number,
+                        issues.append(
+                            ResultImportIssue(
+                                row=row_number,
+                                severity="error",
+                                code="invalid_variant_label",
+                                message=(
+                                    f"Row {row_number}: "
+                                    "Variant label must be a number."
+                                ),
+                            )
                         )
+                        error_status_codes.append(400)
 
-                    variant = await _find_variant(
-                        db,
-                        exam_id,
-                        variant_label=variant_label,
-                        variant_id=parsed_variant_id,
-                        generation_id=parsed_generation_id,
-                        row_number=row_number,
-                    )
+                    variant = None
+                    if variant_label.isdigit() and identifiers_valid:
+                        try:
+                            variant = await _find_variant(
+                                db,
+                                exam_id,
+                                variant_label=variant_label,
+                                variant_id=parsed_variant_id,
+                                generation_id=parsed_generation_id,
+                                row_number=row_number,
+                            )
+                        except HTTPException as exc:
+                            _collect_import_error(
+                                exc,
+                                issues,
+                                error_status_codes,
+                            )
 
                     student = await _find_roster_student(
                         db,
@@ -774,34 +837,161 @@ async def upload_exam_results(
                     )
 
                     if student is None:
-                        _raise_import_error(
-                            (
-                                f"Row {row_number}: Student "
-                                f"{row['student_number'].strip()} is not on this "
-                                "offering roster or the roster email does not match."
-                            ),
-                            code="unrecognized_student",
-                            row=row_number,
+                        issues.append(
+                            ResultImportIssue(
+                                row=row_number,
+                                severity="error",
+                                code="unrecognized_student",
+                                message=(
+                                    f"Row {row_number}: Student "
+                                    f"{row['student_number'].strip()} is not on this "
+                                    "offering roster or the roster email does not match."
+                                ),
+                            )
+                        )
+                        error_status_codes.append(400)
+                    else:
+                        existing_result = await _find_existing_student_result(
+                            db,
+                            exam_id,
+                            student["student_id"],
                         )
 
-                    existing_result = await _find_existing_student_result(
-                        db,
-                        exam_id,
-                        student["student_id"],
+                        if existing_result is not None:
+                            issues.append(
+                                ResultImportIssue(
+                                    row=row_number,
+                                    severity="error",
+                                    code="duplicate_result",
+                                    message=(
+                                        f"Row {row_number}: Student "
+                                        f"{row['student_number'].strip()} already has "
+                                        "a result for this exam."
+                                    ),
+                                )
+                            )
+                            error_status_codes.append(409)
+
+                    prepared_questions: list[dict[str, Any]] = []
+                    if variant is not None:
+                        for column in question_columns:
+                            selected_labels = _parse_selected_labels(
+                                row.get(column)
+                            )
+                            question_number = _question_number(column)
+
+                            if not selected_labels:
+                                issues.append(
+                                    ResultImportIssue(
+                                        row=row_number,
+                                        severity="warning",
+                                        code="incomplete_scan",
+                                        message=(
+                                            f"Row {row_number}: Incomplete scan — "
+                                            f"{column} has no selected answer."
+                                        ),
+                                    )
+                                )
+
+                            question_answers = await _find_question_answers(
+                                db,
+                                variant["variant_id"],
+                                question_number,
+                            )
+
+                            if not question_answers:
+                                issues.append(
+                                    ResultImportIssue(
+                                        row=row_number,
+                                        severity="error",
+                                        code="invalid_answer",
+                                        message=(
+                                            f"Row {row_number}: "
+                                            f"Question {column} does not exist for "
+                                            f"variant {variant_label}."
+                                        ),
+                                    )
+                                )
+                                error_status_codes.append(400)
+                                continue
+
+                            answer_by_label = {
+                                answer["option_label"].strip().upper(): answer
+                                for answer in question_answers
+                                if answer["option_label"] is not None
+                            }
+                            invalid_labels = [
+                                label
+                                for label in selected_labels
+                                if label not in answer_by_label
+                            ]
+
+                            if invalid_labels:
+                                issues.append(
+                                    ResultImportIssue(
+                                        row=row_number,
+                                        severity="error",
+                                        code="invalid_answer",
+                                        message=(
+                                            f"Row {row_number}: "
+                                            f"Answer {', '.join(invalid_labels)} is not "
+                                            f"valid for {column} in variant "
+                                            f"{variant_label}."
+                                        ),
+                                    )
+                                )
+                                error_status_codes.append(400)
+                                continue
+
+                            prepared_questions.append(
+                                {
+                                    "selected_labels": selected_labels,
+                                    "question_answers": question_answers,
+                                }
+                            )
+
+                    if (
+                        len(error_status_codes) == row_error_count
+                        and variant is not None
+                        and student is not None
+                    ):
+                        prepared_rows.append(
+                            {
+                                "variant": variant,
+                                "student": student,
+                                "questions": prepared_questions,
+                            }
+                        )
+
+                if error_status_codes:
+                    error_issues = [
+                        issue
+                        for issue in issues
+                        if issue.severity == "error"
+                    ]
+                    message = (
+                        error_issues[0].message
+                        if len(error_issues) == 1
+                        else "Results CSV validation failed."
+                    )
+                    summary = build_validation_summary(
+                        rows_total=len(rows),
+                        rows_accepted=0,
+                        issues=issues,
+                    )
+                    status_code = (
+                        409
+                        if all(code == 409 for code in error_status_codes)
+                        else 400
+                    )
+                    raise HTTPException(
+                        status_code=status_code,
+                        detail=validation_failure_detail(message, summary),
                     )
 
-                    if existing_result is not None:
-                        _raise_import_error(
-                            (
-                                f"Row {row_number}: Student "
-                                f"{row['student_number'].strip()} already has "
-                                "a result for this exam."
-                            ),
-                            code="duplicate_result",
-                            row=row_number,
-                            status_code=409,
-                        )
-
+                for prepared_row in prepared_rows:
+                    variant = prepared_row["variant"]
+                    student = prepared_row["student"]
                     result = await db.fetchrow(
                         """
                         INSERT INTO student_exam_result (
@@ -821,65 +1011,16 @@ async def upload_exam_results(
 
                     total_score = 0.0
 
-                    for column in question_columns:
-                        selected_labels = _parse_selected_labels(
-                            row.get(column)
-                        )
-                        question_number = _question_number(column)
-
-                        if not selected_labels:
-                            issues.append(
-                                ResultImportIssue(
-                                    row=row_number,
-                                    severity="warning",
-                                    code="incomplete_scan",
-                                    message=(
-                                        f"Row {row_number}: Incomplete scan — "
-                                        f"{column} has no selected answer."
-                                    ),
-                                )
-                            )
-
-                        question_answers = await _find_question_answers(
-                            db,
-                            variant["variant_id"],
-                            question_number,
-                        )
-
-                        if not question_answers:
-                            _raise_import_error(
-                                (
-                                    f"Row {row_number}: "
-                                    f"Question {column} does not exist for "
-                                    f"variant {variant_label}."
-                                ),
-                                code="invalid_answer",
-                                row=row_number,
-                            )
-
+                    for prepared_question in prepared_row["questions"]:
+                        selected_labels = prepared_question["selected_labels"]
+                        question_answers = prepared_question[
+                            "question_answers"
+                        ]
                         answer_by_label = {
                             answer["option_label"].strip().upper(): answer
                             for answer in question_answers
                             if answer["option_label"] is not None
                         }
-
-                        invalid_labels = [
-                            label
-                            for label in selected_labels
-                            if label not in answer_by_label
-                        ]
-
-                        if invalid_labels:
-                            _raise_import_error(
-                                (
-                                    f"Row {row_number}: "
-                                    f"Answer {', '.join(invalid_labels)} is not "
-                                    f"valid for {column} in variant "
-                                    f"{variant_label}."
-                                ),
-                                code="invalid_answer",
-                                row=row_number,
-                            )
 
                         correct_labels = {
                             label
