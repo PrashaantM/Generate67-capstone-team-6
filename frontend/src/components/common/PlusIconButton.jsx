@@ -1,9 +1,10 @@
 import React from 'react'
+import Tooltip from './Tooltip'
 import styles from './PlusIconButton.module.css'
 
 export default function PlusIconButton({ label, onClick, disabled }) {
   return (
-    <span className={styles.wrapper}>
+    <Tooltip content={label}>
       <button
         type="button"
         className={styles.button}
@@ -15,7 +16,6 @@ export default function PlusIconButton({ label, onClick, disabled }) {
           <path d="M12 5v14M5 12h14" />
         </svg>
       </button>
-      <span className={styles.tooltip} role="tooltip">{label}</span>
-    </span>
+    </Tooltip>
   )
 }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
 import IconButton from '../common/IconButton'
+import Tooltip from '../common/Tooltip'
 import useDragReorder from '../../hooks/useDragReorder'
 import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
@@ -10,6 +11,8 @@ import { isIncludedQuestion } from './autoGenerationUtils'
 import QuestionBankSelect from './QuestionBankSelect'
 import BankPreviewPopover from './BankPreviewPopover'
 import QuestionOptionsPopover from './QuestionOptionsPopover'
+import QuestionLabelBadge from '../questions/QuestionLabelBadge'
+import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
@@ -17,7 +20,7 @@ const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   order: 44,
   question: 320,
   difficulty: 110,
-  topic: 150,
+  labels: 150,
   options: 90,
   marks: 90,
   mandatory: 100,
@@ -77,6 +80,7 @@ export default function ExamQuestionSelectionPanel ({
   const [bankReconciling, setBankReconciling] = useState(false)
 
   const [selectedAvailableIds, setSelectedAvailableIds] = useState(() => new Set())
+  const [selectedLabelFilterIds, setSelectedLabelFilterIds] = useState(() => new Set())
   // Anchor row for shift-click / drag range selection, kept in sync across
   // both so they don't disagree about where a range starts (mirrors the
   // Manage Exams table's drag-select).
@@ -110,6 +114,7 @@ export default function ExamQuestionSelectionPanel ({
     setPanelCollapsed(false)
     setFlaggedOnTop(false)
     setSelectedAvailableIds(new Set())
+    setSelectedLabelFilterIds(new Set())
     lastClickedAvailableIndexRef.current = null
     setSelectedAttachedIds(new Set())
     lastClickedAttachedIndexRef.current = null
@@ -186,9 +191,19 @@ export default function ExamQuestionSelectionPanel ({
     bankSelectionTouchedRef.current = true
     setSelectedBankId(value)
     setSelectedAvailableIds(new Set())
+    setSelectedLabelFilterIds(new Set())
     lastClickedAvailableIndexRef.current = null
     setSelectedAttachedIds(new Set())
     lastClickedAttachedIndexRef.current = null
+  }
+
+  function toggleLabelFilter (labelId) {
+    setSelectedLabelFilterIds(current => {
+      const next = new Set(current)
+      if (next.has(labelId)) next.delete(labelId)
+      else next.add(labelId)
+      return next
+    })
   }
 
   // Whether Manual Selection's bank picker has a pending select/change/clear
@@ -306,10 +321,25 @@ export default function ExamQuestionSelectionPanel ({
     return [...bankAttachedQuestions].sort((left, right) => rank(left) - rank(right))
   }, [bankAttachedQuestions, flaggedOnTop])
 
-  const bankAvailableQuestions = useMemo(
+  const allBankAvailableQuestions = useMemo(
     () => availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
     [availableQuestions, selectedBankId]
   )
+
+  const availableLabelOptions = useMemo(() => {
+    const byId = new Map()
+    allBankAvailableQuestions.forEach(question => {
+      (question.labels || []).forEach(label => byId.set(label.label_id, label))
+    })
+    return Array.from(byId.values())
+  }, [allBankAvailableQuestions])
+
+  const bankAvailableQuestions = useMemo(() => {
+    if (selectedLabelFilterIds.size === 0) return allBankAvailableQuestions
+    return allBankAvailableQuestions.filter(question =>
+      (question.labels || []).some(label => selectedLabelFilterIds.has(label.label_id))
+    )
+  }, [allBankAvailableQuestions, selectedLabelFilterIds])
 
   const includedAttachedCount = useMemo(
     () => attachedQuestions.filter(isIncludedQuestion).length,
@@ -652,6 +682,23 @@ export default function ExamQuestionSelectionPanel ({
                 {draftDirty || bankSelectionDirty ? 'Unsaved changes' : 'Saved'}
               </span>
             </div>
+
+            {availableLabelOptions.length > 0 && (
+              <div className={styles.tableToolbarActions} data-preserve-selection>
+                <span className={styles.muted}>Labels:</span>
+                {availableLabelOptions.map(label => (
+                  <label key={label.label_id} className={styles.toggleChip}>
+                    <input
+                      type="checkbox"
+                      checked={selectedLabelFilterIds.has(label.label_id)}
+                      onChange={() => toggleLabelFilter(label.label_id)}
+                    />
+                    {label.name}
+                  </label>
+                ))}
+              </div>
+            )}
+
             <div className={styles.tableToolbarActions}>
               {bankAttachedQuestions.length > 0 && (
                 <label className={styles.toggleChip}>
@@ -751,7 +798,7 @@ export default function ExamQuestionSelectionPanel ({
                         ['order', ''],
                         ['question', 'Question'],
                         ['difficulty', 'Difficulty'],
-                        ['topic', 'Topic'],
+                        ['labels', 'Labels'],
                         ['options', 'Options'],
                         ['marks', 'Marks'],
                         ['mandatory', 'Mandatory'],
@@ -808,26 +855,39 @@ export default function ExamQuestionSelectionPanel ({
                           />
                         </td>
                         <td style={columnStyle('order')}>
-                          <span
-                            className={[styles.dragHandle, flaggedOnTop ? styles.dragHandleDisabled : ''].filter(Boolean).join(' ')}
-                            title={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}
-                            data-row-selection-ignore
-                            {...(flaggedOnTop ? {} : dragHandleProps(question))}
-                          >
-                            <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
-                              <circle cx="2.5" cy="2.5" r="1.5" />
-                              <circle cx="7.5" cy="2.5" r="1.5" />
-                              <circle cx="2.5" cy="8" r="1.5" />
-                              <circle cx="7.5" cy="8" r="1.5" />
-                              <circle cx="2.5" cy="13.5" r="1.5" />
-                              <circle cx="7.5" cy="13.5" r="1.5" />
-                            </svg>
-                            {question.question_number}
-                          </span>
+                          <Tooltip content={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}>
+                            <span
+                              className={[styles.dragHandle, flaggedOnTop ? styles.dragHandleDisabled : ''].filter(Boolean).join(' ')}
+                              data-row-selection-ignore
+                              {...(flaggedOnTop ? {} : dragHandleProps(question))}
+                            >
+                              <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+                                <circle cx="2.5" cy="2.5" r="1.5" />
+                                <circle cx="7.5" cy="2.5" r="1.5" />
+                                <circle cx="2.5" cy="8" r="1.5" />
+                                <circle cx="7.5" cy="8" r="1.5" />
+                                <circle cx="2.5" cy="13.5" r="1.5" />
+                                <circle cx="7.5" cy="13.5" r="1.5" />
+                              </svg>
+                              {question.question_number}
+                            </span>
+                          </Tooltip>
                         </td>
                         <td style={columnStyle('question')}>{question.question_text}</td>
-                        <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>
-                        <td style={columnStyle('topic')}>{question.topic || '—'}</td>
+                        <td style={columnStyle('difficulty')}>
+                          {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
+                        </td>
+                        <td style={columnStyle('labels')}>
+                          {question.labels?.length > 0
+                            ? (
+                              <div className={styles.labelChipRow}>
+                                {question.labels.map(label => (
+                                  <QuestionLabelBadge key={label.label_id} label={label} />
+                                ))}
+                              </div>
+                              )
+                            : '—'}
+                        </td>
                         <td style={columnStyle('options')}>
                           <button
                             type="button"
@@ -851,7 +911,9 @@ export default function ExamQuestionSelectionPanel ({
                         </td>
                         <td style={columnStyle('mandatory')}>
                           {question.is_excluded ? (
-                            <span className={styles.excludedMark} aria-label="Excluded from exam" title="Excluded from exam">✕</span>
+                            <Tooltip content="Excluded from exam">
+                              <span className={styles.excludedMark} aria-label="Excluded from exam">✕</span>
+                            </Tooltip>
                           ) : (
                             <input
                               type="checkbox"
@@ -913,8 +975,20 @@ export default function ExamQuestionSelectionPanel ({
                           </span>
                         </td>
                         <td style={columnStyle('question')}>{question.question_text}</td>
-                        <td style={columnStyle('difficulty')}>{question.difficulty || '—'}</td>
-                        <td style={columnStyle('topic')}>{question.topic || '—'}</td>
+                        <td style={columnStyle('difficulty')}>
+                          {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
+                        </td>
+                        <td style={columnStyle('labels')}>
+                          {question.labels?.length > 0
+                            ? (
+                              <div className={styles.labelChipRow}>
+                                {question.labels.map(label => (
+                                  <QuestionLabelBadge key={label.label_id} label={label} />
+                                ))}
+                              </div>
+                              )
+                            : '—'}
+                        </td>
                         <td style={columnStyle('options')}>
                           <button
                             type="button"

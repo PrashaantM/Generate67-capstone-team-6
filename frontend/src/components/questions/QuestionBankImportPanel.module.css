@@ -70,39 +70,9 @@
 }
 
 .glossaryTerm {
-  position: relative;
   display: inline-block;
   border-bottom: 1px dotted var(--text-2);
   cursor: help;
-}
-
-.glossaryTooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  width: 18rem;
-  max-width: 60vw;
-  background: var(--text);
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 400;
-  line-height: 1.4;
-  padding: 0.6rem 0.75rem;
-  border-radius: var(--radius-sm);
-  white-space: normal;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease, transform 140ms ease;
-  transform: translateY(4px);
-  z-index: 10;
-}
-
-.glossaryTerm:hover .glossaryTooltip,
-.glossaryTerm:focus .glossaryTooltip,
-.glossaryTerm:focus-within .glossaryTooltip {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
 }
 
 .fileStatusRow {
@@ -352,47 +322,6 @@
 .colAnswer { width: 5.5rem; }
 .colDifficulty { width: 13rem; }
 .colIssues { width: auto; }
-
-.difficultyButtonGroup {
-  display: inline-flex;
-  align-items: stretch;
-  gap: 0.4rem;
-}
-
-.difficultyButton {
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  transition: background-color 140ms ease;
-}
-
-.difficultyButton:hover:not(:disabled) {
-  background: var(--primary-light);
-}
-
-.difficultyButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.difficultyButtonActive {
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.difficultyButtonActive:hover:not(:disabled) {
-  background: var(--primary-h);
-}
-
-.difficultyButtonGroupCompact .difficultyButton {
-  padding: 0.3rem 0.45rem;
-  font-size: 0.72rem;
-}
 
 .table th,
 .table td {

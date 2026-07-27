@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import Modal from '../common/Modal'
+import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 
 // Shown when growing "Questions per exam" / a difficulty count can be partly
@@ -69,7 +70,7 @@ export default function ReincludeQuestionsModal ({
               />
               <span>
                 <strong>{candidate.question_text || `Question #${candidate.question_id}`}</strong>
-                {' '}({candidate.difficulty}, {candidate.marks} marks{candidate.is_mandatory ? ', mandatory' : ''})
+                {' '}(<DifficultyBadge difficulty={candidate.difficulty} />, {candidate.marks} marks{candidate.is_mandatory ? ', mandatory' : ''})
               </span>
             </label>
           </li>
