@@ -61,13 +61,13 @@ describe('QuestionBankShareModal', () => {
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Not shared yet')
 
-    expect(screen.getByLabelText('Permission')).toBeDisabled()
+    expect(screen.getByLabelText(/Permission/)).toBeDisabled()
 
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
 
-    expect(screen.getByLabelText('Permission')).toBeEnabled()
+    expect(screen.getByLabelText(/Permission/)).toBeEnabled()
   })
 
   it('shares the bank by email and permission, then refreshes the list', async () => {
@@ -79,7 +79,7 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'view' } })
+    fireEvent.change(screen.getByLabelText(/Permission/), { target: { value: 'view' } })
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
     await waitFor(() =>
@@ -119,7 +119,7 @@ describe('QuestionBankShareModal', () => {
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Not shared yet')
 
-    expect(screen.queryByText(/Can also manage sharing/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Allow this user to manage sharing')).not.toBeInTheDocument()
   })
 
   it('lets the creator grant manage-sharing access when adding a share', async () => {
@@ -133,7 +133,7 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.click(screen.getByLabelText(/Can also manage sharing/))
+    fireEvent.click(screen.getByLabelText('Allow this user to manage sharing'))
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
     await waitFor(() =>

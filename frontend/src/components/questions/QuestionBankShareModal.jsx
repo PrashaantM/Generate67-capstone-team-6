@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import Modal from '../common/Modal'
-import FormField from '../common/FormField'
 import EmptyState from '../common/EmptyState'
+import InfoTooltip from '../common/InfoTooltip'
 import { getBackendErrorMessage } from '../../api/client'
 import {
   fetchBankShares,
@@ -109,62 +109,75 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={`Share "${bankName}"`}>
-      <p className={styles.hint}>
-        Share this question bank with another instructor. View access is read-only;
-        edit access lets them change questions and copy the bank into their courses.
-      </p>
-
+    <Modal open={open} onClose={onClose} title={`Share "${bankName}"`} wide>
       {error && (
         <p className={styles.error} role="alert">{error}</p>
       )}
 
+      <h4 className={styles.sectionHeading}>Add people</h4>
+
       <form className={styles.form} onSubmit={handleAdd}>
-        <FormField label="Instructor email">
+        <div className={styles.actionBar}>
           <input
             type="email"
+            className={styles.emailInput}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="instructor2@example.com"
+            aria-label="Email address"
             aria-describedby="share-email-hint"
             required
           />
+          <span className={styles.permissionWrap}>
+            <select
+              aria-label="Permission"
+              className={styles.permissionSelect}
+              value={permission}
+              onChange={(event) => setPermission(event.target.value)}
+              disabled={!email.trim()}
+            >
+              {PERMISSION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <InfoTooltip
+              direction="bottom"
+              text={PERMISSION_OPTIONS.find((option) => option.value === permission)?.description}
+            />
+          </span>
+          <button
+            type="submit"
+            className={styles.primaryButton}
+            disabled={adding || !email.trim()}
+          >
+            {adding ? 'Sharing…' : 'Share'}
+          </button>
+        </div>
+
+        <div className={styles.formMeta}>
           <p id="share-email-hint" className={styles.fieldHint}>
             Must match an active instructor login email exactly.
           </p>
-        </FormField>
-        <FormField label="Permission">
-          <select
-            value={permission}
-            onChange={(event) => setPermission(event.target.value)}
-            disabled={!email.trim()}
-          >
-            {PERMISSION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label} — {option.description}
-              </option>
-            ))}
-          </select>
-        </FormField>
-        {isCreator && (
-          <label className={styles.checkboxField}>
-            <input
-              type="checkbox"
-              checked={canManageShares}
-              onChange={(event) => setCanManageShares(event.target.checked)}
-              disabled={!email.trim()}
-            />
-            Can also manage sharing (invite/revoke/change others' access)
-          </label>
-        )}
-        <button
-          type="submit"
-          className={styles.primaryButton}
-          disabled={adding || !email.trim()}
-        >
-          {adding ? 'Sharing…' : 'Share'}
-        </button>
+
+          {isCreator && (
+            <label className={styles.checkboxRow}>
+              <input
+                type="checkbox"
+                checked={canManageShares}
+                onChange={(event) => setCanManageShares(event.target.checked)}
+                disabled={!email.trim()}
+              />
+              Allow this user to manage sharing
+            </label>
+          )}
+        </div>
       </form>
+
+      <hr className={styles.divider} />
+
+      <h4 className={styles.sectionHeading}>People with access</h4>
 
       {loading ? (
         <p className={styles.loading}>Loading shares…</p>
@@ -207,7 +220,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
                   aria-label={`Permission for ${share.email}`}
                 >
                   {PERMISSION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value} title={option.description}>
+                    <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
                   ))}
