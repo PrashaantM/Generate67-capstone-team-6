@@ -37,7 +37,7 @@ describe('QuestionBankShareModal', () => {
   it('does not render when closed', () => {
     render(<QuestionBankShareModal open={false} bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
 
-    expect(screen.queryByText('Share "Midterm Bank"')).not.toBeInTheDocument()
+    expect(screen.queryByText('Manage sharing — "Midterm Bank"')).not.toBeInTheDocument()
   })
 
   it('loads and displays existing shares when opened', async () => {
@@ -79,7 +79,7 @@ describe('QuestionBankShareModal', () => {
       target: { value: 'collab@example.com' },
     })
     fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'view' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add access' }))
 
     await waitFor(() => expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view'))
     expect(await screen.findByText('Collab Two')).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add access' }))
 
     expect(await screen.findByText('This instructor already has access to this question bank')).toBeInTheDocument()
   })
@@ -118,7 +118,7 @@ describe('QuestionBankShareModal', () => {
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Collab Two')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove access' }))
 
     await waitFor(() => expect(removeBankShare).toHaveBeenCalledWith(5, 2))
     expect(await screen.findByText('Not shared yet')).toBeInTheDocument()

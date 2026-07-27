@@ -595,7 +595,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share / Manage' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeInTheDocument()
   })
 
@@ -620,7 +620,7 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share / Manage' })).not.toBeInTheDocument()
     expect(screen.getByText(/view-only access/i)).toBeInTheDocument()
     // Viewing is still allowed -- the bank's questions render read-only.
     expect(screen.getByText('Existing question')).toBeInTheDocument()

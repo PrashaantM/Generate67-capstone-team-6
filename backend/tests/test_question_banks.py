@@ -15,6 +15,19 @@ async def _fake_transaction():
     yield
 
 
+async def _fake_fetchval(self, query, *args):
+    """Support bank_access helpers that call asyncpg's fetchval."""
+    compact = " ".join(query.split())
+    if "SELECT created_by_user_id FROM question_bank" in compact:
+        return getattr(self, "_bank_owner_id", 1)
+    if "SELECT permission FROM question_bank_share" in compact:
+        return getattr(self, "_share_permission", None)
+    if "SELECT course_id FROM question_bank" in compact:
+        return getattr(self, "_bank_course_id", 1)
+    # Do not fall through to fetchrow — those handlers expect different arg shapes.
+    return None
+
+
 # Mimics asyncpg connection. fetchrow() dispatches on query content since
 # verify_course_owner adds a Course lookup before every operation.
 class QuestionBankFakePool:
@@ -24,6 +37,8 @@ class QuestionBankFakePool:
 
     def transaction(self):
         return _fake_transaction()
+
+    fetchval = _fake_fetchval
 
     async def fetchrow(self, query, *args):
         self.fetchrow_queries.append(query)
@@ -905,6 +920,31 @@ class QuestionBankAlreadyArchivedPool:
             self.audit_writes += 1
         return "INSERT 1"
 
+
+
+# bank_access.py uses fetchval; attach a shared stub to every pool fake.
+for _name, _obj in list(globals().items()):
+    if isinstance(_obj, type) and _name.endswith(('Pool', 'Course', 'Offering', 'Empty', 'Update', 'Name', 'Owner', 'Filter')):
+        if not hasattr(_obj, 'fetchval'):
+            _obj.fetchval = _fake_fetchval
+# Also catch explicitly named fakes that do not end with Pool
+for _cls in (
+    QuestionBankFakePoolArchivedCourse,
+    QuestionBankFakePoolArchivedOffering,
+    QuestionBankFakePoolMissingOffering,
+    QuestionBankFakePoolEmpty,
+    QuestionBankFakePoolUpdate,
+    QuestionBankFakePoolDuplicateName,
+    QuestionBankFakePoolStatusUpdate,
+    QuestionBankFakePoolStatusUpdateInvalidCourseOwner,
+    QuestionBankFakePoolStatusUpdateInvalidBankOwner,
+    QuestionBankFakePoolCrossCourse,
+    QuestionBankFakePoolNoCourse,
+    QuestionBankFakePoolFilter,
+    QuestionBankAlreadyArchivedPool,
+):
+    if not hasattr(_cls, 'fetchval'):
+        _cls.fetchval = _fake_fetchval
 
 already_archived_app = FastAPI()
 already_archived_pool = QuestionBankAlreadyArchivedPool()
