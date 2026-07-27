@@ -192,6 +192,7 @@ class QuestionResponse(BaseModel):
     status: QuestionStatus
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
+    exam_coverage_count: int = 0
 
 
 class QuestionImportRowError(BaseModel):
