@@ -2,7 +2,7 @@ import React from 'react'
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBanksOverview from '../pages/QuestionBanksOverview'
@@ -80,12 +80,18 @@ function BankDetailStub() {
   )
 }
 
+function CoursesStub() {
+  const location = useLocation()
+  return <h1>Courses{location.state?.openCreate ? ' (create open)' : ''}</h1>
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/question-banks']}>
       <Routes>
         <Route path="/question-banks" element={<QuestionBanksOverview />} />
         <Route path="/banks/:bankId" element={<BankDetailStub />} />
+        <Route path="/courses" element={<CoursesStub />} />
       </Routes>
     </MemoryRouter>
   )
@@ -716,5 +722,25 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
         newName: '',
       })
     )
+  })
+
+  it('tells an instructor with no courses of their own to create one before copying', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [COPY_BANK] })
+    fetchCourses.mockResolvedValue({ data: COURSES.map((c) => ({ ...c, created_by_user_id: 2 })) })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('Copyable Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to My Course' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "You don't own any active courses yet. Please create a course first before copying this bank."
+    )
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'create a course' }))
+    expect(await screen.findByRole('heading', { name: 'Courses (create open)' })).toBeInTheDocument()
   })
 })
