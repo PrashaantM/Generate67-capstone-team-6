@@ -21,3 +21,8 @@ export async function getResultUploadHistory(examId) {
   const response = await api.get(`/results/exams/${examId}/uploads`);
   return response.data;
 }
+
+export async function removeExamResults(examId) {
+  const response = await api.delete(`/results/exams/${examId}`);
+  return response.data;
+}
