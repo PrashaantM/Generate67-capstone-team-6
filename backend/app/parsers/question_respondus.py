@@ -285,9 +285,18 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
         issues.append("Missing question text")
 
     # FR3.5: Type F = fill-in-the-blank / short answer. Letter lines are
-    # accepted answer strings, not displayed MC options.
+    # accepted answer strings, not displayed MC options. When inline answers
+    # are missing, fall back to the Answers: section entry (comma-separated
+    # synonyms), which matches Respondus's alternate answer-key style.
     if declared_type == "F":
-        if len(options) < 1:
+        accepted_texts = [text for _, text, _ in options if text.strip()]
+        if not accepted_texts and answer_entry:
+            accepted_texts = [
+                part.strip()
+                for part in re.split(r"[,;]+", answer_entry)
+                if part.strip()
+            ]
+        if len(accepted_texts) < 1:
             issues.append("Type: F requires at least one accepted answer")
         for _, text, _ in options:
             if not text:
@@ -309,7 +318,7 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
             "correct_option_indices": [],
             "accepted_answers": [
                 AcceptedAnswerCreate(answer_text=text).model_dump()
-                for _, text, _ in options
+                for text in accepted_texts
             ],
         }
         try:

@@ -219,6 +219,34 @@ describe('parseRespondusText', () => {
     expect(questions[1].issues).toEqual(['Unsupported question type (MT)'])
   })
 
+  it('parses Type: F as short_answer with accepted answers', () => {
+    const { questions } = parseRespondusText(
+      'Type: F\n1. The chemical symbol for water is\na. H2O\nb. water\n'
+    )
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionType).toBe('short_answer')
+    expect(questions[0].acceptedAnswers.map((entry) => entry.text)).toEqual(['H2O', 'water'])
+    expect(questions[0].options).toEqual([])
+    expect(questions[0].correctLabels).toEqual(['H2O', 'water'])
+  })
+
+  it('parses Type: F Answers: section when inline answers are missing', () => {
+    const { questions } = parseRespondusText(
+      'Type: F\n1. The capital of France is\n\nAnswers:\n1. Paris, paris, PARIS\n'
+    )
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionType).toBe('short_answer')
+    expect(questions[0].acceptedAnswers.map((entry) => entry.text)).toEqual([
+      'Paris',
+      'paris',
+      'PARIS',
+    ])
+  })
+
   it('flags fewer than two options as invalid', () => {
     const { questions } = parseRespondusText('1. What is 2+2?\n*A. 4\n')
 

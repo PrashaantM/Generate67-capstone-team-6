@@ -592,24 +592,41 @@ export default function QuestionBankImportPanel ({
                             <td>{questionNumber}</td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
-                              {question.options.length === 0
-                                ? '—'
-                                : question.options.map((option, index) => (
-                                  <React.Fragment key={`${index}-${option.label}`}>
+                              {question.acceptedAnswers?.length > 0
+                                ? question.acceptedAnswers.map((entry, index) => (
+                                  <React.Fragment key={`${index}-${entry.text}`}>
                                     {index > 0 && ' / '}
-                                    <span
-                                      className={
-                                        question.correctLabels.includes(option.label)
-                                          ? styles.correctOption
-                                          : undefined
-                                      }
-                                    >
-                                      {option.label}. {option.text}
+                                    <span className={styles.correctOption}>
+                                      {entry.blankKey
+                                        ? `${entry.blankKey}: ${entry.text}`
+                                        : entry.text}
                                     </span>
                                   </React.Fragment>
-                                ))}
+                                  ))
+                                : question.options.length === 0
+                                  ? '—'
+                                  : question.options.map((option, index) => (
+                                    <React.Fragment key={`${index}-${option.label}`}>
+                                      {index > 0 && ' / '}
+                                      <span
+                                        className={
+                                          question.correctLabels.includes(option.label)
+                                            ? styles.correctOption
+                                            : undefined
+                                        }
+                                      >
+                                        {option.label}. {option.text}
+                                      </span>
+                                    </React.Fragment>
+                                  ))}
                             </td>
-                            <td>{question.correctLabels.length > 0 ? question.correctLabels.join(', ') : '—'}</td>
+                            <td>
+                              {question.acceptedAnswers?.length > 0
+                                ? question.correctLabels.join(', ')
+                                : question.correctLabels.length > 0
+                                  ? question.correctLabels.join(', ')
+                                  : '—'}
+                            </td>
                             <td>
                               <DifficultyButtonGroup
                                 value={difficultyForRow(questionNumber)}

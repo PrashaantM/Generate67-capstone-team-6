@@ -56,3 +56,19 @@ def test_respondus_type_f_parses_to_short_answer():
     answers = [a.answer_text for a in fill[0].payload.accepted_answers]
     assert "H2O" in answers
     assert "water" in answers
+
+
+def test_respondus_type_f_uses_answers_section_when_inline_missing():
+    content = (
+        b"Type: F\n"
+        b"1. The capital of France is\n"
+        b"\n"
+        b"Answers:\n"
+        b"1. Paris, paris, PARIS\n"
+    )
+    blocks, errors, _warnings = parse_question_respondus(content, {1: "easy"})
+    assert errors == []
+    fill = [b for b in blocks if b.payload and b.payload.question_type == "short_answer"]
+    assert len(fill) == 1
+    answers = [a.answer_text for a in fill[0].payload.accepted_answers]
+    assert answers == ["Paris", "paris", "PARIS"]

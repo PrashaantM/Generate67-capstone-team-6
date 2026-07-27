@@ -11,9 +11,13 @@ This PR also includes the cleaned question-bank UI and the UR2.27 share / Manage
 | **FR3.5** | Support MC, multi-select, T/F, **short-answer**, and **cloze** when import formats support them | Bank create/list/edit + Blackboard FIB/FIB_PLUS/SR + Respondus Type: F |
 | **UR2.3** | Add questions with correct answers to a bank | Extended for typed accepted answers |
 | **UR2.25 / FR3.2–3.4** | Import common formats; preserve content when supported | FIB / Type F no longer skipped as unsupported |
-| **UR2.2** | Manage question banks | Create/list/archive filters covered by smoke scripts |
-| **UR2.4** | Tag questions | Tag add + list-by-tag in requirements / multi-bank smokes |
-| **UR2.27** | Share banks with other instructors | Share modal, Manage Shares tab, multi-email revoke smokes |
+| **UR2.2** | Manage question banks | Create/list/archive filters |
+| **UR2.4** | Tag questions | Tag add + list-by-tag |
+| **UR2.27** | Share banks with other instructors | Share modal + Manage Shares (aligned with #545) |
+
+**Scope notes**
+- Respondus **text** `Type: F` is supported (preview + import). Respondus **CSV** `FB` remains unsupported (same as pre-FR3.5 CSV scope).
+- Export **skips** short_answer/cloze rather than emitting them as MC (until typed export exists).
 
 ## Design (MVP scope)
 

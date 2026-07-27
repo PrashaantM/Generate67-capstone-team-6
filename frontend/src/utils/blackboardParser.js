@@ -13,9 +13,11 @@
 //        same structure as MC
 //   TF   True/False
 //        TF <TAB> question text <TAB> true/false
+//   FIB / FIB_PLUS / SR  Fill-in / short response (FR3.5)
+//        → cloze or short_answer with accepted answers (not lettered options)
 //
-// Any other type code (ESS, SR, FIB, FIB_PLUS, MAT, ORD, NUM, OP, or an
-// unrecognized code) is skipped and reported as unsupported.
+// Any other type code (ESS, MAT, ORD, NUM, OP, or an unrecognized code) is
+// skipped and reported as unsupported.
 //
 // Unlike AIKEN, Blackboard has no blank-line block separator — one line is
 // always one question. A blank line between records is not valid Blackboard
@@ -28,7 +30,7 @@
 // are skipped at import time. The only case with no lines at all is a file
 // with no question line whatsoever.
 
-const SUPPORTED_TYPES = ['MC', 'MA', 'TF']
+const SUPPORTED_TYPES = ['MC', 'MA', 'TF', 'FIB', 'FIB_PLUS', 'SR']
 const MALFORMED_LINE = 'Malformed line: fewer fields than the type requires'
 
 function finalizeMcMa (typeCode, fields, row) {
@@ -84,7 +86,15 @@ function finalizeMcMa (typeCode, fields, row) {
     .map((option, index) => (option.correct ? String.fromCharCode('A'.charCodeAt(0) + index) : null))
     .filter((label) => label !== null)
 
-  return { row, questionText, options, correctLabels, issues }
+  return {
+    row,
+    questionText,
+    questionType: typeCode === 'MA' ? 'ma' : 'mc',
+    acceptedAnswers: [],
+    options,
+    correctLabels,
+    issues,
+  }
 }
 
 function finalizeTf (fields, row) {
@@ -112,7 +122,69 @@ function finalizeTf (fields, row) {
     correctLabels = [answerRaw === 'true' ? 'A' : 'B']
   }
 
-  return { row, questionText, options, correctLabels, issues }
+  return {
+    row,
+    questionText,
+    questionType: 'tf',
+    acceptedAnswers: [],
+    options,
+    correctLabels,
+    issues,
+  }
+}
+
+function finalizeFillIn (typeCode, fields, row) {
+  const issues = []
+  const questionText = fields.length > 1 ? fields[1].trim() : ''
+  if (!questionText) {
+    issues.push('Missing question text')
+  }
+
+  const acceptedAnswers = []
+
+  if (typeCode === 'FIB_PLUS') {
+    let currentKey = null
+    for (let index = 2; index < fields.length; index += 1) {
+      const cell = (fields[index] || '').trim()
+      if (cell === '') {
+        currentKey = null
+        continue
+      }
+      if (currentKey === null) {
+        currentKey = cell
+        continue
+      }
+      acceptedAnswers.push({ text: cell, blankKey: currentKey })
+    }
+    if (acceptedAnswers.length < 1) {
+      issues.push('FIB_PLUS requires at least one accepted answer')
+    }
+  } else {
+    for (const cell of fields.slice(2)) {
+      const text = (cell || '').trim()
+      if (text) {
+        acceptedAnswers.push({ text, blankKey: null })
+      }
+    }
+    if (acceptedAnswers.length < 1) {
+      issues.push(`${typeCode} requires at least one accepted answer`)
+    }
+  }
+
+  const questionType = typeCode === 'SR' ? 'short_answer' : 'cloze'
+  const correctLabels = acceptedAnswers.map((entry) => (
+    entry.blankKey ? `${entry.blankKey}:${entry.text}` : entry.text
+  ))
+
+  return {
+    row,
+    questionText,
+    questionType,
+    acceptedAnswers,
+    options: [],
+    correctLabels,
+    issues,
+  }
 }
 
 function finalizeLine (rawLine, row) {
@@ -123,6 +195,8 @@ function finalizeLine (rawLine, row) {
     return {
       row,
       questionText: fields.length > 1 ? fields[1].trim() : '',
+      questionType: null,
+      acceptedAnswers: [],
       options: [],
       correctLabels: [],
       issues: [`Unsupported question type (${typeCode})`],
@@ -131,6 +205,9 @@ function finalizeLine (rawLine, row) {
 
   if (typeCode === 'TF') {
     return finalizeTf(fields, row)
+  }
+  if (typeCode === 'FIB' || typeCode === 'FIB_PLUS' || typeCode === 'SR') {
+    return finalizeFillIn(typeCode, fields, row)
   }
   return finalizeMcMa(typeCode, fields, row)
 }
