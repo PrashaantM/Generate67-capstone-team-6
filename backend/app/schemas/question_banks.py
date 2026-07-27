@@ -144,13 +144,20 @@ class QuestionBankShareResponse(BaseModel):
     first_name: str
     last_name: str
     permission: BankPermission
+    can_manage_shares: bool
 
 class QuestionBankShareAdd(BaseModel):
     email: EmailStr
     permission: BankPermission
+    # Only the bank creator may set this to True (see add_bank_share);
+    # a non-creator share manager's request silently keeps it False.
+    can_manage_shares: bool = False
 
 class QuestionBankShareUpdate(BaseModel):
     permission: BankPermission
+    # None means "leave can_manage_shares unchanged"; only the bank creator
+    # may pass a non-None value (see update_bank_share).
+    can_manage_shares: bool | None = None
 
 class SharedQuestionBankResponse(QuestionBankResponse):
     permission: BankPermission

@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -23,6 +23,7 @@ const SHARE = {
   first_name: 'Collab',
   last_name: 'Two',
   permission: 'view',
+  can_manage_shares: false,
 }
 
 beforeEach(() => {
@@ -37,7 +38,7 @@ describe('QuestionBankShareModal', () => {
   it('does not render when closed', () => {
     render(<QuestionBankShareModal open={false} bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
 
-    expect(screen.queryByText('Manage sharing — "Midterm Bank"')).not.toBeInTheDocument()
+    expect(screen.queryByText('Share "Midterm Bank"')).not.toBeInTheDocument()
   })
 
   it('loads and displays existing shares when opened', async () => {
@@ -56,17 +57,17 @@ describe('QuestionBankShareModal', () => {
     expect(await screen.findByText('Not shared yet')).toBeInTheDocument()
   })
 
-  it('keeps the permission select disabled until an email is entered', async () => {
+  it('keeps the permission dropdown disabled until an email is entered', async () => {
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Not shared yet')
 
-    expect(screen.getByLabelText('Permission')).toBeDisabled()
+    expect(screen.getByLabelText(/^Permission$/)).toBeDisabled()
 
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
 
-    expect(screen.getByLabelText('Permission')).toBeEnabled()
+    expect(screen.getByLabelText(/^Permission$/)).toBeEnabled()
   })
 
   it('shares the bank by email and permission, then refreshes the list', async () => {
@@ -78,10 +79,11 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'view' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add access' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
-    await waitFor(() => expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view'))
+    await waitFor(() =>
+      expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view', false)
+    )
     expect(await screen.findByText('Collab Two')).toBeInTheDocument()
   })
 
@@ -94,22 +96,104 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add access' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
     expect(await screen.findByText('This instructor already has access to this question bank')).toBeInTheDocument()
   })
 
-  it('changes a share permission via the row select', async () => {
+  it('changes a share permission via the row dropdown', async () => {
     fetchBankShares.mockResolvedValue({ data: [SHARE] })
 
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Collab Two')
 
-    fireEvent.change(screen.getByLabelText('Permission for collab@example.com'), {
-      target: { value: 'edit' },
-    })
+    fireEvent.click(screen.getByLabelText('Permission for collab@example.com'))
+    const menu = screen.getByRole('listbox', { name: 'Permission for collab@example.com' })
+    fireEvent.click(within(menu).getByText('Edit'))
 
     await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'edit'))
+  })
+
+  it('hides the manage-sharing checkbox for a non-creator viewer', async () => {
+    render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
+    await screen.findByText('Not shared yet')
+
+    expect(screen.queryByLabelText('Allow this user to manage sharing')).not.toBeInTheDocument()
+  })
+
+  it('lets the creator grant manage-sharing access when adding a share', async () => {
+    fetchBankShares.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [SHARE] })
+
+    render(
+      <QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} isCreator />
+    )
+    await screen.findByText('Not shared yet')
+
+    fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
+      target: { value: 'collab@example.com' },
+    })
+    fireEvent.click(screen.getByLabelText('Allow this user to manage sharing'))
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+
+    await waitFor(() =>
+      expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view', true)
+    )
+  })
+
+  it('lets the creator toggle an existing share\'s manage-sharing access', async () => {
+    fetchBankShares.mockResolvedValue({ data: [SHARE] })
+
+    render(
+      <QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} isCreator />
+    )
+    const row = (await screen.findByText('Collab Two')).closest('li')
+
+    fireEvent.click(within(row).getByLabelText(/Can also manage sharing/))
+
+    await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'view', true))
+  })
+
+  it('shows a Manager badge for a share with can_manage_shares set', async () => {
+    fetchBankShares.mockResolvedValue({ data: [{ ...SHARE, can_manage_shares: true }] })
+
+    render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
+
+    expect(await screen.findByText('Manager')).toBeInTheDocument()
+  })
+
+  it('disables the permission dropdown on the viewer\'s own row when they are not the creator', async () => {
+    fetchBankShares.mockResolvedValue({ data: [{ ...SHARE, user_id: 3, can_manage_shares: true }] })
+
+    render(
+      <QuestionBankShareModal
+        open
+        bankId={5}
+        bankName="Midterm Bank"
+        onClose={vi.fn()}
+        currentUserId={3}
+      />
+    )
+    await screen.findByText('Collab Two')
+
+    expect(screen.getByLabelText('Permission for collab@example.com')).toBeDisabled()
+  })
+
+  it('leaves the permission dropdown enabled on the creator\'s own row', async () => {
+    fetchBankShares.mockResolvedValue({ data: [{ ...SHARE, user_id: 1 }] })
+
+    render(
+      <QuestionBankShareModal
+        open
+        bankId={5}
+        bankName="Midterm Bank"
+        onClose={vi.fn()}
+        isCreator
+        currentUserId={1}
+      />
+    )
+    await screen.findByText('Collab Two')
+
+    expect(screen.getByLabelText('Permission for collab@example.com')).toBeEnabled()
   })
 
   it('removes a share', async () => {
@@ -118,7 +202,7 @@ describe('QuestionBankShareModal', () => {
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Collab Two')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove access' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
     await waitFor(() => expect(removeBankShare).toHaveBeenCalledWith(5, 2))
     expect(await screen.findByText('Not shared yet')).toBeInTheDocument()

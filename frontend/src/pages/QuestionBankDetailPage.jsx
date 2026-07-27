@@ -10,6 +10,7 @@ import {
 } from '../api/client'
 import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionTags from '../components/questions/QuestionTags'
 import { useSetPageMeta } from '../components/Layout'
@@ -132,6 +133,7 @@ function formatDifficulty (value) {
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth() || {}
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
   const highlightQuestionId = searchParams.get('question')
@@ -168,7 +170,10 @@ export default function QuestionBankDetailPage () {
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
   const bankArchived = bank?.status === 'archived'
-  // UR2.27: share recipients get can_edit/can_copy/can_manage_shares from the API.
+  // UR2.27: a bank reached via a share (not the caller's own course) still
+  // has can_edit/can_copy/can_manage_shares reflecting the share's
+  // permission level, so these gate the edit/copy/share UI instead of
+  // strict ownership.
   const canEditBank = Boolean(bank?.can_edit)
   const canCopyBank = Boolean(bank?.can_copy)
   const canManageShares = Boolean(bank?.can_manage_shares)
@@ -644,6 +649,8 @@ export default function QuestionBankDetailPage () {
         open={shareModalOpen}
         bankId={bankId}
         bankName={bank?.bank_name}
+        isCreator={user?.user_id != null && Number(bank?.created_by_user_id) === Number(user.user_id)}
+        currentUserId={user?.user_id}
         onClose={() => {
           setShareModalOpen(false)
           if (validBankId) {

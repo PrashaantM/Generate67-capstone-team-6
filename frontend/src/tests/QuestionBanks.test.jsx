@@ -299,9 +299,9 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage sharing for this question bank' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Share this question bank' }))
 
-    expect(await screen.findByText('Manage sharing — "Midterm Bank"')).toBeInTheDocument()
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
     expect(fetchBankShares).toHaveBeenCalledWith(1)
   })
 
@@ -312,7 +312,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    expect(screen.queryByRole('button', { name: 'Manage sharing for this question bank' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
   })
 
   it('shows Copy but not Share for an edit share recipient who is not the bank creator', async () => {
@@ -329,7 +329,7 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    expect(screen.queryByRole('button', { name: 'Manage sharing for this question bank' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
@@ -340,6 +340,26 @@ describe('QuestionBanks page', () => {
     renderPage()
 
     expect(await screen.findByTitle('Shared with 2 instructors')).toHaveTextContent('2')
+  })
+
+  it('opens the share modal when a share manager clicks the share-count badge', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 2 }] })
+    fetchBankShares.mockResolvedValue({ data: [] })
+    renderPage()
+
+    fireEvent.click(await screen.findByTitle('Shared with 2 instructors'))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+  })
+
+  it('renders the share-count badge as inert text for a non-manager viewer', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{ ...BANK, share_count: 2, can_manage_shares: false }],
+    })
+    renderPage()
+
+    const badge = await screen.findByTitle('Shared with 2 instructors')
+    expect(badge.tagName).not.toBe('BUTTON')
   })
 
   it('hides the share-count badge when the bank has not been shared', async () => {

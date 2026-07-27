@@ -26,8 +26,6 @@ import EmptyState from '../components/common/EmptyState'
 import QuestionBankShareModal, { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
 
-const CAN_COPY_PERMISSIONS = new Set(['edit'])
-
 const COLLAPSED_VISIBLE_COUNT = 4
 
 // Splits a course's banks into an "Unassigned" bucket and one bucket per
@@ -150,7 +148,7 @@ function BankCard({
           {bank.can_manage_shares && (
             <IconButton
               icon="share"
-              label="Manage sharing for this question bank"
+              label="Share this question bank"
               tooltipPosition="bottom"
               onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
               disabled={busyBankId === bank.bank_id}
@@ -172,17 +170,23 @@ function BankCard({
             </div>
           </div>
           {bank.share_count > 0 && (
-            <button
-              type="button"
-              className={styles.shareBadge}
-              title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'} — click to manage`}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (bank.can_manage_shares) onOpenShareModal(bank)
-              }}
-            >
-              👥 {bank.share_count}
-            </button>
+            bank.can_manage_shares ? (
+              <button
+                type="button"
+                className={`${styles.shareBadge} ${styles.shareBadgeButton}`}
+                title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
+              >
+                👥 {bank.share_count}
+              </button>
+            ) : (
+              <span
+                className={styles.shareBadge}
+                title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+              >
+                👥 {bank.share_count}
+              </span>
+            )
           )}
         </div>
         <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
@@ -278,7 +282,7 @@ function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
       <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
         <span className={styles.permissionBadge}>{PERMISSION_LABELS[bank.permission]}</span>
         <div className={styles.cardFooterActions}>
-          {(bank.can_copy ?? CAN_COPY_PERMISSIONS.has(bank.permission)) && (
+          {bank.can_copy && (
             <button
               type="button"
               className={styles.secondary}
@@ -1382,6 +1386,8 @@ export default function QuestionBanksOverview() {
         open={shareBank != null}
         bankId={shareBank?.bank_id}
         bankName={shareBank?.bank_name}
+        isCreator={user?.user_id != null && Number(shareBank?.created_by_user_id) === Number(user.user_id)}
+        currentUserId={user?.user_id}
         onClose={() => {
           setShareBank(null)
           loadBankGroups()

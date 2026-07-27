@@ -47,8 +47,8 @@ vi.mock('../api/question_bank', () => ({
   fetchBankShares: vi.fn(),
   addBankShare: vi.fn(),
   updateBankShare: vi.fn(),
-  removeBankShare: vi.fn(),}))
-
+  removeBankShare: vi.fn(),
+}))
 vi.mock('../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }))
@@ -234,9 +234,9 @@ describe('QuestionBanksOverview', () => {
     await screen.findAllByText('Midterm Bank')
 
     const card = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
-    await user.click(within(card).getByRole('button', { name: 'Manage sharing for this question bank' }))
+    await user.click(within(card).getByRole('button', { name: 'Share this question bank' }))
 
-    expect(await screen.findByText('Manage sharing — "Midterm Bank"')).toBeInTheDocument()
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
     expect(fetchBankShares).toHaveBeenCalledWith(10)
     expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
   })
@@ -253,9 +253,9 @@ describe('QuestionBanksOverview', () => {
     await screen.findAllByText('Midterm Bank')
 
     const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
-    expect(within(midtermCard).queryByRole('button', { name: 'Manage sharing for this question bank' })).not.toBeInTheDocument()
+    expect(within(midtermCard).queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
     const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
-    expect(within(finalCard).getByRole('button', { name: 'Manage sharing for this question bank' })).toBeInTheDocument()
+    expect(within(finalCard).getByRole('button', { name: 'Share this question bank' })).toBeInTheDocument()
   })
 
   it('shows a share-count badge only when a bank has been shared', async () => {
@@ -269,7 +269,7 @@ describe('QuestionBanksOverview', () => {
     renderPage()
     await screen.findAllByText('Midterm Bank')
 
-    expect(await screen.findByTitle(/Shared with 3 instructors/)).toHaveTextContent('3')
+    expect(await screen.findByTitle('Shared with 3 instructors')).toHaveTextContent('3')
     expect(screen.getAllByTitle(/Shared with/)).toHaveLength(1)
   })
 
@@ -709,6 +709,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     status: 'active',
     question_count: 3,
     permission: 'view',
+    can_copy: false,
   }
 
   const EDIT_BANK = {
@@ -718,6 +719,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     status: 'archived',
     question_count: 5,
     permission: 'edit',
+    can_copy: true,
   }
 
   it('defaults to the "My Question Banks" tab', async () => {
@@ -738,7 +740,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
 
     expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
     expect(screen.getByText('Editable Bank')).toBeInTheDocument()
-    expect(screen.getByText('View')).toBeInTheDocument()
+    expect(screen.getByText('View only')).toBeInTheDocument()
     expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
   })
 
@@ -857,7 +859,7 @@ describe('QuestionBanksOverview "Manage Shares" tab (UR2.27)', () => {
     expect(screen.queryByText('Final Bank')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage access' }))
-    expect(await screen.findByText('Manage sharing — "Midterm Bank"')).toBeInTheDocument()
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
     expect(await screen.findByText('People with access')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Remove access' })).toBeInTheDocument()
     expect(within(screen.getByLabelText('People with access')).getByText('instructor2@example.com')).toBeInTheDocument()
@@ -882,7 +884,7 @@ describe('QuestionBanksOverview "Manage Shares" tab (UR2.27)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Manage access for Midterm Bank/i }))
 
-    expect(await screen.findByText('Manage sharing — "Midterm Bank"')).toBeInTheDocument()
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
   })
 
@@ -913,7 +915,7 @@ describe('QuestionBanksOverview "Manage Shares" tab (UR2.27)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Manage Shares' }))
     fireEvent.click(screen.getByRole('button', { name: 'Manage access' }))
 
-    await screen.findByText('Manage sharing — "Midterm Bank"')
+    await screen.findByText('Share "Midterm Bank"')
     fireEvent.click(screen.getByRole('button', { name: 'Remove access' }))
 
     await waitFor(() => {

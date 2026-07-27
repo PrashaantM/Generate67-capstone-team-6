@@ -518,7 +518,7 @@ export default function QuestionBanks() {
                   {bank.can_manage_shares && (
                     <IconButton
                       icon="share"
-                      label="Manage sharing for this question bank"
+                      label="Share this question bank"
                       onClick={e => { e.stopPropagation(); setShareBank(bank) }}
                       disabled={busyBankId === bank.bank_id}
                     />
@@ -539,12 +539,23 @@ export default function QuestionBanks() {
                     </div>
                   </div>
                   {bank.share_count > 0 && (
-                    <span
-                      className={styles.shareBadge}
-                      title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
-                    >
-                      👥 {bank.share_count}
-                    </span>
+                    bank.can_manage_shares ? (
+                      <button
+                        type="button"
+                        className={`${styles.shareBadge} ${styles.shareBadgeButton}`}
+                        title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                        onClick={e => { e.stopPropagation(); setShareBank(bank) }}
+                      >
+                        👥 {bank.share_count}
+                      </button>
+                    ) : (
+                      <span
+                        className={styles.shareBadge}
+                        title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                      >
+                        👥 {bank.share_count}
+                      </span>
+                    )
                   )}
                 </div>
                 {offeringId && (
@@ -706,6 +717,8 @@ export default function QuestionBanks() {
         open={shareBank != null}
         bankId={shareBank?.bank_id}
         bankName={shareBank?.bank_name}
+        isCreator={user?.user_id != null && Number(shareBank?.created_by_user_id) === Number(user.user_id)}
+        currentUserId={user?.user_id}
         onClose={() => { setShareBank(null); loadBanks() }}
       />
 

@@ -718,21 +718,23 @@
 
 .shareBadge {
   flex-shrink: 0;
-  font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-2);
   background: var(--surface-2);
-  border: none;
   border-radius: 999px;
   padding: 0.15rem 0.55rem;
   white-space: nowrap;
+  cursor: default;
+}
+
+.shareBadgeButton {
+  border: none;
   cursor: pointer;
 }
 
-.shareBadge:hover {
+.shareBadgeButton:hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .manageShareCard {
