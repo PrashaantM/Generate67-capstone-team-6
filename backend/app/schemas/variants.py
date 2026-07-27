@@ -25,11 +25,13 @@ class VariantResponse(BaseModel):
 
 
 class VariantAnswerOptionDetail(BaseModel):
+    answer_option_id: int | None = None
     option_label: str
     option_text: str
 
 
 class VariantQuestionDetail(BaseModel):
+    exam_question_id: int | None = None
     question_number: int
     question_text: str
     answer_options: list[VariantAnswerOptionDetail]
@@ -53,8 +55,10 @@ class AnswerKeyIssue(BaseModel):
 
 
 class AnswerKeyQuestion(BaseModel):
+    exam_question_id: int | None = None
     question_number: int
     question_text: str
+    answer_options: list[VariantAnswerOptionDetail] = Field(default_factory=list)
     correct_labels: list[str]
     correct_options: list[VariantAnswerOptionDetail]
     is_valid: bool

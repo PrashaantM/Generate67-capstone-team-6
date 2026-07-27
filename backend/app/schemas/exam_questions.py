@@ -83,8 +83,8 @@ class ExamQuestionResponse(BaseModel):
     topic: str | None = None
     learning_outcome: str | None = None
     status: Literal["active", "draft", "archived"]
-    bank_id: int
-    bank_name: str
+    bank_id: int | None = None
+    bank_name: str | None = None
     answer_options: list[str] = Field(default_factory=list)
 
 

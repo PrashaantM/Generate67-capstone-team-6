@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
+import json
 import os
 from unittest.mock import AsyncMock
 
@@ -1139,6 +1140,8 @@ class _DuplicateFakeDb:
     def __init__(self, source_row=None, taken_titles=()):
         self.source_row = source_row
         self.taken_titles = {t.lower() for t in taken_titles}
+        self.inserted_exam_args = None
+        self.execute_calls = []
 
     def transaction(self):
         return _fake_transaction()
@@ -1151,6 +1154,7 @@ class _DuplicateFakeDb:
             return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
         if "INSERT INTO exam (" in query:
             offering_id, user_id, exam_title, *_rest = args
+            self.inserted_exam_args = args
             return {
                 "exam_id": 42,
                 "offering_id": offering_id,
@@ -1165,7 +1169,23 @@ class _DuplicateFakeDb:
         raise AssertionError(f"Unexpected fetchrow query: {query}")
 
     async def execute(self, query, *args):
+        self.execute_calls.append((query, args))
         return None
+
+
+class _DuplicateRetryFakeDb(_DuplicateFakeDb):
+    def __init__(self, source_row=None):
+        super().__init__(source_row=source_row)
+        self.insert_attempts = 0
+        self.attempted_titles = []
+
+    async def fetchrow(self, query, *args):
+        if "INSERT INTO exam (" in query:
+            self.insert_attempts += 1
+            self.attempted_titles.append(args[2])
+            if self.insert_attempts == 1:
+                raise _title_unique_violation()
+        return await super().fetchrow(query, *args)
 
 
 def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):
@@ -1176,6 +1196,113 @@ def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):
 
     assert response.status_code == 201
     assert response.json()["exam_title"] == "Midterm 1 (Copy)"
+
+
+def test_duplicate_accepts_metadata_in_the_same_transaction(client):
+    fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title="Midterm 1"))
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={
+                "exam_title": "Edited Midterm",
+                "instructions": "Read every question carefully.",
+            },
+        )
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Edited Midterm"
+    assert fake_db.inserted_exam_args[2:4] == (
+        "Edited Midterm",
+        "Read every question carefully.",
+    )
+
+
+def test_duplicate_preserves_explicitly_cleared_metadata(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1")
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"exam_title": "", "instructions": ""},
+        )
+
+    assert response.status_code == 201
+    assert fake_db.inserted_exam_args[2:4] == ("", "")
+
+
+def test_duplicate_retries_explicit_title_with_a_new_unique_candidate(client):
+    fake_db = _DuplicateRetryFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1")
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"exam_title": "Edited Midterm"},
+        )
+
+    assert response.status_code == 201
+    assert fake_db.attempted_titles == [
+        "Edited Midterm",
+        "Edited Midterm (Copy)",
+    ]
+    assert response.json()["exam_title"] == "Edited Midterm (Copy)"
+
+
+def test_edited_duplicate_clones_questions_options_and_bank_links_setwise(client):
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, exam_title="Midterm 1")
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={
+                "edited_questions": {
+                    "41": {
+                        "question_text": "Edited prompt",
+                        "answer_options": [
+                            {
+                                "answer_option_id": 501,
+                                "option_text": "Edited correct answer",
+                            }
+                        ],
+                    }
+                }
+            },
+        )
+
+    assert response.status_code == 201
+    clone_queries = [
+        (query, args)
+        for query, args in fake_db.execute_calls
+        if "jsonb_to_recordset" in query
+    ]
+    assert len(clone_queries) == 1
+    clone_query, clone_args = clone_queries[0]
+    assert "INSERT INTO question_bank_question" in clone_query
+    assert "qbq.question_id = clones.source_question_id" in clone_query
+    assert "INSERT INTO answer_option" in clone_query
+    assert "INSERT INTO exam_question" in clone_query
+    assert json.loads(clone_args[2]) == [
+        {
+            "exam_question_id": 41,
+            "question_text": "Edited prompt",
+            "answer_options": [
+                {
+                    "answer_option_id": 501,
+                    "option_text": "Edited correct answer",
+                }
+            ],
+        }
+    ]
 
 
 def test_duplicate_numbers_copies_starting_at_one(client):
