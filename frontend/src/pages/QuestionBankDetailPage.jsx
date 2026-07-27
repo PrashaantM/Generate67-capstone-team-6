@@ -817,6 +817,11 @@ export default function QuestionBankDetailPage () {
                       {question.topic}
                     </span>
                   )}
+                  {question.exam_coverage_count > 0 && (
+                    <span className={styles.metadata}>
+                      Used in {question.exam_coverage_count} exam{question.exam_coverage_count === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </div>
 
                 {!canEditBank ? null : question.status === 'archived' ? (
