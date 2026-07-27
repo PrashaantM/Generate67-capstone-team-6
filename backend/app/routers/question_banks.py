@@ -310,7 +310,7 @@ async def duplicate_question_bank(
 
     source_bank = await db.fetchrow(
         """
-        SELECT bank_id, course_id, bank_name, description
+        SELECT bank_id, course_id, created_by_user_id, bank_name, description
         FROM question_bank
         WHERE bank_id = $1
         """,
@@ -321,6 +321,9 @@ async def duplicate_question_bank(
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     await require_course_owner(db, source_bank["course_id"], user_id)
+
+    if int(source_bank["created_by_user_id"]) != user_id:
+        raise HTTPException(status_code=404, detail="Question bank not found")
 
     target_course = await db.fetchrow(
         """
