@@ -10,6 +10,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.schemas.results import (
+    ResultDeletionResponse,
     ResultImportIssue,
     ResultImportResponse,
     ResultUploadHistoryItem,
@@ -1150,3 +1151,160 @@ async def list_result_uploads(
         )
         for row in uploads
     ]
+
+
+@router.delete(
+    "/exams/{exam_id}",
+    response_model=ResultDeletionResponse,
+)
+async def delete_exam_results(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db: Any = Depends(get_db),
+):
+    instructor_id = int(current_user["sub"])
+
+    exam = await _verify_exam_owner(
+        db,
+        exam_id,
+        instructor_id,
+    )
+
+    if exam["exam_status"] != "analytics_available":
+        raise HTTPException(
+            status_code=409,
+            detail="This exam does not have processed results to remove.",
+        )
+
+    async with db.transaction():
+        # Prevent result deletion from racing with an upload or variant-history
+        # replacement for the same exam.
+        await lock_exam_history(db, exam_id)
+
+        results_deleted = await db.fetchval(
+            """
+            SELECT COUNT(*)::int
+            FROM student_exam_result ser
+            JOIN result_upload ru
+              ON ru.upload_id = ser.upload_id
+            WHERE ru.exam_id = $1
+            """,
+            exam_id,
+        )
+
+        responses_deleted = await db.fetchval(
+            """
+            SELECT COUNT(*)::int
+            FROM student_question_response sqr
+            JOIN student_exam_result ser
+              ON ser.student_exam_result_id =
+                 sqr.student_exam_result_id
+            JOIN result_upload ru
+              ON ru.upload_id = ser.upload_id
+            WHERE ru.exam_id = $1
+            """,
+            exam_id,
+        )
+
+        uploads_deleted = await db.fetchval(
+            """
+            SELECT COUNT(*)::int
+            FROM result_upload
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+
+        # Delete selected options first because they belong to individual
+        # question responses.
+        await db.execute(
+            """
+            DELETE FROM student_response_selected_option
+            WHERE student_question_response_id IN (
+                SELECT sqr.student_question_response_id
+                FROM student_question_response sqr
+                JOIN student_exam_result ser
+                  ON ser.student_exam_result_id =
+                     sqr.student_exam_result_id
+                JOIN result_upload ru
+                  ON ru.upload_id = ser.upload_id
+                WHERE ru.exam_id = $1
+            )
+            """,
+            exam_id,
+        )
+
+        await db.execute(
+            """
+            DELETE FROM student_question_response
+            WHERE student_exam_result_id IN (
+                SELECT ser.student_exam_result_id
+                FROM student_exam_result ser
+                JOIN result_upload ru
+                  ON ru.upload_id = ser.upload_id
+                WHERE ru.exam_id = $1
+            )
+            """,
+            exam_id,
+        )
+
+        await db.execute(
+            """
+            DELETE FROM student_exam_result
+            WHERE upload_id IN (
+                SELECT upload_id
+                FROM result_upload
+                WHERE exam_id = $1
+            )
+            """,
+            exam_id,
+        )
+
+      
+        await db.execute(
+            """
+            DELETE FROM result_upload
+            WHERE exam_id = $1
+            """,
+            exam_id,
+        )
+
+        updated_exam = await db.fetchrow(
+            """
+            UPDATE exam
+            SET status = 'completed'
+            WHERE exam_id = $1
+              AND status = 'analytics_available'
+            RETURNING exam_id
+            """,
+            exam_id,
+        )
+
+        if updated_exam is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Exam results could not be removed because the exam status changed.",
+            )
+
+        await write_audit_log(
+            db,
+            action="results.delete",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="exam",
+            target_id=exam_id,
+            target_label=exam["exam_title"],
+            details=(
+                f"results_deleted={results_deleted}; "
+                f"responses_deleted={responses_deleted}; "
+                f"uploads_deleted={uploads_deleted}"
+            ),
+        )
+
+    return ResultDeletionResponse(
+        exam_id=exam_id,
+        results_deleted=results_deleted,
+        responses_deleted=responses_deleted,
+        uploads_deleted=uploads_deleted,
+        message="Exam results and analysis removed successfully.",
+    )
