@@ -342,7 +342,7 @@ async def _persist_question(
         if (
             label is not None
             and label["label_id"] not in assigned_label_ids
-            and not (label["scope_type"] == "course" and label["course_id"] != course_id)
+            and question_labels.label_in_scope(label, course_id)
         ):
             await question_labels.assign_label(
                 db,
@@ -464,6 +464,9 @@ async def list_questions(
         *args,
     )
 
+    question_ids = [question_row["question_id"] for question_row in question_rows]
+    labels_by_question = await question_labels.list_labels_for_questions(db, question_ids)
+
     questions = []
 
     for question_row in question_rows:
@@ -481,7 +484,6 @@ async def list_questions(
             question_row["question_id"],
         )
         tags = await _get_question_tags(db, question_row["question_id"])
-        labels = await question_labels.list_question_labels(db, question_row["question_id"])
 
         questions.append(
             {
@@ -491,7 +493,7 @@ async def list_questions(
                     dict(row) for row in answer_option_rows
                 ],
                 "tags": tags,
-                "labels": labels,
+                "labels": labels_by_question.get(question_row["question_id"], []),
             }
         )
 
@@ -724,7 +726,7 @@ async def update_question(
                 f"{field} = ${index + 2}"
                 for index, field in enumerate(updates)
             ]
-            question_row = await db.fetchrow(
+            updated_row = await db.fetchrow(
                 f"""
                 UPDATE question
                 SET {", ".join(set_parts)}
@@ -740,6 +742,11 @@ async def update_question(
                 question_id,
                 *updates.values(),
             )
+            # Merge rather than replace: this UPDATE only returns the columns
+            # it can set, but question_row also carries course_id/bank_status/
+            # course_status from _get_owned_question that later code (the
+            # label-scope check below) still needs.
+            question_row = {**question_row, **dict(updated_row)}
 
         answer_option_rows = await db.fetch(
             """
@@ -755,32 +762,32 @@ async def update_question(
             question_id,
         )
 
-    if replace_labels:
-        current_label_ids = {
-            label["label_id"]
-            for label in await question_labels.list_question_labels(db, question_id)
-        }
-        requested_label_ids = set(payload.label_ids or [])
+        if replace_labels:
+            current_label_ids = {
+                label["label_id"]
+                for label in await question_labels.list_question_labels(db, question_id)
+            }
+            requested_label_ids = set(payload.label_ids or [])
 
-        for label_id in current_label_ids - requested_label_ids:
-            await question_labels.remove_label(
-                db,
-                question_id=question_id,
-                label_id=label_id,
-                changed_by_user_id=instructor_id,
-            )
-
-        for label_id in requested_label_ids - current_label_ids:
-            label = await question_labels.get_label_by_id(db, label_id)
-            if label is not None and not (
-                label["scope_type"] == "course" and label["course_id"] != question_row["course_id"]
-            ):
-                await question_labels.assign_label(
+            for label_id in current_label_ids - requested_label_ids:
+                await question_labels.remove_label(
                     db,
                     question_id=question_id,
                     label_id=label_id,
                     changed_by_user_id=instructor_id,
                 )
+
+            for label_id in requested_label_ids - current_label_ids:
+                label = await question_labels.get_label_by_id(db, label_id)
+                if label is not None and question_labels.label_in_scope(
+                    label, question_row["course_id"]
+                ):
+                    await question_labels.assign_label(
+                        db,
+                        question_id=question_id,
+                        label_id=label_id,
+                        changed_by_user_id=instructor_id,
+                    )
 
     if replace_options or replace_labels or (
         updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
