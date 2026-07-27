@@ -106,6 +106,18 @@ async def get_or_create_label(
     return await get_label_by_name(db, course_id=course_id, name=normalized)
 
 
+def label_in_scope(label: dict, course_id: int | None) -> bool:
+    """True if `label` may be attached to a question belonging to `course_id`.
+
+    Global-scope labels are always in scope. Course-scoped labels are only
+    in scope for their own course -- this is the single definition of that
+    rule, shared by every call site that assigns/replaces labels on a
+    question (create, update, and the dedicated assign endpoint) so the
+    check can't drift between them.
+    """
+    return not (label["scope_type"] == "course" and label["course_id"] != course_id)
+
+
 async def create_label(
     db,
     *,
@@ -142,10 +154,17 @@ async def update_label(
     *,
     label_id: int,
     name: str | None = None,
+    update_description: bool = False,
     description: str | None = None,
+    update_color: bool = False,
     color: str | None = None,
 ) -> tuple[dict | None, bool]:
     """Update a label's name/description/color.
+
+    `update_description`/`update_color` distinguish "field omitted" from
+    "field explicitly set to null" -- callers must pass True whenever the
+    field was present in the request, even if its value is None, otherwise
+    an explicit null can never clear a previously-set description/color.
 
     Returns (row, name_conflict). row is None if the label doesn't exist or
     (when renaming) the new name collides with another label in the same
@@ -173,9 +192,9 @@ async def update_label(
         """,
         label_id,
         name,
-        description is not None,
+        update_description,
         description,
-        color is not None,
+        update_color,
         color,
     )
     return row, False
@@ -320,11 +339,16 @@ def build_label_filter_clause(
     if not label_ids:
         return "TRUE"
 
-    args.append(label_ids)
+    # Dedup before use: match="all" compares a COUNT(DISTINCT ...) of matched
+    # assignments against this count, so a caller-supplied duplicate (e.g. a
+    # repeated query-string value) would otherwise make the count unreachable.
+    deduped_label_ids = list(dict.fromkeys(label_ids))
+
+    args.append(deduped_label_ids)
     label_ids_param = f"${len(args)}"
 
     if match == "all":
-        args.append(len(label_ids))
+        args.append(len(deduped_label_ids))
         count_param = f"${len(args)}"
         return f"""(
             SELECT COUNT(DISTINCT qla.label_id)

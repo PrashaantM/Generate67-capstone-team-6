@@ -153,6 +153,24 @@ def test_update_label_rejects_rename_to_existing_name(api_client, question_in_ba
     assert response.status_code == 409
 
 
+def test_update_label_clears_color_with_explicit_null(api_client, question_in_bank):
+    """A previously-set color must be clearable via {"color": null}, not
+    silently ignored -- exercises the update_description/update_color
+    presence flags rather than relying on the value being non-None."""
+    user_id, course_id, _bank_id, _question_id = question_in_bank
+    label = _create_label(api_client, user_id, course_id, "Algebra", color="#FF8800")
+    assert label["color"] == "#FF8800"
+
+    response = api_client.patch(
+        f"/api/v1/labels/{label['label_id']}",
+        headers=auth_headers(user_id),
+        json={"color": None},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["color"] is None
+
+
 def test_delete_label_removes_it_from_management_list(api_client, question_in_bank):
     user_id, course_id, _bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
@@ -378,6 +396,39 @@ def test_list_questions_filters_by_multiple_labels_match_all(api_client, questio
     assert both_labels.json()[0]["question_id"] == question_id
 
 
+def test_list_questions_match_all_tolerates_duplicate_label_ids(api_client, question_in_bank):
+    """A repeated label_id in the query string (e.g. a checkbox UI resubmit)
+    must not make match=all unsatisfiable -- the filter should dedup before
+    comparing counts."""
+    user_id, course_id, bank_id, question_id = question_in_bank
+    algebra = _create_label(api_client, user_id, course_id, "Algebra")
+    geometry = _create_label(api_client, user_id, course_id, "Geometry")
+
+    api_client.post(
+        f"/api/v1/questions/{question_id}/labels",
+        headers=auth_headers(user_id),
+        json={"label_id": algebra["label_id"]},
+    )
+    api_client.post(
+        f"/api/v1/questions/{question_id}/labels",
+        headers=auth_headers(user_id),
+        json={"label_id": geometry["label_id"]},
+    )
+
+    response = api_client.get(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=auth_headers(user_id),
+        params={
+            "label_ids": [algebra["label_id"], algebra["label_id"], geometry["label_id"]],
+            "match": "all",
+        },
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["question_id"] == question_id
+
+
 @pytest.fixture
 def collaborator_in_bank(db_connection, question_in_bank):
     """Adds a second instructor as a course_member (co_instructor) on the
@@ -554,3 +605,48 @@ def test_update_question_ignores_a_label_id_from_another_course(
     assert response.status_code == 200, response.text
     returned_label_ids = {row["label_id"] for row in response.json()["labels"]}
     assert returned_label_ids == {own_label["label_id"]}
+
+
+def test_update_question_combining_label_ids_with_another_field_succeeds(
+    api_client, question_in_bank
+):
+    """Regression test: PATCHing label_ids together with a scalar field (e.g.
+    topic) must not 500. The label-scope check inside the same request needs
+    question_row["course_id"], which an earlier bug lost when the scalar-field
+    UPDATE...RETURNING replaced question_row instead of merging into it."""
+    user_id, course_id, bank_id, question_id = question_in_bank
+    label = _create_label(api_client, user_id, course_id, "Algebra")
+
+    response = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}",
+        headers=auth_headers(user_id),
+        json={"topic": "Updated Topic", "label_ids": [label["label_id"]]},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["topic"] == "Updated Topic"
+    assert [row["label_id"] for row in body["labels"]] == [label["label_id"]]
+
+
+def test_assign_label_on_archived_question_returns_409(api_client, question_in_bank, db_connection):
+    """Regression test: assigning/removing a label on an individually
+    archived question must be rejected, matching the archived-question
+    invariant enforced on the question-update/tag endpoints."""
+    user_id, course_id, bank_id, question_id = question_in_bank
+    label = _create_label(api_client, user_id, course_id, "Algebra")
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE question SET status = 'archived' WHERE question_id = %s",
+            (question_id,),
+        )
+    db_connection.commit()
+
+    response = api_client.post(
+        f"/api/v1/questions/{question_id}/labels",
+        headers=auth_headers(user_id),
+        json={"label_id": label["label_id"]},
+    )
+
+    assert response.status_code == 409
