@@ -628,3 +628,341 @@ export function AnalysisInsights({
     </section>
   );
 }
+
+export function CoursePerformanceTrend({ exams }) {
+  const values = (exams ?? [])
+    .filter((exam) => {
+      const average = Number(
+        exam.mean_percentage ?? exam.average_percentage
+      );
+
+      return Number.isFinite(average);
+    })
+    .sort((first, second) => {
+      const firstDate = new Date(
+        first.exam_date ??
+          `${first.year ?? 0}-01-01`
+      ).getTime();
+      const secondDate = new Date(
+        second.exam_date ??
+          `${second.year ?? 0}-01-01`
+      ).getTime();
+
+      return firstDate - secondDate;
+    });
+
+  if (values.length < 2) {
+    return (
+      <div
+        className={styles.trendEmpty}
+        data-testid="course-performance-trend-insufficient"
+      >
+        <strong>Not enough data for a trend</strong>
+        <p>
+          At least two exams with processed results are needed
+          to compare performance over time.
+        </p>
+      </div>
+    );
+  }
+
+  const chartWidth = 760;
+  const chartHeight = 380;
+  const margin = {
+    top: 34,
+    right: 34,
+    bottom: 88,
+    left: 66,
+  };
+  const plotWidth =
+    chartWidth - margin.left - margin.right;
+  const plotHeight =
+    chartHeight - margin.top - margin.bottom;
+
+  const averageFor = (exam) =>
+    Math.min(
+      100,
+      Math.max(
+        0,
+        numeric(
+          exam.mean_percentage ??
+            exam.average_percentage
+        )
+      )
+    );
+
+  const xPosition = (index) => {
+    if (values.length === 1) {
+      return margin.left + plotWidth / 2;
+    }
+
+    return (
+      margin.left +
+      (index / (values.length - 1)) * plotWidth
+    );
+  };
+
+  const yPosition = (average) =>
+    margin.top +
+    ((100 - average) / 100) * plotHeight;
+
+  const labelFor = (exam) => {
+    const title =
+      exam.exam_title ?? exam.title ?? "Exam";
+    const offering = [
+      exam.term,
+      exam.year,
+      exam.section
+        ? `Section ${exam.section}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    return offering
+      ? `${title} — ${offering}`
+      : title;
+  };
+
+  const shortLabelFor = (exam) =>
+    [exam.term, exam.year]
+      .filter(Boolean)
+      .join(" ") ||
+    exam.exam_title ||
+    exam.title ||
+    "Exam";
+
+  const points = values
+    .map((exam, index) => {
+      const average = averageFor(exam);
+
+      return `${xPosition(index)},${yPosition(average)}`;
+    })
+    .join(" ");
+
+  const yTicks = [0, 25, 50, 75, 100];
+
+  const description = values
+    .map(
+      (exam) =>
+        `${labelFor(exam)}: ${score(
+          averageFor(exam)
+        )}`
+    )
+    .join("; ");
+
+  return (
+    <div
+      className={styles.trendShell}
+      data-testid="course-performance-trend"
+    >
+      <div className={styles.trendChart}>
+        <svg
+          className={styles.trendSvg}
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          role="img"
+          aria-labelledby="course-performance-trend-title course-performance-trend-description"
+        >
+          <title id="course-performance-trend-title">
+            Course exam performance over time
+          </title>
+
+          <desc id="course-performance-trend-description">
+            {description}
+          </desc>
+
+          <g aria-hidden="true">
+            {yTicks.map((tick) => {
+              const y = yPosition(tick);
+
+              return (
+                <g key={tick}>
+                  <line
+                    className={styles.trendGridLine}
+                    x1={margin.left}
+                    x2={margin.left + plotWidth}
+                    y1={y}
+                    y2={y}
+                  />
+
+                  <text
+                    className={styles.trendTick}
+                    x={margin.left - 14}
+                    y={y + 4}
+                    textAnchor="end"
+                  >
+                    {tick}%
+                  </text>
+                </g>
+              );
+            })}
+
+            <line
+              className={styles.trendAxis}
+              x1={margin.left}
+              x2={margin.left + plotWidth}
+              y1={margin.top + plotHeight}
+              y2={margin.top + plotHeight}
+            />
+
+            <line
+              className={styles.trendAxis}
+              x1={margin.left}
+              x2={margin.left}
+              y1={margin.top}
+              y2={margin.top + plotHeight}
+            />
+
+            <line
+              className={styles.trendReferenceLine}
+              x1={margin.left}
+              x2={margin.left + plotWidth}
+              y1={yPosition(70)}
+              y2={yPosition(70)}
+            />
+
+            <text
+              className={styles.trendReferenceLabel}
+              x={margin.left + plotWidth - 4}
+              y={yPosition(70) - 8}
+              textAnchor="end"
+            >
+              70% reference
+            </text>
+
+            <text
+              className={styles.trendAxisLabel}
+              x={18}
+              y={margin.top + plotHeight / 2}
+              textAnchor="middle"
+              transform={`rotate(-90 18 ${
+                margin.top + plotHeight / 2
+              })`}
+            >
+              Average score
+            </text>
+          </g>
+
+          <polyline
+            className={styles.trendLine}
+            points={points}
+            fill="none"
+          />
+
+          {values.map((exam, index) => {
+            const average = averageFor(exam);
+            const x = xPosition(index);
+            const y = yPosition(average);
+            const label = labelFor(exam);
+
+            return (
+              <g
+                className={styles.trendPoint}
+                key={
+                  exam.exam_id ??
+                  `${label}-${index}`
+                }
+                data-testid={`trend-point-${
+                  exam.exam_id ?? index
+                }`}
+                tabIndex="0"
+                role="graphics-symbol"
+                aria-label={`${label}: ${score(
+                  average
+                )} average score`}
+              >
+                <circle cx={x} cy={y} r="8">
+                  <title>
+                    {`${label}: ${score(
+                      average
+                    )} average score`}
+                  </title>
+                </circle>
+
+                <text
+                  className={styles.trendValue}
+                  x={x}
+                  y={y - 16}
+                  textAnchor="middle"
+                >
+                  {score(average)}
+                </text>
+
+                <text
+                  className={styles.trendExamLabel}
+                  x={x}
+                  y={margin.top + plotHeight + 26}
+                  textAnchor="middle"
+                >
+                  {shortLabelFor(exam)}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <p className={styles.chartCaption}>
+        The trend compares average performance across course
+        offerings and years. Use the filters to narrow the
+        comparison.
+      </p>
+
+      <div
+        className={styles.trendDataWrapper}
+        aria-label="Course performance comparison data"
+      >
+        <table className={styles.trendDataTable}>
+          <caption>
+            Accessible course exam performance values
+          </caption>
+
+          <thead>
+            <tr>
+              <th scope="col">Exam</th>
+              <th scope="col">Offering</th>
+              <th scope="col">Students</th>
+              <th scope="col">Average score</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {values.map((exam, index) => (
+              <tr
+                key={`trend-data-${
+                  exam.exam_id ?? index
+                }`}
+              >
+                <th scope="row">
+                  {exam.exam_title ??
+                    exam.title ??
+                    "Exam"}
+                </th>
+
+                <td>
+                  {[
+                    exam.term,
+                    exam.year,
+                    exam.section
+                      ? `Section ${exam.section}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Not specified"}
+                </td>
+
+                <td>
+                  {numeric(exam.student_count)}
+                </td>
+
+                <td>
+                  {score(averageFor(exam))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
