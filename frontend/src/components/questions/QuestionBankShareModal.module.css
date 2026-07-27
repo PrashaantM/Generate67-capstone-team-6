@@ -1,3 +1,20 @@
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.topSection {
+  flex-shrink: 0;
+}
+
+.shareListSection {
+  flex: 1 1 auto;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+}
+
 .sectionHeading {
   margin: 0 0 0.6rem;
   font-size: 0.78rem;
@@ -25,20 +42,102 @@
   width: auto;
 }
 
-.permissionWrap {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-.permissionSelect {
-  width: 8rem;
-  flex-shrink: 0;
-}
-
 .actionBar .primaryButton {
   flex-shrink: 0;
+}
+
+.permissionDropdown {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.permissionTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 9.5rem;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.permissionTrigger svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.permissionTrigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.permissionMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  width: 280px;
+  max-width: 80vw;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.permissionOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.permissionOption:hover {
+  background: var(--surface-2);
+}
+
+.permissionCheck {
+  flex-shrink: 0;
+  width: 1rem;
+  color: var(--primary);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.permissionOptionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.permissionOptionLabel {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.permissionOptionDesc {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--text-3);
 }
 
 .formMeta {
@@ -97,8 +196,7 @@
   margin-bottom: 1rem;
 }
 
-.form input:not([type="checkbox"]),
-.form select {
+.form input:not([type="checkbox"]) {
   box-sizing: border-box;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -139,7 +237,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 320px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -220,13 +319,10 @@
   gap: 0.5rem;
 }
 
-.rowActions select {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 0.35rem 0.5rem;
-  font: inherit;
+.rowActions .permissionTrigger {
+  width: 8.5rem;
+  padding: 0.4rem 0.6rem;
   font-size: 0.85rem;
-  max-width: 8rem;
 }
 
 .removeButton {

@@ -738,7 +738,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
 
     expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
     expect(screen.getByText('Editable Bank')).toBeInTheDocument()
-    expect(screen.getByText('View')).toBeInTheDocument()
+    expect(screen.getByText('View only')).toBeInTheDocument()
     expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
   })
 

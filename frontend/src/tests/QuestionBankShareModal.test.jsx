@@ -57,17 +57,17 @@ describe('QuestionBankShareModal', () => {
     expect(await screen.findByText('Not shared yet')).toBeInTheDocument()
   })
 
-  it('keeps the permission select disabled until an email is entered', async () => {
+  it('keeps the permission dropdown disabled until an email is entered', async () => {
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Not shared yet')
 
-    expect(screen.getByLabelText(/Permission/)).toBeDisabled()
+    expect(screen.getByLabelText(/^Permission$/)).toBeDisabled()
 
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
 
-    expect(screen.getByLabelText(/Permission/)).toBeEnabled()
+    expect(screen.getByLabelText(/^Permission$/)).toBeEnabled()
   })
 
   it('shares the bank by email and permission, then refreshes the list', async () => {
@@ -79,7 +79,6 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.change(screen.getByLabelText(/Permission/), { target: { value: 'view' } })
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
     await waitFor(() =>
@@ -102,15 +101,15 @@ describe('QuestionBankShareModal', () => {
     expect(await screen.findByText('This instructor already has access to this question bank')).toBeInTheDocument()
   })
 
-  it('changes a share permission via the row select', async () => {
+  it('changes a share permission via the row dropdown', async () => {
     fetchBankShares.mockResolvedValue({ data: [SHARE] })
 
     render(<QuestionBankShareModal open bankId={5} bankName="Midterm Bank" onClose={vi.fn()} />)
     await screen.findByText('Collab Two')
 
-    fireEvent.change(screen.getByLabelText('Permission for collab@example.com'), {
-      target: { value: 'edit' },
-    })
+    fireEvent.click(screen.getByLabelText('Permission for collab@example.com'))
+    const menu = screen.getByRole('listbox', { name: 'Permission for collab@example.com' })
+    fireEvent.click(within(menu).getByText('Edit'))
 
     await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'edit'))
   })
