@@ -85,6 +85,17 @@
   border-bottom: none;
 }
 
+.row > div:first-child {
+  min-width: 0;
+}
+
+.name,
+.email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .name {
   font-weight: 600;
   color: var(--text);
@@ -110,6 +121,7 @@
   padding: 0.35rem 0.5rem;
   font: inherit;
   font-size: 0.85rem;
+  max-width: 8rem;
 }
 
 .removeButton {

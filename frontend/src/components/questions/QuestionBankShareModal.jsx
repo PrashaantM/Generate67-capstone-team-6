@@ -157,8 +157,8 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
                   aria-label={`Permission for ${share.email}`}
                 >
                   {PERMISSION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} — {option.description}
+                    <option key={option.value} value={option.value} title={option.description}>
+                      {option.label}
                     </option>
                   ))}
                 </select>
