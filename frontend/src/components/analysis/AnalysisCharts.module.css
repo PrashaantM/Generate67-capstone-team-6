@@ -1,0 +1,330 @@
+.chartShell {
+  padding: 1.25rem 1.25rem 1rem;
+}
+
+.histogram {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  min-height: 280px;
+}
+
+.yAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 8px 42px 0;
+  color: var(--text-3);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+}
+
+.gridLines {
+  position: absolute;
+  inset: 0 0 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.gridLines span {
+  display: block;
+  border-top: 1px dashed var(--border);
+}
+
+.bars {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: clamp(0.35rem, 1.2vw, 0.9rem);
+}
+
+.barColumn {
+  display: grid;
+  grid-template-rows: 22px 1fr 36px;
+  min-width: 0;
+  align-items: end;
+  text-align: center;
+}
+
+.barValue {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.barTrack {
+  position: relative;
+  width: min(58px, 76%);
+  height: 100%;
+  margin: 0 auto;
+}
+
+.histogramBar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 8px 8px 3px 3px;
+  background: linear-gradient(180deg, var(--primary), var(--primary-h));
+  box-shadow: 0 7px 18px rgb(59 130 246 / 18%);
+  transition: height 220ms ease, filter 140ms ease;
+}
+
+.barColumn:hover .histogramBar {
+  filter: brightness(1.08);
+}
+
+.axisLabel {
+  align-self: start;
+  padding-top: 9px;
+  color: var(--text-2);
+  font-size: clamp(0.62rem, 1vw, 0.75rem);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chartCaption {
+  margin: 0.75rem 0 0;
+  color: var(--text-3);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.variantChart {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.variantRow {
+  display: grid;
+  grid-template-columns: minmax(100px, 150px) minmax(160px, 1fr) 58px 82px;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.variantName,
+.variantRow strong {
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.variantRow small {
+  color: var(--text-3);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.variantTrack {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.variantBar {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), #7c6ff2);
+}
+
+.benchmark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 70%;
+  width: 2px;
+  background: var(--text-2);
+  opacity: 0.7;
+}
+
+.benchmarkLegend {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.benchmarkLegend span {
+  width: 2px;
+  height: 12px;
+  background: var(--text-2);
+}
+
+.similarityChart {
+  padding: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.similarityLegend {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+
+.similarityLegend span {
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.similarityTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 0.65rem;
+}
+
+.similarityTile {
+  display: grid;
+  gap: 0.25rem;
+  min-height: 74px;
+  place-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  text-align: center;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.similarityTile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.similarityTile span {
+  font-size: 0.74rem;
+  font-weight: 800;
+  opacity: 0.78;
+}
+
+.similarityTile strong {
+  font-size: 1.05rem;
+}
+
+.positive {
+  color: #17633a;
+  background: #e8f7ee;
+  border-color: #b9e7ca;
+}
+
+.neutral {
+  color: #725400;
+  background: #fff7d8;
+  border-color: #f2dc87;
+}
+
+.warning {
+  color: #9b3127;
+  background: #fff0ee;
+  border-color: #f3c1bb;
+}
+
+.insights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.insight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.insight div {
+  min-width: 0;
+}
+
+.insight span,
+.insight small {
+  display: block;
+}
+
+.insight span {
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.insight small {
+  margin-top: 0.25rem;
+  color: var(--text-3);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.insight strong {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.positiveAccent {
+  border-left-color: #2d9b61;
+}
+
+.warningAccent {
+  border-left-color: #e17955;
+}
+
+@media (max-width: 800px) {
+  .variantRow {
+    grid-template-columns: minmax(90px, 120px) minmax(120px, 1fr) 54px;
+  }
+
+  .variantRow small {
+    display: none;
+  }
+
+  .insights {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .histogram {
+    min-width: 520px;
+  }
+
+  .chartShell {
+    overflow-x: auto;
+  }
+
+  .variantRow {
+    grid-template-columns: 90px minmax(110px, 1fr) 50px;
+    gap: 0.5rem;
+  }
+
+  .similarityTiles {
+    grid-template-columns: repeat(3, minmax(70px, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .histogramBar,
+  .similarityTile {
+    transition: none;
+  }
+}
