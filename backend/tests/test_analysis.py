@@ -1077,3 +1077,39 @@ def test_course_performance_rejects_invalid_year(client):
     )
 
     assert response.status_code == 422
+
+
+def test_similarity_accounts_for_partial_credit(client):
+    rows = [
+        make_analysis_row(
+            variant_id=1,
+            variant_label="1",
+            response_count=2,
+            correct_count=0,
+            question_marks=2.0,
+            marks_awarded=2.0,
+        ),
+        make_analysis_row(
+            variant_id=2,
+            variant_label="2",
+            response_count=2,
+            correct_count=0,
+            question_marks=2.0,
+            marks_awarded=4.0,
+        ),
+    ]
+
+    response = get_similarity(
+        client,
+        rows=rows,
+        version_rows=make_version_rows(),
+    )
+
+    assert response.status_code == 200
+
+    question = response.json()["questions"][0]
+
+    assert question["variant_stats"][0]["correct_count"] == 0
+    assert question["variant_stats"][0]["correct_rate"] == 0.5
+    assert question["variant_stats"][1]["correct_rate"] == 1.0
+    assert question["similarity_score"] == 0.5
