@@ -23,7 +23,7 @@ This PR also includes the cleaned question-bank UI and the UR2.27 share / Manage
 3. Cloze multi-blank via `answer_option.blank_key`
 4. Question bank UI: type selector + accepted-answer editor; cards show type badge and accepted-answer panel
 5. Exam construction **excludes** `short_answer` / `cloze` (`exam_eligible=false`) until typed grading exists
-6. **Share / Manage Shares** (from #555 merge): owners invite by email, change view/edit, and **Remove access** without opening the question list
+6. **Share / Manage Shares** (aligned with merged #545 share UX): owners invite by email, change view/edit, and **Remove** without opening the question list
 
 ### Explicit non-goals (follow-up)
 - OMR / typed response grading
@@ -140,7 +140,7 @@ docker compose exec -T frontend npm test -- --run \
 
 1. **Question Banks** → **Manage Shares**
 2. Click a shared-out bank → opens **Manage sharing** only (does **not** go to questions)
-3. Add / change permission / **Remove access**
+3. Add / change permission / **Remove**
 4. As the removed instructor, confirm the bank is gone from **Shared With Me**
 
 ## Merge notes

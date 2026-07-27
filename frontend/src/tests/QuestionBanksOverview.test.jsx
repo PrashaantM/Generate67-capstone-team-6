@@ -860,9 +860,9 @@ describe('QuestionBanksOverview "Manage Shares" tab (UR2.27)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage access' }))
     expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
-    expect(await screen.findByText('People with access')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Remove access' })).toBeInTheDocument()
-    expect(within(screen.getByLabelText('People with access')).getByText('instructor2@example.com')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'People with access' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Remove' })).toBeInTheDocument()
+    expect(screen.getByText('instructor2@example.com')).toBeInTheDocument()
   })
 
   it('opens manage access from the card without navigating to questions', async () => {
@@ -916,7 +916,7 @@ describe('QuestionBanksOverview "Manage Shares" tab (UR2.27)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Manage access' }))
 
     await screen.findByText('Share "Midterm Bank"')
-    fireEvent.click(screen.getByRole('button', { name: 'Remove access' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
     await waitFor(() => {
       expect(removeBankShare).toHaveBeenCalledWith(10, 2)
