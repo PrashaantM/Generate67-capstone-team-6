@@ -9,6 +9,7 @@ import QuestionBanksOverview from '../pages/QuestionBanksOverview'
 import { fetchCourses, fetchCourseOfferings } from '../api/courses'
 import {
   fetchQuestionBanks,
+  updateQuestionBank,
   updateBankStatus,
   fetchOfferingBanks,
   assignBankToOffering,
@@ -27,6 +28,7 @@ vi.mock('../api/courses', () => ({
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
+  updateQuestionBank: vi.fn(),
   updateBankStatus: vi.fn(),
   fetchOfferingBanks: vi.fn(),
   assignBankToOffering: vi.fn(),
@@ -47,12 +49,12 @@ const COURSES = [
 ]
 
 const BANKS_1 = [
-  { bank_id: 10, bank_name: 'Midterm Bank', question_count: 5, status: 'active' },
-  { bank_id: 11, bank_name: 'Final Bank', question_count: 8, status: 'active' },
+  { bank_id: 10, bank_name: 'Midterm Bank', course_id: 1, question_count: 5, status: 'active' },
+  { bank_id: 11, bank_name: 'Final Bank', course_id: 1, question_count: 8, status: 'active' },
 ]
 
 const BANKS_2 = [
-  { bank_id: 20, bank_name: 'Quiz Bank', question_count: 3, status: 'active' },
+  { bank_id: 20, bank_name: 'Quiz Bank', course_id: 2, question_count: 3, status: 'active' },
 ]
 
 function BankDetailStub() {
@@ -92,6 +94,7 @@ beforeEach(() => {
   fetchQuestionBanks.mockImplementation((courseId) =>
     Promise.resolve({ data: courseId === 1 ? BANKS_1 : BANKS_2 })
   )
+  updateQuestionBank.mockResolvedValue({ data: {} })
   updateBankStatus.mockResolvedValue({ data: {} })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchOfferingBanks.mockResolvedValue([])
@@ -169,6 +172,31 @@ describe('QuestionBanksOverview', () => {
     })
 
     expect(await within(card).findByRole('button', { name: 'Activate' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('edits a question bank from its card without navigating to it', async () => {
+    const user = userEvent.setup()
+    const updated = { bank_id: 10, bank_name: 'Renamed Bank', course_id: 1, question_count: 5, status: 'active' }
+    updateQuestionBank.mockResolvedValue({ data: updated })
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const card = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(card).getByRole('button', { name: 'Edit this question bank' }))
+
+    const nameInput = within(card).getByDisplayValue('Midterm Bank')
+    fireEvent.change(nameInput, { target: { value: 'Renamed Bank' } })
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateQuestionBank).toHaveBeenCalledWith(10, 1, {
+        bank_name: 'Renamed Bank',
+        description: '',
+      })
+    })
+
+    expect(await screen.findAllByText('Renamed Bank')).not.toHaveLength(0)
     expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
   })
 
