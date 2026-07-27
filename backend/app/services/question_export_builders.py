@@ -207,6 +207,16 @@ def build_respondus_docx(questions: list[dict]) -> bytes:
 _CHOICE_COUNT = 10
 _FEEDBACK_COUNT = 10
 
+_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _neutralize_csv_formula(value: str) -> str:
+    """Prefix values spreadsheet apps would parse as a formula with a
+    leading apostrophe, so they're imported as literal text instead."""
+    if value.startswith(_FORMULA_TRIGGER_CHARS):
+        return f"'{value}"
+    return value
+
 
 def build_respondus_csv(questions: list[dict]) -> bytes:
     """Fixed-column CSV per question_respondus_csv.py's documented layout.
@@ -233,14 +243,14 @@ def build_respondus_csv(questions: list[dict]) -> bytes:
             question_type,
             "",
             "",
-            question["question_text"],
+            _neutralize_csv_formula(question["question_text"]),
             " ".join(correct_labels),
         ]
-        choices = [option["option_text"] for option in options]
+        choices = [_neutralize_csv_formula(option["option_text"]) for option in options]
         row.extend(choices + [""] * (_CHOICE_COUNT - len(choices)))
         row.extend([""] * _FEEDBACK_COUNT)
-        row.append(question["topic"] or "")
-        row.append(question["difficulty"] or "")
+        row.append(_neutralize_csv_formula(question["topic"] or ""))
+        row.append(_neutralize_csv_formula(question["difficulty"] or ""))
         row.extend([""] * 4)
 
         writer.writerow(row)

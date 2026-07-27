@@ -1,3 +1,6 @@
+import csv
+import io
+
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
 from app.parsers.question_respondus import parse_question_respondus
@@ -316,6 +319,25 @@ class TestBuildRespondusCsv:
         assert mc_block.payload.correct_option_indices == [1]
         assert tf_block.payload.correct_option_indices == [1]
         assert ma_block.payload.correct_option_indices == [0, 2]
+
+    def test_neutralizes_formula_like_values_to_prevent_csv_injection(self):
+        question = _mc_question(text="=cmd|'/c calc'!A0")
+        question["topic"] = "+HYPERLINK(\"http://evil\")"
+        question["difficulty"] = "-2+3"
+        question["answer_options"] = [
+            {"option_text": "@SUM(A1:A9)", "is_correct": False},
+            {"option_text": "4", "is_correct": True},
+        ]
+        csv_bytes = build_respondus_csv([question])
+
+        fields = next(csv.reader(io.StringIO(csv_bytes.decode("utf-8"))))
+
+        assert fields[3] == "'=cmd|'/c calc'!A0"
+        assert fields[5] == "'@SUM(A1:A9)"
+        assert fields[-6] == "'+HYPERLINK(\"http://evil\")"
+        assert fields[-5] == "'-2+3"
+        # Values that don't start with a formula-trigger character are untouched.
+        assert fields[6] == "4"
 
 
 class TestRenderExport:
