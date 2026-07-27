@@ -180,7 +180,7 @@ async def request_password_reset(
     """
     user = await db.fetchrow(
         """
-        SELECT user_id
+        SELECT user_id, email
         FROM "user"
         WHERE email = $1
           AND role IN ('instructor', 'admin')
