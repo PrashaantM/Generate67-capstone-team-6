@@ -59,11 +59,20 @@ CREATE INDEX IF NOT EXISTS idx_question_label_assignment_label_id
 -- Append-only audit trail, mirroring question_tag_history. label_id is kept
 -- nullable with ON DELETE SET NULL and label_name_snapshot is stored
 -- separately so history survives a label being renamed or deleted later.
+-- label_scope_snapshot/course_id_snapshot are populated at write time (see
+-- app/services/question_labels.py) from the label's scope_type/course_id at
+-- the moment of the add/remove/delete event. Storing our own snapshot -- not
+-- just relying on the current question_label row via label_id -- lets
+-- history stay filterable by viewing course even after the label is
+-- renamed or deleted (see migrations/0011_question_label_history_course_scope.sql
+-- for the equivalent change against a pre-existing database).
 CREATE TABLE IF NOT EXISTS question_label_history (
     question_label_history_id SERIAL PRIMARY KEY,
     question_id          INTEGER NOT NULL REFERENCES question(question_id) ON DELETE CASCADE,
     label_id              INTEGER REFERENCES question_label(label_id) ON DELETE SET NULL,
     label_name_snapshot   VARCHAR(100) NOT NULL,
+    label_scope_snapshot  VARCHAR(10) CHECK (label_scope_snapshot IN ('course', 'global')),
+    course_id_snapshot    INTEGER REFERENCES course(course_id) ON DELETE SET NULL,
     action                VARCHAR(10) NOT NULL CHECK (action IN ('added', 'removed')),
     changed_by_user_id    INTEGER REFERENCES "user"(user_id) ON DELETE SET NULL,
     changed_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -139,14 +148,20 @@ ON CONFLICT DO NOTHING;
 
 -- Carry the tag add/remove audit trail over onto the new history table. The
 -- WHERE NOT EXISTS guard (rather than ON CONFLICT, since this table has no
--- natural uniqueness) keeps a re-run from duplicating rows.
+-- natural uniqueness) keeps a re-run from duplicating rows. DISTINCT is
+-- needed too: a question in more than one bank in the same course joins to
+-- the same qth row multiple times (once per bank), which would otherwise
+-- produce duplicate identical history rows within this single INSERT.
 INSERT INTO question_label_history (
-    question_id, label_id, label_name_snapshot, action, changed_by_user_id, changed_at
+    question_id, label_id, label_name_snapshot, label_scope_snapshot,
+    course_id_snapshot, action, changed_by_user_id, changed_at
 )
-SELECT
+SELECT DISTINCT
     qth.question_id,
     ql.label_id,
     qth.tag,
+    ql.scope_type,
+    ql.course_id,
     qth.action,
     qth.changed_by_user_id,
     qth.changed_at

@@ -6,9 +6,10 @@ Endpoints under test:
     POST   /api/v1/courses/{course_id}/labels
     PATCH  /api/v1/labels/{label_id}
     DELETE /api/v1/labels/{label_id}
-    GET    /api/v1/questions/{question_id}/labels
-    POST   /api/v1/questions/{question_id}/labels
-    DELETE /api/v1/questions/{question_id}/labels/{label_id}
+    GET    /api/v1/banks/{bank_id}/questions/{question_id}/labels
+    POST   /api/v1/banks/{bank_id}/questions/{question_id}/labels
+    DELETE /api/v1/banks/{bank_id}/questions/{question_id}/labels/{label_id}
+    GET    /api/v1/banks/{bank_id}/questions/{question_id}/labels/history
     GET    /api/v1/banks/{bank_id}/questions?label_ids=...&match=...
 """
 
@@ -85,7 +86,7 @@ def _create_label(api_client, user_id, course_id, name, **extra):
 
 
 def test_create_label_returns_usage_count_zero(api_client, question_in_bank):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
 
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
@@ -94,7 +95,7 @@ def test_create_label_returns_usage_count_zero(api_client, question_in_bank):
 
 
 def test_create_label_prevents_duplicate_names_in_course(api_client, question_in_bank):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
 
     _create_label(api_client, user_id, course_id, "Algebra")
 
@@ -108,7 +109,7 @@ def test_create_label_prevents_duplicate_names_in_course(api_client, question_in
 
 
 def test_list_course_labels_returns_created_labels(api_client, question_in_bank):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
 
     _create_label(api_client, user_id, course_id, "Algebra")
     _create_label(api_client, user_id, course_id, "Geometry")
@@ -124,7 +125,7 @@ def test_list_course_labels_returns_created_labels(api_client, question_in_bank)
 
 
 def test_update_label_renames_and_recolors(api_client, question_in_bank):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     response = api_client.patch(
@@ -140,7 +141,7 @@ def test_update_label_renames_and_recolors(api_client, question_in_bank):
 
 
 def test_update_label_rejects_rename_to_existing_name(api_client, question_in_bank):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     _create_label(api_client, user_id, course_id, "Algebra")
     geometry = _create_label(api_client, user_id, course_id, "Geometry")
 
@@ -157,7 +158,7 @@ def test_update_label_clears_color_with_explicit_null(api_client, question_in_ba
     """A previously-set color must be clearable via {"color": null}, not
     silently ignored -- exercises the update_description/update_color
     presence flags rather than relying on the value being non-None."""
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra", color="#FF8800")
     assert label["color"] == "#FF8800"
 
@@ -172,7 +173,7 @@ def test_update_label_clears_color_with_explicit_null(api_client, question_in_ba
 
 
 def test_delete_label_removes_it_from_management_list(api_client, question_in_bank):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     delete_response = api_client.delete(
@@ -189,11 +190,11 @@ def test_delete_label_removes_it_from_management_list(api_client, question_in_ba
 
 
 def test_assign_label_returns_updated_label_list(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -203,16 +204,16 @@ def test_assign_label_returns_updated_label_list(api_client, question_in_bank):
 
 
 def test_assigning_same_label_twice_is_idempotent(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
     response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -222,11 +223,11 @@ def test_assigning_same_label_twice_is_idempotent(api_client, question_in_bank):
 
 
 def test_assign_label_increments_usage_count(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -239,17 +240,17 @@ def test_assign_label_increments_usage_count(api_client, question_in_bank):
 
 
 def test_remove_label_returns_updated_label_list(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
 
     response = api_client.delete(
-        f"/api/v1/questions/{question_id}/labels/{label['label_id']}",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/{label['label_id']}",
         headers=auth_headers(user_id),
     )
 
@@ -258,16 +259,16 @@ def test_remove_label_returns_updated_label_list(api_client, question_in_bank):
 
 
 def test_remove_label_decrements_usage_count(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
     api_client.delete(
-        f"/api/v1/questions/{question_id}/labels/{label['label_id']}",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/{label['label_id']}",
         headers=auth_headers(user_id),
     )
 
@@ -279,11 +280,11 @@ def test_remove_label_decrements_usage_count(api_client, question_in_bank):
 
 
 def test_remove_unassigned_label_returns_404(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     response = api_client.delete(
-        f"/api/v1/questions/{question_id}/labels/{label['label_id']}",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/{label['label_id']}",
         headers=auth_headers(user_id),
     )
 
@@ -291,17 +292,17 @@ def test_remove_unassigned_label_returns_404(api_client, question_in_bank):
 
 
 def test_list_question_labels_reflects_assignments(api_client, question_in_bank):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
 
     response = api_client.get(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
     )
 
@@ -314,7 +315,7 @@ def test_list_questions_filters_by_single_label(api_client, question_in_bank):
     algebra = _create_label(api_client, user_id, course_id, "Algebra")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": algebra["label_id"]},
     )
@@ -344,7 +345,7 @@ def test_list_questions_filters_by_multiple_labels_match_any(api_client, questio
     geometry = _create_label(api_client, user_id, course_id, "Geometry")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": algebra["label_id"]},
     )
@@ -366,7 +367,7 @@ def test_list_questions_filters_by_multiple_labels_match_all(api_client, questio
     geometry = _create_label(api_client, user_id, course_id, "Geometry")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": algebra["label_id"]},
     )
@@ -381,7 +382,7 @@ def test_list_questions_filters_by_multiple_labels_match_all(api_client, questio
     assert only_algebra.json() == []
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": geometry["label_id"]},
     )
@@ -405,12 +406,12 @@ def test_list_questions_match_all_tolerates_duplicate_label_ids(api_client, ques
     geometry = _create_label(api_client, user_id, course_id, "Geometry")
 
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": algebra["label_id"]},
     )
     api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": geometry["label_id"]},
     )
@@ -434,7 +435,7 @@ def collaborator_in_bank(db_connection, question_in_bank):
     """Adds a second instructor as a course_member (co_instructor) on the
     same course as `question_in_bank`, to exercise the shared-course access
     model (user_can_access_course) rather than sole-creator ownership."""
-    _owner_id, course_id, _bank_id, _question_id = question_in_bank
+    _owner_id, course_id, bank_id, _question_id = question_in_bank
     suffix = uuid.uuid4().hex[:8]
 
     with db_connection.cursor() as cursor:
@@ -480,7 +481,7 @@ def test_collaborator_can_manage_course_labels(
 ):
     """A course_member (not the creator) can list/create labels for the
     course -- the shared-course access model, not sole-creator ownership."""
-    _owner_id, course_id, _bank_id, _question_id = question_in_bank
+    _owner_id, course_id, bank_id, _question_id = question_in_bank
     collaborator_id = collaborator_in_bank
 
     label = _create_label(api_client, collaborator_id, course_id, "Algebra")
@@ -500,13 +501,13 @@ def test_collaborator_can_assign_and_remove_question_labels(
     """A course_member can also assign/remove/list labels on a question it
     doesn't own, since question label routes resolve access through the
     same user_can_access_course check as course-level label management."""
-    owner_id, course_id, _bank_id, question_id = question_in_bank
+    owner_id, course_id, bank_id, question_id = question_in_bank
     collaborator_id = collaborator_in_bank
 
     label = _create_label(api_client, owner_id, course_id, "Geometry")
 
     assign_response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(collaborator_id),
         json={"label_id": label["label_id"]},
     )
@@ -514,14 +515,14 @@ def test_collaborator_can_assign_and_remove_question_labels(
     assert [row["label_id"] for row in assign_response.json()] == [label["label_id"]]
 
     listed = api_client.get(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(collaborator_id),
     )
     assert listed.status_code == 200
     assert [row["label_id"] for row in listed.json()] == [label["label_id"]]
 
     remove_response = api_client.delete(
-        f"/api/v1/questions/{question_id}/labels/{label['label_id']}",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/{label['label_id']}",
         headers=auth_headers(collaborator_id),
     )
     assert remove_response.status_code == 200
@@ -534,7 +535,7 @@ def foreign_course_label(api_client, db_connection, question_in_bank):
     proves label_ids is scoped per-course, not just per-user, since the
     instructor legitimately owns both courses but the label still shouldn't
     cross between them."""
-    owner_id, _course_id, _bank_id, _question_id = question_in_bank
+    owner_id, _course_id, bank_id, _question_id = question_in_bank
     suffix = uuid.uuid4().hex[:8]
 
     with db_connection.cursor() as cursor:
@@ -659,7 +660,7 @@ def test_update_question_rejects_replacement_with_only_a_foreign_course_label(
     assert response.status_code == 404, response.text
 
     current = api_client.get(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
     )
     assert [row["label_id"] for row in current.json()] == [own_label["label_id"]]
@@ -686,7 +687,7 @@ def test_update_question_rejects_replacement_with_only_a_nonexistent_label(
     assert response.status_code == 404, response.text
 
     current = api_client.get(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
     )
     assert [row["label_id"] for row in current.json()] == [own_label["label_id"]]
@@ -717,7 +718,7 @@ def test_update_question_rejects_replacement_with_mixed_valid_and_invalid_labels
     assert response.status_code == 404, response.text
 
     current = api_client.get(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
     )
     assert [row["label_id"] for row in current.json()] == [own_label["label_id"]]
@@ -760,7 +761,7 @@ def test_assign_label_on_archived_question_returns_409(api_client, question_in_b
     db_connection.commit()
 
     response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -844,7 +845,7 @@ def other_course_with_offering(db_connection):
 def shared_question_across_courses(db_connection, question_in_bank, other_course_with_offering):
     """Links question_in_bank's question into a second, different-course
     bank -- simulating a question genuinely shared across courses."""
-    _owner_id, _course_id, _bank_id, question_id = question_in_bank
+    _owner_id, _course_id, bank_id, question_id = question_in_bank
     _other_user_id, _other_course_id, other_bank_id, _other_offering_id = other_course_with_offering
 
     with db_connection.cursor() as cursor:
@@ -884,7 +885,7 @@ def test_shared_question_label_isolation_across_courses(
 
     label_a = _create_label(api_client, owner_a, course_a, "Course A Label")
     assign_a = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_a}/questions/{question_id}/labels",
         headers=auth_headers(owner_a),
         json={"label_id": label_a["label_id"]},
     )
@@ -913,10 +914,10 @@ def test_shared_question_label_isolation_across_courses(
     assert filtered.status_code == 200
     assert filtered.json() == []
 
-    # Remove: Course B cannot remove Course A's assignment via the
-    # bank-agnostic question-labels endpoint.
+    # Remove: Course B cannot remove Course A's assignment via its own
+    # bank_b-scoped question-labels endpoint.
     remove_response = api_client.delete(
-        f"/api/v1/questions/{question_id}/labels/{label_a['label_id']}",
+        f"/api/v1/banks/{bank_b}/questions/{question_id}/labels/{label_a['label_id']}",
         headers=auth_headers(owner_b),
     )
     assert remove_response.status_code == 404
@@ -977,13 +978,181 @@ def test_shared_question_label_isolation_across_courses(
     assert all(label["label_id"] != label_a["label_id"] for label in exam_row["labels"])
 
 
+def test_shared_question_label_history_isolated_across_courses(
+    api_client,
+    question_in_bank,
+    other_course_with_offering,
+    shared_question_across_courses,
+):
+    """Course B must never see Course A's label history for a question
+    shared between their two banks -- neither while Course A's label still
+    exists (label_id, name, actor, timestamps) nor after it's deleted, when
+    label_id is nulled by the FK and only the scope/course_id snapshot
+    recorded at write time still protects the row."""
+    owner_a, course_a, bank_a, question_id = question_in_bank
+    owner_b, _course_b, bank_b, _offering_b = other_course_with_offering
+    assert shared_question_across_courses == question_id
+
+    label_a = _create_label(api_client, owner_a, course_a, "Course A History Label")
+    assign_a = api_client.post(
+        f"/api/v1/banks/{bank_a}/questions/{question_id}/labels",
+        headers=auth_headers(owner_a),
+        json={"label_id": label_a["label_id"]},
+    )
+    assert assign_a.status_code == 201, assign_a.text
+
+    history_before = api_client.get(
+        f"/api/v1/banks/{bank_b}/questions/{question_id}/labels/history",
+        headers=auth_headers(owner_b),
+    )
+    assert history_before.status_code == 200
+    assert history_before.json() == []
+
+    history_a_before = api_client.get(
+        f"/api/v1/banks/{bank_a}/questions/{question_id}/labels/history",
+        headers=auth_headers(owner_a),
+    )
+    assert [e["label_id"] for e in history_a_before.json()] == [label_a["label_id"]]
+
+    delete_response = api_client.delete(
+        f"/api/v1/labels/{label_a['label_id']}",
+        headers=auth_headers(owner_a),
+    )
+    assert delete_response.status_code == 204
+
+    history_after = api_client.get(
+        f"/api/v1/banks/{bank_b}/questions/{question_id}/labels/history",
+        headers=auth_headers(owner_b),
+    )
+    assert history_after.status_code == 200
+    assert history_after.json() == []
+
+
+@pytest.fixture
+def second_course_same_instructor(db_connection, question_in_bank):
+    """A second course + active bank owned by the SAME instructor as
+    question_in_bank's owner -- used to prove bank-scoped label routes
+    resolve the requesting bank's own course context even when one
+    instructor can access both courses, regardless of which bank_id is
+    numerically lower."""
+    owner_id, _course_id, _bank_id, _question_id = question_in_bank
+    suffix = uuid.uuid4().hex[:8]
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course (created_by_user_id, course_name, course_code) VALUES (%s, %s, %s) RETURNING course_id",
+            (owner_id, "Second Course Same Owner", f"SCO{suffix[:5].upper()}"),
+        )
+        course_id_2 = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name, status) "
+            "VALUES (%s, %s, %s, 'active') RETURNING bank_id",
+            (course_id_2, owner_id, "Second Bank Same Owner"),
+        )
+        bank_id_2 = cursor.fetchone()[0]
+    db_connection.commit()
+
+    yield course_id_2, bank_id_2
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM question_label WHERE course_id = %s", (course_id_2,))
+            cursor.execute("DELETE FROM question_bank WHERE bank_id = %s", (bank_id_2,))
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (course_id_2,))
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+
+def test_same_instructor_bank_scoped_routes_use_the_requesting_banks_course(
+    api_client, question_in_bank, second_course_same_instructor, db_connection
+):
+    """One instructor who owns both Course A and Course B must get Course
+    A's label context when going through bank_a and Course B's when going
+    through bank_b -- regardless of which bank_id happens to be numerically
+    lower. The prior bank-agnostic lookup always picked the lowest bank_id
+    linked to the question, for any caller -- this covers the case that
+    slipped through the two-different-instructors regression test above:
+    one instructor with access to both courses."""
+    owner, course_a, bank_a, question_id = question_in_bank
+    course_b, bank_b = second_course_same_instructor
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
+            (bank_b, question_id),
+        )
+    db_connection.commit()
+
+    # Deliberately don't assume bank_a < bank_b -- the bug was keying off
+    # whichever bank_id sorted lowest, so pin down which course that
+    # actually is for this run and assert the *other* one still works.
+    lower_bank, higher_bank = sorted([bank_a, bank_b])
+    lower_course = course_a if lower_bank == bank_a else course_b
+    higher_course = course_b if lower_bank == bank_a else course_a
+
+    label_lower = _create_label(api_client, owner, lower_course, "Lower Course Label")
+    label_higher = _create_label(api_client, owner, higher_course, "Higher Course Label")
+
+    # Assign via the higher bank_id -- must resolve to the higher bank's
+    # own course, not fall back to the lower bank_id.
+    assign_higher = api_client.post(
+        f"/api/v1/banks/{higher_bank}/questions/{question_id}/labels",
+        headers=auth_headers(owner),
+        json={"label_id": label_higher["label_id"]},
+    )
+    assert assign_higher.status_code == 201, assign_higher.text
+    assert [e["label_id"] for e in assign_higher.json()] == [label_higher["label_id"]]
+
+    # A label belonging to the lower course must be rejected when assigning
+    # through the higher bank.
+    reject_lower_via_higher = api_client.post(
+        f"/api/v1/banks/{higher_bank}/questions/{question_id}/labels",
+        headers=auth_headers(owner),
+        json={"label_id": label_lower["label_id"]},
+    )
+    assert reject_lower_via_higher.status_code == 404
+
+    # Listing/history via the lower bank_id must show none of the higher
+    # course's assignment or history.
+    list_via_lower = api_client.get(
+        f"/api/v1/banks/{lower_bank}/questions/{question_id}/labels",
+        headers=auth_headers(owner),
+    )
+    assert list_via_lower.status_code == 200
+    assert list_via_lower.json() == []
+
+    history_via_lower = api_client.get(
+        f"/api/v1/banks/{lower_bank}/questions/{question_id}/labels/history",
+        headers=auth_headers(owner),
+    )
+    assert history_via_lower.status_code == 200
+    assert history_via_lower.json() == []
+
+    # Removing the higher course's label via the lower bank must not touch
+    # it -- a foreign label_id looks unassigned there.
+    remove_via_lower = api_client.delete(
+        f"/api/v1/banks/{lower_bank}/questions/{question_id}/labels/{label_higher['label_id']}",
+        headers=auth_headers(owner),
+    )
+    assert remove_via_lower.status_code == 404
+
+    # The higher course's assignment must have survived untouched.
+    list_via_higher = api_client.get(
+        f"/api/v1/banks/{higher_bank}/questions/{question_id}/labels",
+        headers=auth_headers(owner),
+    )
+    assert [e["label_id"] for e in list_via_higher.json()] == [label_higher["label_id"]]
+
+
 # ---------------------------------------------------------------------------
 # Archived-course label mutation guard.
 # ---------------------------------------------------------------------------
 
 
 def test_archived_course_permits_label_reads(api_client, question_in_bank, db_connection):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     with db_connection.cursor() as cursor:
@@ -1000,7 +1169,7 @@ def test_archived_course_permits_label_reads(api_client, question_in_bank, db_co
 
 
 def test_archived_course_blocks_label_creation(api_client, question_in_bank, db_connection):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
 
     with db_connection.cursor() as cursor:
         cursor.execute("UPDATE course SET status = 'archived' WHERE course_id = %s", (course_id,))
@@ -1016,7 +1185,7 @@ def test_archived_course_blocks_label_creation(api_client, question_in_bank, db_
 
 
 def test_archived_course_blocks_label_update(api_client, question_in_bank, db_connection):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     with db_connection.cursor() as cursor:
@@ -1033,7 +1202,7 @@ def test_archived_course_blocks_label_update(api_client, question_in_bank, db_co
 
 
 def test_archived_course_blocks_label_deletion(api_client, question_in_bank, db_connection):
-    user_id, course_id, _bank_id, _question_id = question_in_bank
+    user_id, course_id, bank_id, _question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     with db_connection.cursor() as cursor:
@@ -1051,7 +1220,7 @@ def test_archived_course_blocks_label_deletion(api_client, question_in_bank, db_
 def test_archived_course_blocks_question_label_assignment(
     api_client, question_in_bank, db_connection
 ):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     with db_connection.cursor() as cursor:
@@ -1059,7 +1228,7 @@ def test_archived_course_blocks_question_label_assignment(
     db_connection.commit()
 
     response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -1070,11 +1239,11 @@ def test_archived_course_blocks_question_label_assignment(
 def test_archived_course_blocks_question_label_removal(
     api_client, question_in_bank, db_connection
 ):
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     assign_response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -1085,7 +1254,7 @@ def test_archived_course_blocks_question_label_removal(
     db_connection.commit()
 
     response = api_client.delete(
-        f"/api/v1/questions/{question_id}/labels/{label['label_id']}",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/{label['label_id']}",
         headers=auth_headers(user_id),
     )
 
@@ -1103,18 +1272,18 @@ def test_duplicate_label_assignment_does_not_double_log_audit(
     """assign_label is idempotent (returns False on a duplicate), so a
     second assign of the same label must not write a second
     'question_label.assign' audit_log entry claiming a mutation happened."""
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     first = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
     assert first.status_code == 201, first.text
 
     second = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -1139,11 +1308,11 @@ def test_delete_label_writes_removed_history_for_active_assignment(
     """Deleting a label that's still assigned to a question must append a
     'removed' question_label_history entry -- otherwise history shows the
     label being added but never shows its assignment ending."""
-    user_id, course_id, _bank_id, question_id = question_in_bank
+    user_id, course_id, bank_id, question_id = question_in_bank
     label = _create_label(api_client, user_id, course_id, "Algebra")
 
     assign_response = api_client.post(
-        f"/api/v1/questions/{question_id}/labels",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
         headers=auth_headers(user_id),
         json={"label_id": label["label_id"]},
     )
@@ -1156,7 +1325,7 @@ def test_delete_label_writes_removed_history_for_active_assignment(
     assert delete_response.status_code == 204
 
     history_response = api_client.get(
-        f"/api/v1/questions/{question_id}/labels/history",
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/history",
         headers=auth_headers(user_id),
     )
     assert history_response.status_code == 200

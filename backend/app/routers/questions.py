@@ -1066,4 +1066,3 @@ async def get_question_tag_history(
     )
 
     return [dict(row) for row in rows]
-
