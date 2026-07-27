@@ -506,7 +506,7 @@ export default function QuestionBanks() {
             ) : (
               <>
                 <div className={styles.cardTitleRow}>
-                  <div className={styles.cardTitle}>{bank.bank_name}</div>
+                  <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
                   <IconButton
                     icon="edit"
                     label="Edit this question bank"
