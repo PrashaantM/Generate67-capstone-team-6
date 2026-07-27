@@ -1,6 +1,10 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
+from app.schemas.questions import QuestionImportRowError
+
+BankPermission = Literal["view", "edit"]
 
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
@@ -35,9 +39,34 @@ class QuestionBankResponse(BaseModel):
     learning_outcomes: list[str] | None = None
     question_count: int = 0
     is_assigned: bool | None = None
+    # UR2.27: how many instructors this bank has been shared with. Only
+    # meaningful for the bank's own owner; 0 for everyone else.
+    share_count: int = 0
+    # Populated on list/detail responses so the frontend can gate controls
+    # from a single backend source of truth (see get_bank_access_summary).
+    can_edit: bool | None = None
+    can_copy: bool | None = None
+    can_manage_shares: bool | None = None
+    can_delete_bank: bool | None = None
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
+    can_edit: bool
+    can_copy: bool
+    can_manage_shares: bool
+    can_delete_bank: bool
+
+class QuestionBankDuplicateRequest(BaseModel):
+    target_course_id: int = Field(..., gt=0)
+    target_offering_id: int | None = Field(default=None, gt=0)
+    new_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("new_name")
+    @classmethod
+    def clean_new_name(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip() if value is not None else value
 
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int
@@ -109,6 +138,31 @@ class QuestionBankImportSkipped(BaseModel):
     message: str
 
 
+class QuestionBankShareResponse(BaseModel):
+    user_id: int
+    email: str
+    first_name: str
+    last_name: str
+    permission: BankPermission
+    can_manage_shares: bool
+
+class QuestionBankShareAdd(BaseModel):
+    email: EmailStr
+    permission: BankPermission
+    # Only the bank creator may set this to True (see add_bank_share);
+    # a non-creator share manager's request silently keeps it False.
+    can_manage_shares: bool = False
+
+class QuestionBankShareUpdate(BaseModel):
+    permission: BankPermission
+    # None means "leave can_manage_shares unchanged"; only the bank creator
+    # may pass a non-None value (see update_bank_share).
+    can_manage_shares: bool | None = None
+
+class SharedQuestionBankResponse(QuestionBankResponse):
+    permission: BankPermission
+
+
 class QuestionBankImportResponse(BaseModel):
     bank_id: int
     course_id: int
@@ -116,3 +170,12 @@ class QuestionBankImportResponse(BaseModel):
     bank_name: str
     question_count: int
     skipped: list[QuestionBankImportSkipped] = []
+    # Non-blocking, per-question notices for questions that WERE imported
+    # (e.g. Respondus defaulting an unmarked correct answer to choice A).
+    # Same shape as `skipped` -- question_number is the block's 1-based
+    # position among every question located in the file.
+    warnings: list[QuestionBankImportSkipped] = []
+    # File-level notices not tied to any one question (e.g. a blank line
+    # inside a Respondus "Answers:" list). `row` refers to a line number
+    # for line-numbered formats, or is otherwise best-effort.
+    file_warnings: list[QuestionImportRowError] = []

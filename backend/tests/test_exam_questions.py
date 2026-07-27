@@ -123,6 +123,7 @@ def test_instructor_can_list_available_questions_for_owned_exam():
             "status": "active",
             "option_count": 4,
             "usage_count": 2,
+            "labels": [],
         }
     ]
 
@@ -316,6 +317,10 @@ class FakeExamQuestionMutationDB:
         self.fetch_args = []
         self.fetchrow_queries = []
         self.fetchrow_args = []
+
+    async def execute(self, query, *args):
+        # audit_log writes use execute; mutation fakes only need a no-op.
+        return "INSERT 0 1"
 
     def _attached_response_row(self, row):
         question_id = row["question_id"]
@@ -625,8 +630,15 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "bank_id": 3,
             "bank_name": "COSC 121 Midterm Bank",
             "answer_options": [],
+            "labels": [],
         }
     ]
+    attached_query = next(
+        query
+        for query in db.fetch_queries
+        if "SELECT DISTINCT ON (eq.exam_question_id)" in query
+    )
+    assert "WHERE qbq.question_id = q.question_id" in attached_query
 
 
 def test_empty_exam_returns_empty_attached_question_list():
@@ -1598,6 +1610,10 @@ class FakeExamQuestionPoolDB:
         self.fetchrow_args = []
         self.fetch_queries = []
         self.fetch_args = []
+
+    async def execute(self, query, *args):
+        # audit_log writes use execute; pool fakes only need a no-op.
+        return "INSERT 0 1"
 
     async def fetchrow(self, query, *args):
         self.fetchrow_queries.append(query)

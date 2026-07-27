@@ -15,6 +15,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.question_labels import QuestionLabelBadge
+
 
 QuestionStatus = Literal["draft", "active", "archived"]
 TagAction = Literal["added", "removed"]
@@ -38,6 +40,11 @@ class QuestionCreate(BaseModel):
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
+
+    # Reusable question_label rows to attach on creation, alongside the
+    # legacy free-text topic above. Both are accepted and written
+    # independently until the frontend cuts over to labels.
+    label_ids: list[int] = Field(default_factory=list)
 
     # Minimum 2 options for an MCQ. Max 26 keeps default labels within A-Z.
     answer_options: list[AnswerOptionCreate] = Field(..., min_length=2, max_length=26)
@@ -102,6 +109,10 @@ class QuestionUpdate(BaseModel):
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus | None = None
+
+    # When supplied, replaces the question's full set of assigned labels,
+    # independently of the legacy topic field above.
+    label_ids: Optional[list[int]] = None
     answer_options: Optional[list[AnswerOptionCreate]] = Field(
         default=None,
         min_length=2,
@@ -192,6 +203,7 @@ class QuestionResponse(BaseModel):
     status: QuestionStatus
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
+    labels: list[QuestionLabelBadge] = []
 
 
 class QuestionImportRowError(BaseModel):

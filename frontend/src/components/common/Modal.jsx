@@ -4,13 +4,19 @@ import styles from './Modal.module.css'
 export default function Modal ({ open, onClose, title, titleActions, children, footer, wide = false }) {
   const titleId = useId()
   const dialogRef = useRef(null)
+  // Keep the latest onClose in a ref so the effect below can stay keyed on
+  // `open` alone -- re-running it (and re-stealing focus into the dialog)
+  // every time a consumer passes a fresh onClose identity would yank focus
+  // out from under whatever the user is typing inside the modal.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!open) return
 
     function handleKeyDown (event) {
       if (event.key === 'Escape') {
-        onClose?.()
+        onCloseRef.current?.()
       }
     }
 
@@ -18,7 +24,7 @@ export default function Modal ({ open, onClose, title, titleActions, children, f
     dialogRef.current?.focus()
 
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

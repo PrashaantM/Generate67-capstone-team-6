@@ -14,6 +14,7 @@ from app.auth_utils import require_instructor
 from app.database import get_db
 from app.routers.roster import _require_offering_owner
 from app.schemas.offering_banks import OfferingBankAssign, OfferingBankResponse
+from app.services.audit_log import write_audit_log
 
 router = APIRouter(prefix="/offerings", tags=["offering-banks"])
 
@@ -158,6 +159,15 @@ async def assign_offering_bank(
     )
 
     row = await db.fetchrow(_OFFERING_BANK_BY_ID_SELECT, offering_id, payload.bank_id)
+    await write_audit_log(
+        db,
+        action="offering_bank.assign",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=payload.bank_id,
+        details=f"offering_id={offering_id}",
+    )
     return dict(row)
 
 
@@ -172,6 +182,7 @@ async def remove_offering_bank(
     current_user: dict = Depends(require_instructor),
 ):
     await _require_offering_owner(db, offering_id, current_user, require_active=True)
+    user_id = int(current_user["sub"])
 
     deleted = await db.fetchrow(
         """
@@ -187,3 +198,13 @@ async def remove_offering_bank(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question bank is not assigned to this offering",
         )
+
+    await write_audit_log(
+        db,
+        action="offering_bank.remove",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=bank_id,
+        details=f"offering_id={offering_id}",
+    )

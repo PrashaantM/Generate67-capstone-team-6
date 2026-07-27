@@ -1,6 +1,6 @@
 import React from "react"
 import { useState, createContext, useContext, useEffect, useMemo } from 'react'
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
 
@@ -35,6 +35,7 @@ const ADMIN_LINKS = [
   { label: 'Dashboard', to: '/dashboard', icon: 'M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z' },
   { label: 'Instructor Accounts', to: '/admin/instructors', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
   { label: 'Admin Accounts', to: '/admin/admins', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', godAdminOnly: true },
+  { label: 'Audit Logs', to: '/admin/audit-logs', icon: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h4' },
   { label: 'Permissions', to: '/admin/permissions', icon: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' },
 ]
 
@@ -47,6 +48,7 @@ const PAGE_TITLES = {
   '/results/upload': 'Results Upload',
   '/admin/instructors': 'Instructor Accounts',
   '/admin/admins': 'Admin Accounts',
+  '/admin/audit-logs': 'Audit Logs',
   '/admin/permissions': 'Permissions',
 }
 
@@ -67,6 +69,23 @@ function getDefaultTitle(pathname) {
 }
 
 const TOP_LEVEL_PATHS = new Set([...INSTRUCTOR_LINKS, ...ADMIN_LINKS].map((l) => l.to))
+
+// Course-scoped bank pages (/courses/:id/banks) and bank detail pages
+// (/banks/:id) belong to Question Banks even though their URL doesn't start
+// with /question-banks, so the top nav item needs its own active check
+// instead of NavLink's default prefix match.
+function isNavItemActive(pathname, to) {
+  const isCourseBanksPage = pathname.startsWith('/courses/') && pathname.endsWith('/banks')
+
+  if (to === '/question-banks') {
+    return pathname === to || isCourseBanksPage || pathname.startsWith('/banks/')
+  }
+  if (to === '/courses') {
+    // /courses/:id/banks belongs to Question Banks, not Courses.
+    return (pathname === to || pathname.startsWith(`${to}/`)) && !isCourseBanksPage
+  }
+  return pathname === to || pathname.startsWith(`${to}/`)
+}
 
 // Generic back/breadcrumb trail for any nested route whose own page hasn't
 // opted into useSetPageMeta yet (e.g. real course/exam titles). Pages can
@@ -213,18 +232,20 @@ export default function Layout() {
         </div>
 
         <nav aria-label="Primary" className={styles.topNav}>
-          {navLinks.map(({ label, to, icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `${styles.navItem}${isActive ? ' ' + styles.active : ''}`
-              }
-            >
-              <NavIcon path={icon} />
-              {label}
-            </NavLink>
-          ))}
+          {navLinks.map(({ label, to, icon }) => {
+            const active = isNavItemActive(location.pathname, to)
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-current={active ? 'page' : undefined}
+                className={`${styles.navItem}${active ? ' ' + styles.active : ''}`}
+              >
+                <NavIcon path={icon} />
+                {label}
+              </Link>
+            )
+          })}
         </nav>
 
         <div className={styles.topbarRight}>

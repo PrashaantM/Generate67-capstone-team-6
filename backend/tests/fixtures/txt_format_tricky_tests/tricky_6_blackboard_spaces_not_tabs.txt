@@ -1,0 +1,2 @@
+MC   Which city is the capital of France?   Paris   correct   London   incorrect
+TF   The earth is flat.   false

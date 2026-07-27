@@ -290,3 +290,106 @@ it('downloadExport calls the docx endpoint with blob responseType', () => {
     spy.mockRestore()
   })
 })
+
+it('downloadQuestionBankExport uses the server-provided filename from Content-Disposition', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['1. Q?\nA. x\n*B. y'], { type: 'text/plain' }),
+    headers: { 'content-disposition': 'attachment; filename="Demo QB_10_questions_RESPONDUS.rtf"' },
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadQuestionBankExport }) => {
+    await downloadQuestionBankExport(471, { format: 'respondus', status: 'all', extension: 'rtf' })
+    expect(spy).toHaveBeenCalledWith(
+      '/banks/471/export',
+      { params: { format: 'respondus', status: 'all', extension: 'rtf' }, responseType: 'blob' }
+    )
+    expect(a.download).toBe('Demo QB_10_questions_RESPONDUS.rtf')
+    expect(a.click).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+})
+
+it('downloadQuestionBankExport falls back to a generated filename when the header is missing', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['1. Q?\nA. x\n*B. y'], { type: 'text/plain' }),
+    headers: {},
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadQuestionBankExport }) => {
+    await downloadQuestionBankExport(471, { format: 'respondus', status: 'all', extension: 'rtf' })
+    expect(a.download).toBe('question_bank_471_respondus.rtf')
+    spy.mockRestore()
+  })
+})
+
+it('downloadQuestionBankExportBulk calls the bulk export endpoint with comma-separated bank IDs', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['PK'], { type: 'application/zip' }),
+    headers: { 'content-disposition': 'attachment; filename="Demo101_18_questions_AIKEN.zip"' },
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadQuestionBankExportBulk }) => {
+    await downloadQuestionBankExportBulk(9, [5, 6, 7], { format: 'aiken', status: 'active', extension: 'txt' })
+    expect(spy).toHaveBeenCalledWith(
+      '/banks/exports/bulk',
+      {
+        params: { course_id: 9, bank_ids: '5,6,7', format: 'aiken', status: 'active', extension: 'txt' },
+        responseType: 'blob',
+      }
+    )
+    expect(a.download).toBe('Demo101_18_questions_AIKEN.zip')
+    expect(a.click).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+})
+
+it('downloadQuestionBankExportBulk omits course_id when none is given (all-courses export)', () => {
+  const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({
+    data: new Blob(['PK'], { type: 'application/zip' }),
+    headers: { 'content-disposition': 'attachment; filename="All_Courses_18_questions_AIKEN.zip"' },
+  })
+
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:mock'),
+    revokeObjectURL: vi.fn(),
+  })
+
+  const a = { href: '', download: '', click: vi.fn() }
+  vi.spyOn(document, 'createElement').mockReturnValueOnce(a)
+
+  return import('../api/client').then(async ({ downloadQuestionBankExportBulk }) => {
+    await downloadQuestionBankExportBulk(undefined, [5, 6, 7], { format: 'aiken', status: 'active', extension: 'txt' })
+    expect(spy).toHaveBeenCalledWith(
+      '/banks/exports/bulk',
+      {
+        params: { bank_ids: '5,6,7', format: 'aiken', status: 'active', extension: 'txt' },
+        responseType: 'blob',
+      }
+    )
+    spy.mockRestore()
+  })
+})

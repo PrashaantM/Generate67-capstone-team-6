@@ -164,6 +164,18 @@ it('creates a course from the modal', async () => {
   expect(fetchCourses).toHaveBeenCalledTimes(2)
 })
 
+it('opens the Create Course modal automatically when arriving with openCreate navigation state', async () => {
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/courses', state: { openCreate: true } }]}>
+      <Courses />
+    </MemoryRouter>
+  )
+
+  await screen.findByText('COSC499')
+
+  expect(screen.getByRole('heading', { name: 'Create Course' })).toBeInTheDocument()
+})
+
 it('shows backend validation message when course creation fails', async () => {
   const user = userEvent.setup()
   createCourse.mockRejectedValue({

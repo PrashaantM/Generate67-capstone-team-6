@@ -415,16 +415,20 @@ class TestVariantAnswerKey:
         answer_key_rows = [
             {
                 "variant_question_id": 100,
+                "exam_question_id": 55,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "answer_option_id": 701,
                 "option_label": "A",
                 "option_text": "1",
                 "is_correct": False,
             },
             {
                 "variant_question_id": 100,
+                "exam_question_id": 55,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "answer_option_id": 702,
                 "option_label": "B",
                 "option_text": "2",
                 "is_correct": True,
@@ -447,6 +451,8 @@ class TestVariantAnswerKey:
         assert body["issue_count"] == 0
         assert body["questions"][0]["correct_labels"] == ["B"]
         assert body["questions"][0]["correct_options"][0]["option_text"] == "2"
+        assert body["questions"][0]["exam_question_id"] == 55
+        assert body["questions"][0]["answer_options"][1]["answer_option_id"] == 702
 
     def test_reports_missing_correct_answer_mapping(self, client):
         mock_db = _mock_transaction(AsyncMock())

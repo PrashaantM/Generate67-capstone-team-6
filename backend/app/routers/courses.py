@@ -184,6 +184,16 @@ async def create_course(
         payload.course_description,
     )
 
+    await write_audit_log(
+        db,
+        action="course.create",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course",
+        target_id=row["course_id"],
+        target_label=row["course_code"],
+    )
+
     return dict(row)
 
 
@@ -285,6 +295,16 @@ async def update_course(
         *updates.values(),
     )
 
+    await write_audit_log(
+        db,
+        action="course.update",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course",
+        target_id=row["course_id"],
+        target_label=row["course_code"],
+    )
+
     return dict(row)
 
 
@@ -381,6 +401,16 @@ async def unarchive_course(
         WHERE course_id = $1
         """,
         course_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="course.unarchive",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course",
+        target_id=row["course_id"],
+        target_label=row["course_code"],
     )
 
     return dict(row)
@@ -567,6 +597,16 @@ async def create_course_offering(
         payload.year,
     )
 
+    await write_audit_log(
+        db,
+        action="course_offering.create",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course_offering",
+        target_id=row["offering_id"],
+        target_label=f"{row['term']} {row['year']} {row['section']}",
+    )
+
     return dict(row)
 
 
@@ -682,6 +722,16 @@ async def update_course_offering(
         *updates.values(),
     )
 
+    await write_audit_log(
+        db,
+        action="course_offering.update",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course_offering",
+        target_id=row["offering_id"],
+        target_label=f"{row['term']} {row['year']} {row['section']}",
+    )
+
     return dict(row)
 
 
@@ -774,6 +824,16 @@ async def unarchive_course_offering(
             status
         """,
         offering_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="course_offering.unarchive",
+        success=True,
+        actor_user_id=user_id,
+        target_type="course_offering",
+        target_id=row["offering_id"],
+        target_label=f"{row['term']} {row['year']} {row['section']}",
     )
 
     return dict(row)

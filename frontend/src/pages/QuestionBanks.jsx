@@ -5,15 +5,20 @@ import {
   updateBankStatus,
   deleteQuestionBank,
   updateQuestionBank,
+  duplicateQuestionBank,
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
 } from '../api/question_bank'
-import { fetchCourse, fetchCourseOfferings } from '../api/courses'
+import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
+import { useAuth } from '../context/AuthContext'
 import StatusBadge from '../components/common/StatusBadge'
+import Modal from '../components/common/Modal'
+import IconButton from '../components/common/IconButton'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
@@ -26,6 +31,7 @@ function getErrorMessage(error, fallback) {
 export default function QuestionBanks() {
   const { courseId } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth() || {}
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offeringId')
   const [banks, setBanks] = useState([])
@@ -50,6 +56,15 @@ export default function QuestionBanks() {
   const [assigningBankId, setAssigningBankId] = useState(null)
   const [assignError, setAssignError] = useState('')
   const [listOpen, setListOpen] = useState(true)
+  const [copyBank, setCopyBank] = useState(null)
+  const [copyCourses, setCopyCourses] = useState([])
+  const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
+  const [copyOfferings, setCopyOfferings] = useState([])
+  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
+  const [copyName, setCopyName] = useState('')
+  const [copying, setCopying] = useState(false)
+  const [shareBank, setShareBank] = useState(null)
+  const [copyError, setCopyError] = useState('')
 
   const orderKey = `course-${courseId}`
 
@@ -145,6 +160,67 @@ export default function QuestionBanks() {
         setAssignError(getErrorMessage(err, 'Failed to update offering assignment.'))
       )
       .finally(() => setAssigningBankId(null))
+  }
+
+  function openCopyModal(bank) {
+    setCopyBank(bank)
+    setCopyError('')
+    setCopyName('')
+    setCopyTargetCourseId('')
+    setCopyTargetOfferingId('')
+    setCopyOfferings([])
+    fetchCourses()
+      .then((res) => {
+        const eligibleOtherCourses = res.data.filter(
+          (course) =>
+            course.status !== 'archived' && String(course.course_id) !== String(courseId)
+        )
+        setCopyCourses(eligibleOtherCourses)
+      })
+      .catch(() => setCopyCourses([]))
+  }
+
+  function closeCopyModal() {
+    if (copying) return
+    setCopyBank(null)
+  }
+
+  function handleCopyTargetCourseChange(targetCourseId) {
+    setCopyTargetCourseId(targetCourseId)
+    setCopyTargetOfferingId('')
+
+    if (!targetCourseId) {
+      setCopyOfferings([])
+      return
+    }
+
+    fetchCourseOfferings(targetCourseId)
+      .then((res) => {
+        setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived'))
+      })
+      .catch(() => setCopyOfferings([]))
+  }
+
+  async function handleCopySubmit(event) {
+    event.preventDefault()
+    if (!copyBank || !copyTargetCourseId || copying) return
+
+    setCopying(true)
+    setCopyError('')
+
+    try {
+      const response = await duplicateQuestionBank(copyBank.bank_id, {
+        targetCourseId: Number(copyTargetCourseId),
+        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
+        newName: copyName,
+      })
+      setCopyBank(null)
+      navigate(`/banks/${response.data.bank_id}`)
+    } catch (requestError) {
+      setCopyError(getErrorMessage(requestError, 'Failed to copy question bank.'))
+    } finally {
+      setCopying(false)
+    }
   }
 
   function handleBankCreated(bank) {
@@ -429,17 +505,58 @@ export default function QuestionBanks() {
               </form>
             ) : (
               <>
-                <div className={styles.cardTitle}>{bank.bank_name}</div>
+                <div className={styles.cardTitleRow}>
+                  <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+                  {bank.can_edit && (
+                    <IconButton
+                      icon="edit"
+                      label="Edit this question bank"
+                      onClick={e => handleEdit(e, bank)}
+                      disabled={busyBankId === bank.bank_id}
+                    />
+                  )}
+                  {bank.can_manage_shares && (
+                    <IconButton
+                      icon="share"
+                      label="Share this question bank"
+                      onClick={e => { e.stopPropagation(); setShareBank(bank) }}
+                      disabled={busyBankId === bank.bank_id}
+                    />
+                  )}
+                </div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-                {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-                {bank.topics?.length > 0 && (
-                  <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
-                )}
-                {bank.learning_outcomes?.length > 0 && (
-                  <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
-                )}
-                <div className={styles.cardMeta}>
-                  {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                <div className={styles.cardMetaRow}>
+                  <div>
+                    {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                    {bank.topics?.length > 0 && (
+                      <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
+                    )}
+                    {bank.learning_outcomes?.length > 0 && (
+                      <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
+                    )}
+                    <div className={styles.cardMeta}>
+                      {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  {bank.share_count > 0 && (
+                    bank.can_manage_shares ? (
+                      <button
+                        type="button"
+                        className={`${styles.shareBadge} ${styles.shareBadgeButton}`}
+                        title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                        onClick={e => { e.stopPropagation(); setShareBank(bank) }}
+                      >
+                        👥 {bank.share_count}
+                      </button>
+                    ) : (
+                      <span
+                        className={styles.shareBadge}
+                        title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                      >
+                        👥 {bank.share_count}
+                      </span>
+                    )
+                  )}
                 </div>
                 {offeringId && (
                   <div className={styles.assignmentRow} onClick={e => e.stopPropagation()}>
@@ -479,11 +596,23 @@ export default function QuestionBanks() {
                 <div className={styles.cardFooter}>
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleEdit(e, bank)}>Edit</button>
-                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
-                      {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
-                    </button>
-                    <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                    {bank.can_copy && (
+                      <button
+                        className={styles.secondary}
+                        disabled={busyBankId === bank.bank_id}
+                        onClick={e => { e.stopPropagation(); openCopyModal(bank) }}
+                      >
+                        Copy to Another Course
+                      </button>
+                    )}
+                    {bank.can_delete_bank && (
+                      <>
+                        <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
+                          {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
+                        </button>
+                        <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                      </>
+                    )}
                   </div>
                 </div>
               </>
@@ -495,6 +624,103 @@ export default function QuestionBanks() {
       )}
         </div>
       )}
+
+      <Modal open={copyBank != null} onClose={closeCopyModal} title="Copy Question Bank">
+        <form className={styles.modalBody} onSubmit={handleCopySubmit}>
+          <p className={styles.message}>
+            Deep-copies every question, answer option, and tag from{' '}
+            <strong>{copyBank?.bank_name}</strong> into a new bank in the course you choose.
+          </p>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-target-course">
+              Target course
+            </label>
+            <select
+              id="copy-target-course"
+              className={styles.select}
+              value={copyTargetCourseId}
+              onChange={(event) => handleCopyTargetCourseChange(event.target.value)}
+              required
+            >
+              <option value="">Select a course...</option>
+              {copyCourses.map((course) => (
+                <option key={course.course_id} value={course.course_id}>
+                  {course.course_code} — {course.course_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-target-offering">
+              Course offering (optional)
+            </label>
+            <select
+              id="copy-target-offering"
+              className={styles.select}
+              value={copyTargetOfferingId}
+              onChange={(event) => setCopyTargetOfferingId(event.target.value)}
+              disabled={!copyTargetCourseId || copyOfferings.length === 0}
+            >
+              <option value="">No offering</option>
+              {copyOfferings.map((offering) => (
+                <option key={offering.offering_id} value={offering.offering_id}>
+                  {offering.term} {offering.year} · Section {offering.section}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-bank-name">
+              New bank name (optional — defaults to "Copy of {copyBank?.bank_name}")
+            </label>
+            <input
+              id="copy-bank-name"
+              className={styles.input}
+              type="text"
+              value={copyName}
+              onChange={(event) => setCopyName(event.target.value)}
+              placeholder={`Copy of ${copyBank?.bank_name ?? ''}`}
+            />
+          </div>
+
+          {copyCourses.length === 0 && (
+            <p className={styles.message}>
+              You don't own any other active courses to copy this bank into.
+            </p>
+          )}
+
+          {copyError && (
+            <p className={styles.error} role="alert">
+              {copyError}
+            </p>
+          )}
+
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.primary}
+              disabled={copying || !copyTargetCourseId}
+            >
+              {copying ? 'Copying...' : 'Copy'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <QuestionBankShareModal
+        open={shareBank != null}
+        bankId={shareBank?.bank_id}
+        bankName={shareBank?.bank_name}
+        isCreator={user?.user_id != null && Number(shareBank?.created_by_user_id) === Number(user.user_id)}
+        currentUserId={user?.user_id}
+        onClose={() => { setShareBank(null); loadBanks() }}
+      />
 
       {confirmDelete && (
         <div className={styles.overlay}>

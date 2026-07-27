@@ -177,6 +177,24 @@
   gap: 0.5rem;
 }
 
+.exportAllButton {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.exportAllButton:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
 .panelLoading {
   color: var(--text-3);
   font-size: 0.9rem;
@@ -695,5 +713,20 @@
 
   .analysisAvailabilityTag {
     padding-inline: 0.45rem;
+  }
+}
+.rowActionGroup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .rowActionGroup {
+    align-items: stretch;
+    flex-direction: column;
   }
 }

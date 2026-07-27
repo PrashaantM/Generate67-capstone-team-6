@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
   archiveQuestion,
@@ -8,8 +8,9 @@ import {
   importQuestionsCsv,
   updateQuestion,
 } from '../api/client'
-import { fetchQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings } from '../api/courses'
+import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionTags from '../components/questions/QuestionTags'
 import { useSetPageMeta } from '../components/Layout'
@@ -17,6 +18,8 @@ import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
@@ -70,9 +73,15 @@ function toFormValues (question) {
 
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth() || {}
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
   const highlightQuestionId = searchParams.get('question')
+  // The global Question Banks overview links here with ?courseId=, while the
+  // course-scoped bank list doesn't -- use that to send the "Question Banks"
+  // breadcrumb back to wherever the user actually came from.
+  const cameFromOverview = searchParams.has('courseId')
   const [bank, setBank] = useState(null)
   const [offering, setOffering] = useState(null)
   const [questions, setQuestions] = useState([])
@@ -87,17 +96,58 @@ export default function QuestionBankDetailPage () {
   const [csvPreview, setCsvPreview] = useState(null)
   const [importing, setImporting] = useState(false)
   const [importErrors, setImportErrors] = useState([])
+  const [statusFilter, setStatusFilter] = useState('active')
+  const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [shareModalOpen, setShareModalOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [copyCourses, setCopyCourses] = useState([])
+  const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
+  const [copyOfferings, setCopyOfferings] = useState([])
+  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
+  const [copyName, setCopyName] = useState('')
+  const [copying, setCopying] = useState(false)
+  const [copyError, setCopyError] = useState('')
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
+  const bankArchived = bank?.status === 'archived'
+  // UR2.27: a bank reached via a share (not the caller's own course) still
+  // has can_edit/can_copy/can_manage_shares reflecting the share's
+  // permission level, so these gate the edit/copy/share UI instead of
+  // strict ownership.
+  const canEditBank = Boolean(bank?.can_edit)
+  const canCopyBank = Boolean(bank?.can_copy)
+  const canManageShares = Boolean(bank?.can_manage_shares)
 
   useSetPageMeta({ hideSidebar: true })
 
   useEffect(() => {
     if (!validBankId) return
-    fetchQuestionBank(bankId)
-      .then((res) => setBank(res.data))
-      .catch(() => setBank(null))
+    let stale = false
+
+    function loadBank () {
+      fetchQuestionBank(bankId)
+        .then((res) => {
+          if (stale) return
+          setBank(res.data)
+        })
+        .catch(() => {
+          if (stale) return
+          setBank(null)
+        })
+    }
+
+    loadBank()
+
+    function handleVisibility () {
+      if (document.visibilityState === 'visible') loadBank()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      stale = true
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [bankId, validBankId])
 
   useEffect(() => {
@@ -105,14 +155,20 @@ export default function QuestionBankDetailPage () {
       setOffering(null)
       return
     }
+    let stale = false
     fetchCourseOfferings(bank.course_id)
       .then((res) => {
+        if (stale) return
         const match = res.data.find(
           (o) => String(o.offering_id) === String(offeringId)
         )
         setOffering(match ?? null)
       })
-      .catch(() => setOffering(null))
+      .catch(() => {
+        if (stale) return
+        setOffering(null)
+      })
+    return () => { stale = true }
   }, [bank, offeringId])
 
   const loadQuestions = useCallback(async () => {
@@ -126,14 +182,14 @@ export default function QuestionBankDetailPage () {
     setError('')
 
     try {
-      const response = await fetchQuestions(bankId)
+      const response = await fetchQuestions(bankId, statusFilter)
       setQuestions(response.data)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
       setLoading(false)
     }
-  }, [bankId, validBankId])
+  }, [bankId, validBankId, statusFilter])
 
   useEffect(() => {
     loadQuestions()
@@ -221,6 +277,81 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+    }
+  }
+
+  async function handleUnarchive (question) {
+    setError('')
+    setSuccess('')
+    setImportErrors([])
+
+    try {
+      await updateQuestion(bankId, question.question_id, { status: 'active' })
+      setSuccess('Question activated successfully.')
+      await loadQuestions()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  function openCopyModal () {
+    setCopyError('')
+    setCopyName('')
+    setCopyTargetCourseId('')
+    setCopyTargetOfferingId('')
+    setCopyOfferings([])
+    setCopyOpen(true)
+    fetchCourses()
+      .then((res) => {
+        const eligibleOtherCourses = res.data.filter(
+          (course) =>
+            course.status !== 'archived' && String(course.course_id) !== String(bank?.course_id)
+        )
+        setCopyCourses(eligibleOtherCourses)
+      })
+      .catch(() => setCopyCourses([]))
+  }
+
+  function closeCopyModal () {
+    if (copying) return
+    setCopyOpen(false)
+  }
+
+  function handleCopyTargetCourseChange (courseId) {
+    setCopyTargetCourseId(courseId)
+    setCopyTargetOfferingId('')
+
+    if (!courseId) {
+      setCopyOfferings([])
+      return
+    }
+
+    fetchCourseOfferings(courseId)
+      .then((res) => {
+        setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived'))
+      })
+      .catch(() => setCopyOfferings([]))
+  }
+
+  async function handleCopySubmit (event) {
+    event.preventDefault()
+    if (!copyTargetCourseId || copying) return
+
+    setCopying(true)
+    setCopyError('')
+
+    try {
+      const response = await duplicateQuestionBank(bankId, {
+        targetCourseId: Number(copyTargetCourseId),
+        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
+        newName: copyName,
+      })
+      setCopyOpen(false)
+      navigate(`/banks/${response.data.bank_id}`)
+    } catch (requestError) {
+      setCopyError(getErrorMessage(requestError))
+    } finally {
+      setCopying(false)
     }
   }
 
@@ -329,29 +460,37 @@ export default function QuestionBankDetailPage () {
       <div className={styles.header}>
         <div>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            <NavLink to="/courses" className={styles.breadcrumbLink}>
-              Courses
-            </NavLink>
-            {bank && offering && (
+            {cameFromOverview ? (
+              <NavLink to="/question-banks" className={styles.breadcrumbLink}>
+                Question Banks
+              </NavLink>
+            ) : (
               <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
-                  className={styles.breadcrumbLink}
-                >
-                  {offering.term} {offering.year} · Section {offering.section}
+                <NavLink to="/courses" className={styles.breadcrumbLink}>
+                  Courses
                 </NavLink>
-              </>
-            )}
-            {bank && (
-              <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
-                  className={styles.breadcrumbLink}
-                >
-                  Question Banks
-                </NavLink>
+                {bank && offering && (
+                  <>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      {offering.term} {offering.year} · Section {offering.section}
+                    </NavLink>
+                  </>
+                )}
+                {bank && (
+                  <>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      Question Banks
+                    </NavLink>
+                  </>
+                )}
               </>
             )}
             <span className={styles.breadcrumbSeparator}>{'>'}</span>
@@ -362,28 +501,228 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={openImportPanel}
-              disabled={!validBankId || saving}
-            >
-              Import CSV File
-            </button>
-            <span className={styles.importHint}>
-              Supports CSV
+            {(!validBankId || canEditBank) && (
+              <>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : 'Import questions in bulk from a CSV file'
+                  }
+                >
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={openImportPanel}
+                    disabled={!validBankId || saving || bankArchived}
+                  >
+                    Import CSV File
+                  </button>
+                </span>
+                <span className={styles.importHint}>
+                  Supports CSV
+                </span>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : 'Add a single question to this bank'
+                  }
+                >
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    onClick={openCreateForm}
+                    disabled={!validBankId || saving || bankArchived}
+                  >
+                    New Question
+                  </button>
+                </span>
+              </>
+            )}
+            <span className={styles.tooltipWrap} data-tooltip="Export this question bank">
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => setExportModalOpen(true)}
+                disabled={!validBankId}
+              >
+                Export
+              </button>
             </span>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={openCreateForm}
-              disabled={!validBankId || saving}
-            >
-              New Question
-            </button>
+            {canCopyBank && (
+              <span className={styles.tooltipWrap} data-tooltip="Deep-copy this bank into another course">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={openCopyModal}
+                  disabled={!validBankId}
+                >
+                  Copy to Another Course
+                </button>
+              </span>
+            )}
+            {canManageShares && (
+              <span className={styles.tooltipWrap} data-tooltip="Share this question bank with another instructor">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => setShareModalOpen(true)}
+                  disabled={!validBankId}
+                >
+                  Share
+                </button>
+              </span>
+            )}
           </div>
         )}
       </div>
+
+      {!canEditBank && bank && (
+        <p className={styles.readOnlyBanner} role="status">
+          You have view-only access to this question bank. You can read questions but cannot add, edit, archive, or tag them.
+        </p>
+      )}
+
+      <QuestionBankExportModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        bankIds={[bankId]}
+      />
+
+      <QuestionBankShareModal
+        open={shareModalOpen}
+        bankId={bankId}
+        bankName={bank?.bank_name}
+        isCreator={user?.user_id != null && Number(bank?.created_by_user_id) === Number(user.user_id)}
+        onClose={() => {
+          setShareModalOpen(false)
+          if (validBankId) {
+            fetchQuestionBank(bankId).then((res) => setBank(res.data)).catch(() => {})
+          }
+        }}
+      />
+
+      <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
+        <form className={styles.modalBody} onSubmit={handleCopySubmit}>
+          <p className={styles.importHint}>
+            Deep-copies every question, answer option, and tag from{' '}
+            <strong>{bankName}</strong> into a new bank in the course you choose.
+          </p>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-target-course">
+              Target course
+            </label>
+            <select
+              id="copy-target-course"
+              className={styles.select}
+              value={copyTargetCourseId}
+              onChange={(event) => handleCopyTargetCourseChange(event.target.value)}
+              required
+            >
+              <option value="">Select a course...</option>
+              {copyCourses.map((course) => (
+                <option key={course.course_id} value={course.course_id}>
+                  {course.course_code} — {course.course_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-target-offering">
+              Course offering (optional)
+            </label>
+            <select
+              id="copy-target-offering"
+              className={styles.select}
+              value={copyTargetOfferingId}
+              onChange={(event) => setCopyTargetOfferingId(event.target.value)}
+              disabled={!copyTargetCourseId || copyOfferings.length === 0}
+            >
+              <option value="">No offering</option>
+              {copyOfferings.map((offering) => (
+                <option key={offering.offering_id} value={offering.offering_id}>
+                  {offering.term} {offering.year} · Section {offering.section}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="copy-bank-name">
+              New bank name (optional — defaults to "Copy of {bankName}")
+            </label>
+            <input
+              id="copy-bank-name"
+              className={styles.input}
+              type="text"
+              value={copyName}
+              onChange={(event) => setCopyName(event.target.value)}
+              placeholder={`Copy of ${bankName}`}
+            />
+          </div>
+
+          {copyCourses.length === 0 && (
+            <p className={styles.message}>
+              You don't own any other active courses to copy this bank into.
+            </p>
+          )}
+
+          {copyError && (
+            <p className={styles.error} role="alert">
+              {copyError}
+            </p>
+          )}
+
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.primary}
+              disabled={copying || !copyTargetCourseId}
+            >
+              {copying ? 'Copying...' : 'Copy'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {!formOpen && (
+        <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'active'}
+            className={
+              statusFilter === 'active'
+                ? `${styles.statusTab} ${styles.statusTabActive}`
+                : styles.statusTab
+            }
+            onClick={() => setStatusFilter('active')}
+          >
+            Active
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'archived'}
+            className={
+              statusFilter === 'archived'
+                ? `${styles.statusTab} ${styles.statusTabActive}`
+                : styles.statusTab
+            }
+            onClick={() => setStatusFilter('archived')}
+          >
+            Archived
+          </button>
+        </div>
+      )}
 
       {success && (
         <p className={styles.success} role="status">
@@ -476,8 +815,17 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && !error && questions.length === 0 && (
         <div className={styles.empty}>
-          <h2>No questions yet</h2>
-          <p>Create a question or import questions from a CSV file.</p>
+          {statusFilter === 'archived' ? (
+            <>
+              <h2>No archived questions</h2>
+              <p>Questions you archive will show up here.</p>
+            </>
+          ) : (
+            <>
+              <h2>No questions yet</h2>
+              <p>Create a question or import questions from a CSV file.</p>
+            </>
+          )}
         </div>
       )}
 
@@ -495,7 +843,13 @@ export default function QuestionBankDetailPage () {
             >
               <div className={styles.questionHeader}>
                 <div>
-                  <span className={styles.status}>
+                  <span
+                    className={
+                      question.status === 'archived'
+                        ? `${styles.status} ${styles.statusArchived}`
+                        : styles.status
+                    }
+                  >
                     {question.status}
                   </span>
                   {question.difficulty && (
@@ -510,22 +864,52 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openEditForm(question)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    onClick={() => handleArchive(question)}
-                  >
-                    Archive
-                  </button>
-                </div>
+                {!canEditBank ? null : question.status === 'archived' ? (
+                  <div className={styles.actions}>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => handleUnarchive(question)}
+                        disabled={bankArchived}
+                      >
+                        Activate
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <div className={styles.actions}>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={() => openEditForm(question)}
+                        disabled={bankArchived}
+                      >
+                        Edit
+                      </button>
+                    </span>
+                    <span
+                      className={styles.tooltipWrap}
+                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={styles.danger}
+                        onClick={() => handleArchive(question)}
+                        disabled={bankArchived}
+                      >
+                        Archive
+                      </button>
+                    </span>
+                  </div>
+                )}
               </div>
 
               <h2 className={styles.questionText}>
@@ -559,6 +943,7 @@ export default function QuestionBankDetailPage () {
                 bankId={bankId}
                 questionId={question.question_id}
                 tags={question.tags || []}
+                readOnly={!canEditBank}
                 onTagsChange={newTags => {
                   setQuestions(current =>
                     current.map(q =>

@@ -67,6 +67,13 @@ class QuestionBankFakePool:
                 "status": "archived",
             }
 
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
+        return None
+
     async def fetch(self, _query, *args):
         course_id, user_id = args[0], args[1]
         return [
@@ -366,6 +373,17 @@ class QuestionBankFakePoolUpdate:
             "learning_outcomes": None,
         }
 
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
+        return None
+
+    async def execute(self, query, *args):
+        # audit_log writes use execute after successful bank updates.
+        return "INSERT 1"
+
 
 updateapp = FastAPI()
 update_pool = QuestionBankFakePoolUpdate()
@@ -387,6 +405,13 @@ class QuestionBankFakePoolDuplicateName:
             }
         if "LOWER(TRIM(bank_name))" in query:
             return {"bank_id": 99}
+        return None
+
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
         return None
 
 
@@ -520,6 +545,13 @@ class QuestionBankFakePoolStatusUpdate:
             "status": args[0],
         }
 
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
+        return None
+
     async def execute(self, _query, *_args):
         return "INSERT 1"
 
@@ -586,6 +618,13 @@ class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
             }
         return None
 
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
+        return None
+
 invalid_bank_owner_app = FastAPI()
 invalid_bank_owner_pool = QuestionBankFakePoolStatusUpdateInvalidBankOwner()
 invalid_bank_owner_app.dependency_overrides[get_db] = lambda: invalid_bank_owner_pool
@@ -629,6 +668,13 @@ class QuestionBankFakePoolCrossCourse:
             }
         # UPDATE: args = (bank_name, description, status, bank_id, user_id, course_id)
         # DELETE: args = (bank_id, user_id, course_id)
+        return None
+
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
         return None
 
 
@@ -814,6 +860,13 @@ class QuestionBankFakePoolFilter:
                 "status": "active",
             }
 
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
+        return None
+
     async def fetch(self, _query, *args):
         _course_id, _user_id, status, difficulty, topic, learning_outcome, *_rest = args
         return [
@@ -891,6 +944,13 @@ class QuestionBankAlreadyArchivedPool:
                 "status": "archived",
             }
 
+        return None
+
+    async def fetchval(self, query, *args):
+        if "created_by_user_id FROM question_bank" in query:
+            return 1
+        if "user_can_access_course" in query:
+            return True
         return None
 
     async def execute(self, query, *_args):
