@@ -29,6 +29,19 @@ function toneForSimilarity(value) {
   return styles.warning;
 }
 
+function questionIdentifier(question, index) {
+  return (
+    question.exam_question_id ??
+    question.question_id ??
+    question.question_number ??
+    index
+  );
+}
+
+function questionLabel(question, index) {
+  return `Q${question.question_number ?? index + 1}`;
+}
+
 export function ScoreHistogram({ buckets }) {
   const values = buckets ?? [];
   const maximum = Math.max(
@@ -165,6 +178,319 @@ export function VariantPerformanceChart({ variants }) {
       <div className={styles.benchmarkLegend}>
         <span aria-hidden="true" />
         70% reference
+      </div>
+    </div>
+  );
+}
+
+export function DifficultyDiscriminationScatter({
+  questions,
+}) {
+  const values = (questions ?? []).filter((question) => {
+    const difficulty = Number(
+      question.difficulty ?? question.correct_rate
+    );
+    const discrimination = Number(
+      question.discrimination_index
+    );
+
+    return (
+      Number.isFinite(difficulty) &&
+      Number.isFinite(discrimination)
+    );
+  });
+
+  if (values.length === 0) {
+    return (
+      <div
+        className={styles.scatterEmpty}
+        data-testid="difficulty-discrimination-empty"
+      >
+        <strong>No question statistics available</strong>
+        <p>
+          Difficulty and discrimination data will appear after
+          student results have been processed.
+        </p>
+      </div>
+    );
+  }
+
+  const chartWidth = 720;
+  const chartHeight = 380;
+  const margin = {
+    top: 28,
+    right: 36,
+    bottom: 58,
+    left: 66,
+  };
+  const plotWidth =
+    chartWidth - margin.left - margin.right;
+  const plotHeight =
+    chartHeight - margin.top - margin.bottom;
+
+  const xPosition = (difficulty) =>
+    margin.left +
+    Math.min(1, Math.max(0, difficulty)) * plotWidth;
+
+  const yPosition = (discrimination) => {
+    const bounded = Math.min(
+      1,
+      Math.max(-1, discrimination)
+    );
+
+    return (
+      margin.top +
+      ((1 - bounded) / 2) * plotHeight
+    );
+  };
+
+  const xTicks = [0, 0.25, 0.5, 0.75, 1];
+  const yTicks = [-1, -0.5, 0, 0.5, 1];
+
+  const description = values
+    .map((question, index) => {
+      const difficulty = numeric(
+        question.difficulty ?? question.correct_rate
+      );
+      const discrimination = numeric(
+        question.discrimination_index
+      );
+
+      return `${questionLabel(
+        question,
+        index
+      )}: ${percent(
+        difficulty
+      )} difficulty and ${discrimination.toFixed(
+        3
+      )} discrimination`;
+    })
+    .join("; ");
+
+  return (
+    <div
+      className={styles.scatterShell}
+      data-testid="difficulty-discrimination-scatter"
+    >
+      <div className={styles.scatterChart}>
+        <svg
+          className={styles.scatterSvg}
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          role="img"
+          aria-labelledby="difficulty-discrimination-title difficulty-discrimination-description"
+        >
+          <title id="difficulty-discrimination-title">
+            Question difficulty versus discrimination
+          </title>
+
+          <desc id="difficulty-discrimination-description">
+            {description}
+          </desc>
+
+          <g aria-hidden="true">
+            {xTicks.map((tick) => {
+              const x = xPosition(tick);
+
+              return (
+                <g key={`x-${tick}`}>
+                  <line
+                    className={styles.scatterGridLine}
+                    x1={x}
+                    x2={x}
+                    y1={margin.top}
+                    y2={margin.top + plotHeight}
+                  />
+                  <text
+                    className={styles.scatterTick}
+                    x={x}
+                    y={margin.top + plotHeight + 24}
+                    textAnchor="middle"
+                  >
+                    {Math.round(tick * 100)}%
+                  </text>
+                </g>
+              );
+            })}
+
+            {yTicks.map((tick) => {
+              const y = yPosition(tick);
+
+              return (
+                <g key={`y-${tick}`}>
+                  <line
+                    className={styles.scatterGridLine}
+                    x1={margin.left}
+                    x2={margin.left + plotWidth}
+                    y1={y}
+                    y2={y}
+                  />
+                  <text
+                    className={styles.scatterTick}
+                    x={margin.left - 14}
+                    y={y + 4}
+                    textAnchor="end"
+                  >
+                    {tick.toFixed(1)}
+                  </text>
+                </g>
+              );
+            })}
+
+            <line
+              className={styles.scatterAxis}
+              x1={margin.left}
+              x2={margin.left + plotWidth}
+              y1={margin.top + plotHeight}
+              y2={margin.top + plotHeight}
+            />
+
+            <line
+              className={styles.scatterAxis}
+              x1={margin.left}
+              x2={margin.left}
+              y1={margin.top}
+              y2={margin.top + plotHeight}
+            />
+
+            <line
+              className={styles.scatterReferenceLine}
+              x1={margin.left}
+              x2={margin.left + plotWidth}
+              y1={yPosition(0.2)}
+              y2={yPosition(0.2)}
+            />
+
+            <text
+              className={styles.scatterReferenceLabel}
+              x={margin.left + plotWidth - 4}
+              y={yPosition(0.2) - 8}
+              textAnchor="end"
+            >
+              0.20 acceptable discrimination
+            </text>
+
+            <text
+              className={styles.scatterAxisLabel}
+              x={margin.left + plotWidth / 2}
+              y={chartHeight - 10}
+              textAnchor="middle"
+            >
+              Question difficulty (average awarded credit)
+            </text>
+
+            <text
+              className={styles.scatterAxisLabel}
+              x={18}
+              y={margin.top + plotHeight / 2}
+              textAnchor="middle"
+              transform={`rotate(-90 18 ${
+                margin.top + plotHeight / 2
+              })`}
+            >
+              Discrimination index
+            </text>
+          </g>
+
+          {values.map((question, index) => {
+            const difficulty = numeric(
+              question.difficulty ??
+                question.correct_rate
+            );
+            const discrimination = numeric(
+              question.discrimination_index
+            );
+            const label = questionLabel(question, index);
+            const x = xPosition(difficulty);
+            const y = yPosition(discrimination);
+
+            return (
+              <g
+                className={styles.scatterPoint}
+                key={questionIdentifier(question, index)}
+                data-testid={`scatter-point-${label}`}
+                tabIndex="0"
+                role="graphics-symbol"
+                aria-label={`${label}: ${percent(
+                  difficulty
+                )} difficulty, ${discrimination.toFixed(
+                  3
+                )} discrimination index`}
+              >
+                <circle cx={x} cy={y} r="9">
+                  <title>
+                    {`${label}: ${percent(
+                      difficulty
+                    )} difficulty, ${discrimination.toFixed(
+                      3
+                    )} discrimination`}
+                  </title>
+                </circle>
+
+                <text
+                  x={x}
+                  y={y - 15}
+                  textAnchor="middle"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <p className={styles.chartCaption}>
+        Questions higher on the chart distinguish more
+        effectively between stronger and weaker overall exam
+        performance. Points below the reference line may require
+        review.
+      </p>
+
+      <div
+        className={styles.scatterDataWrapper}
+        aria-label="Difficulty and discrimination data"
+      >
+        <table className={styles.scatterDataTable}>
+          <caption>
+            Accessible question difficulty and discrimination
+            values
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Question</th>
+              <th scope="col">Difficulty</th>
+              <th scope="col">Discrimination index</th>
+            </tr>
+          </thead>
+          <tbody>
+            {values.map((question, index) => {
+              const difficulty = numeric(
+                question.difficulty ??
+                  question.correct_rate
+              );
+              const discrimination = numeric(
+                question.discrimination_index
+              );
+
+              return (
+                <tr
+                  key={`data-${questionIdentifier(
+                    question,
+                    index
+                  )}`}
+                >
+                  <th scope="row">
+                    {questionLabel(question, index)}
+                  </th>
+                  <td>{percent(difficulty)}</td>
+                  <td>
+                    {discrimination.toFixed(3)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

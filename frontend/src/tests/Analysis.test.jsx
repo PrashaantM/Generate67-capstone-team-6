@@ -203,7 +203,7 @@ describe('ExamAnalysisPage', () => {
 
     expect(
       screen.getByText(
-        /Import a processed results CSV to generate exam statistics/i
+        /Import a processed results CSV through the exam results workflow/i
       )
     ).toBeInTheDocument()
   })
@@ -265,7 +265,7 @@ describe('ExamAnalysisPage', () => {
     expect(
       screen.getByText('Question-Level Similarity')
     ).toBeInTheDocument()
-    expect(screen.getByText('67%')).toBeInTheDocument()
+    expect(screen.getAllByText('67%').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('90%').length).toBeGreaterThanOrEqual(1)
   })
 

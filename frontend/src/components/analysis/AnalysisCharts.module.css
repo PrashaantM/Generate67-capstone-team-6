@@ -189,6 +189,174 @@
   background: #f59e0b;
 }
 
+/* Difficulty and discrimination scatter plot */
+
+.scatterShell {
+  width: 100%;
+}
+
+.scatterChart {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.scatterSvg {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+  overflow: visible;
+}
+
+.scatterGridLine {
+  stroke: #dbe3ee;
+  stroke-dasharray: 4 5;
+  stroke-width: 1;
+}
+
+.scatterAxis {
+  stroke: #64748b;
+  stroke-width: 1.5;
+}
+
+.scatterReferenceLine {
+  stroke: #f59e0b;
+  stroke-dasharray: 7 5;
+  stroke-width: 1.5;
+}
+
+.scatterReferenceLabel {
+  fill: #b45309;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.scatterTick {
+  fill: #64748b;
+  font-size: 0.7rem;
+}
+
+.scatterAxisLabel {
+  fill: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.scatterPoint {
+  cursor: default;
+  outline: none;
+}
+
+.scatterPoint circle {
+  fill: #4f46e5;
+  stroke: #ffffff;
+  stroke-width: 3;
+  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.25));
+  transition:
+    fill 160ms ease,
+    r 160ms ease,
+    filter 160ms ease;
+}
+
+.scatterPoint text {
+  fill: #312e81;
+  font-size: 0.7rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.scatterPoint:hover circle,
+.scatterPoint:focus circle {
+  r: 12px;
+  fill: #3730a3;
+  filter: drop-shadow(0 5px 8px rgba(79, 70, 229, 0.35));
+}
+
+.scatterPoint:focus circle {
+  stroke: #fbbf24;
+  stroke-width: 4;
+}
+
+.scatterEmpty {
+  display: grid;
+  place-items: center;
+  min-height: 230px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.85rem;
+  padding: 2rem;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.scatterEmpty strong {
+  color: #334155;
+  font-size: 0.95rem;
+}
+
+.scatterEmpty p {
+  max-width: 32rem;
+  margin: 0.45rem 0 0;
+  color: #64748b;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.scatterDataWrapper {
+  margin-top: 1.25rem;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+}
+
+.scatterDataTable {
+  width: 100%;
+  min-width: 30rem;
+  border-collapse: collapse;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.8rem;
+}
+
+.scatterDataTable caption {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.scatterDataTable th,
+.scatterDataTable td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid #edf2f7;
+  text-align: left;
+}
+
+.scatterDataTable thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.scatterDataTable tbody th {
+  color: #312e81;
+  font-weight: 750;
+}
+
+.scatterDataTable tbody tr:last-child th,
+.scatterDataTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.scatterDataTable tbody tr:hover {
+  background: #f8fafc;
+}
+
 /* Similarity overview */
 
 .similarityChart {
@@ -353,6 +521,10 @@
     grid-column: 2 / -1;
     margin-top: -0.45rem;
   }
+
+  .scatterSvg {
+    min-width: 580px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -404,6 +576,14 @@
     margin-top: 0;
   }
 
+  .scatterSvg {
+    min-width: 540px;
+  }
+
+  .scatterDataWrapper {
+    margin-top: 1rem;
+  }
+
   .similarityLegend {
     justify-content: flex-start;
   }
@@ -416,6 +596,7 @@
 @media (prefers-reduced-motion: reduce) {
   .histogramBar,
   .variantBar,
+  .scatterPoint circle,
   .similarityTile {
     transition: none;
   }
