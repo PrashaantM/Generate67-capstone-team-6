@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.question_labels import QuestionLabelBadge
+
 
 class AvailableQuestionResponse(BaseModel):
     """
@@ -21,6 +23,7 @@ class AvailableQuestionResponse(BaseModel):
     status: Literal["active"]
     option_count: int
     usage_count: int = 0
+    labels: list[QuestionLabelBadge] = []
 
 
 class ExamQuestionCreate(BaseModel):
@@ -86,6 +89,7 @@ class ExamQuestionResponse(BaseModel):
     bank_id: int | None = None
     bank_name: str | None = None
     answer_options: list[str] = Field(default_factory=list)
+    labels: list[QuestionLabelBadge] = []
 
 
 class ExamQuestionPoolCreate(BaseModel):

@@ -37,7 +37,7 @@ This PR also includes the cleaned question-bank UI and the UR2.27 share / Manage
 
 ## Migration
 
-- `infrastructure/database/migrations/0011_question_short_answer_cloze.sql`
+- `infrastructure/database/migrations/0012_question_short_answer_cloze.sql`
 - `infrastructure/database/init/22_question_short_answer_cloze.sql`
 
 Share migrations from the #555 merge (if applying on an existing DB):
@@ -52,7 +52,7 @@ Prerequisites: `docker compose up -d`, then (if needed):
 
 ```bash
 docker compose exec -T db psql -U mcq_user -d mcq_platform \
-  -f - < infrastructure/database/migrations/0011_question_short_answer_cloze.sql
+  -f - < infrastructure/database/migrations/0012_question_short_answer_cloze.sql
 docker compose restart backend
 ```
 

@@ -17,6 +17,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.question_labels import QuestionLabelBadge
+
 
 QuestionStatus = Literal["draft", "active", "archived"]
 QuestionType = Literal["mc", "ma", "tf", "short_answer", "cloze"]
@@ -67,6 +69,11 @@ class QuestionCreate(BaseModel):
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
     question_type: QuestionType = "mc"
+
+    # Reusable question_label rows to attach on creation, alongside the
+    # legacy free-text topic above. Both are accepted and written
+    # independently until the frontend cuts over to labels.
+    label_ids: list[int] = Field(default_factory=list)
 
     # MC / MA / TF: displayed choices. Optional / empty for short_answer / cloze.
     answer_options: list[AnswerOptionCreate] = Field(default_factory=list, max_length=26)
@@ -158,6 +165,10 @@ class QuestionUpdate(BaseModel):
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus | None = None
     question_type: Optional[QuestionType] = None
+
+    # When supplied, replaces the question's full set of assigned labels,
+    # independently of the legacy topic field above.
+    label_ids: Optional[list[int]] = None
     answer_options: Optional[list[AnswerOptionCreate]] = Field(
         default=None,
         max_length=26,
@@ -301,6 +312,7 @@ class QuestionResponse(BaseModel):
     question_type: QuestionType = "mc"
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
+    labels: list[QuestionLabelBadge] = []
     exam_eligible: bool = True
     exam_coverage_count: int = 0
 
