@@ -32,6 +32,7 @@ describe('QuestionLabels', () => {
     render(
       <QuestionLabels
         courseId="5"
+        bankId="7"
         questionId={10}
         labels={[
           { label_id: 1, name: 'Algebra', color: null },
@@ -55,6 +56,7 @@ describe('QuestionLabels', () => {
     render(
       <QuestionLabels
         courseId="5"
+        bankId="7"
         questionId={10}
         labels={[{ label_id: 1, name: 'Algebra', color: null }]}
         onLabelsChange={onLabelsChange}
@@ -65,7 +67,7 @@ describe('QuestionLabels', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Geometry' }))
 
     await waitFor(() => {
-      expect(assignQuestionLabel).toHaveBeenCalledWith(10, 2)
+      expect(assignQuestionLabel).toHaveBeenCalledWith("7", 10, 2)
     })
     await waitFor(() => {
       expect(onLabelsChange).toHaveBeenCalledWith([
@@ -82,6 +84,7 @@ describe('QuestionLabels', () => {
     render(
       <QuestionLabels
         courseId="5"
+        bankId="7"
         questionId={10}
         labels={[{ label_id: 1, name: 'Algebra', color: null }]}
         onLabelsChange={onLabelsChange}
@@ -91,7 +94,7 @@ describe('QuestionLabels', () => {
     fireEvent.click(screen.getByLabelText('Remove label Algebra'))
 
     await waitFor(() => {
-      expect(removeQuestionLabel).toHaveBeenCalledWith(10, 1)
+      expect(removeQuestionLabel).toHaveBeenCalledWith("7", 10, 1)
     })
     await waitFor(() => {
       expect(onLabelsChange).toHaveBeenCalledWith([])
@@ -112,6 +115,7 @@ describe('QuestionLabels', () => {
     render(
       <QuestionLabels
         courseId="5"
+        bankId="7"
         questionId={10}
         labels={[{ label_id: 1, name: 'Algebra', color: null }]}
         onLabelsChange={vi.fn()}
@@ -121,7 +125,7 @@ describe('QuestionLabels', () => {
     fireEvent.click(screen.getByRole('button', { name: 'History' }))
 
     await waitFor(() => {
-      expect(fetchQuestionLabelHistory).toHaveBeenCalledWith(10)
+      expect(fetchQuestionLabelHistory).toHaveBeenCalledWith("7", 10)
     })
     expect(await screen.findByText('added')).toBeInTheDocument()
   })
