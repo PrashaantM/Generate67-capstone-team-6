@@ -12,7 +12,7 @@ import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
-import QuestionTags from '../components/questions/QuestionTags'
+import QuestionLabels from '../components/questions/QuestionLabels'
 import { useSetPageMeta } from '../components/Layout'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
@@ -43,13 +43,13 @@ function toApiPayload (formData) {
   return {
     question_text: formData.prompt,
     difficulty: formData.difficulty || null,
-    topic: formData.topic || null,
     learning_outcome: formData.outcome || null,
     status: formData.status,
     answer_options: formData.options.map(option => ({
       option_text: option,
     })),
     correct_option_indices: formData.correct,
+    label_ids: (formData.labels || []).map(label => label.label_id),
   }
 }
 
@@ -64,7 +64,7 @@ function toFormValues (question) {
       []
     ),
     difficulty: question.difficulty || '',
-    topic: question.topic || '',
+    labels: question.labels || [],
     outcome: question.learning_outcome || '',
     status: question.status,
   }
@@ -739,6 +739,7 @@ export default function QuestionBankDetailPage () {
                 ? toFormValues(editingQuestion)
                 : null
             }
+            courseId={bank?.course_id}
             onSave={handleSave}
             onCancel={closeForm}
           />
@@ -875,15 +876,15 @@ export default function QuestionBankDetailPage () {
                 </p>
               )}
 
-              <QuestionTags
-                bankId={bankId}
+              <QuestionLabels
+                courseId={bank?.course_id}
                 questionId={question.question_id}
-                tags={question.tags || []}
-                onTagsChange={newTags => {
+                labels={question.labels || []}
+                onLabelsChange={newLabels => {
                   setQuestions(current =>
                     current.map(q =>
                       q.question_id === question.question_id
-                        ? { ...q, tags: newTags }
+                        ? { ...q, labels: newLabels }
                         : q
                     )
                   )
