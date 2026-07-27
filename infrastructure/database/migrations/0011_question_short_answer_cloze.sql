@@ -1,6 +1,6 @@
 -- FR3.5: short-answer and cloze-style questions in the question bank.
--- Migration number 0010 avoids clashes with open PRs claiming 0008/0009
--- (question labels #550, question bank share #555).
+-- Migration number 0011: 0010 is can_manage_shares (#555); earlier numbers
+-- may be claimed by open PRs (question labels #550, share #555).
 
 ALTER TABLE question
     ADD COLUMN IF NOT EXISTS question_type VARCHAR(20) NOT NULL DEFAULT 'mc'
