@@ -108,6 +108,27 @@ function toFormValues (question) {
   }
 }
 
+function questionTypeLabel (questionType) {
+  switch (questionType) {
+    case 'ma':
+      return 'Multi-select'
+    case 'tf':
+      return 'True / False'
+    case 'short_answer':
+      return 'Short answer'
+    case 'cloze':
+      return 'Cloze'
+    case 'mc':
+    default:
+      return 'Multiple choice'
+  }
+}
+
+function formatDifficulty (value) {
+  if (!value) return null
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
   const navigate = useNavigate()
@@ -522,53 +543,59 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <span
-              className={styles.tooltipWrap}
-              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-            >
+            <div className={styles.actionGroup}>
+              <span
+                className={styles.tooltipWrap}
+                data-tooltip={
+                  bankArchived
+                    ? 'Archived question banks are read-only'
+                    : 'Supports CSV'
+                }
+              >
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={openImportPanel}
+                  disabled={!validBankId || saving || bankArchived}
+                >
+                  Import CSV File
+                </button>
+              </span>
+              <span className={styles.importHint}>Supports CSV</span>
               <button
                 type="button"
                 className={styles.secondary}
-                onClick={openImportPanel}
-                disabled={!validBankId || saving || bankArchived}
-              >
-                Import CSV File
-              </button>
-            </span>
-            <span className={styles.importHint}>
-              Supports CSV
-            </span>
-            <span
-              className={styles.tooltipWrap}
-              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-            >
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={openCreateForm}
-                disabled={!validBankId || saving || bankArchived}
-              >
-                New Question
-              </button>
-            </span>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setExportModalOpen(true)}
-              disabled={!validBankId}
-            >
-              Export
-            </button>
-            {isBankOwner && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={openCopyModal}
+                onClick={() => setExportModalOpen(true)}
                 disabled={!validBankId}
               >
-                Copy to Another Course
+                Export
               </button>
-            )}
+              {isBankOwner && (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={openCopyModal}
+                  disabled={!validBankId}
+                >
+                  Copy to Another Course
+                </button>
+              )}
+            </div>
+            <div className={styles.actionGroup}>
+              <span
+                className={styles.tooltipWrap}
+                data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+              >
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={openCreateForm}
+                  disabled={!validBankId || saving || bankArchived}
+                >
+                  New Question
+                </button>
+              </span>
+            </div>
           </div>
         )}
       </div>
@@ -668,33 +695,42 @@ export default function QuestionBankDetailPage () {
       </Modal>
 
       {!formOpen && (
-        <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={statusFilter === 'active'}
-            className={
-              statusFilter === 'active'
-                ? `${styles.statusTab} ${styles.statusTabActive}`
-                : styles.statusTab
-            }
-            onClick={() => setStatusFilter('active')}
-          >
-            Active
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={statusFilter === 'archived'}
-            className={
-              statusFilter === 'archived'
-                ? `${styles.statusTab} ${styles.statusTabActive}`
-                : styles.statusTab
-            }
-            onClick={() => setStatusFilter('archived')}
-          >
-            Archived
-          </button>
+        <div className={styles.listToolbar}>
+          <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === 'active'}
+              className={
+                statusFilter === 'active'
+                  ? `${styles.statusTab} ${styles.statusTabActive}`
+                  : styles.statusTab
+              }
+              onClick={() => setStatusFilter('active')}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === 'archived'}
+              className={
+                statusFilter === 'archived'
+                  ? `${styles.statusTab} ${styles.statusTabActive}`
+                  : styles.statusTab
+              }
+              onClick={() => setStatusFilter('archived')}
+            >
+              Archived
+            </button>
+          </div>
+          {!loading && (
+            <p className={styles.listCount} aria-live="polite">
+              {questions.length === 1
+                ? '1 question'
+                : `${questions.length} questions`}
+            </p>
+          )}
         </div>
       )}
 
@@ -805,121 +841,122 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && questions.length > 0 && (
         <div className={styles.questionList}>
-          {questions.map((question, index) => (
-            <article
-              key={question.question_id}
-              id={`question-${question.question_id}`}
-              className={
-                String(question.question_id) === highlightQuestionId
-                  ? `${styles.question} ${styles.questionHighlighted}`
-                  : styles.question
-              }
-            >
-              <div className={styles.questionHeader}>
-                <div>
-                  <span
-                    className={
-                      question.status === 'archived'
-                        ? `${styles.status} ${styles.statusArchived}`
-                        : styles.status
-                    }
-                  >
-                    {question.status}
-                  </span>
-                  {question.difficulty && (
-                    <span className={styles.metadata}>
-                      {question.difficulty}
+          {questions.map((question, index) => {
+            const questionType = question.question_type || 'mc'
+            const isFillIn =
+              questionType === 'short_answer' || questionType === 'cloze'
+            const displayedOptions = (question.answer_options || []).filter(
+              (option) => option.is_displayed !== false
+            )
+            const acceptedOptions = (question.answer_options || []).filter(
+              (option) => option.is_displayed === false || option.is_correct
+            )
+
+            return (
+              <article
+                key={question.question_id}
+                id={`question-${question.question_id}`}
+                className={
+                  String(question.question_id) === highlightQuestionId
+                    ? `${styles.question} ${styles.questionHighlighted}`
+                    : styles.question
+                }
+              >
+                <div className={styles.questionHeader}>
+                  <div className={styles.questionIdentity}>
+                    <span className={styles.questionNumber}>
+                      Q{index + 1}
                     </span>
-                  )}
-                  {question.topic && (
-                    <span className={styles.metadata}>
-                      {question.topic}
+                    <span className={styles.typeBadge}>
+                      {questionTypeLabel(questionType)}
                     </span>
+                    {isFillIn && question.exam_eligible === false && (
+                      <span className={styles.bankOnlyHint}>
+                        Bank only
+                      </span>
+                    )}
+                    <span
+                      className={
+                        question.status === 'archived'
+                          ? `${styles.status} ${styles.statusArchived}`
+                          : styles.status
+                      }
+                    >
+                      {question.status}
+                    </span>
+                  </div>
+
+                  {question.status === 'archived' ? (
+                    <div className={styles.actions}>
+                      <span
+                        className={styles.tooltipWrap}
+                        data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                      >
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={() => handleUnarchive(question)}
+                          disabled={bankArchived}
+                        >
+                          Activate
+                        </button>
+                      </span>
+                    </div>
+                  ) : (
+                    <div className={styles.actions}>
+                      <span
+                        className={styles.tooltipWrap}
+                        data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                      >
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={() => openEditForm(question)}
+                          disabled={bankArchived}
+                        >
+                          Edit
+                        </button>
+                      </span>
+                      <span
+                        className={styles.tooltipWrap}
+                        data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                      >
+                        <button
+                          type="button"
+                          className={styles.danger}
+                          onClick={() => handleArchive(question)}
+                          disabled={bankArchived}
+                        >
+                          Archive
+                        </button>
+                      </span>
+                    </div>
                   )}
                 </div>
 
-                {question.status === 'archived' ? (
-                  <div className={styles.actions}>
-                    <span
-                      className={styles.tooltipWrap}
-                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-                    >
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        onClick={() => handleUnarchive(question)}
-                        disabled={bankArchived}
-                      >
-                        Activate
-                      </button>
-                    </span>
-                  </div>
-                ) : (
-                  <div className={styles.actions}>
-                    <span
-                      className={styles.tooltipWrap}
-                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-                    >
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        onClick={() => openEditForm(question)}
-                        disabled={bankArchived}
-                      >
-                        Edit
-                      </button>
-                    </span>
-                    <span
-                      className={styles.tooltipWrap}
-                      data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-                    >
-                      <button
-                        type="button"
-                        className={styles.danger}
-                        onClick={() => handleArchive(question)}
-                        disabled={bankArchived}
-                      >
-                        Archive
-                      </button>
-                    </span>
-                  </div>
-                )}
-              </div>
+                <h2 className={styles.questionText}>
+                  {question.question_text}
+                </h2>
 
-              <h2 className={styles.questionText}>
-                <span className={styles.questionNumber}>
-                  Q{index + 1}
-                </span>
-                <span>{question.question_text}</span>
-              </h2>
-
-              {(question.question_type === 'short_answer' ||
-                question.question_type === 'cloze') ? (
-                <div className={styles.acceptedAnswers}>
-                  <div className={styles.typeBadge}>
-                    {question.question_type === 'cloze'
-                      ? 'Cloze / fill-in-the-blank'
-                      : 'Short answer'}
-                    {!question.exam_eligible && ' · bank only (not on paper exams yet)'}
-                  </div>
-                  <ul className={styles.acceptedList}>
-                    {(question.answer_options || [])
-                      .filter((option) => option.is_displayed === false || option.is_correct)
-                      .map((option) => (
+                {isFillIn ? (
+                  <div className={styles.acceptedAnswers}>
+                    <p className={styles.answerHeading}>Accepted answers</p>
+                    <ul className={styles.acceptedList}>
+                      {acceptedOptions.map((option) => (
                         <li key={option.answer_option_id}>
                           {option.blank_key ? (
-                            <strong>Blank {option.blank_key}: </strong>
+                            <span className={styles.blankKey}>
+                              Blank {option.blank_key}
+                            </span>
                           ) : null}
-                          {option.option_text}
+                          <span>{option.option_text}</span>
                         </li>
                       ))}
-                  </ul>
-                </div>
-              ) : (
-                <ol className={styles.options} type="A">
-                  {(question.answer_options || [])
-                    .filter((option) => option.is_displayed !== false)
-                    .map((option) => (
+                    </ul>
+                  </div>
+                ) : (
+                  <ol className={styles.options} type="A">
+                    {displayedOptions.map((option) => (
                       <li
                         key={option.answer_option_id}
                         className={
@@ -930,31 +967,51 @@ export default function QuestionBankDetailPage () {
                         {option.is_correct && ' (correct)'}
                       </li>
                     ))}
-                </ol>
-              )}
+                  </ol>
+                )}
 
-              {question.learning_outcome && (
-                <p className={styles.outcome}>
-                  Learning outcome: {question.learning_outcome}
-                </p>
-              )}
+                {(question.difficulty ||
+                  question.topic ||
+                  question.learning_outcome) && (
+                  <dl className={styles.metaRow}>
+                    {question.difficulty && (
+                      <div className={styles.metaItem}>
+                        <dt>Difficulty</dt>
+                        <dd>{formatDifficulty(question.difficulty)}</dd>
+                      </div>
+                    )}
+                    {question.topic && (
+                      <div className={styles.metaItem}>
+                        <dt>Topic</dt>
+                        <dd>{question.topic}</dd>
+                      </div>
+                    )}
+                    {question.learning_outcome && (
+                      <div className={`${styles.metaItem} ${styles.metaOutcome}`}>
+                        <dt>Learning outcome</dt>
+                        <dd>{question.learning_outcome}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
 
-              <QuestionTags
-                bankId={bankId}
-                questionId={question.question_id}
-                tags={question.tags || []}
-                onTagsChange={newTags => {
-                  setQuestions(current =>
-                    current.map(q =>
-                      q.question_id === question.question_id
-                        ? { ...q, tags: newTags }
-                        : q
+                <QuestionTags
+                  bankId={bankId}
+                  questionId={question.question_id}
+                  tags={question.tags || []}
+                  onTagsChange={newTags => {
+                    setQuestions(current =>
+                      current.map(q =>
+                        q.question_id === question.question_id
+                          ? { ...q, tags: newTags }
+                          : q
+                      )
                     )
-                  )
-                }}
-              />
-            </article>
-          ))}
+                  }}
+                />
+              </article>
+            )
+          })}
         </div>
       )}
     </div>
