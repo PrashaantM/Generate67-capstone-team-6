@@ -1,4 +1,6 @@
 from contextlib import contextmanager
+import csv
+import io
 import os
 from unittest.mock import AsyncMock
 
@@ -7,14 +9,22 @@ from fastapi.testclient import TestClient
 from jose import jwt
 import pytest
 
-from app.database import get_db
+from app.database import close_db_pool, create_db_pool, get_db, get_pool
 from app.routers.reports import (
+    PDF_CONTENT_WIDTH,
+    QUESTION_TABLE_COLUMN_WIDTHS,
+    _build_student_report_from_bundle,
+    _bulk_report_filename,
+    _individual_report_filename,
     _load_student_question_rows,
+    _prepare_exam_bundle,
     _student_reports_csv,
+    _student_reports_pdf,
     router,
 )
 from app.services.student_reports import (
     build_anonymized_labels,
+    build_masked_student_numbers,
     calculate_cohort_statistics,
     calculate_item_metrics,
     calculate_midpoint_percentiles,
@@ -172,6 +182,28 @@ def test_anonymized_labels_are_stable_inside_one_export():
     }
 
 
+
+def test_masked_student_numbers_hide_prefix_and_resolve_collisions():
+    masked = build_masked_student_numbers(
+        [
+            {"student_id": 7, "student_number": "91000047"},
+            {"student_id": 42, "student_number": "92000047"},
+            {"student_id": 99, "student_number": "93000048"},
+        ]
+    )
+
+    assert masked == {
+        7: "#1000047",
+        42: "#2000047",
+        99: "###00048",
+    }
+
+    single = build_masked_student_numbers(
+        [{"student_id": 5, "student_number": "91000047"}]
+    )
+    assert single == {5: "###00047"}
+
+
 def test_csv_export_hides_identity_and_can_hide_answer_key():
     report = {
         "context": {
@@ -197,10 +229,21 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
             "percentile": 75,
         },
         "cohort": {
+            "student_count": 2,
             "mean_percentage": 70,
             "median_percentage": 72,
             "population_sd": 8,
         },
+        "topics": [
+            {
+                "topic": "Testing",
+                "question_count": 1,
+                "correct_count": 0,
+                "marks_awarded": 0,
+                "marks_possible": 1,
+                "percentage": 0,
+            }
+        ],
         "questions": [
             {
                 "question_number": 1,
@@ -225,11 +268,278 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
     ).decode("utf-8-sig")
 
     assert "Student 001" in output
+    assert "###10020" in output
     assert "Fatima Ali" not in output
     assert "10010020" not in output
     assert "fatima@example.edu" not in output
     assert "A — Correct" not in output
     assert "B — Selected" in output
+
+
+
+
+def test_export_filenames_include_context_and_preserve_privacy():
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Programming Midterm — Question Shuffle",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "91000047",
+            "first_name": "Leo",
+            "last_name": "Brown",
+            "email": "leo.brown.91000047@example.edu",
+        },
+    }
+
+    normal = _individual_report_filename(report, anonymize=False)
+    anonymized = _individual_report_filename(report, anonymize=True)
+    bulk = _bulk_report_filename([report, report], anonymize=False)
+    anonymized_bulk = _bulk_report_filename(
+        [report, report],
+        anonymize=True,
+    )
+
+    assert normal == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_"
+        "Leo_Brown_91000047_student_report"
+    )
+    assert anonymized == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_"
+        "Student_001_XXX00047_anonymized_report"
+    )
+    assert bulk == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_2_student_reports"
+    )
+    assert anonymized_bulk == (
+        "DATA_121_Fall_2026_Section_001_"
+        "Programming_Midterm_Question_Shuffle_"
+        "2_anonymized_student_reports"
+    )
+
+    for private_value in ("Leo", "Brown", "91000047"):
+        assert private_value not in anonymized
+        assert private_value not in anonymized_bulk
+
+    assert "XXX00047" in anonymized
+
+
+def test_anonymized_csv_masks_number_and_removes_name_and_email():
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Midterm",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "91000047",
+            "first_name": "Leo",
+            "last_name": "Brown",
+            "email": "leo.brown.91000047@example.edu",
+        },
+        "performance": {
+            "total_score": 1,
+            "total_marks": 1,
+            "percentage": 100,
+            "percentile": 100,
+        },
+        "cohort": {
+            "student_count": 1,
+            "mean_percentage": None,
+            "median_percentage": None,
+            "population_sd": None,
+        },
+        "topics": [],
+        "questions": [
+            {
+                "question_number": 1,
+                "question_text": "Example?",
+                "topics": [],
+                "selected_answer": {"label": "A", "text": "Yes"},
+                "correct_answers": [{"label": "A", "text": "Yes"}],
+                "is_correct": True,
+                "marks_awarded": 1,
+                "marks_possible": 1,
+                "item_difficulty": 1.0,
+                "point_biserial": None,
+                "discrimination_index": None,
+            }
+        ],
+    }
+
+    output = _student_reports_csv(
+        [report],
+        anonymize=True,
+        include_answer_key=True,
+    ).decode("utf-8-sig")
+
+    assert "Student 001" in output
+    assert "###00047" in output
+    assert "Leo" not in output
+    assert "Brown" not in output
+    assert "91000047" not in output
+    assert "leo.brown.91000047@example.edu" not in output
+
+
+def test_pdf_export_uses_wrapped_columns_inside_printable_width():
+    report = {
+        "context": {
+            "course_code": "COSC 499",
+            "course_name": "Capstone",
+            "term": "Summer",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Final",
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "10010020",
+            "first_name": "Fatima",
+            "last_name": "Ali",
+            "email": "fatima@example.edu",
+            "variant_label": "2",
+            "generation_id": 37,
+        },
+        "performance": {
+            "total_score": 8,
+            "total_marks": 10,
+            "percentage": 80,
+            "percentile": 75,
+        },
+        "cohort": {
+            "student_count": 2,
+            "mean_percentage": 70,
+            "median_percentage": 72,
+            "population_sd": 8,
+        },
+        "topics": [
+            {
+                "topic": "A deliberately long topic or question group",
+                "question_count": 1,
+                "correct_count": 1,
+                "marks_awarded": 1,
+                "marks_possible": 1,
+                "percentage": 100,
+            }
+        ],
+        "questions": [
+            {
+                "question_number": 1,
+                "question_text": (
+                    "A long question prompt that must wrap instead of "
+                    "overlapping the statistic columns?"
+                ),
+                "topics": ["A deliberately long topic or question group"],
+                "selected_answer": {
+                    "label": "B",
+                    "text": "A selected answer with enough text to wrap",
+                },
+                "correct_answers": [
+                    {
+                        "label": "A",
+                        "text": "A correct answer with enough text to wrap",
+                    }
+                ],
+                "is_correct": False,
+                "marks_awarded": 0,
+                "marks_possible": 1,
+                "item_difficulty": 0.75,
+                "point_biserial": -0.2567,
+                "discrimination_index": 0.5,
+            }
+        ],
+    }
+
+    content = _student_reports_pdf(
+        [report],
+        anonymize=False,
+        include_answer_key=True,
+    )
+
+    assert content.startswith(b"%PDF")
+    assert len(content) > 1000
+    assert sum(QUESTION_TABLE_COLUMN_WIDTHS) <= PDF_CONTENT_WIDTH
+    assert QUESTION_TABLE_COLUMN_WIDTHS[-2] >= 0.9 * 72
+    assert QUESTION_TABLE_COLUMN_WIDTHS[-1] >= 1.0 * 72
+    assert len(content) > 4000
+
+
+def test_filter_options_group_reportable_exams_by_course_offering(client):
+    mock_db = AsyncMock()
+    mock_db.fetch.return_value = [
+        {
+            "offering_id": 10,
+            "course_id": 1,
+            "course_code": "COSC 499",
+            "course_name": "Capstone",
+            "term": "Summer",
+            "year": 2026,
+            "section": "001",
+            "exam_id": 99,
+            "exam_title": "Final",
+            "exam_date": None,
+            "status": "analytics_available",
+            "result_count": 2,
+        },
+        {
+            "offering_id": 10,
+            "course_id": 1,
+            "course_code": "COSC 499",
+            "course_name": "Capstone",
+            "term": "Summer",
+            "year": 2026,
+            "section": "001",
+            "exam_id": 98,
+            "exam_title": "Midterm",
+            "exam_date": None,
+            "status": "analytics_available",
+            "result_count": 2,
+        },
+        {
+            "offering_id": 20,
+            "course_id": 2,
+            "course_code": "COSC 341",
+            "course_name": "Human Computer Interaction",
+            "term": "Winter",
+            "year": 2025,
+            "section": "002",
+            "exam_id": 88,
+            "exam_title": "Quiz",
+            "exam_date": None,
+            "status": "analytics_available",
+            "result_count": 1,
+        },
+    ]
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/reports/filters",
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+    offerings = response.json()["offerings"]
+    assert [offering["offering_id"] for offering in offerings] == [10, 20]
+    assert [exam["exam_id"] for exam in offerings[0]["exams"]] == [99, 98]
+    assert offerings[1]["course_code"] == "COSC 341"
+    mock_db.fetch.assert_awaited_once()
+    filter_query = mock_db.fetch.await_args.args[0]
+    assert "user_can_access_course(c.course_id, $1)" in filter_query
+    assert "created_by_user_id" not in filter_query
 
 
 def test_availability_returns_reportable_exams_and_student_mapping(client):
@@ -357,3 +667,186 @@ def test_reports_reject_admin_users(client):
     )
 
     assert response.status_code == 403
+
+
+def test_csv_export_escapes_spreadsheet_formula_prefixes():
+    report = {
+        "context": {
+            "course_code": "=HYPERLINK(\"https://example.test\")",
+            "course_name": "+SUM(1,1)",
+            "term": "-1+1",
+            "year": 2026,
+            "section": "@section",
+            "exam_title": "=CMD()",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "student_number": "+91000047",
+            "first_name": "=First",
+            "last_name": "@Last",
+            "email": "-student@example.edu",
+        },
+        "performance": {
+            "total_score": 1,
+            "total_marks": 1,
+            "percentage": 100,
+            "percentile": 100,
+        },
+        "cohort": {
+            "student_count": 1,
+            "mean_percentage": None,
+            "median_percentage": None,
+            "population_sd": None,
+        },
+        "topics": [],
+        "questions": [
+            {
+                "question_number": 1,
+                "question_text": "=2+2",
+                "topics": ["+Topic"],
+                "selected_answer": {"label": "@A", "text": "-Selected"},
+                "correct_answers": [{"label": "=B", "text": "+Correct"}],
+                "is_correct": True,
+                "marks_awarded": 1,
+                "marks_possible": 1,
+                "item_difficulty": 1.0,
+                "point_biserial": None,
+                "discrimination_index": None,
+            }
+        ],
+    }
+
+    output = _student_reports_csv(
+        [report],
+        anonymize=False,
+        include_answer_key=True,
+    ).decode("utf-8-sig")
+    row = next(csv.DictReader(io.StringIO(output)))
+
+    assert row["course_code"].startswith("'=")
+    assert row["course_name"].startswith("'+")
+    assert row["term"].startswith("'-")
+    assert row["section"].startswith("'@")
+    assert row["exam_title"].startswith("'=")
+    assert row["student_name"].startswith("'=")
+    assert row["student_number"].startswith("'+")
+    assert row["email"].startswith("'-")
+    assert row["question_text"].startswith("'=")
+    assert row["topics"].startswith("'+")
+    assert row["selected_answer"].startswith("'@")
+    assert row["correct_answer"].startswith("'=")
+
+
+@pytest.mark.asyncio
+async def test_real_database_report_generation_supports_multiple_answers():
+    await create_db_pool()
+    pool = get_pool()
+
+    try:
+        async with pool.acquire() as db:
+            transaction = db.transaction()
+            await transaction.start()
+            try:
+                candidate = await db.fetchrow(
+                    """
+                    SELECT
+                        sqr.student_question_response_id,
+                        sqr.student_exam_result_id,
+                        ser.student_id,
+                        ru.exam_id,
+                        c.created_by_user_id AS user_id,
+                        existing.variant_answer_option_id
+                            AS existing_option_id,
+                        existing_vao.option_label AS existing_option_label,
+                        alternate.variant_answer_option_id
+                            AS alternate_option_id,
+                        alternate.option_label AS alternate_option_label,
+                        vq.exam_question_id
+                    FROM student_question_response sqr
+                    JOIN student_exam_result ser
+                      ON ser.student_exam_result_id =
+                         sqr.student_exam_result_id
+                    JOIN result_upload ru
+                      ON ru.upload_id = ser.upload_id
+                     AND ru.status = 'processed'
+                    JOIN exam e
+                      ON e.exam_id = ru.exam_id
+                    JOIN course_offering co
+                      ON co.offering_id = e.offering_id
+                    JOIN course c
+                      ON c.course_id = co.course_id
+                    JOIN variant_question vq
+                      ON vq.variant_question_id = sqr.variant_question_id
+                    JOIN student_response_selected_option existing
+                      ON existing.student_question_response_id =
+                         sqr.student_question_response_id
+                    JOIN variant_answer_option existing_vao
+                      ON existing_vao.variant_answer_option_id =
+                         existing.variant_answer_option_id
+                    JOIN variant_answer_option alternate
+                      ON alternate.variant_question_id =
+                         sqr.variant_question_id
+                     AND alternate.variant_answer_option_id <>
+                         existing.variant_answer_option_id
+                    LEFT JOIN student_response_selected_option duplicate
+                      ON duplicate.student_question_response_id =
+                         sqr.student_question_response_id
+                     AND duplicate.variant_answer_option_id =
+                         alternate.variant_answer_option_id
+                    WHERE duplicate.student_question_response_id IS NULL
+                      AND c.created_by_user_id IS NOT NULL
+                    ORDER BY sqr.student_question_response_id
+                    LIMIT 1
+                    """
+                )
+
+                assert candidate is not None, (
+                    "Seeded integration database has no response with an "
+                    "alternate variant answer option"
+                )
+
+                await db.execute(
+                    """
+                    INSERT INTO student_response_selected_option (
+                        student_question_response_id,
+                        variant_answer_option_id
+                    )
+                    VALUES ($1, $2)
+                    ON CONFLICT DO NOTHING
+                    """,
+                    int(candidate["student_question_response_id"]),
+                    int(candidate["alternate_option_id"]),
+                )
+
+                bundle = await _prepare_exam_bundle(
+                    db,
+                    int(candidate["exam_id"]),
+                    int(candidate["user_id"]),
+                )
+                report = await _build_student_report_from_bundle(
+                    db,
+                    bundle,
+                    int(candidate["student_id"]),
+                )
+                question = next(
+                    item
+                    for item in report["questions"]
+                    if int(item["exam_question_id"])
+                    == int(candidate["exam_question_id"])
+                )
+
+                selected = question["selected_answer"]
+                assert selected is not None
+                labels = {
+                    label.strip()
+                    for label in selected["label"].split(",")
+                }
+                assert {
+                    candidate["existing_option_label"],
+                    candidate["alternate_option_label"],
+                }.issubset(labels)
+            finally:
+                await transaction.rollback()
+    finally:
+        await close_db_pool()

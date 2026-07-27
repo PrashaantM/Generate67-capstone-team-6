@@ -11,6 +11,21 @@ class ReportExamAvailability(BaseModel):
     result_count: int
 
 
+class ReportFilterOfferingOption(BaseModel):
+    offering_id: int
+    course_id: int
+    course_code: str
+    course_name: str
+    term: str
+    year: int
+    section: str
+    exams: list[ReportExamAvailability] = Field(default_factory=list)
+
+
+class ReportFilterOptions(BaseModel):
+    offerings: list[ReportFilterOfferingOption] = Field(default_factory=list)
+
+
 class StudentReportAvailability(BaseModel):
     student_id: int
     exam_ids: list[int] = Field(default_factory=list)
