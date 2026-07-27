@@ -369,10 +369,13 @@ async def list_questions(
             q.difficulty,
             q.topic,
             q.learning_outcome,
-            q.status
+            q.status,
+            COUNT(DISTINCT eq.exam_id) AS exam_coverage_count
         FROM question q
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
+        LEFT JOIN exam_question eq
+          ON eq.question_id = q.question_id
         WHERE qbq.bank_id = $1
           AND (
               $3::text = 'all'
@@ -386,6 +389,13 @@ async def list_questions(
                   WHERE qt.question_id = q.question_id AND qt.tag = $2::text
               )
           )
+        GROUP BY
+            q.question_id,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status
         ORDER BY q.question_id
         """,
         bank_id,
