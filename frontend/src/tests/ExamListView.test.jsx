@@ -312,16 +312,37 @@ describe('ExamListView Component', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/exports?examId=101')
   })
 
-  it('shows Export Exam, Duplicate, and Export Analytics actions once analytics are available', async () => {
-    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'analytics_available' }] })
+  it('shows Export Exam, Duplicate, View Analysis, Remove Results, and Archive actions once analytics are available', async () => {
+    api.fetchExams.mockResolvedValue({
+      data: [{ ...EXAM, status: 'analytics_available' }],
+    })
+
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Export Analytics' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
-    expect(screen.getAllByText('Analytics Available').length).toBeGreaterThan(0)
+    expect(
+      screen.getByRole('button', { name: 'Export Exam' })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', { name: 'Duplicate' })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', { name: 'View Analysis' })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', { name: 'Remove Results' })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', { name: 'Archive' })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getAllByText('Analytics Available').length
+    ).toBeGreaterThan(0)
   })
 
   it('hides archived exams unless the Archived filter is selected', async () => {
@@ -501,12 +522,16 @@ describe('ExamListView Component', () => {
   })
 
   it('navigates to analytics once results are available', async () => {
-    api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'analytics_available' }] })
+    api.fetchExams.mockResolvedValue({
+      data: [{ ...EXAM, status: 'analytics_available' }],
+    })
 
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export Analytics' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'View Analysis' })
+    )
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/101/analysis')
   })
