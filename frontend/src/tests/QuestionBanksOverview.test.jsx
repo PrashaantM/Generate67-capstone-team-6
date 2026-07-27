@@ -68,13 +68,15 @@ const COURSES = [
   { course_id: 2, course_name: 'Data Structures', course_code: 'COSC211', status: 'active' },
 ]
 
+const BANK_ACCESS = { can_edit: true, can_copy: true, can_manage_shares: true }
+
 const BANKS_1 = [
-  { bank_id: 10, bank_name: 'Midterm Bank', course_id: 1, question_count: 5, status: 'active' },
-  { bank_id: 11, bank_name: 'Final Bank', course_id: 1, question_count: 8, status: 'active' },
+  { bank_id: 10, bank_name: 'Midterm Bank', course_id: 1, question_count: 5, status: 'active', ...BANK_ACCESS },
+  { bank_id: 11, bank_name: 'Final Bank', course_id: 1, question_count: 8, status: 'active', ...BANK_ACCESS },
 ]
 
 const BANKS_2 = [
-  { bank_id: 20, bank_name: 'Quiz Bank', course_id: 2, question_count: 3, status: 'active' },
+  { bank_id: 20, bank_name: 'Quiz Bank', course_id: 2, question_count: 3, status: 'active', ...BANK_ACCESS },
 ]
 
 function BankDetailStub() {
@@ -237,6 +239,23 @@ describe('QuestionBanksOverview', () => {
     expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
     expect(fetchBankShares).toHaveBeenCalledWith(10)
     expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('hides the share icon when the list response says the user cannot manage shares', async () => {
+    fetchQuestionBanks.mockImplementation((courseId) =>
+      Promise.resolve({
+        data: courseId === 1
+          ? [{ ...BANKS_1[0], can_manage_shares: false }, BANKS_1[1]]
+          : BANKS_2,
+      })
+    )
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    expect(within(midtermCard).queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
+    const finalCard = screen.getAllByText('Final Bank')[0].closest('div[id^="bank-card-"]')
+    expect(within(finalCard).getByRole('button', { name: 'Share this question bank' })).toBeInTheDocument()
   })
 
   it('shows a share-count badge only when a bank has been shared', async () => {
@@ -692,13 +711,13 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     permission: 'view',
   }
 
-  const COPY_BANK = {
+  const EDIT_BANK = {
     bank_id: 502,
-    bank_name: 'Copyable Bank',
+    bank_name: 'Editable Bank',
     difficulty: 'hard',
     status: 'archived',
     question_count: 5,
-    permission: 'copy',
+    permission: 'edit',
   }
 
   it('defaults to the "My Question Banks" tab', async () => {
@@ -710,7 +729,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
   })
 
   it('lazily loads and lists shared banks with their permission badge when switching tabs', async () => {
-    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, EDIT_BANK] })
 
     renderPage()
     await screen.findAllByText('Midterm Bank')
@@ -718,8 +737,8 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
 
     expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
-    expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
-    expect(screen.getByText('View-only')).toBeInTheDocument()
+    expect(screen.getByText('Editable Bank')).toBeInTheDocument()
+    expect(screen.getByText('View')).toBeInTheDocument()
     expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
   })
 
@@ -733,7 +752,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
   })
 
   it('filters shared banks by status and difficulty', async () => {
-    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, EDIT_BANK] })
 
     renderPage()
     await screen.findAllByText('Midterm Bank')
@@ -742,16 +761,16 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
     expect(screen.queryByText('View Only Bank')).not.toBeInTheDocument()
-    expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
+    expect(screen.getByText('Editable Bank')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }))
     fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'easy' } })
     expect(screen.getByText('View Only Bank')).toBeInTheDocument()
-    expect(screen.queryByText('Copyable Bank')).not.toBeInTheDocument()
+    expect(screen.queryByText('Editable Bank')).not.toBeInTheDocument()
   })
 
-  it('only shows "Copy to My Course" for copy/edit/manage permission, not view', async () => {
-    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+  it('only shows "Copy to My Course" for edit permission, not view', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, EDIT_BANK] })
 
     renderPage()
     await screen.findAllByText('Midterm Bank')
@@ -762,13 +781,13 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
   })
 
   it('copies a shared bank into a course the user owns', async () => {
-    fetchSharedWithMe.mockResolvedValue({ data: [COPY_BANK] })
+    fetchSharedWithMe.mockResolvedValue({ data: [EDIT_BANK] })
     fetchCourses.mockResolvedValue({ data: COURSES.map((c) => ({ ...c, created_by_user_id: 1 })) })
 
     renderPage()
     await screen.findAllByText('Midterm Bank')
     fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
-    await screen.findByText('Copyable Bank')
+    await screen.findByText('Editable Bank')
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy to My Course' }))
 
@@ -786,13 +805,13 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
   })
 
   it('tells an instructor with no courses of their own to create one before copying', async () => {
-    fetchSharedWithMe.mockResolvedValue({ data: [COPY_BANK] })
+    fetchSharedWithMe.mockResolvedValue({ data: [EDIT_BANK] })
     fetchCourses.mockResolvedValue({ data: COURSES.map((c) => ({ ...c, created_by_user_id: 2 })) })
 
     renderPage()
     await screen.findAllByText('Midterm Bank')
     fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
-    await screen.findByText('Copyable Bank')
+    await screen.findByText('Editable Bank')
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy to My Course' }))
 

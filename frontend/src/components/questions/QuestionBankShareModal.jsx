@@ -12,8 +12,8 @@ import {
 import styles from './QuestionBankShareModal.module.css'
 
 const PERMISSION_OPTIONS = [
-  { value: 'copy', label: 'View-only', description: 'can duplicate into their own course' },
-  { value: 'manage', label: 'Edit', description: 'can also manage who this bank is shared with' },
+  { value: 'view', label: 'View', description: 'can view questions but not edit' },
+  { value: 'edit', label: 'Edit', description: 'can view and edit questions' },
 ]
 
 const PERMISSION_LABELS = Object.fromEntries(PERMISSION_OPTIONS.map((o) => [o.value, o.label]))
@@ -27,7 +27,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
-  const [permission, setPermission] = useState('copy')
+  const [permission, setPermission] = useState('view')
   const [adding, setAdding] = useState(false)
   const [busyUserId, setBusyUserId] = useState(null)
 
@@ -58,7 +58,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
     try {
       await addBankShare(bankId, email.trim(), permission)
       setEmail('')
-      setPermission('copy')
+      setPermission('view')
       await loadShares()
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Failed to share this question bank.'))
@@ -96,8 +96,8 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
   return (
     <Modal open={open} onClose={onClose} title={`Share "${bankName}"`}>
       <p className={styles.hint}>
-        Share this question bank with another instructor. Copy or edit access lets
-        them reuse it in a course they manage.
+        Share this question bank with another instructor. View access is read-only;
+        edit access lets them change questions and copy the bank into their courses.
       </p>
 
       {error && (
@@ -111,8 +111,15 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="instructor2@example.com"
+            aria-describedby="share-email-hint"
             required
           />
+          <p id="share-email-hint" className={styles.fieldHint}>
+            Must match an active instructor login email exactly.
+            {import.meta.env.DEV && (
+              <> Local test account: <strong>instructor2@example.com</strong> / password123</>
+            )}
+          </p>
         </FormField>
         <FormField label="Permission">
           <select
@@ -141,7 +148,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
       ) : shares.length === 0 ? (
         <EmptyState
           title="Not shared yet"
-          description="Share this bank by email to let another instructor view, copy, or edit it."
+          description="Share this bank by email to let another instructor view or edit it."
         />
       ) : (
         <ul className={styles.list}>

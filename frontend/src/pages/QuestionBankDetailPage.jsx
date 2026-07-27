@@ -123,21 +123,31 @@ export default function QuestionBankDetailPage () {
 
   useEffect(() => {
     if (!validBankId) return
-    // The route doesn't remount when only :bankId changes (e.g. navigating
-    // from one bank straight to another after a copy), so a slow response
-    // for a bank we've already navigated away from must not clobber state
-    // for the bank we're now on.
     let stale = false
-    fetchQuestionBank(bankId)
-      .then((res) => {
-        if (stale) return
-        setBank(res.data)
-      })
-      .catch(() => {
-        if (stale) return
-        setBank(null)
-      })
-    return () => { stale = true }
+
+    function loadBank () {
+      fetchQuestionBank(bankId)
+        .then((res) => {
+          if (stale) return
+          setBank(res.data)
+        })
+        .catch(() => {
+          if (stale) return
+          setBank(null)
+        })
+    }
+
+    loadBank()
+
+    function handleVisibility () {
+      if (document.visibilityState === 'visible') loadBank()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      stale = true
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [bankId, validBankId])
 
   useEffect(() => {
@@ -570,6 +580,12 @@ export default function QuestionBankDetailPage () {
         )}
       </div>
 
+      {!canEditBank && bank && (
+        <p className={styles.readOnlyBanner} role="status">
+          You have view-only access to this question bank. You can read questions but cannot add, edit, archive, or tag them.
+        </p>
+      )}
+
       <QuestionBankExportModal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
@@ -580,7 +596,12 @@ export default function QuestionBankDetailPage () {
         open={shareModalOpen}
         bankId={bankId}
         bankName={bank?.bank_name}
-        onClose={() => setShareModalOpen(false)}
+        onClose={() => {
+          setShareModalOpen(false)
+          if (validBankId) {
+            fetchQuestionBank(bankId).then((res) => setBank(res.data)).catch(() => {})
+          }
+        }}
       />
 
       <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
@@ -921,6 +942,7 @@ export default function QuestionBankDetailPage () {
                 bankId={bankId}
                 questionId={question.question_id}
                 tags={question.tags || []}
+                readOnly={!canEditBank}
                 onTagsChange={newTags => {
                   setQuestions(current =>
                     current.map(q =>

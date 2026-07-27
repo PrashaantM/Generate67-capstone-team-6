@@ -88,7 +88,7 @@ def _share(db_connection, bank_id, user_id, permission):
     db_connection.commit()
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_can_create_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -104,7 +104,7 @@ def test_edit_or_manage_share_can_create_question(
     assert response.status_code == 201
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_can_update_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -121,7 +121,7 @@ def test_edit_or_manage_share_can_update_question(
     assert response.json()["question_text"] == "Updated by share holder"
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_can_archive_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -136,7 +136,7 @@ def test_edit_or_manage_share_can_archive_question(
     assert response.status_code == 204
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_can_tag_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -159,7 +159,7 @@ def test_edit_or_manage_share_can_tag_question(
     assert "review" not in remove_response.json()
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_cannot_create_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -175,7 +175,7 @@ def test_view_or_copy_share_cannot_create_question(
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_cannot_update_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -191,7 +191,7 @@ def test_view_or_copy_share_cannot_update_question(
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_cannot_archive_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -206,7 +206,7 @@ def test_view_or_copy_share_cannot_archive_question(
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_cannot_tag_question(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):
@@ -222,7 +222,7 @@ def test_view_or_copy_share_cannot_tag_question(
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy", "edit", "manage"])
+@pytest.mark.parametrize("permission", ["view", "edit"])
 def test_any_share_permission_can_read_tag_history(
     api_client, db_connection, shared_bank_fixture, other_instructor, permission
 ):

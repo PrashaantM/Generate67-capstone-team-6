@@ -4,7 +4,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 
 from app.schemas.questions import QuestionImportRowError
 
-BankPermission = Literal["view", "copy", "edit", "manage"]
+BankPermission = Literal["view", "edit"]
 
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
@@ -42,19 +42,19 @@ class QuestionBankResponse(BaseModel):
     # UR2.27: how many instructors this bank has been shared with. Only
     # meaningful for the bank's own owner; 0 for everyone else.
     share_count: int = 0
+    # Populated on list/detail responses so the frontend can gate controls
+    # from a single backend source of truth (see get_bank_access_summary).
+    can_edit: bool | None = None
+    can_copy: bool | None = None
+    can_manage_shares: bool | None = None
+    can_delete_bank: bool | None = None
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
-    # The caller's effective rights on this bank (UR2.27), so the frontend
-    # can show/hide edit, copy, and share-management controls for a bank
-    # reached only through a share rather than the caller's own course.
-    # Course access (owner/co-instructor) grants can_edit/can_copy the same
-    # way it always has; can_manage_shares is narrower -- only the bank
-    # owner or an explicit "manage"-level share holder may administer the
-    # share list itself, so it does NOT fall out of course access alone.
     can_edit: bool
     can_copy: bool
     can_manage_shares: bool
+    can_delete_bank: bool
 
 class QuestionBankDuplicateRequest(BaseModel):
     target_course_id: int = Field(..., gt=0)

@@ -59,8 +59,6 @@ class FakeDB:
     def _permission_for(self, bank_id, user_id):
         if bank_id != self.bank["bank_id"]:
             return None
-        if user_id == self.bank["created_by_user_id"]:
-            return "manage"
         for share in self.shares:
             if share["bank_id"] == bank_id and share["user_id"] == user_id:
                 return share["permission"]
@@ -242,24 +240,20 @@ def test_add_share_rejects_conflict_from_a_concurrent_insert(app_and_db):
     assert response.json()["detail"] == "This instructor already has access to this question bank"
 
 
-def test_manage_permission_holder_can_add_and_remove_shares(app_and_db):
-    """A "manage"-level share holder can administer the share list, not just the owner."""
+def test_edit_share_holder_cannot_manage_shares(app_and_db):
+    """Edit permission on a share does not let the recipient manage the share list."""
     app, db, _ = app_and_db
-    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "manage"})
+    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "edit"})
     _as(app, 3)
     client = TestClient(app)
 
-    response = client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "copy"})
-    assert response.status_code == 201
-
-    removed = client.delete("/banks/5/shares/2")
-    assert removed.status_code == 204
-    assert not any(s["user_id"] == 2 for s in db.shares)
+    response = client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "view"})
+    assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy", "edit"])
-def test_non_manage_share_holder_cannot_manage_shares(app_and_db, permission):
-    """view/copy/edit permission is not enough to add or remove other shares."""
+@pytest.mark.parametrize("permission", ["view", "edit"])
+def test_non_creator_share_holder_cannot_manage_shares(app_and_db, permission):
+    """Only the bank creator may add or remove shares."""
     app, db, _ = app_and_db
     db.shares.append({"bank_id": 5, "user_id": 2, "permission": permission})
     _as(app, 2)
@@ -309,7 +303,7 @@ def test_remove_share(app_and_db):
 
 def test_shared_with_me_lists_banks_at_caller_permission(app_and_db):
     app, db, _ = app_and_db
-    db.shares.append({"bank_id": 5, "user_id": 2, "permission": "copy"})
+    db.shares.append({"bank_id": 5, "user_id": 2, "permission": "edit"})
     _as(app, 2)
     client = TestClient(app)
 
@@ -318,7 +312,10 @@ def test_shared_with_me_lists_banks_at_caller_permission(app_and_db):
     body = response.json()
     assert len(body) == 1
     assert body[0]["bank_id"] == 5
-    assert body[0]["permission"] == "copy"
+    assert body[0]["permission"] == "edit"
+    assert body[0]["can_edit"] is True
+    assert body[0]["can_copy"] is True
+    assert body[0]["can_manage_shares"] is False
 
 
 def test_shared_with_me_empty_for_user_with_no_shares(app_and_db):

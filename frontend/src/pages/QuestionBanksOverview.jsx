@@ -26,7 +26,7 @@ import EmptyState from '../components/common/EmptyState'
 import QuestionBankShareModal, { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
 
-const CAN_COPY_PERMISSIONS = new Set(['copy', 'edit', 'manage'])
+const CAN_COPY_PERMISSIONS = new Set(['edit'])
 
 const COLLAPSED_VISIBLE_COUNT = 4
 
@@ -73,6 +73,7 @@ function BankCard({
   onSubmitEdit,
   onCancelEdit,
   onOpenShareModal,
+  onOpenCopyModal,
 }) {
   const [inlineError, setInlineError] = useState('')
   const archived = bank.status === 'archived'
@@ -137,20 +138,24 @@ function BankCard({
         <>
         <div className={styles.cardTitleRow}>
           <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
-          <IconButton
-            icon="edit"
-            label="Edit this question bank"
-            tooltipPosition="bottom"
-            onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
-            disabled={busyBankId === bank.bank_id}
-          />
-          <IconButton
-            icon="share"
-            label="Share this question bank"
-            tooltipPosition="bottom"
-            onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
-            disabled={busyBankId === bank.bank_id}
-          />
+          {bank.can_edit && (
+            <IconButton
+              icon="edit"
+              label="Edit this question bank"
+              tooltipPosition="bottom"
+              onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
+              disabled={busyBankId === bank.bank_id}
+            />
+          )}
+          {bank.can_manage_shares && (
+            <IconButton
+              icon="share"
+              label="Share this question bank"
+              tooltipPosition="bottom"
+              onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
+              disabled={busyBankId === bank.bank_id}
+            />
+          )}
           <IconButton
             icon="export"
             label="Export Question Bank"
@@ -178,6 +183,16 @@ function BankCard({
         <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
           <StatusBadge status={bank.status} />
           <div className={styles.cardFooterActions}>
+            {bank.can_copy && onOpenCopyModal && (
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busyBankId === bank.bank_id}
+                onClick={(e) => { e.stopPropagation(); onOpenCopyModal(bank) }}
+              >
+                Copy to Another Course
+              </button>
+            )}
             <span
               className={styles.tooltipWrap}
               data-tooltip={
@@ -217,7 +232,7 @@ function BankCard({
               <button
                 type="button"
                 className={styles.secondary}
-                disabled={busyBankId === bank.bank_id}
+                disabled={busyBankId === bank.bank_id || !bank.can_edit}
                 onClick={e => {
                   e.stopPropagation()
                   onToggleStatus(courseId, bank)
@@ -245,7 +260,10 @@ function BankCard({
 // level instead of assign/archive controls.
 function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
   return (
-    <div className={styles.bankCard} onClick={() => navigate(`/banks/${bank.bank_id}`)}>
+    <div
+      className={styles.bankCard}
+      onClick={() => navigate(`/banks/${bank.bank_id}?courseId=${bank.course_id}`)}
+    >
       <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
       {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
       {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
@@ -255,7 +273,7 @@ function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
       <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
         <span className={styles.permissionBadge}>{PERMISSION_LABELS[bank.permission]}</span>
         <div className={styles.cardFooterActions}>
-          {CAN_COPY_PERMISSIONS.has(bank.permission) && (
+          {(bank.can_copy ?? CAN_COPY_PERMISSIONS.has(bank.permission)) && (
             <button
               type="button"
               className={styles.secondary}
@@ -293,6 +311,7 @@ function CourseBankRow({
   onSubmitEdit,
   onCancelEdit,
   onOpenShareModal,
+  onOpenCopyModal,
 }) {
   const visibleBanks = expanded ? banks : banks.slice(0, COLLAPSED_VISIBLE_COUNT)
   const hiddenCount = banks.length - visibleBanks.length
@@ -319,6 +338,7 @@ function CourseBankRow({
         onSubmitEdit={onSubmitEdit}
         onCancelEdit={onCancelEdit}
         onOpenShareModal={onOpenShareModal}
+        onOpenCopyModal={onOpenCopyModal}
         onToggleStatus={onToggleStatus}
         onOpenAssignModal={onOpenAssignModal}
         onUnassign={onUnassign}
@@ -371,7 +391,6 @@ export default function QuestionBanksOverview() {
 
   // --- UR2.27: "Shared with me" tab ---
   const [sharedBanks, setSharedBanks] = useState([])
-  const [sharedLoaded, setSharedLoaded] = useState(false)
   const [sharedLoading, setSharedLoading] = useState(false)
   const [sharedError, setSharedError] = useState('')
   const [sharedStatusFilter, setSharedStatusFilter] = useState('all')
@@ -394,15 +413,14 @@ export default function QuestionBanksOverview() {
       .catch((err) => setSharedError(getBackendErrorMessage(err, 'Failed to load shared question banks.')))
       .finally(() => {
         setSharedLoading(false)
-        setSharedLoaded(true)
       })
   }, [])
 
   useEffect(() => {
-    if (activeTab === 'shared' && !sharedLoaded) {
+    if (activeTab === 'shared') {
       loadSharedBanks()
     }
-  }, [activeTab, sharedLoaded, loadSharedBanks])
+  }, [activeTab, loadSharedBanks])
 
   function openCopyModal(bank) {
     setCopyBank(bank)
@@ -457,7 +475,7 @@ export default function QuestionBanksOverview() {
         newName: copyName,
       })
       setCopyBank(null)
-      navigate(`/banks/${response.data.bank_id}`)
+      navigate(`/banks/${response.data.bank_id}?courseId=${copyTargetCourseId}`)
     } catch (requestError) {
       setCopyError(getBackendErrorMessage(requestError, 'Failed to copy question bank.'))
     } finally {
@@ -465,11 +483,13 @@ export default function QuestionBanksOverview() {
     }
   }
 
-  const filteredSharedBanks = sharedBanks.filter((bank) => {
-    if (sharedStatusFilter !== 'all' && bank.status !== sharedStatusFilter) return false
-    if (sharedDifficultyFilter !== 'all' && bank.difficulty !== sharedDifficultyFilter) return false
-    return true
-  })
+  const filteredSharedBanks = sharedBanks
+    .filter((bank) => {
+      if (sharedStatusFilter !== 'all' && bank.status !== sharedStatusFilter) return false
+      if (sharedDifficultyFilter !== 'all' && bank.difficulty !== sharedDifficultyFilter) return false
+      return true
+    })
+    .sort((a, b) => a.bank_name.localeCompare(b.bank_name))
 
   const [courseGroups, setCourseGroups] = useState([])
   const [loading, setLoading] = useState(true)
@@ -1157,6 +1177,7 @@ export default function QuestionBanksOverview() {
                   onSubmitEdit={handleEditSubmit}
                   onCancelEdit={handleCancelEdit}
                   onOpenShareModal={setShareBank}
+                  onOpenCopyModal={openCopyModal}
                 />
               ))}
             </div>
@@ -1266,7 +1287,13 @@ export default function QuestionBanksOverview() {
         open={shareBank != null}
         bankId={shareBank?.bank_id}
         bankName={shareBank?.bank_name}
-        onClose={() => { setShareBank(null); loadBankGroups() }}
+        onClose={() => {
+          setShareBank(null)
+          loadBankGroups()
+          if (activeTab === 'shared') {
+            loadSharedBanks()
+          }
+        }}
       />
       </>
       )}

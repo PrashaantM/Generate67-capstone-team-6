@@ -6,7 +6,12 @@ from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.services.bank_access import can_copy_bank, get_bank_access_summary
+from app.services.bank_access import (
+    can_copy_bank,
+    can_delete_bank,
+    can_edit_bank,
+    get_bank_access_summary,
+)
 from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
@@ -86,6 +91,20 @@ async def verify_course_owner(
         )
 
     return result
+
+
+async def _enrich_bank_response(db, bank: dict, user_id: int) -> dict:
+    """Attach access flags and share_count for QuestionBankResponse consumers."""
+    access = await get_bank_access_summary(db, bank["bank_id"], user_id, bank["course_id"])
+    share_count = await db.fetchval(
+        "SELECT COUNT(*)::int FROM question_bank_share WHERE bank_id = $1",
+        bank["bank_id"],
+    )
+    return {
+        **bank,
+        **access,
+        "share_count": share_count or 0,
+    }
 
 
 async def ensure_question_bank_name_is_unique(
@@ -230,7 +249,7 @@ async def create_question_bank(
         target_label=row["bank_name"],
     )
 
-    return dict(row)
+    return await _enrich_bank_response(db, dict(row), user_id)
 
 
 @router.get("/detail/{bank_id}", response_model=QuestionBankDetailResponse)
@@ -272,6 +291,7 @@ async def get_question_bank(
         "can_edit": access["can_edit"],
         "can_copy": access["can_copy"],
         "can_manage_shares": access["can_manage_shares"],
+        "can_delete_bank": access["can_delete_bank"],
     }
 
 
@@ -560,7 +580,16 @@ async def list_question_banks(
         normalized_lo,
         offering_id,
     )
-    return [dict(row) for row in rows]
+
+    results = []
+    for row in rows:
+        bank = dict(row)
+        access = await get_bank_access_summary(
+            db, bank["bank_id"], user_id, course_id
+        )
+        bank.update(access)
+        results.append(bank)
+    return results
 
 
 # Update Question Bank
@@ -579,6 +608,8 @@ async def update_question_bank(
         user_id,
         require_active=True,
     )
+    if not await can_edit_bank(db, bank_id, user_id, course_id):
+        raise HTTPException(status_code=404, detail="Question bank not found")
 
     if payload.bank_name is not None:
         await ensure_question_bank_name_is_unique(
@@ -619,7 +650,7 @@ async def update_question_bank(
         target_id=row["bank_id"],
         target_label=row["bank_name"],
     )
-    return dict(row)
+    return await _enrich_bank_response(db, dict(row), user_id)
 
 
 # Archive Question Bank
@@ -644,6 +675,8 @@ async def delete_question_bank(
         user_id,
         require_active=True,
     )
+    if not await can_delete_bank(db, bank_id, user_id, course_id):
+        raise HTTPException(status_code=404, detail="Question bank not found")
 
     row = await db.fetchrow(
         """
@@ -708,6 +741,8 @@ async def update_question_bank_status(
         user_id,
         require_active=True,
     )
+    if not await can_delete_bank(db, bank_id, user_id, course_id):
+        raise HTTPException(status_code=404, detail="Question bank not found")
     row = await db.fetchrow(
         """
         UPDATE question_bank

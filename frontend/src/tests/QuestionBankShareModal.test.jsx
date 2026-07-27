@@ -22,14 +22,14 @@ const SHARE = {
   email: 'collab@example.com',
   first_name: 'Collab',
   last_name: 'Two',
-  permission: 'copy',
+  permission: 'view',
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   fetchBankShares.mockResolvedValue({ data: [] })
   addBankShare.mockResolvedValue({ data: { ...SHARE } })
-  updateBankShare.mockResolvedValue({ data: { ...SHARE, permission: 'manage' } })
+  updateBankShare.mockResolvedValue({ data: { ...SHARE, permission: 'edit' } })
   removeBankShare.mockResolvedValue({})
 })
 
@@ -78,10 +78,10 @@ describe('QuestionBankShareModal', () => {
     fireEvent.change(screen.getByPlaceholderText('instructor2@example.com'), {
       target: { value: 'collab@example.com' },
     })
-    fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'copy' } })
+    fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'view' } })
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
-    await waitFor(() => expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'copy'))
+    await waitFor(() => expect(addBankShare).toHaveBeenCalledWith(5, 'collab@example.com', 'view'))
     expect(await screen.findByText('Collab Two')).toBeInTheDocument()
   })
 
@@ -106,10 +106,10 @@ describe('QuestionBankShareModal', () => {
     await screen.findByText('Collab Two')
 
     fireEvent.change(screen.getByLabelText('Permission for collab@example.com'), {
-      target: { value: 'manage' },
+      target: { value: 'edit' },
     })
 
-    await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'manage'))
+    await waitFor(() => expect(updateBankShare).toHaveBeenCalledWith(5, 2, 'edit'))
   })
 
   it('removes a share', async () => {

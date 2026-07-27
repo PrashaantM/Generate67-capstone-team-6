@@ -53,6 +53,19 @@ def instructor_user(db_connection):
 
 
 @pytest.fixture
+def instructor2_user(db_connection):
+    """Second seed instructor (instructor2@example.com) for UR2.27 share demos."""
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT user_id FROM "user" WHERE email = %s',
+            ("instructor2@example.com",),
+        )
+        row = cursor.fetchone()
+    assert row is not None, "Seed instructor2 must exist (02_seed.sql)"
+    return row[0]
+
+
+@pytest.fixture
 def other_instructor(db_connection):
     suffix = uuid.uuid4().hex[:8]
     with db_connection.cursor() as cursor:
