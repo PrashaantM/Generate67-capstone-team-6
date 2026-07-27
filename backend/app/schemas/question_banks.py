@@ -39,6 +39,9 @@ class QuestionBankResponse(BaseModel):
     learning_outcomes: list[str] | None = None
     question_count: int = 0
     is_assigned: bool | None = None
+    # UR2.27: how many instructors this bank has been shared with. Only
+    # meaningful for the bank's own owner; 0 for everyone else.
+    share_count: int = 0
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str

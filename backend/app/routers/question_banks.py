@@ -529,7 +529,8 @@ async def list_question_banks(
                        SELECT 1 FROM offering_question_bank oqb
                        WHERE oqb.bank_id = qb.bank_id AND oqb.offering_id = $7::int
                    )
-               END AS is_assigned
+               END AS is_assigned,
+               (SELECT COUNT(*) FROM question_bank_share qbs WHERE qbs.bank_id = qb.bank_id) AS share_count
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
