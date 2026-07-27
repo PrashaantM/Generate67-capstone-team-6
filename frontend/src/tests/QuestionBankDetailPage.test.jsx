@@ -293,6 +293,37 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByText('Four (correct)')).toBeInTheDocument()
   })
 
+  it('shows FR3.1 exam coverage badge when a question is used in exams', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, exam_coverage_count: 2 }],
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Used in 2 exams')).toBeInTheDocument()
+  })
+
+  it('uses singular "exam" when coverage count is 1', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, exam_coverage_count: 1 }],
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Used in 1 exam')).toBeInTheDocument()
+  })
+
+  it('hides the coverage badge when exam_coverage_count is 0', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, exam_coverage_count: 0 }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByText(/Used in/)).not.toBeInTheDocument()
+  })
+
   it('numbers questions sequentially by position, not by database id', async () => {
     fetchQuestions.mockResolvedValue({
       data: [
