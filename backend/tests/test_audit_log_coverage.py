@@ -2,7 +2,6 @@
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
-import inspect
 
 import pytest
 
@@ -290,12 +289,48 @@ async def test_course_create_writes_audit_log(monkeypatch):
     )
 
 
-def test_failed_results_upload_audit_path_uses_success_false():
-    source = inspect.getsource(results.upload_exam_results)
-    assert 'action="results.upload"' in source
-    assert "success=False" in source
-    assert "upload_id=" in source
-    assert "password" not in source.lower() or "password_hash" not in source
+@pytest.mark.asyncio
+async def test_failed_results_upload_audit_omits_pii(monkeypatch):
+    """Failed uploads must log error_code but never the student number from the message."""
+    from fastapi import HTTPException
+    from app.routers.results import _safe_audit_error
+
+    exc = HTTPException(
+        status_code=400,
+        detail={
+            "message": "Row 3: Student 12345678 is not on this offering roster or the roster email does not match.",
+            "code": "unrecognized_student",
+            "row": 3,
+        },
+    )
+
+    result_str = _safe_audit_error(99, exc)
+
+    assert "12345678" not in result_str
+    assert "unrecognized_student" in result_str
+    assert "upload_id=99" in result_str
+    assert "row=3" in result_str
+
+
+def test_safe_audit_error_strips_student_number_from_message():
+    """_safe_audit_error must use only the structured code, never the human message."""
+    from fastapi import HTTPException
+    from app.routers.results import _safe_audit_error
+
+    exc = HTTPException(
+        status_code=409,
+        detail={
+            "message": "Row 5: Student 12345678 already has a result for this exam.",
+            "code": "duplicate_result",
+            "row": 5,
+        },
+    )
+    details = _safe_audit_error(42, exc)
+
+    assert "12345678" not in details
+    assert "duplicate_result" in details
+    assert "upload_id=42" in details
+    assert "row=5" in details
 
 
 @pytest.mark.asyncio

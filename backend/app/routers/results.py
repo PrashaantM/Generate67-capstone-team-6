@@ -82,6 +82,21 @@ def _import_error_detail(
     return detail
 
 
+def _safe_audit_error(upload_id: int, exc: HTTPException) -> str:
+    """Return an audit details string that never includes PII from error messages.
+
+    Import errors store student numbers in their human-readable message field.
+    Only the structured error code (which never contains user data) is recorded.
+    """
+    detail = exc.detail
+    if isinstance(detail, dict):
+        code = detail.get("code", "unknown")
+        row = detail.get("row")
+        suffix = f"; row={row}" if row is not None else ""
+        return f"upload_id={upload_id}; error_code={code}{suffix}"
+    return f"upload_id={upload_id}; error=upload_failed"
+
+
 def _raise_import_error(
     message: str,
     *,
@@ -1004,7 +1019,7 @@ async def upload_exam_results(
                 target_type="exam",
                 target_id=exam_id,
                 target_label=exam["exam_title"],
-                details=f"upload_id={upload['upload_id']}; error={exc.detail}",
+                details=_safe_audit_error(upload["upload_id"], exc),
             )
         else:
             processed_upload = await db.fetchrow(
