@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   archiveCourse,
   createCourse,
@@ -20,6 +20,7 @@ const emptyForm = {
 
 export default function Courses() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [courses, setCourses] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [editingCourse, setEditingCourse] = useState(null)
@@ -67,6 +68,17 @@ export default function Courses() {
   useEffect(() => {
     loadCourses()
   }, [])
+
+  // Lets other pages (e.g. the Shared Question Banks copy flow) send the
+  // instructor here with the Create Course modal already open, instead of
+  // making them land on a blank list and hunt for the button themselves.
+  useEffect(() => {
+    if (location.state?.openCreate) {
+      openCreateModal()
+      navigate(location.pathname, { replace: true, state: {} })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state])
 
   function openCreateModal() {
     setEditingCourse(null)

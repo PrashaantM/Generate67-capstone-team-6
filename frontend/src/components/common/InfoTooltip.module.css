@@ -60,3 +60,26 @@
   visibility: visible;
   transform: translateX(-50%) translateY(0);
 }
+
+.tooltipBottom {
+  bottom: auto;
+  top: calc(100% + 8px);
+  left: auto;
+  right: 0;
+  transform: translateY(-2px);
+}
+
+.tooltipBottom::after {
+  top: auto;
+  bottom: 100%;
+  left: auto;
+  right: 10px;
+  transform: none;
+  border-top-color: transparent;
+  border-bottom-color: var(--text);
+}
+
+.wrap:hover .tooltipBottom,
+.wrap:focus-visible .tooltipBottom {
+  transform: translateY(0);
+}
