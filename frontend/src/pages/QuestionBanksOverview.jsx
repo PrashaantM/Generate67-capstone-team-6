@@ -21,7 +21,6 @@ import QuestionBankExportModal from '../components/questions/QuestionBankExportM
 import ExportAllBanksModal from '../components/questions/ExportAllBanksModal'
 import IconButton from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
-import FormField from '../components/common/FormField'
 import EmptyState from '../components/common/EmptyState'
 import { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
@@ -741,30 +740,38 @@ export default function QuestionBanksOverview() {
           )}
 
           <Modal open={copyBank != null} onClose={closeCopyModal} title="Copy Question Bank">
-            <form onSubmit={handleCopySubmit}>
-              <p className={styles.description}>
+            <form className={styles.modalBody} onSubmit={handleCopySubmit}>
+              <p className={styles.message}>
                 Copy <strong>{copyBank?.bank_name}</strong> into a new bank in a course you own.
               </p>
 
-              {copyError && <p className={styles.error} role="alert">{copyError}</p>}
-
-              <FormField label="Target course">
+              <div className={styles.section}>
+                <label className={styles.label} htmlFor="shared-copy-target-course">
+                  Target course
+                </label>
                 <select
+                  id="shared-copy-target-course"
+                  className={styles.select}
                   value={copyTargetCourseId}
                   onChange={(event) => handleCopyTargetCourseChange(event.target.value)}
                   required
                 >
-                  <option value="">Select a course…</option>
+                  <option value="">Select a course...</option>
                   {copyCourses.map((course) => (
                     <option key={course.course_id} value={course.course_id}>
-                      {course.course_name} ({course.course_code})
+                      {course.course_code} — {course.course_name}
                     </option>
                   ))}
                 </select>
-              </FormField>
+              </div>
 
-              <FormField label="Target offering (optional)">
+              <div className={styles.section}>
+                <label className={styles.label} htmlFor="shared-copy-target-offering">
+                  Target offering (optional)
+                </label>
                 <select
+                  id="shared-copy-target-offering"
+                  className={styles.select}
                   value={copyTargetOfferingId}
                   onChange={(event) => setCopyTargetOfferingId(event.target.value)}
                   disabled={!copyTargetCourseId || copyOfferings.length === 0}
@@ -776,16 +783,41 @@ export default function QuestionBanksOverview() {
                     </option>
                   ))}
                 </select>
-              </FormField>
+              </div>
 
-              <FormField label={`New bank name (optional — defaults to "Copy of ${copyBank?.bank_name ?? ''}")`}>
+              <div className={styles.section}>
+                <label className={styles.label} htmlFor="shared-copy-bank-name">
+                  New bank name (optional — defaults to "Copy of {copyBank?.bank_name}")
+                </label>
                 <input
+                  id="shared-copy-bank-name"
+                  className={styles.input}
                   type="text"
                   value={copyName}
                   onChange={(event) => setCopyName(event.target.value)}
                   placeholder={`Copy of ${copyBank?.bank_name ?? ''}`}
                 />
-              </FormField>
+              </div>
+
+              {copyCourses.length === 0 && (
+                <p className={styles.error} role="alert">
+                  You don't own any active courses yet. Please{' '}
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => navigate('/courses', { state: { openCreate: true } })}
+                  >
+                    create a course
+                  </button>{' '}
+                  first before copying this bank.
+                </p>
+              )}
+
+              {copyError && (
+                <p className={styles.error} role="alert">
+                  {copyError}
+                </p>
+              )}
 
               <div className={styles.modalActions}>
                 <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
