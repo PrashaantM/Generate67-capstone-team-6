@@ -1,0 +1,11 @@
+Type: MR
+1) Which of the following are sorting algorithms?
+a. Binary Search
+*b. Merge Sort	
+*c. Quick Sort
+d. Hash Table
+
+2) Who determined the exact speed of light?
+a. Einstein
+*b. Michelson
+c. Edison

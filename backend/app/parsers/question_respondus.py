@@ -1,0 +1,550 @@
+"""
+Respondus standard text-format parser for question bank import.
+
+Expected format, one question per numbered entry:
+
+    1. What is 2+2?
+    A. 3
+    *B. 4
+
+A question begins with a number followed by "." or ")", a space, then the
+question wording -- that numbered line is what delimits one question from
+the next. An answer choice begins with a letter (A-Z) followed by "." or
+")", a space, then the choice wording. A correct choice is marked with "*"
+directly before its letter, with no space.
+
+A "Type: X" declaration, when present, appears on its own line immediately
+above the question number line -- it belongs to the question that follows
+it, never to the one before it, and it starts a new question block on its
+own (the question number line right after it is part of that same block,
+not a fresh one). MC and TF need no declaration -- TF is recognized by its
+choices being True/T followed by False/F, in that order; if False is listed
+first it is an MC question instead, matching Respondus behavior. MR
+(multiple response) is declared with "Type: MR" or "Type: MA" -- both are
+treated the same way -- and is the only type where more than one choice may
+be starred; multiple stars on an undeclared question are an MC question
+with more than one correct answer, and are reported as an error.
+
+A line that is none of the above (a question number, an option, a
+Type:/Title:/Points: line, or a feedback line) is unrecognized content. If
+it is immediately followed by one or more answer option lines while the
+current question already has options of its own, it is treated as starting
+a NEW question that is missing its number -- reported as "Missing question
+number" -- rather than having its options silently merged into the
+preceding question. Otherwise it is reported on the current question as
+unexpected content.
+
+Correct choices may instead be given in a trailing "Answers:" list, keyed by
+question number, one entry per line, with no blank lines inside the list. A
+blank line there ends the list early and is reported, since it isn't
+otherwise visible that later entries were never read. Any other text after
+the list is ignored. A TF answer in that list may be written as True/T/A or
+False/F/B. An MR answer in that list may be written as "B D", "B, D", or
+"B,D". If a question has no correct answer indicated by either method,
+choice A is treated as correct, matching Respondus behavior -- reported as
+a warning, since Respondus itself warns about this before completing an
+import, and the question remains importable.
+
+Title:/Points: lines and feedback lines (starting with ~ or @) are recognized
+and discarded without being treated as question text or reported as an
+issue. [HTML]...[/HTML] blocks are replaced by their extracted text content
+(HTML tags stripped) in a preprocessing pass over the raw text, before any
+question or block parsing, since the block may sit inline within a question
+or option line rather than on a line of its own. [img: "file"] tags are
+removed and [img: "file" "alt text"] tags are replaced with their alt text,
+each reported as a warning on the question it appears in ("Image skipped" /
+"Image skipped; replaced with alt text") since the image itself is lost.
+
+Parsing is lenient: every question that can be located is returned, whether
+or not it's valid, so the caller can render a full preview and skip only
+the invalid ones. The only case where nothing is returned for the whole
+file is when no question could be located at all.
+"""
+import re
+from html.parser import HTMLParser
+from typing import Literal, Optional
+
+from pydantic import ValidationError
+from app.parsers.common import ParsedQuestionBlock
+from app.schemas.questions import (
+    AnswerOptionCreate,
+    QuestionCreate,
+    QuestionImportRowError,
+)
+
+# Types that may be validly declared with a "Type: X" line. MC and TF are
+# never declared -- they are always inferred -- so they are deliberately not
+# included here.
+_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset({"MR"})
+
+_QUESTION_START_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
+_OPTION_RE = re.compile(r"^(\*)?([A-Za-z])[\.\)]\s+(.*)$")
+_TYPE_DECL_RE = re.compile(r"^Type:\s*(\S+)\s*$", re.IGNORECASE)
+_TITLE_RE = re.compile(r"^Title:", re.IGNORECASE)
+_POINTS_RE = re.compile(r"^Points:", re.IGNORECASE)
+_ANSWERS_HEADER_RE = re.compile(r"^Answers:\s*$", re.IGNORECASE)
+_ANSWERS_ENTRY_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
+_IMG_TAG_RE = re.compile(
+    r'\[img:\s*"(?P<file>[^"]*)"(?:\s+"(?P<alt>[^"]*)")?\s*\]', re.IGNORECASE
+)
+_HTML_BLOCK_RE = re.compile(r"\[HTML\](.*?)\[/HTML\]", re.IGNORECASE | re.DOTALL)
+
+_IMG_NO_ALT_WARNING = "⚠ Image skipped"
+_IMG_ALT_WARNING = "⚠ Image skipped; replaced with alt text"
+
+_TF_TRUE_VALUES = ("true", "t")
+_TF_FALSE_VALUES = ("false", "f")
+_ANSWER_LIST_TRUE_VALUES = ("true", "t", "a")
+_ANSWER_LIST_FALSE_VALUES = ("false", "f", "b")
+
+_MISSING_ANSWER_WARNING = "No correct answer indicated; defaulted to A"
+
+
+class _RawBlock:
+    __slots__ = (
+        "declared_type_raw", "first_row", "question_number", "wording", "rest_lines", "warnings",
+    )
+
+    def __init__(self, declared_type_raw, first_row, question_number, wording, warnings=None):
+        self.declared_type_raw = declared_type_raw
+        self.first_row = first_row
+        self.question_number = question_number
+        self.wording = wording
+        self.rest_lines: list[tuple[int, str]] = []
+        self.warnings: list[str] = warnings if warnings is not None else []
+
+
+class _HtmlTextExtractor(HTMLParser):
+    """Collects only the text data of an HTML fragment, dropping all tags."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self._parts.append(data)
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
+def _html_fragment_to_text(fragment: str) -> str:
+    extractor = _HtmlTextExtractor()
+    extractor.feed(fragment)
+    extractor.close()
+    return extractor.get_text()
+
+
+def _strip_html_blocks(text: str) -> str:
+    # Each [HTML]...[/HTML] block is replaced by its extracted text content
+    # (tags stripped), not discarded -- the newlines it contained are part
+    # of that extracted text, so line numbers of anything after it are
+    # unaffected.
+    return _HTML_BLOCK_RE.sub(lambda match: _html_fragment_to_text(match.group(1)), text)
+
+
+def _strip_img_tags(line: str) -> tuple[str, list[str]]:
+    """Strips [img: ...] tags from a single line.
+
+    A tag with alt text is replaced by the alt text; one without is removed
+    outright. Either way the image itself is lost, so each occurrence is
+    reported as a warning to attach to whichever question the line belongs
+    to.
+    """
+    warnings: list[str] = []
+
+    def _replace(match: re.Match) -> str:
+        alt = match.group("alt")
+        if alt:
+            warnings.append(_IMG_ALT_WARNING)
+            return alt
+        warnings.append(_IMG_NO_ALT_WARNING)
+        return ""
+
+    return _IMG_TAG_RE.sub(_replace, line), warnings
+
+
+def _is_discardable_content_line(stripped: str) -> bool:
+    if not stripped:
+        return True
+    if _TITLE_RE.match(stripped) or _POINTS_RE.match(stripped):
+        return True
+    return stripped.startswith("~") or stripped.startswith("@")
+
+
+def _is_tf_choice_set(options: list[tuple[str, str, bool]]) -> bool:
+    if len(options) != 2:
+        return False
+    first_text = options[0][1].strip().lower()
+    second_text = options[1][1].strip().lower()
+    return first_text in _TF_TRUE_VALUES and second_text in _TF_FALSE_VALUES
+
+
+def _resolve_correct_indices(
+    q_type: str,
+    labels: list[str],
+    star_indices: list[int],
+    answer_entry: Optional[str],
+    question_number: Optional[int],
+) -> tuple[Optional[list[int]], Optional[str], Optional[str]]:
+    """Returns (indices, blocking_issue, warning)."""
+    if star_indices:
+        return star_indices, None, None
+
+    if answer_entry is not None:
+        if q_type == "TF":
+            value = answer_entry.strip().lower()
+            if value in _ANSWER_LIST_TRUE_VALUES:
+                return [0], None, None
+            if value in _ANSWER_LIST_FALSE_VALUES:
+                return [1], None, None
+            return None, (
+                f"Answer for question {question_number} must be True/T/A or "
+                "False/F/B"
+            ), None
+
+        if q_type == "MR":
+            parts = [part for part in re.split(r"[,\s]+", answer_entry.strip()) if part]
+            indices: list[int] = []
+            for part in parts:
+                letter = part.upper()
+                if letter not in labels:
+                    return None, (
+                        f"Answer {letter} for question {question_number} does "
+                        "not match any option"
+                    ), None
+                indices.append(labels.index(letter))
+            if indices:
+                return sorted(set(indices)), None, None
+            return [0], None, _MISSING_ANSWER_WARNING
+
+        letter = answer_entry.strip().upper()
+        if letter not in labels:
+            return None, (
+                f"Answer {letter} for question {question_number} does not "
+                "match any option"
+            ), None
+        return [labels.index(letter)], None, None
+
+    # Neither method indicated a correct answer -- Respondus defaults to
+    # treating choice A as correct, but warns about it rather than silently
+    # accepting the question.
+    return [0], None, _MISSING_ANSWER_WARNING
+
+
+def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "hard"], answer_entry: Optional[str]) -> ParsedQuestionBlock:
+    issues: list[str] = []
+
+    if block.question_number is None:
+        issues.append("Missing question number")
+
+    declared_type: Optional[str] = None
+    if block.declared_type_raw is not None:
+        raw_code = block.declared_type_raw
+        normalized = "MR" if raw_code in ("MR", "MA") else raw_code
+        if normalized not in _SUPPORTED_DECLARED_TYPES:
+            return ParsedQuestionBlock(
+                row=block.first_row,
+                payload=None,
+                source_meta=None,
+                issues=[f"Unsupported question type ({raw_code})"],
+            )
+        declared_type = normalized
+
+    question_text_parts: list[str] = [block.wording.strip()]
+
+    options: list[tuple[str, str, bool]] = []
+    seen_option = False
+
+    for row, raw_line in block.rest_lines:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if _TITLE_RE.match(line) or _POINTS_RE.match(line):
+            continue
+        if line.startswith("~") or line.startswith("@"):
+            continue
+
+        option_match = _OPTION_RE.match(line)
+        if option_match:
+            seen_option = True
+            starred = option_match.group(1) == "*"
+            label = option_match.group(2).upper()
+            text = option_match.group(3).strip()
+            options.append((label, text, starred))
+            continue
+
+        if not seen_option:
+            question_text_parts.append(line)
+            continue
+
+        issues.append(f"Unexpected content in question block (line {row})")
+
+    question_text = " ".join(part for part in question_text_parts if part).strip()
+    if not question_text:
+        issues.append("Missing question text")
+
+    if len(options) < 2:
+        issues.append("At least two answer options are required")
+
+    labels = [label for label, _, _ in options]
+    if len(set(labels)) != len(labels):
+        issues.append("Duplicate answer option label")
+
+    for label, text, _ in options:
+        if not text:
+            issues.append(f"Empty option text for option {label}")
+
+    star_indices = [index for index, (_, _, starred) in enumerate(options) if starred]
+    if len(star_indices) > 1 and declared_type != "MR":
+        issues.append(
+            "Multiple correct answers marked with * for a question not "
+            "declared Type: MR"
+        )
+
+    if declared_type == "MR":
+        q_type = "MR"
+    elif _is_tf_choice_set(options):
+        q_type = "TF"
+    else:
+        q_type = "MC"
+
+    if issues:
+        return ParsedQuestionBlock(row=block.first_row, payload=None, source_meta=None, issues=issues)
+
+    correct_indices, resolve_issue, resolve_warning = _resolve_correct_indices(
+        q_type, labels, star_indices, answer_entry, block.question_number
+    )
+    if resolve_issue:
+        return ParsedQuestionBlock(
+            row=block.first_row, payload=None, source_meta=None, issues=[resolve_issue]
+        )
+
+    payload_data = {
+        "question_text": question_text,
+        "difficulty": difficulty,
+        "topic": None,
+        "learning_outcome": None,
+        "status": "active",
+        "answer_options": [AnswerOptionCreate(option_text=text) for _, text, _ in options],
+        "correct_option_indices": correct_indices,
+    }
+
+    try:
+        payload = QuestionCreate.model_validate(payload_data)
+    except ValidationError as exc:
+        return ParsedQuestionBlock(
+            row=block.first_row, payload=None, source_meta=None, issues=[exc.errors()[0]["msg"]]
+        )
+
+    source_meta = {
+        "source_label": "Respondus",
+        "source_exam_name": None,
+        "source_year": None,
+        "notes": f"Imported from Respondus file. Question starts on line {block.first_row}.",
+    }
+
+    warnings = list(block.warnings)
+    if resolve_warning:
+        warnings.append(resolve_warning)
+
+    return ParsedQuestionBlock(
+        row=block.first_row,
+        payload=payload,
+        source_meta=source_meta,
+        issues=[],
+        warnings=warnings,
+    )
+
+
+def _parse_answers_section(
+    numbered_answer_lines: list[tuple[int, str]],
+) -> tuple[dict[int, str], Optional[QuestionImportRowError]]:
+    answers_map: dict[int, str] = {}
+    for row, raw_line in numbered_answer_lines:
+        if not raw_line.strip():
+            return answers_map, QuestionImportRowError(
+                row=row,
+                message=(
+                    "Blank line in Answers: list; entries after this line "
+                    "were not read"
+                ),
+            )
+        match = _ANSWERS_ENTRY_RE.match(raw_line.strip())
+        if not match:
+            break
+        answers_map[int(match.group(1))] = match.group(2).strip()
+    return answers_map, None
+
+
+def _build_raw_blocks(raw_body_lines: list[str]) -> list[_RawBlock]:
+    # [img: ...] tags are stripped per line (rather than in one global pass
+    # over the whole file) so each occurrence's warning can be attached to
+    # whichever question the line ends up belonging to.
+    body_lines: list[str] = []
+    line_warnings: dict[int, list[str]] = {}
+    for line_index, raw_line in enumerate(raw_body_lines):
+        stripped_line, warnings = _strip_img_tags(raw_line)
+        body_lines.append(stripped_line)
+        if warnings:
+            line_warnings[line_index + 1] = warnings
+
+    raw_blocks: list[_RawBlock] = []
+    current: Optional[_RawBlock] = None
+    current_seen_option = False
+    pending_type_raw: Optional[str] = None
+    pending_type_row: Optional[int] = None
+
+    total = len(body_lines)
+    index = 0
+    while index < total:
+        offset = index + 1
+        raw_line = body_lines[index]
+        stripped = raw_line.strip()
+
+        type_match = _TYPE_DECL_RE.match(stripped) if stripped else None
+        if type_match:
+            # A "Type:" line always starts a new question block -- it is
+            # never trailing content of whatever came before it.
+            if current is not None:
+                raw_blocks.append(current)
+                current = None
+            pending_type_raw = type_match.group(1).upper()
+            pending_type_row = offset
+            index += 1
+            continue
+
+        num_match = _QUESTION_START_RE.match(stripped) if stripped else None
+        if num_match:
+            if current is not None:
+                raw_blocks.append(current)
+            current = _RawBlock(
+                declared_type_raw=pending_type_raw,
+                first_row=pending_type_row if pending_type_raw is not None else offset,
+                question_number=int(num_match.group(1)),
+                wording=num_match.group(2),
+                warnings=line_warnings.get(offset, []),
+            )
+            current_seen_option = False
+            pending_type_raw = None
+            pending_type_row = None
+            index += 1
+            continue
+
+        if _is_discardable_content_line(stripped):
+            if current is not None:
+                current.rest_lines.append((offset, raw_line))
+                current.warnings.extend(line_warnings.get(offset, []))
+            index += 1
+            continue
+
+        if _OPTION_RE.match(stripped):
+            if current is not None:
+                current.rest_lines.append((offset, raw_line))
+                current.warnings.extend(line_warnings.get(offset, []))
+                current_seen_option = True
+            # else: an option line with no block open at all is ignored,
+            # same as any other stray content before the first question.
+            index += 1
+            continue
+
+        # A genuine stray content line: not blank/title/points/feedback, not
+        # an option, not a type/number delimiter.
+        next_is_option = (
+            index + 1 < total and bool(_OPTION_RE.match(body_lines[index + 1].strip()))
+        )
+
+        if current is not None and current_seen_option and next_is_option:
+            # Immediately followed by option lines, after the current
+            # question already had options of its own -- this starts a NEW
+            # question missing its number, rather than becoming unattributed
+            # trailing content that merges its options into the current one.
+            raw_blocks.append(current)
+            current = _RawBlock(
+                declared_type_raw=None,
+                first_row=offset,
+                question_number=None,
+                wording=stripped,
+                warnings=line_warnings.get(offset, []),
+            )
+            current_seen_option = False
+            index += 1
+            continue
+
+        if current is not None:
+            current.rest_lines.append((offset, raw_line))
+            current.warnings.extend(line_warnings.get(offset, []))
+        index += 1
+
+    if current is not None:
+        raw_blocks.append(current)
+
+    return raw_blocks
+
+
+def parse_question_respondus(
+    content: bytes,
+    difficulties: dict[int, Literal["easy", "medium", "hard"]],
+) -> tuple[list[ParsedQuestionBlock], list[QuestionImportRowError], list[QuestionImportRowError]]:
+    """Returns (blocks, file_errors, file_warnings).
+
+    Like AIKEN and Blackboard, Respondus has no per-question difficulty
+    field, so the caller resolves one per question ahead of time and passes
+    it here as `difficulties`, keyed by each question's 1-based position
+    among ALL located questions (valid or not). A question with no entry in
+    the map falls back to "medium" defensively.
+
+    file_errors is only non-empty for whole-file problems (not valid UTF-8,
+    empty, or no question could be located at all) -- in every other case
+    every located question, valid or not, is returned in blocks.
+
+    file_warnings holds file-level (not per-question) notices that never
+    block the import, such as a blank line ending the "Answers:" list early.
+    """
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return [], [QuestionImportRowError(row=1, message="Respondus file is not valid UTF-8")], []
+
+    text = _strip_html_blocks(text)
+
+    if not text.strip():
+        return [], [QuestionImportRowError(row=1, message="Respondus file is empty")], []
+
+    lines = text.splitlines()
+
+    answers_header_index = None
+    for index, raw_line in enumerate(lines):
+        if _ANSWERS_HEADER_RE.match(raw_line.strip()):
+            answers_header_index = index
+            break
+
+    file_warnings: list[QuestionImportRowError] = []
+    if answers_header_index is not None:
+        body_lines = lines[:answers_header_index]
+        numbered_answer_lines = [
+            (index + 1, raw_line)
+            for index, raw_line in enumerate(lines)
+            if index > answers_header_index
+        ]
+        answers_map, answers_warning = _parse_answers_section(numbered_answer_lines)
+        if answers_warning:
+            file_warnings.append(answers_warning)
+    else:
+        body_lines = lines
+        answers_map = {}
+
+    raw_blocks = _build_raw_blocks(body_lines)
+
+    if not raw_blocks:
+        return [], [QuestionImportRowError(row=1, message="Respondus file has no question rows")], []
+
+    blocks = [
+        _finalize_block(
+            block,
+            difficulties.get(position, "medium"),
+            answers_map.get(block.question_number),
+        )
+        for position, block in enumerate(raw_blocks, start=1)
+    ]
+    return blocks, [], file_warnings

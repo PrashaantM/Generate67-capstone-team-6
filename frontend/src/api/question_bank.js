@@ -37,12 +37,15 @@ export function removeBankFromOffering(offeringId, bankId) {
   return client.delete(`/offerings/${offeringId}/banks/${bankId}`)
 }
 
-export function importQuestionBank(file, { courseId, bankName, difficulties, offeringId }) {
+export function importQuestionBank(file, { courseId, bankName, difficulties, offeringId, format }) {
   const form = new FormData()
   form.append('file', file)
   form.append('course_id', courseId)
   form.append('bank_name', bankName)
   form.append('difficulties', JSON.stringify(difficulties))
   if (offeringId) form.append('offering_id', offeringId)
+  // Only sent when the client couldn't auto-detect the format and the user
+  // picked one manually -- otherwise the server detects it itself.
+  if (format) form.append('format', format)
   return client.post('/banks/import', form).then((res) => res.data)
 }
