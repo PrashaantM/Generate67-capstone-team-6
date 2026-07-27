@@ -401,3 +401,24 @@
   color: var(--text-2);
   font-size: 0.85rem;
 }
+
+.typeBadge {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  text-transform: none;
+}
+
+.acceptedAnswers {
+  margin: 0.75rem 0;
+}
+
+.acceptedList {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--text);
+}

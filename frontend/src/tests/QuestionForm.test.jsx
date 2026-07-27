@@ -337,6 +337,8 @@ describe('QuestionForm', () => {
       topic: 'Arithmetic',
       outcome: 'Add whole numbers.',
       status: 'draft',
+      questionType: 'mc',
+      acceptedAnswers: [],
     })
   })
 

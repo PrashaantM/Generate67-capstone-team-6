@@ -8,6 +8,8 @@ Design notes:
 - Variant-specific labels belong in variant_answer_option.option_label.
 - Correctness is stored on answer_option.is_correct so answer keys/results can map
   back through answer_option_id even when variant labels are shuffled.
+- FR3.5: short_answer / cloze store accepted answers as answer_option rows with
+  is_displayed=false (never printed as MC choices). cloze may set blank_key.
 """
 
 from datetime import datetime
@@ -17,7 +19,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 QuestionStatus = Literal["draft", "active", "archived"]
+QuestionType = Literal["mc", "ma", "tf", "short_answer", "cloze"]
 TagAction = Literal["added", "removed"]
+
+EXAM_ELIGIBLE_QUESTION_TYPES = ("mc", "ma", "tf")
 
 
 class AnswerOptionCreate(BaseModel):
@@ -32,20 +37,45 @@ class AnswerOptionCreate(BaseModel):
         return value
 
 
+class AcceptedAnswerCreate(BaseModel):
+    """Hidden accepted answer for short_answer / cloze (FR3.5)."""
+
+    answer_text: str = Field(..., min_length=1, max_length=2000)
+    blank_key: str | None = Field(default=None, max_length=20)
+
+    @field_validator("answer_text")
+    @classmethod
+    def answer_text_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("answer_text must not be blank")
+        return value
+
+    @field_validator("blank_key")
+    @classmethod
+    def blank_key_strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 class QuestionCreate(BaseModel):
     question_text: str = Field(..., min_length=1, max_length=5000)
     difficulty: Literal["easy", "medium", "hard"]
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
+    question_type: QuestionType = "mc"
 
-    # Minimum 2 options for an MCQ. Max 26 keeps default labels within A-Z.
-    answer_options: list[AnswerOptionCreate] = Field(..., min_length=2, max_length=26)
+    # MC / MA / TF: displayed choices. Optional / empty for short_answer / cloze.
+    answer_options: list[AnswerOptionCreate] = Field(default_factory=list, max_length=26)
 
-    # Indices are based on answer_options order.
-    # Example: [0] means option A is correct.
-    # Example: [1, 3] means B and D are correct.
-    correct_option_indices: list[int] = Field(..., min_length=1)
+    # MC / MA / TF: indices into answer_options. Empty for short_answer / cloze.
+    correct_option_indices: list[int] = Field(default_factory=list)
+
+    # FR3.5: accepted strings stored as hidden answer_option rows.
+    accepted_answers: list[AcceptedAnswerCreate] = Field(default_factory=list, max_length=50)
 
     @field_validator("question_text")
     @classmethod
@@ -65,25 +95,50 @@ class QuestionCreate(BaseModel):
         return value or None
 
     @model_validator(mode="after")
-    def correct_indices_must_match_options(self):
-        option_count = len(self.answer_options)
+    def validate_by_question_type(self):
+        qtype = self.question_type
 
+        if qtype in ("short_answer", "cloze"):
+            if len(self.accepted_answers) < 1:
+                raise ValueError(
+                    f"{qtype} requires at least one accepted_answers entry"
+                )
+            if self.answer_options:
+                raise ValueError(
+                    f"{qtype} must not include displayed answer_options"
+                )
+            if self.correct_option_indices:
+                raise ValueError(
+                    f"{qtype} must not include correct_option_indices"
+                )
+            if qtype == "cloze":
+                keys = {a.blank_key for a in self.accepted_answers}
+                if None in keys and len(keys) > 1:
+                    raise ValueError(
+                        "cloze blank_key must be set on all accepted answers "
+                        "when any blank_key is provided"
+                    )
+            return self
+
+        # MC / MA / TF
+        if len(self.answer_options) < 2:
+            raise ValueError("MC/MA/TF questions require at least 2 answer_options")
+        if len(self.correct_option_indices) < 1:
+            raise ValueError("MC/MA/TF questions require correct_option_indices")
+        if self.accepted_answers:
+            raise ValueError("MC/MA/TF questions must not include accepted_answers")
+
+        option_count = len(self.answer_options)
         invalid_indices = [
             index
             for index in self.correct_option_indices
             if index < 0 or index >= option_count
         ]
-
         if invalid_indices:
             raise ValueError("correct_option_indices contains invalid option index")
-
         if len(set(self.correct_option_indices)) != len(self.correct_option_indices):
             raise ValueError("correct_option_indices must not contain duplicates")
 
-        return self
-
-    @model_validator(mode="after")
-    def answer_options_must_not_duplicate_text(self):
         seen = set()
         for option in self.answer_options:
             key = option.option_text.lower()
@@ -102,12 +157,16 @@ class QuestionUpdate(BaseModel):
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus | None = None
+    question_type: Optional[QuestionType] = None
     answer_options: Optional[list[AnswerOptionCreate]] = Field(
         default=None,
-        min_length=2,
         max_length=26,
     )
-    correct_option_indices: Optional[list[int]] = Field(default=None, min_length=1)
+    correct_option_indices: Optional[list[int]] = Field(default=None)
+    accepted_answers: Optional[list[AcceptedAnswerCreate]] = Field(
+        default=None,
+        max_length=50,
+    )
 
     @field_validator("question_text")
     @classmethod
@@ -137,9 +196,19 @@ class QuestionUpdate(BaseModel):
         if "difficulty" in self.model_fields_set and self.difficulty is None:
             raise ValueError("difficulty must not be null")
 
-        # Options and their correct answers form one atomic replacement.
+        accepted_supplied = "accepted_answers" in self.model_fields_set
         options_supplied = "answer_options" in self.model_fields_set
         indices_supplied = "correct_option_indices" in self.model_fields_set
+
+        if accepted_supplied and self.accepted_answers:
+            return self
+
+        if (
+            accepted_supplied
+            and self.question_type in ("short_answer", "cloze")
+            and (self.accepted_answers is None or len(self.accepted_answers) < 1)
+        ):
+            raise ValueError("accepted_answers must contain at least 1 entry")
 
         if options_supplied != indices_supplied:
             raise ValueError(
@@ -153,7 +222,11 @@ class QuestionUpdate(BaseModel):
                 )
 
             option_count = len(self.answer_options)
+            if option_count < 2:
+                raise ValueError("answer_options must contain at least 2 entries")
             indices = self.correct_option_indices
+            if len(indices) < 1:
+                raise ValueError("correct_option_indices must contain at least 1 entry")
 
             if any(index < 0 or index >= option_count for index in indices):
                 raise ValueError(
@@ -180,6 +253,8 @@ class AnswerOptionResponse(BaseModel):
     option_text: str
     default_label: str
     is_correct: bool
+    is_displayed: bool = True
+    blank_key: str | None = None
 
 
 class QuestionResponse(BaseModel):
@@ -190,8 +265,10 @@ class QuestionResponse(BaseModel):
     topic: Optional[str] = None
     learning_outcome: Optional[str] = None
     status: QuestionStatus
+    question_type: QuestionType = "mc"
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
+    exam_eligible: bool = True
 
 
 class QuestionImportRowError(BaseModel):

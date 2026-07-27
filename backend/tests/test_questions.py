@@ -75,6 +75,7 @@ class FakeQuestionDB:
                 "topic": args[2],
                 "learning_outcome": args[3],
                 "status": args[4],
+                "question_type": args[5] if len(args) > 5 else "mc",
             }
 
         if "INSERT INTO answer_option" in query:
@@ -83,6 +84,8 @@ class FakeQuestionDB:
                 "option_text": args[1],
                 "default_label": args[2],
                 "is_correct": args[3],
+                "is_displayed": args[4] if len(args) > 4 else True,
+                "blank_key": args[5] if len(args) > 5 else None,
             }
             self.created_options.append(option_row)
             return option_row
@@ -117,6 +120,7 @@ class FakeQuestionEditDB:
             "topic": "Arithmetic",
             "learning_outcome": "Basic addition",
             "status": "active",
+            "question_type": "mc",
             "course_status": "archived" if course_archived else "active",
         }
         self.options = [
@@ -125,12 +129,16 @@ class FakeQuestionEditDB:
                 "option_text": "3",
                 "default_label": "A",
                 "is_correct": False,
+                "is_displayed": True,
+                "blank_key": None,
             },
             {
                 "answer_option_id": 2,
                 "option_text": "4",
                 "default_label": "B",
                 "is_correct": True,
+                "is_displayed": True,
+                "blank_key": None,
             },
         ]
 
@@ -182,6 +190,8 @@ class FakeQuestionEditDB:
                     "option_text": args[1],
                     "default_label": args[2],
                     "is_correct": args[3],
+                    "is_displayed": args[4] if len(args) > 4 else True,
+                    "blank_key": args[5] if len(args) > 5 else None,
                 }
             )
             return "INSERT 0 1"
@@ -211,6 +221,7 @@ class FakeQuestionListDB:
                 "topic": "Arithmetic",
                 "learning_outcome": "Basic addition",
                 "status": "active",
+                "question_type": "mc",
             },
             {
                 "question_id": 11,
@@ -219,6 +230,7 @@ class FakeQuestionListDB:
                 "topic": "Arithmetic",
                 "learning_outcome": None,
                 "status": "archived",
+                "question_type": "mc",
             },
         ]
         self.options = {
@@ -228,12 +240,16 @@ class FakeQuestionListDB:
                     "option_text": "3",
                     "default_label": "A",
                     "is_correct": False,
+                    "is_displayed": True,
+                    "blank_key": None,
                 },
                 {
                     "answer_option_id": 2,
                     "option_text": "4",
                     "default_label": "B",
                     "is_correct": True,
+                    "is_displayed": True,
+                    "blank_key": None,
                 },
             ],
         }

@@ -40,12 +40,33 @@ function getErrorMessage (error) {
 }
 
 function toApiPayload (formData) {
-  return {
+  const questionType = formData.questionType || 'mc'
+  const base = {
     question_text: formData.prompt,
     difficulty: formData.difficulty || null,
     topic: formData.topic || null,
     learning_outcome: formData.outcome || null,
     status: formData.status,
+    question_type: questionType,
+  }
+
+  if (questionType === 'short_answer' || questionType === 'cloze') {
+    return {
+      ...base,
+      accepted_answers: (formData.acceptedAnswers || [])
+        .map((entry) => ({
+          answer_text: typeof entry === 'string' ? entry : entry.text,
+          blank_key:
+            questionType === 'cloze'
+              ? (typeof entry === 'string' ? null : entry.blankKey || null)
+              : null,
+        }))
+        .filter((entry) => entry.answer_text && entry.answer_text.trim()),
+    }
+  }
+
+  return {
+    ...base,
     answer_options: formData.options.map(option => ({
       option_text: option,
     })),
@@ -54,15 +75,32 @@ function toApiPayload (formData) {
 }
 
 function toFormValues (question) {
+  const questionType = question.question_type || 'mc'
+  const isFillIn = questionType === 'short_answer' || questionType === 'cloze'
+  const options = question.answer_options || []
+
   return {
     questionId: question.question_id,
+    questionType,
     prompt: question.question_text,
-    options: question.answer_options.map(option => option.option_text),
-    correct: question.answer_options.reduce(
-      (indices, option, index) =>
-        option.is_correct ? [...indices, index] : indices,
-      []
-    ),
+    options: isFillIn
+      ? ['', '', '', '']
+      : options.filter((o) => o.is_displayed !== false).map((option) => option.option_text),
+    correct: isFillIn
+      ? []
+      : options.reduce(
+          (indices, option, index) =>
+            option.is_correct ? [...indices, index] : indices,
+          []
+        ),
+    acceptedAnswers: isFillIn
+      ? options
+          .filter((o) => o.is_displayed === false || o.is_correct)
+          .map((o) => ({
+            text: o.option_text,
+            blankKey: o.blank_key || '',
+          }))
+      : [{ text: '', blankKey: '' }],
     difficulty: question.difficulty || '',
     topic: question.topic || '',
     outcome: question.learning_outcome || '',
@@ -855,19 +893,45 @@ export default function QuestionBankDetailPage () {
                 <span>{question.question_text}</span>
               </h2>
 
-              <ol className={styles.options} type="A">
-                {question.answer_options.map(option => (
-                  <li
-                    key={option.answer_option_id}
-                    className={
-                      option.is_correct ? styles.correct : undefined
-                    }
-                  >
-                    {option.option_text}
-                    {option.is_correct && ' (correct)'}
-                  </li>
-                ))}
-              </ol>
+              {(question.question_type === 'short_answer' ||
+                question.question_type === 'cloze') ? (
+                <div className={styles.acceptedAnswers}>
+                  <div className={styles.typeBadge}>
+                    {question.question_type === 'cloze'
+                      ? 'Cloze / fill-in-the-blank'
+                      : 'Short answer'}
+                    {!question.exam_eligible && ' · bank only (not on paper exams yet)'}
+                  </div>
+                  <ul className={styles.acceptedList}>
+                    {(question.answer_options || [])
+                      .filter((option) => option.is_displayed === false || option.is_correct)
+                      .map((option) => (
+                        <li key={option.answer_option_id}>
+                          {option.blank_key ? (
+                            <strong>Blank {option.blank_key}: </strong>
+                          ) : null}
+                          {option.option_text}
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              ) : (
+                <ol className={styles.options} type="A">
+                  {(question.answer_options || [])
+                    .filter((option) => option.is_displayed !== false)
+                    .map((option) => (
+                      <li
+                        key={option.answer_option_id}
+                        className={
+                          option.is_correct ? styles.correct : undefined
+                        }
+                      >
+                        {option.option_text}
+                        {option.is_correct && ' (correct)'}
+                      </li>
+                    ))}
+                </ol>
+              )}
 
               {question.learning_outcome && (
                 <p className={styles.outcome}>

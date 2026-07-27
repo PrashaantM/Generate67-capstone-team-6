@@ -32,11 +32,17 @@ export default function QuestionForm ({
   const [stepTwoAttempted, setStepTwoAttempted] = useState(false)
 
   /* Form state */
+  const [questionType, setQuestionType] = useState(
+    initial?.questionType ?? 'mc'
+  )
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
   const [options, setOptions] = useState(
     initial?.options ?? ['', '', '', '']
   )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
+  const [acceptedAnswers, setAcceptedAnswers] = useState(
+    initial?.acceptedAnswers ?? [{ text: '', blankKey: '' }]
+  )
   const [difficulty, setDifficulty] = useState(
     initial?.difficulty ?? ''
   )
@@ -44,12 +50,19 @@ export default function QuestionForm ({
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
 
+  const isFillIn =
+    questionType === 'short_answer' || questionType === 'cloze'
+
   /* Validation */
   const normalizedPrompt = prompt.trim()
   const trimmedOptions = options.map(option => option.trim())
   const normalizedOptions = trimmedOptions.map(option =>
     option.toLowerCase()
   )
+  const trimmedAccepted = acceptedAnswers.map((entry) => ({
+    text: (entry.text || '').trim(),
+    blankKey: (entry.blankKey || '').trim(),
+  }))
 
   const promptMissing = normalizedPrompt.length === 0
   const promptTooLong = prompt.length > 5000
@@ -73,21 +86,39 @@ export default function QuestionForm ({
       Boolean(trimmedOptions[index])
     )
 
+  const acceptedOK =
+    trimmedAccepted.some((entry) => entry.text) &&
+    trimmedAccepted
+      .filter((entry) => entry.text)
+      .every((entry) =>
+        questionType !== 'cloze' || Boolean(entry.blankKey) || trimmedAccepted.filter((e) => e.text).every((e) => !e.blankKey)
+      )
+
   const difficultyOK = difficulty !== ''
 
-  const canSave = promptOK && optionsOK && correctOK && difficultyOK
+  const canSave = isFillIn
+    ? promptOK && acceptedOK && difficultyOK
+    : promptOK && optionsOK && correctOK && difficultyOK
 
   /* Navigation */
   function continueToOptions () {
     setStepOneAttempted(true)
 
-    if (promptOK) {
-      setStep(2)
+    if (!promptOK) return
+    if (isFillIn) {
+      setStep(3)
+      return
     }
+    setStep(2)
   }
 
   function continueToMetadata () {
     setStepTwoAttempted(true)
+
+    if (isFillIn) {
+      if (acceptedOK) setStep(3)
+      return
+    }
 
     if (optionsOK && correctOK) {
       setStep(3)
@@ -152,8 +183,10 @@ export default function QuestionForm ({
 
     onSave({
       prompt: normalizedPrompt,
+      questionType,
       options: trimmedOptions,
       correct,
+      acceptedAnswers: trimmedAccepted.filter((entry) => entry.text),
       difficulty,
       topic: topic.trim(),
       outcome: outcome.trim(),
@@ -185,6 +218,28 @@ export default function QuestionForm ({
       {/* Step 1: question text */}
       {step === 1 && (
         <>
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="question-type">
+              QUESTION TYPE
+            </label>
+            <select
+              id="question-type"
+              className={styles.select}
+              value={questionType}
+              onChange={(event) => setQuestionType(event.target.value)}
+            >
+              <option value="mc">Multiple choice / multi-select</option>
+              <option value="short_answer">Short answer</option>
+              <option value="cloze">Cloze / fill-in-the-blank</option>
+            </select>
+            {(questionType === 'short_answer' || questionType === 'cloze') && (
+              <p className={styles.hint}>
+                Stored in the question bank now. Paper/OMR exam construction
+                stays MC-only until typed grading ships.
+              </p>
+            )}
+          </div>
+
           <div className={styles.section}>
             <label className={styles.label} htmlFor="prompt">
               QUESTION TEXT
@@ -399,6 +454,83 @@ export default function QuestionForm ({
       {/* Step 3: metadata and preview */}
       {step === 3 && (
         <>
+          {isFillIn && (
+            <div className={styles.section}>
+              <label className={styles.label}>
+                ACCEPTED ANSWERS
+              </label>
+              {acceptedAnswers.map((entry, index) => (
+                <div key={index} className={styles.acceptedRow}>
+                  {questionType === 'cloze' && (
+                    <input
+                      className={styles.input}
+                      placeholder="Blank key (e.g. a)"
+                      value={entry.blankKey}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setAcceptedAnswers((current) =>
+                          current.map((row, i) =>
+                            i === index ? { ...row, blankKey: value } : row
+                          )
+                        )
+                      }}
+                      aria-label={`Blank key ${index + 1}`}
+                    />
+                  )}
+                  <input
+                    className={styles.input}
+                    placeholder="Accepted answer text"
+                    value={entry.text}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setAcceptedAnswers((current) =>
+                        current.map((row, i) =>
+                          i === index ? { ...row, text: value } : row
+                        )
+                      )
+                    }}
+                    aria-label={`Accepted answer ${index + 1}`}
+                  />
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() =>
+                      setAcceptedAnswers((current) =>
+                        current.length <= 1
+                          ? current
+                          : current.filter((_, i) => i !== index)
+                      )
+                    }
+                    aria-label={`Remove accepted answer ${index + 1}`}
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() =>
+                  setAcceptedAnswers((current) => [
+                    ...current,
+                    { text: '', blankKey: '' },
+                  ])
+                }
+              >
+                Add accepted answer
+              </button>
+              {!acceptedOK && (
+                <p className={styles.error} role="alert">
+                  Add at least one accepted answer
+                  {questionType === 'cloze'
+                    ? ' (use blank keys for multi-blank cloze)'
+                    : ''}
+                  .
+                </p>
+              )}
+            </div>
+          )}
+
           <div className={styles.stepThreeGrid}>
             <div className={styles.stepThreeLeft}>
               <div className={styles.card}>

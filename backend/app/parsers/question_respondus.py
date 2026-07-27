@@ -75,7 +75,7 @@ from app.schemas.questions import (
 # Types that may be validly declared with a "Type: X" line. MC and TF are
 # never declared -- they are always inferred -- so they are deliberately not
 # included here.
-_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset({"MR"})
+_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset({"MR", "F"})
 
 _QUESTION_START_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
 _OPTION_RE = re.compile(r"^(\*)?([A-Za-z])[\.\)]\s+(.*)$")
@@ -283,6 +283,60 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
     question_text = " ".join(part for part in question_text_parts if part).strip()
     if not question_text:
         issues.append("Missing question text")
+
+    # FR3.5: Type F = fill-in-the-blank / short answer. Letter lines are
+    # accepted answer strings, not displayed MC options.
+    if declared_type == "F":
+        if len(options) < 1:
+            issues.append("Type: F requires at least one accepted answer")
+        for _, text, _ in options:
+            if not text:
+                issues.append("Empty accepted answer text")
+        if issues:
+            return ParsedQuestionBlock(
+                row=block.first_row, payload=None, source_meta=None, issues=issues
+            )
+        from app.schemas.questions import AcceptedAnswerCreate
+
+        payload_data = {
+            "question_text": question_text,
+            "difficulty": difficulty,
+            "topic": None,
+            "learning_outcome": None,
+            "status": "active",
+            "question_type": "short_answer",
+            "answer_options": [],
+            "correct_option_indices": [],
+            "accepted_answers": [
+                AcceptedAnswerCreate(answer_text=text).model_dump()
+                for _, text, _ in options
+            ],
+        }
+        try:
+            payload = QuestionCreate.model_validate(payload_data)
+        except ValidationError as exc:
+            return ParsedQuestionBlock(
+                row=block.first_row,
+                payload=None,
+                source_meta=None,
+                issues=[exc.errors()[0]["msg"]],
+            )
+        source_meta = {
+            "source_label": "Respondus",
+            "source_exam_name": None,
+            "source_year": None,
+            "notes": (
+                f"Imported from Respondus file (Type: F). "
+                f"Question starts on line {block.first_row}."
+            ),
+        }
+        return ParsedQuestionBlock(
+            row=block.first_row,
+            payload=payload,
+            source_meta=source_meta,
+            issues=[],
+            warnings=list(block.warnings),
+        )
 
     if len(options) < 2:
         issues.append("At least two answer options are required")

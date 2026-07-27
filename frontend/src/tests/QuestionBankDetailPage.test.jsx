@@ -73,6 +73,8 @@ vi.mock('../components/questions/QuestionForm', async () => {
         topic: 'Testing',
         outcome: 'Test integrations',
         status: 'active',
+        questionType: 'mc',
+        acceptedAnswers: [],
       }
 
       return React.createElement(
@@ -328,6 +330,7 @@ describe('QuestionBankDetailPage', () => {
         topic: 'Testing',
         learning_outcome: 'Test integrations',
         status: 'active',
+        question_type: 'mc',
         answer_options: [
           { option_text: 'Wrong' },
           { option_text: 'Correct' },

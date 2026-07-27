@@ -337,6 +337,7 @@ async def list_available_questions(
           AND user_can_access_course(qb.course_id, $2)
           AND qb.status = 'active'
           AND q.status = 'active'
+          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
         GROUP BY
             q.question_id,
             qb.bank_id,
@@ -1155,6 +1156,7 @@ async def bulk_add_exam_questions(
         WHERE e.exam_id = $1
           AND qb.status = 'active'
           AND q.status = 'active'
+          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND q.question_id = ANY($2::int[])
         """,
         exam_id,
