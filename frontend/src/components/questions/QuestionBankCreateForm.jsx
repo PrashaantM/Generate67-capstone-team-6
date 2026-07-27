@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { createQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import styles from '../../pages/QuestionBanks.module.css'
+import { MAX_NAME_LENGTH, validateDisplayName } from '../../utils/nameValidation'
 
 // Manual "+ New Question Bank" creation form. Shared by the course-scoped
 // QuestionBanks page and the cross-course QuestionBanksOverview page so both
@@ -14,7 +15,8 @@ export default function QuestionBankCreateForm ({ courseId, offeringId, onCreate
   function handleSubmit (e) {
     e.preventDefault()
     const trimmed = form.bank_name.trim()
-    if (!trimmed) { setFormError('Bank name cannot be blank.'); return }
+    const nameError = validateDisplayName(trimmed, 'Bank name')
+    if (nameError) { setFormError(nameError); return }
     if (!courseId) { setFormError('Choose a course first.'); return }
     setFormError('')
     setCreating(true)
@@ -37,6 +39,7 @@ export default function QuestionBankCreateForm ({ courseId, offeringId, onCreate
       <form onSubmit={handleSubmit}>
         <input
           placeholder="Bank Name"
+          maxLength={MAX_NAME_LENGTH}
           value={form.bank_name}
           onChange={e => setForm(prev => ({ ...prev, bank_name: e.target.value }))}
           required

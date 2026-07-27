@@ -35,6 +35,7 @@ import {
   validateQuestionRows,
 } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
+import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
 function getErrorMessage (error) {
   const detail = error.response?.data?.detail
@@ -520,6 +521,13 @@ export default function QuestionBankDetailPage () {
   async function handleCopySubmit (event) {
     event.preventDefault()
     if (!copyTargetCourseId || copying) return
+    const nameError = copyName.trim()
+      ? validateDisplayName(copyName, 'Bank name')
+      : ''
+    if (nameError) {
+      setCopyError(nameError)
+      return
+    }
 
     setCopying(true)
     setCopyError('')
@@ -868,6 +876,7 @@ export default function QuestionBankDetailPage () {
               className={styles.input}
               type="text"
               value={copyName}
+              maxLength={MAX_NAME_LENGTH}
               onChange={(event) => setCopyName(event.target.value)}
               placeholder={`Copy of ${bankName}`}
             />

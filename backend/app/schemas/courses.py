@@ -6,19 +6,25 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 from datetime import date
+from app.name_validation import validate_display_name
 
 
 class CourseCreate(BaseModel):
-    course_name: str = Field(..., min_length=1, max_length=255)
+    course_name: str = Field(..., min_length=1, max_length=24)
     course_code: str = Field(..., min_length=1, max_length=50)
     course_description: Optional[str] = None
 
-    @field_validator("course_name", "course_code")
+    @field_validator("course_name")
     @classmethod
-    def not_blank(cls, value: str) -> str:
+    def validate_course_name(cls, value: str) -> str:
         """
         Prevents users from creating courses with only spaces.
         """
+        return validate_display_name(value, "Course name") if value else value
+
+    @field_validator("course_code")
+    @classmethod
+    def course_code_not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("must not be blank")
         return value.strip()
@@ -35,7 +41,7 @@ class CourseCreate(BaseModel):
 
 
 class CourseUpdate(BaseModel):
-    course_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    course_name: Optional[str] = Field(default=None, min_length=1, max_length=24)
     course_code: Optional[str] = Field(default=None, min_length=1, max_length=50)
     course_description: Optional[str] = None
 
@@ -52,12 +58,17 @@ class CourseUpdate(BaseModel):
                     raise ValueError(f"{field} cannot be null")
         return data
 
-    @field_validator("course_name", "course_code")
+    @field_validator("course_name")
     @classmethod
-    def not_blank(cls, value: Optional[str]) -> Optional[str]:
+    def validate_course_name(cls, value: Optional[str]) -> Optional[str]:
         """
         Allows partial updates, but rejects blank values when fields are provided.
         """
+        return validate_display_name(value, "Course name") if value is not None else value
+
+    @field_validator("course_code")
+    @classmethod
+    def course_code_not_blank(cls, value: Optional[str]) -> Optional[str]:
         if value is not None and not value.strip():
             raise ValueError("must not be blank")
         return value.strip() if value is not None else value

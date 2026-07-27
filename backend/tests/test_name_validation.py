@@ -1,0 +1,22 @@
+import pytest
+from pydantic import ValidationError
+
+from app.schemas.courses import CourseCreate
+from app.schemas.exams import ExamCreate
+from app.schemas.question_banks import QuestionBankCreate
+
+
+def test_display_names_allow_common_punctuation_and_limit_length():
+    course = CourseCreate(course_name="BIO 101 - Lab", course_code="BIO101")
+    exam = ExamCreate(offering_id=1, exam_title="Midterm (Fall)")
+    bank = QuestionBankCreate(course_id=1, bank_name="Unit 1: Cells")
+
+    assert course.course_name == "BIO 101 - Lab"
+    assert exam.exam_title == "Midterm (Fall)"
+    assert bank.bank_name == "Unit 1: Cells"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "A" * 25, "Exam<>Name"])
+def test_display_names_reject_invalid_values(value):
+    with pytest.raises((ValidationError, ValueError)):
+        ExamCreate(offering_id=1, exam_title=value)

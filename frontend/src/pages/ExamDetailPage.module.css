@@ -139,6 +139,13 @@
   background: var(--surface);
 }
 
+.inputHint {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted-text, #667085);
+  font-size: 0.75rem;
+}
+
 .input:disabled {
   color: var(--text-2);
   background: var(--surface-2);

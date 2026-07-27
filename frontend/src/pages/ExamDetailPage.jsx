@@ -24,6 +24,7 @@ import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
+import { validateDisplayName } from '../utils/nameValidation'
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -253,9 +254,9 @@ export default function ExamDetailPage () {
     if (savingMetadata) return false
 
     const title = form.exam_title.trim()
-
-    if (!title) {
-      setError('Exam title is required.')
+    const titleError = validateDisplayName(title, 'Exam title')
+    if (titleError) {
+      setError(titleError)
       return false
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {

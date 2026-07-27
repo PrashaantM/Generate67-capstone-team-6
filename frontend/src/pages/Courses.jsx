@@ -12,6 +12,7 @@ import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import OverflowMenu from '../components/common/OverflowMenu'
 import styles from './Courses.module.css'
+import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
 const emptyForm = {
   course_name: '',
@@ -109,6 +110,11 @@ export default function Courses() {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    const nameError = validateDisplayName(form.course_name, 'Course name')
+    if (nameError) {
+      setError(nameError)
+      return
+    }
     setSaving(true)
     setError('')
 
@@ -297,14 +303,17 @@ export default function Courses() {
                 />
               </label>
 
-              <label>
-                Course name
+              <div>
+                <label htmlFor="course-name-input">Course name</label>
                 <input
+                  id="course-name-input"
                   value={form.course_name}
+                  maxLength={MAX_NAME_LENGTH}
                   onChange={(event) => updateForm('course_name', event.target.value)}
                   required
                 />
-              </label>
+                <small className={styles.inputHint}>Up to {MAX_NAME_LENGTH} characters; letters, numbers, spaces, and common punctuation.</small>
+              </div>
 
               {error && <p className={styles.error} role="alert">{error}</p>}
 
