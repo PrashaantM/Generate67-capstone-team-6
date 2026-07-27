@@ -1,0 +1,422 @@
+.chartShell {
+  width: 100%;
+}
+
+.chartCaption {
+  margin: 0.85rem 0 0;
+  color: #64748b;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+/* Score histogram */
+
+.histogram {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  min-height: 260px;
+  padding-top: 1rem;
+}
+
+.yAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 0.65rem 2.1rem 0;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+}
+
+.gridLines {
+  position: absolute;
+  inset: 0 0 2.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.gridLines span {
+  display: block;
+  width: 100%;
+  border-top: 1px dashed #dbe3ee;
+}
+
+.bars {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(0.35rem, 1.5vw, 0.85rem);
+  height: 260px;
+}
+
+.barColumn {
+  display: grid;
+  grid-template-rows: 1.3rem minmax(0, 1fr) 2.1rem;
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.barValue {
+  align-self: end;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.barTrack {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+}
+
+.histogramBar {
+  width: min(72%, 3.5rem);
+  min-width: 0.55rem;
+  border-radius: 0.5rem 0.5rem 0.15rem 0.15rem;
+  background: linear-gradient(180deg, #6366f1 0%, #4338ca 100%);
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.18);
+  transition:
+    height 240ms ease,
+    filter 160ms ease,
+    transform 160ms ease;
+}
+
+.histogramBar:hover {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+}
+
+.axisLabel {
+  align-self: start;
+  overflow: hidden;
+  padding-top: 0.55rem;
+  color: #64748b;
+  font-size: 0.68rem;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+}
+
+/* Variant performance */
+
+.variantChart {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+}
+
+.variantRow {
+  display: grid;
+  grid-template-columns:
+    minmax(6.5rem, 0.8fr)
+    minmax(9rem, 2fr)
+    4.5rem
+    minmax(5rem, 0.7fr);
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.variantName {
+  overflow: hidden;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variantTrack {
+  position: relative;
+  height: 0.75rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8edf5;
+}
+
+.variantBar {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4f46e5, #818cf8);
+  transition: width 240ms ease;
+}
+
+.benchmark {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  left: 70%;
+  width: 2px;
+  border-radius: 999px;
+  background: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+}
+
+.variantRow strong {
+  color: #1e293b;
+  font-size: 0.86rem;
+  text-align: right;
+}
+
+.variantRow small {
+  color: #64748b;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.benchmarkLegend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
+.benchmarkLegend span {
+  display: inline-block;
+  width: 1.5rem;
+  height: 2px;
+  border-radius: 999px;
+  background: #f59e0b;
+}
+
+/* Similarity overview */
+
+.similarityChart {
+  width: 100%;
+}
+
+.similarityLegend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+}
+
+.similarityLegend span {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.similarityTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr));
+  gap: 0.65rem;
+}
+
+.similarityTile {
+  display: flex;
+  min-height: 4.6rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  padding: 0.7rem;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.similarityTile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+.similarityTile span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.similarityTile strong {
+  font-size: 1rem;
+}
+
+.positive {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.neutral {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.warning {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+/* Automatic insight cards */
+
+.insights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.insight {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.9rem;
+  padding: 1rem 1.1rem;
+  background: #ffffff;
+  box-shadow: 0 5px 16px rgba(15, 23, 42, 0.045);
+}
+
+.insight::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.28rem;
+  content: "";
+}
+
+.insight div {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.insight span {
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.insight small {
+  color: #64748b;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.insight strong {
+  flex: 0 0 auto;
+  color: #0f172a;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.warningAccent::before {
+  background: #f59e0b;
+}
+
+.warningAccent strong {
+  color: #b45309;
+}
+
+.positiveAccent::before {
+  background: #10b981;
+}
+
+.positiveAccent strong {
+  color: #047857;
+}
+
+/* Responsive behavior */
+
+@media (max-width: 900px) {
+  .insights {
+    grid-template-columns: 1fr;
+  }
+
+  .variantRow {
+    grid-template-columns: minmax(6rem, 0.8fr) minmax(8rem, 2fr) 4rem;
+  }
+
+  .variantRow small {
+    grid-column: 2 / -1;
+    margin-top: -0.45rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .histogram {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    min-height: 220px;
+  }
+
+  .bars {
+    gap: 0.25rem;
+    height: 220px;
+  }
+
+  .yAxis {
+    padding-right: 0.4rem;
+  }
+
+  .axisLabel {
+    font-size: 0.58rem;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+
+  .barColumn {
+    grid-template-rows: 1.3rem minmax(0, 1fr) 3.2rem;
+  }
+
+  .gridLines {
+    bottom: 3.2rem;
+  }
+
+  .variantRow {
+    grid-template-columns: 1fr auto;
+    gap: 0.45rem 0.75rem;
+  }
+
+  .variantTrack {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .variantRow strong {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .variantRow small {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+
+  .similarityLegend {
+    justify-content: flex-start;
+  }
+
+  .similarityTiles {
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .histogramBar,
+  .variantBar,
+  .similarityTile {
+    transition: none;
+  }
+}
