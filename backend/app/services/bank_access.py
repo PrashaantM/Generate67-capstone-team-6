@@ -48,6 +48,18 @@ async def get_bank_permission(db, bank_id: int, user_id: int) -> str | None:
     return normalize_bank_permission(permission)
 
 
+async def get_bank_share_can_manage(db, bank_id: int, user_id: int) -> bool:
+    """True if user_id's own share row on bank_id has can_manage_shares set."""
+    return bool(
+        await db.fetchval(
+            "SELECT can_manage_shares FROM question_bank_share "
+            "WHERE bank_id = $1 AND user_id = $2",
+            bank_id,
+            user_id,
+        )
+    )
+
+
 async def can_view_bank(db, bank_id: int, user_id: int, course_id: int | None = None) -> bool:
     if await is_bank_creator(db, bank_id, user_id):
         return True
@@ -96,16 +108,30 @@ async def can_delete_bank(db, bank_id: int, user_id: int, course_id: int) -> boo
     return await user_can_access_course(db, course_id, user_id)
 
 
-def share_access_from_permission(permission: str | None) -> dict[str, bool]:
+def share_access_from_permission(
+    permission: str | None, can_manage_shares: bool = False
+) -> dict[str, bool]:
     """Access flags for a bank reached only through a share row (UR2.27)."""
     perm = normalize_bank_permission(permission)
     return {
         "can_view": perm in ("view", "edit"),
         "can_edit": perm == "edit",
         "can_copy": perm == "edit",
-        "can_manage_shares": False,
+        "can_manage_shares": can_manage_shares,
         "can_delete_bank": False,
     }
+
+
+async def can_manage_bank_shares(db, bank_id: int, user_id: int) -> bool:
+    """True if user_id may add/remove/change shares on bank_id.
+
+    The creator always can. A share holder can too, but only if their own
+    share row has can_manage_shares set (delegated by the creator -- see
+    module docstring; this flag itself can only be granted by the creator).
+    """
+    if await is_bank_creator(db, bank_id, user_id):
+        return True
+    return await get_bank_share_can_manage(db, bank_id, user_id)
 
 
 async def get_bank_access_summary(
@@ -123,7 +149,8 @@ async def get_bank_access_summary(
 
     permission = await get_bank_permission(db, bank_id, user_id)
     if permission is not None:
-        caps = share_access_from_permission(permission)
+        can_manage_shares = await get_bank_share_can_manage(db, bank_id, user_id)
+        caps = share_access_from_permission(permission, can_manage_shares)
         caps["can_view"] = True
         return caps
 
@@ -147,6 +174,19 @@ async def require_bank_creator(db, bank_id: int, user_id: int) -> dict:
     if not bank:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
     if not await is_bank_creator(db, bank_id, user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+    return dict(bank)
+
+
+async def require_bank_share_manager(db, bank_id: int, user_id: int) -> dict:
+    """Raises 404 unless user_id is the bank creator or a delegated share manager."""
+    bank = await db.fetchrow(
+        "SELECT * FROM question_bank WHERE bank_id = $1",
+        bank_id,
+    )
+    if not bank:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+    if not await can_manage_bank_shares(db, bank_id, user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
     return dict(bank)
 

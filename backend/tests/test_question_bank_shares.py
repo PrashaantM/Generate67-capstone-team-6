@@ -90,11 +90,16 @@ class FakeDB:
             )
 
         if "UPDATE question_bank_share" in q and "RETURNING user_id" in q:
-            bank_id, user_id, permission = args
+            bank_id, user_id, permission, can_manage_shares = args
             for share in self.shares:
                 if share["bank_id"] == bank_id and share["user_id"] == user_id:
                     share["permission"] = permission
-                    return {"user_id": user_id}
+                    if can_manage_shares is not None:
+                        share["can_manage_shares"] = can_manage_shares
+                    return {
+                        "user_id": user_id,
+                        "can_manage_shares": share.get("can_manage_shares", False),
+                    }
             return None
 
         if "DELETE FROM question_bank_share" in q and "RETURNING share_id" in q:
@@ -118,6 +123,13 @@ class FakeDB:
             bank_id, user_id = args
             return self._permission_for(bank_id, user_id)
 
+        if "SELECT can_manage_shares FROM question_bank_share" in q:
+            bank_id, user_id = args
+            for share in self.shares:
+                if share["bank_id"] == bank_id and share["user_id"] == user_id:
+                    return share.get("can_manage_shares", False)
+            return None
+
         return None
 
     async def fetch(self, query, *args):
@@ -126,7 +138,11 @@ class FakeDB:
         if "FROM question_bank_share qbs" in q and "JOIN \"user\" u" in q:
             bank_id = args[0]
             return [
-                {**self.users[s["user_id"]], "permission": s["permission"]}
+                {
+                    **self.users[s["user_id"]],
+                    "permission": s["permission"],
+                    "can_manage_shares": s.get("can_manage_shares", False),
+                }
                 for s in self.shares
                 if s["bank_id"] == bank_id
             ]
@@ -134,7 +150,12 @@ class FakeDB:
         if "FROM question_bank_share qbs" in q and "INNER JOIN question_bank qb" in q:
             user_id = args[0]
             return [
-                {**self.bank, "question_count": 0, "permission": s["permission"]}
+                {
+                    **self.bank,
+                    "question_count": 0,
+                    "permission": s["permission"],
+                    "can_manage_shares": s.get("can_manage_shares", False),
+                }
                 for s in self.shares
                 if s["user_id"] == user_id
             ]
@@ -147,8 +168,13 @@ class FakeDB:
         if "INSERT INTO question_bank_share" in q:
             if self.raise_on_share_insert is not None:
                 raise self.raise_on_share_insert
-            bank_id, user_id, permission = args
-            self.shares.append({"bank_id": bank_id, "user_id": user_id, "permission": permission})
+            bank_id, user_id, permission, can_manage_shares = args
+            self.shares.append({
+                "bank_id": bank_id,
+                "user_id": user_id,
+                "permission": permission,
+                "can_manage_shares": can_manage_shares,
+            })
         return "OK"
 
 
@@ -270,6 +296,89 @@ def test_stranger_cannot_manage_shares(app_and_db):
 
     response = client.get("/banks/5/shares")
     assert response.status_code == 404
+
+
+def test_creator_can_grant_manage_shares_when_adding(app_and_db):
+    app, db, _ = app_and_db
+    client = TestClient(app)
+
+    response = client.post(
+        "/banks/5/shares",
+        json={"email": "manager@example.com", "permission": "edit", "can_manage_shares": True},
+    )
+    assert response.status_code == 201
+    assert response.json()["can_manage_shares"] is True
+
+    listed = client.get("/banks/5/shares")
+    assert listed.json()[0]["can_manage_shares"] is True
+
+
+def test_non_creator_cannot_grant_manage_shares_when_adding(app_and_db):
+    """A delegated share manager can add shares, but can't create new managers."""
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "edit", "can_manage_shares": True})
+    _as(app, 3)
+    client = TestClient(app)
+
+    response = client.post(
+        "/banks/5/shares",
+        json={"email": "viewer@example.com", "permission": "view", "can_manage_shares": True},
+    )
+    assert response.status_code == 403
+
+
+def test_delegated_share_manager_can_add_and_remove_other_shares(app_and_db):
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "edit", "can_manage_shares": True})
+    _as(app, 3)
+    client = TestClient(app)
+
+    added = client.post(
+        "/banks/5/shares", json={"email": "viewer@example.com", "permission": "view"}
+    )
+    assert added.status_code == 201
+    assert added.json()["can_manage_shares"] is False
+
+    removed = client.delete("/banks/5/shares/2")
+    assert removed.status_code == 204
+
+
+def test_creator_can_toggle_can_manage_shares_on_update(app_and_db):
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 2, "permission": "edit", "can_manage_shares": False})
+    client = TestClient(app)
+
+    response = client.patch(
+        "/banks/5/shares/2", json={"permission": "edit", "can_manage_shares": True}
+    )
+    assert response.status_code == 200
+    assert response.json()["can_manage_shares"] is True
+
+
+def test_non_creator_cannot_toggle_can_manage_shares_on_update(app_and_db):
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "edit", "can_manage_shares": True})
+    db.shares.append({"bank_id": 5, "user_id": 2, "permission": "view", "can_manage_shares": False})
+    _as(app, 3)
+    client = TestClient(app)
+
+    response = client.patch(
+        "/banks/5/shares/2", json={"permission": "view", "can_manage_shares": True}
+    )
+    assert response.status_code == 403
+
+
+def test_non_creator_share_manager_can_update_permission_without_touching_flag(app_and_db):
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "edit", "can_manage_shares": True})
+    db.shares.append({"bank_id": 5, "user_id": 2, "permission": "view", "can_manage_shares": False})
+    _as(app, 3)
+    client = TestClient(app)
+
+    response = client.patch("/banks/5/shares/2", json={"permission": "edit"})
+    assert response.status_code == 200
+    assert response.json()["permission"] == "edit"
+    assert response.json()["can_manage_shares"] is False
 
 
 def test_update_share_permission(app_and_db):
