@@ -269,6 +269,7 @@ class QuestionResponse(BaseModel):
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
     exam_eligible: bool = True
+    exam_coverage_count: int = 0
 
 
 class QuestionImportRowError(BaseModel):

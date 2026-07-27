@@ -985,6 +985,11 @@ export default function QuestionBankDetailPage () {
                       </span>
                     </div>
                   )}
+                  {question.exam_coverage_count > 0 && (
+                    <span className={styles.metadata}>
+                      Used in {question.exam_coverage_count} exam{question.exam_coverage_count === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </div>
 
                 <h2 className={styles.questionText}>
