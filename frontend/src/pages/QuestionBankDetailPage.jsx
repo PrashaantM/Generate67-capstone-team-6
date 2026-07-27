@@ -19,6 +19,7 @@ import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import { buildCsvRowFromValues, buildQuestionStructuralChecks, validateQuestionRows } from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 
@@ -97,6 +98,7 @@ export default function QuestionBankDetailPage () {
   const [importErrors, setImportErrors] = useState([])
   const [statusFilter, setStatusFilter] = useState('active')
   const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [shareModalOpen, setShareModalOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
@@ -109,28 +111,43 @@ export default function QuestionBankDetailPage () {
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`
   const bankArchived = bank?.status === 'archived'
-  const isBankOwner =
-    bank != null && user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id)
+  // UR2.27: a bank reached via a share (not the caller's own course) still
+  // has can_edit/can_copy/can_manage_shares reflecting the share's
+  // permission level, so these gate the edit/copy/share UI instead of
+  // strict ownership.
+  const canEditBank = Boolean(bank?.can_edit)
+  const canCopyBank = Boolean(bank?.can_copy)
+  const canManageShares = Boolean(bank?.can_manage_shares)
 
   useSetPageMeta({ hideSidebar: true })
 
   useEffect(() => {
     if (!validBankId) return
-    // The route doesn't remount when only :bankId changes (e.g. navigating
-    // from one bank straight to another after a copy), so a slow response
-    // for a bank we've already navigated away from must not clobber state
-    // for the bank we're now on.
     let stale = false
-    fetchQuestionBank(bankId)
-      .then((res) => {
-        if (stale) return
-        setBank(res.data)
-      })
-      .catch(() => {
-        if (stale) return
-        setBank(null)
-      })
-    return () => { stale = true }
+
+    function loadBank () {
+      fetchQuestionBank(bankId)
+        .then((res) => {
+          if (stale) return
+          setBank(res.data)
+        })
+        .catch(() => {
+          if (stale) return
+          setBank(null)
+        })
+    }
+
+    loadBank()
+
+    function handleVisibility () {
+      if (document.visibilityState === 'visible') loadBank()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      stale = true
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [bankId, validBankId])
 
   useEffect(() => {
@@ -484,61 +501,108 @@ export default function QuestionBankDetailPage () {
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            <span
-              className={styles.tooltipWrap}
-              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-            >
+            {(!validBankId || canEditBank) && (
+              <>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : 'Import questions in bulk from a CSV file'
+                  }
+                >
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={openImportPanel}
+                    disabled={!validBankId || saving || bankArchived}
+                  >
+                    Import CSV File
+                  </button>
+                </span>
+                <span className={styles.importHint}>
+                  Supports CSV
+                </span>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : 'Add a single question to this bank'
+                  }
+                >
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    onClick={openCreateForm}
+                    disabled={!validBankId || saving || bankArchived}
+                  >
+                    New Question
+                  </button>
+                </span>
+              </>
+            )}
+            <span className={styles.tooltipWrap} data-tooltip="Export this question bank">
               <button
                 type="button"
                 className={styles.secondary}
-                onClick={openImportPanel}
-                disabled={!validBankId || saving || bankArchived}
-              >
-                Import CSV File
-              </button>
-            </span>
-            <span className={styles.importHint}>
-              Supports CSV
-            </span>
-            <span
-              className={styles.tooltipWrap}
-              data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-            >
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={openCreateForm}
-                disabled={!validBankId || saving || bankArchived}
-              >
-                New Question
-              </button>
-            </span>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setExportModalOpen(true)}
-              disabled={!validBankId}
-            >
-              Export
-            </button>
-            {isBankOwner && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={openCopyModal}
+                onClick={() => setExportModalOpen(true)}
                 disabled={!validBankId}
               >
-                Copy to Another Course
+                Export
               </button>
+            </span>
+            {canCopyBank && (
+              <span className={styles.tooltipWrap} data-tooltip="Deep-copy this bank into another course">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={openCopyModal}
+                  disabled={!validBankId}
+                >
+                  Copy to Another Course
+                </button>
+              </span>
+            )}
+            {canManageShares && (
+              <span className={styles.tooltipWrap} data-tooltip="Share this question bank with another instructor">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => setShareModalOpen(true)}
+                  disabled={!validBankId}
+                >
+                  Share
+                </button>
+              </span>
             )}
           </div>
         )}
       </div>
 
+      {!canEditBank && bank && (
+        <p className={styles.readOnlyBanner} role="status">
+          You have view-only access to this question bank. You can read questions but cannot add, edit, archive, or tag them.
+        </p>
+      )}
+
       <QuestionBankExportModal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         bankIds={[bankId]}
+      />
+
+      <QuestionBankShareModal
+        open={shareModalOpen}
+        bankId={bankId}
+        bankName={bank?.bank_name}
+        isCreator={user?.user_id != null && Number(bank?.created_by_user_id) === Number(user.user_id)}
+        onClose={() => {
+          setShareModalOpen(false)
+          if (validBankId) {
+            fetchQuestionBank(bankId).then((res) => setBank(res.data)).catch(() => {})
+          }
+        }}
       />
 
       <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
@@ -800,7 +864,7 @@ export default function QuestionBankDetailPage () {
                   )}
                 </div>
 
-                {question.status === 'archived' ? (
+                {!canEditBank ? null : question.status === 'archived' ? (
                   <div className={styles.actions}>
                     <span
                       className={styles.tooltipWrap}
@@ -879,6 +943,7 @@ export default function QuestionBankDetailPage () {
                 bankId={bankId}
                 questionId={question.question_id}
                 tags={question.tags || []}
+                readOnly={!canEditBank}
                 onTagsChange={newTags => {
                   setQuestions(current =>
                     current.map(q =>

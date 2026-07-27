@@ -33,6 +33,32 @@ export function duplicateQuestionBank(bankId, { targetCourseId, targetOfferingId
   })
 }
 
+export function fetchBankShares(bankId) {
+  return client.get(`/banks/${bankId}/shares`)
+}
+
+export function addBankShare(bankId, email, permission, canManageShares = false) {
+  return client.post(`/banks/${bankId}/shares`, {
+    email,
+    permission,
+    can_manage_shares: canManageShares,
+  })
+}
+
+export function updateBankShare(bankId, userId, permission, canManageShares = null) {
+  const payload = { permission }
+  if (canManageShares !== null) payload.can_manage_shares = canManageShares
+  return client.patch(`/banks/${bankId}/shares/${userId}`, payload)
+}
+
+export function removeBankShare(bankId, userId) {
+  return client.delete(`/banks/${bankId}/shares/${userId}`)
+}
+
+export function fetchSharedWithMe() {
+  return client.get('/banks/shared-with-me')
+}
+
 export function fetchOfferingBanks(offeringId, filters = {}) {
   return client.get(`/offerings/${offeringId}/banks`, { params: filters }).then((res) => res.data)
 }
