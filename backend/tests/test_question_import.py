@@ -198,7 +198,7 @@ class TestParseQuestionCsv:
 
         assert errors == []
         assert len(rows) == 1
-        _row_number, payload, _source_meta = rows[0]
+        _row_number, payload, _source_meta, _label_names = rows[0]
         assert payload.question_text == "Café question?"
 
     def test_rejects_blank_prompt(self):

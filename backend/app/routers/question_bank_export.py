@@ -91,6 +91,7 @@ async def export_question_bank(
     questions = await list_questions(
         bank_id=bank_id,
         tag=None,
+        label_ids=[],
         status_filter=status_filter,
         current_user=current_user,
         db=db,
@@ -214,6 +215,7 @@ async def export_question_banks_bulk(
             questions = await list_questions(
                 bank_id=bank_id,
                 tag=None,
+                label_ids=[],
                 status_filter=status_filter,
                 current_user=current_user,
                 db=db,
