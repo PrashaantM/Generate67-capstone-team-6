@@ -286,14 +286,11 @@ export default function QuestionBankDetailPage () {
     setCopyOpen(true)
     fetchCourses()
       .then((res) => {
-        const ownedOtherCourses = res.data.filter(
+        const eligibleOtherCourses = res.data.filter(
           (course) =>
-            user?.user_id != null &&
-            Number(course.created_by_user_id) === Number(user.user_id) &&
-            course.status !== 'archived' &&
-            String(course.course_id) !== String(bank?.course_id)
+            course.status !== 'archived' && String(course.course_id) !== String(bank?.course_id)
         )
-        setCopyCourses(ownedOtherCourses)
+        setCopyCourses(eligibleOtherCourses)
       })
       .catch(() => setCopyCourses([]))
   }

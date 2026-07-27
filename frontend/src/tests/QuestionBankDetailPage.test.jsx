@@ -517,7 +517,7 @@ describe('QuestionBankDetailPage', () => {
         { course_id: 3, course_code: 'CS101', course_name: 'Own current course', created_by_user_id: 1, status: 'active' },
         { course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' },
         { course_id: 8, course_code: 'CS303', course_name: 'Archived course', created_by_user_id: 1, status: 'archived' },
-        { course_id: 9, course_code: 'CS404', course_name: "Someone else's course", created_by_user_id: 2, status: 'active' },
+        { course_id: 9, course_code: 'CS404', course_name: 'Collaborator course', created_by_user_id: 2, status: 'active' },
       ],
     })
 
@@ -530,9 +530,9 @@ describe('QuestionBankDetailPage', () => {
 
     const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).toContain('CS202 — Own other course')
+    expect(options).toContain('CS404 — Collaborator course')
     expect(options).not.toContain('CS101 — Own current course')
     expect(options).not.toContain('CS303 — Archived course')
-    expect(options).not.toContain('CS404 — Someone else\'s course')
   })
 
   it('accepts multi-character input in the new bank name field without losing focus', async () => {

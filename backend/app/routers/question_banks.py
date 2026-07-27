@@ -5,9 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
-from app.routers.courses import ensure_course_is_active
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.services.course_access import require_course_owner
 from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
@@ -300,7 +298,7 @@ async def duplicate_question_bank(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """Deep-copy a bank the caller owns into another course they own.
+    """Deep-copy a bank the caller created into another course they can manage.
 
     Copies every question, answer option, and tag regardless of status so
     the new bank is a full, independent snapshot of the source (FR3.9).
@@ -320,24 +318,17 @@ async def duplicate_question_bank(
     if not source_bank:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    await require_course_owner(db, source_bank["course_id"], user_id)
+    await verify_course_owner(db, source_bank["course_id"], user_id)
 
     if int(source_bank["created_by_user_id"]) != user_id:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    target_course = await db.fetchrow(
-        """
-        SELECT course_id, created_by_user_id, status
-        FROM course
-        WHERE course_id = $1
-        """,
+    target_course = await verify_course_owner(
+        db,
         payload.target_course_id,
+        user_id,
+        require_active=True,
     )
-
-    if not target_course or int(target_course["created_by_user_id"]) != user_id:
-        raise HTTPException(status_code=404, detail="Course not found")
-
-    ensure_course_is_active(target_course)
 
     if payload.target_course_id == source_bank["course_id"]:
         raise HTTPException(

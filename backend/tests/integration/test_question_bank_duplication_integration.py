@@ -338,6 +338,70 @@ def test_duplicate_rejects_bank_created_by_a_collaborator_in_an_owned_course(
     assert response.status_code == 404
 
 
+def test_duplicate_allows_a_collaborator_to_copy_their_own_bank(
+    api_client, db_connection, duplication_fixture, other_instructor
+):
+    """Course access (not course ownership) is enough once the caller owns the bank."""
+    ids = duplication_fixture
+    question_ids = []
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course_member (course_id, user_id) VALUES (%s, %s)",
+            (ids["source_course_id"], other_instructor),
+        )
+        cursor.execute(
+            "INSERT INTO course (created_by_user_id, course_name, course_code) "
+            "VALUES (%s, %s, %s) RETURNING course_id",
+            (other_instructor, "Collaborator's Own Course", f"COL{uuid.uuid4().hex[:5].upper()}"),
+        )
+        collaborator_course_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question_bank (course_id, created_by_user_id, bank_name) "
+            "VALUES (%s, %s, %s) RETURNING bank_id",
+            (ids["source_course_id"], other_instructor, "Collaborator's Own Bank"),
+        )
+        collaborator_bank_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO question (question_text, difficulty, status) "
+            "VALUES (%s, 'easy', 'active') RETURNING question_id",
+            ("Collaborator's question",),
+        )
+        question_id = cursor.fetchone()[0]
+        question_ids.append(question_id)
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id) VALUES (%s, %s)",
+            (collaborator_bank_id, question_id),
+        )
+    db_connection.commit()
+
+    try:
+        response = api_client.post(
+            f"/api/v1/banks/{collaborator_bank_id}/duplicate",
+            headers=auth_headers(other_instructor),
+            json={"target_course_id": collaborator_course_id},
+        )
+
+        assert response.status_code == 201, response.text
+        assert response.json()["course_id"] == collaborator_course_id
+    finally:
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM question_bank WHERE course_id = ANY(%s)",
+                ([collaborator_course_id],),
+            )
+            cursor.execute(
+                "DELETE FROM question_bank WHERE bank_id = %s", (collaborator_bank_id,)
+            )
+            cursor.execute(
+                "DELETE FROM question WHERE question_id = ANY(%s)", (question_ids,)
+            )
+            cursor.execute("DELETE FROM course WHERE course_id = %s", (collaborator_course_id,))
+        db_connection.commit()
+
+
 def test_duplicate_rejects_same_source_and_target_course(api_client, duplication_fixture):
     ids = duplication_fixture
 

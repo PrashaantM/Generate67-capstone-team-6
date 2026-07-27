@@ -579,13 +579,13 @@ describe('QuestionBanks copy to another course', () => {
     expect(copyButtons).toHaveLength(1)
   })
 
-  it('opens the copy modal filtered to the owner\'s other active courses', async () => {
+  it('opens the copy modal filtered to other active courses the user can access', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     fetchCourses.mockResolvedValue({
       data: [
         { course_id: 1, course_code: 'CS101', course_name: 'Current course', created_by_user_id: 1, status: 'active' },
         { course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' },
-        { course_id: 9, course_code: 'CS404', course_name: 'Not owned', created_by_user_id: 2, status: 'active' },
+        { course_id: 9, course_code: 'CS404', course_name: 'Collaborator course', created_by_user_id: 2, status: 'active' },
       ],
     })
 
@@ -597,8 +597,8 @@ describe('QuestionBanks copy to another course', () => {
     expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
     const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).toContain('CS202 — Own other course')
+    expect(options).toContain('CS404 — Collaborator course')
     expect(options).not.toContain('CS101 — Current course')
-    expect(options).not.toContain('CS404 — Not owned')
   })
 
   it('submits a copy with the chosen course/offering and navigates to the new bank', async () => {
