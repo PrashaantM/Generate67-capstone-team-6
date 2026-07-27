@@ -358,6 +358,9 @@ class FakeExamQuestionMutationDB:
             "question_number": row["question_number"],
             "marks": float(row["marks"]),
             "is_mandatory": bool(row.get("is_mandatory", False)),
+            "is_excluded": bool(row.get("is_excluded", False)),
+            "grading_mode": row.get("grading_mode", "all_or_nothing"),
+            "answer_options": row.get("answer_options", []),
             **metadata,
         }
 
@@ -613,6 +616,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "marks": 2.0,
             "is_mandatory": False,
             "is_excluded": False,
+            "grading_mode": "all_or_nothing",
             "question_text": "What is a loop?",
             "difficulty": "easy",
             "topic": "loops",
@@ -1023,7 +1027,10 @@ def test_cannot_update_exam_question_with_empty_payload():
     )
 
     assert response.status_code == 422
-    assert response.json()["detail"] == "At least one of question_number, marks, or is_mandatory is required"
+    assert response.json()["detail"] == (
+        "At least one of question_number, marks, is_mandatory, "
+        "is_excluded, or grading_mode is required"
+    )
 
 
 def test_cannot_update_exam_question_to_duplicate_number():

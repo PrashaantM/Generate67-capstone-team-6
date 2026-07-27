@@ -322,17 +322,25 @@ def test_result_import_grades_shuffled_variant_and_persists_blank_answer(
                 """
                 SELECT
                     vq.question_number,
-                    sqr.selected_variant_answer_option_id,
+                    COUNT(srso.variant_answer_option_id) AS selected_option_count,
                     sqr.is_correct,
                     sqr.marks_awarded
                 FROM student_question_response sqr
                 JOIN student_exam_result ser
-                  ON ser.student_exam_result_id =
-                     sqr.student_exam_result_id
+                ON ser.student_exam_result_id =
+                    sqr.student_exam_result_id
                 JOIN variant_question vq
-                  ON vq.variant_question_id =
-                     sqr.variant_question_id
+                ON vq.variant_question_id =
+                    sqr.variant_question_id
+                LEFT JOIN student_response_selected_option srso
+                ON srso.student_question_response_id =
+                    sqr.student_question_response_id
                 WHERE ser.student_id = %s
+                GROUP BY
+                    sqr.student_question_response_id,
+                    vq.question_number,
+                    sqr.is_correct,
+                    sqr.marks_awarded
                 ORDER BY vq.question_number
                 """,
                 (students[1]["student_id"],),
@@ -340,12 +348,12 @@ def test_result_import_grades_shuffled_variant_and_persists_blank_answer(
             blank_student_responses = cursor.fetchall()
 
             assert blank_student_responses[0][0] == 1
-            assert blank_student_responses[0][1] is None
+            assert blank_student_responses[0][1] == 0
             assert blank_student_responses[0][2] is False
             assert blank_student_responses[0][3] == 0
 
             assert blank_student_responses[1][0] == 2
-            assert blank_student_responses[1][1] is not None
+            assert blank_student_responses[1][1] == 1
             assert blank_student_responses[1][2] is True
             assert blank_student_responses[1][3] == 1
 
