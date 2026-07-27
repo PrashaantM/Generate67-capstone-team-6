@@ -135,27 +135,27 @@ function BankCard({
         </form>
       ) : (
         <>
-        <div className={styles.cardExportButton} onClick={e => e.stopPropagation()}>
-          <IconButton
-            icon="export"
-            label="Export Question Bank"
-            tooltipPosition="bottom"
-            onClick={() => onExport(course, bank)}
-          />
-        </div>
         <div className={styles.cardTitleRow}>
           <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
           <IconButton
             icon="edit"
             label="Edit this question bank"
+            tooltipPosition="bottom"
             onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
             disabled={busyBankId === bank.bank_id}
           />
           <IconButton
             icon="share"
             label="Share this question bank"
+            tooltipPosition="bottom"
             onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
             disabled={busyBankId === bank.bank_id}
+          />
+          <IconButton
+            icon="export"
+            label="Export Question Bank"
+            tooltipPosition="bottom"
+            onClick={(e) => { e.stopPropagation(); onExport(course, bank) }}
           />
         </div>
         {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
@@ -178,46 +178,56 @@ function BankCard({
         <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
           <StatusBadge status={bank.status} />
           <div className={styles.cardFooterActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={busyBankId === bank.bank_id || archived}
-              title={
+            <span
+              className={styles.tooltipWrap}
+              data-tooltip={
                 archived
                   ? 'Archived banks cannot be assigned'
                   : mode === 'assign' ? 'Assign to an offering' : 'Switch to a different offering'
               }
-              onClick={handleAssignClick}
             >
-              {mode === 'assign' ? 'Assign' : 'Switch'}
-            </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busyBankId === bank.bank_id || archived}
+                onClick={handleAssignClick}
+              >
+                {mode === 'assign' ? 'Assign' : 'Switch'}
+              </button>
+            </span>
             {mode === 'switch' && (
+              <span className={styles.tooltipWrap} data-tooltip="Remove from this offering">
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busyBankId === bank.bank_id}
+                  onClick={e => {
+                    e.stopPropagation()
+                    onUnassign(course, bank, assignedOfferingId)
+                  }}
+                >
+                  Unassign
+                </button>
+              </span>
+            )}
+            <span
+              className={styles.tooltipWrap}
+              data-tooltip={bank.status === 'active' ? 'Archive this question bank' : 'Reactivate this question bank'}
+            >
               <button
                 type="button"
                 className={styles.secondary}
                 disabled={busyBankId === bank.bank_id}
-                title="Remove from this offering"
                 onClick={e => {
                   e.stopPropagation()
-                  onUnassign(course, bank, assignedOfferingId)
+                  onToggleStatus(courseId, bank)
                 }}
               >
-                Unassign
+                {busyBankId === bank.bank_id
+                  ? 'Updating...'
+                  : bank.status === 'active' ? 'Archive' : 'Activate'}
               </button>
-            )}
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={busyBankId === bank.bank_id}
-              onClick={e => {
-                e.stopPropagation()
-                onToggleStatus(courseId, bank)
-              }}
-            >
-              {busyBankId === bank.bank_id
-                ? 'Updating...'
-                : bank.status === 'active' ? 'Archive' : 'Activate'}
-            </button>
+            </span>
           </div>
         </div>
         {/* Space is always reserved here so an inline error never shifts the card's height. */}
