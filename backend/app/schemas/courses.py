@@ -185,13 +185,13 @@ class CourseOfferingResponse(BaseModel):
 
 
 class CourseMemberResponse(BaseModel):
-    """A course owner or co-instructor, as shown on the Collaborators panel."""
+    """A course owner, co-instructor, or teaching assistant."""
 
     user_id: int
     email: str
     first_name: str
     last_name: str
-    role: Literal["owner", "co_instructor"]
+    role: Literal["owner", "co_instructor", "ta"]
 
 
 class CourseMemberAdd(BaseModel):
@@ -207,3 +207,21 @@ class CourseMemberHistoryEntry(BaseModel):
     details: Optional[str] = None
     success: bool
     created_at: datetime
+
+
+class TAInviteCreate(BaseModel):
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    email: EmailStr
+    department: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def names_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+
+class TAInviteResponse(CourseMemberResponse):
+    activation_email_sent: bool

@@ -42,6 +42,23 @@ async def require_course_access(db, course_id: int, user_id: int) -> None:
         )
 
 
+async def user_can_manage_course(db, course_id: int, user_id: int) -> bool:
+    """True for a course owner or co-instructor, never a teaching assistant."""
+    return bool(
+        await db.fetchval(
+            "SELECT user_can_manage_course($1, $2)",
+            course_id,
+            user_id,
+        )
+    )
+
+
+async def require_course_manage(db, course_id: int, user_id: int) -> None:
+    """Raises 404 unless the user owns or co-instructs the course."""
+    if not await user_can_manage_course(db, course_id, user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+
+
 async def is_course_owner(db, course_id: int, user_id: int) -> bool:
     owner_id = await db.fetchval(
         "SELECT created_by_user_id FROM course WHERE course_id = $1",

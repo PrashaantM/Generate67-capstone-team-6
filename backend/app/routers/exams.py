@@ -553,7 +553,7 @@ async def list_exams(
 @router.post("", response_model=ExamResponse, status_code=201)
 async def create_exam(
     exam: ExamCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -681,7 +681,7 @@ async def get_exam(
 async def update_exam(
     exam_id: int,
     exam_update: ExamUpdate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """

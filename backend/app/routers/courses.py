@@ -10,9 +10,11 @@ This router handles:
 - managing course offerings
 """
 
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.schemas.courses import (
     CourseCreate,
@@ -25,9 +27,19 @@ from app.schemas.courses import (
     CourseResponse,
     CourseUpdate,
     TermTemplateResponse,
+    TAInviteCreate,
+    TAInviteResponse,
+)
+from app.security.passwords import hash_password
+from app.services.account_activation import (
+    activation_code_expires_at,
+    activation_code_expiry_minutes,
+    build_activation_url,
 )
 from app.services.audit_log import write_audit_log
 from app.services.course_access import ensure_course_owner
+from app.services.email_service import send_account_activation_email
+from app.services.otp import generate_otp_code, hash_otp_code
 from app.services.term_dates import CANONICAL_TERMS, compute_term_dates
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -39,6 +51,25 @@ def get_current_user_id(current_user: dict) -> int:
     Keeping this helper here avoids repeating int(current_user["sub"]) in every route.
     """
     return int(current_user["sub"])
+
+
+async def _write_activation_code(db, user_id: int) -> str:
+    """Replace any pending activation code and return its raw OTP for emailing."""
+    otp_code = generate_otp_code()
+    await db.execute(
+        "DELETE FROM account_activation_token WHERE user_id = $1 AND used_at IS NULL",
+        user_id,
+    )
+    await db.execute(
+        """
+        INSERT INTO account_activation_token (user_id, token_hash, expires_at)
+        VALUES ($1, $2, $3)
+        """,
+        user_id,
+        hash_otp_code(otp_code),
+        activation_code_expires_at(),
+    )
+    return otp_code
 
 
 async def get_owned_course_or_404(course_id: int, user_id: int, db):
@@ -202,7 +233,7 @@ async def create_course(
 
 @router.get("", response_model=list[CourseResponse])
 async def list_courses(
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     """
@@ -259,7 +290,7 @@ async def list_term_templates(
 @router.get("/{course_id}", response_model=CourseResponse)
 async def get_course(
     course_id: int,
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     """
@@ -648,7 +679,7 @@ async def create_course_offering(
 @router.get("/{course_id}/offerings", response_model=list[CourseOfferingResponse])
 async def list_course_offerings(
     course_id: int,
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
@@ -679,7 +710,7 @@ async def list_course_offerings(
 async def get_course_offering(
     course_id: int,
     offering_id: int,
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
@@ -882,7 +913,7 @@ async def unarchive_course_offering(
 @router.get("/{course_id}/members", response_model=list[CourseMemberResponse])
 async def list_course_members(
     course_id: int,
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     """
@@ -901,7 +932,7 @@ async def list_course_members(
 
     member_rows = await db.fetch(
         """
-        SELECT u.user_id, u.email, u.first_name, u.last_name
+        SELECT u.user_id, u.email, u.first_name, u.last_name, cm.role
         FROM course_member cm
         JOIN "user" u ON u.user_id = cm.user_id
         WHERE cm.course_id = $1
@@ -911,7 +942,7 @@ async def list_course_members(
     )
 
     members = [{**dict(owner), "role": "owner"}]
-    members.extend({**dict(row), "role": "co_instructor"} for row in member_rows)
+    members.extend(dict(row) for row in member_rows)
     return members
 
 
@@ -1040,6 +1071,94 @@ async def add_course_member(
         "last_name": invitee["last_name"],
         "role": "co_instructor",
     }
+
+
+@router.post(
+    "/{course_id}/ta-invites",
+    response_model=TAInviteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def invite_teaching_assistant(
+    course_id: int,
+    payload: TAInviteCreate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Course owners create or attach a TA; admins and co-instructors cannot invite."""
+    owner_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, owner_id, db)
+    ensure_course_owner(course, owner_id)
+    invitee = await db.fetchrow(
+        """
+        SELECT user_id, email, first_name, last_name, role, is_active, activated_at
+        FROM "user" WHERE LOWER(email) = LOWER($1)
+        """,
+        str(payload.email),
+    )
+    activation_email_sent = False
+
+    if invitee is not None:
+        if invitee["role"] != "ta":
+            raise HTTPException(status_code=409, detail="An account with this email already exists")
+        existing = await db.fetchrow(
+            "SELECT 1 FROM course_member WHERE course_id = $1 AND user_id = $2",
+            course_id,
+            invitee["user_id"],
+        )
+        if existing:
+            raise HTTPException(status_code=409, detail="This teaching assistant already belongs to this course")
+        if invitee["activated_at"] is None:
+            raise HTTPException(
+                status_code=409,
+                detail="This teaching assistant has a pending activation. Ask them to finish activation first.",
+            )
+        await db.execute(
+            "INSERT INTO course_member (course_id, user_id, role) VALUES ($1, $2, 'ta')",
+            course_id,
+            invitee["user_id"],
+        )
+    else:
+        async with db.transaction():
+            invitee = await db.fetchrow(
+                """
+                INSERT INTO "user"
+                    (first_name, last_name, email, password_hash, role, is_active,
+                     department, created_by_user_id, activated_at)
+                VALUES ($1, $2, $3, $4, 'ta', TRUE, $5, $6, NULL)
+                RETURNING user_id, email, first_name, last_name, role
+                """,
+                payload.first_name,
+                payload.last_name,
+                str(payload.email),
+                hash_password(secrets.token_urlsafe(32)),
+                payload.department,
+                owner_id,
+            )
+            await db.execute(
+                "INSERT INTO course_member (course_id, user_id, role) VALUES ($1, $2, 'ta')",
+                course_id,
+                invitee["user_id"],
+            )
+            otp_code = await _write_activation_code(db, invitee["user_id"])
+        activation_email_sent = send_account_activation_email(
+            invitee["email"],
+            otp_code,
+            activation_code_expiry_minutes(),
+            build_activation_url(invitee["email"]),
+            account_role="ta",
+        )
+
+    await write_audit_log(
+        db,
+        action="course.ta.invite",
+        success=True,
+        actor_user_id=owner_id,
+        target_type="course",
+        target_id=course_id,
+        target_label=course["course_code"],
+        details=f"ta_user_id={invitee['user_id']}",
+    )
+    return {**dict(invitee), "role": "ta", "activation_email_sent": activation_email_sent}
 
 
 @router.delete(

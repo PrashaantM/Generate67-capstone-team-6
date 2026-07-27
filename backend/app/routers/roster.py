@@ -14,7 +14,7 @@ import re
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.services.audit_log import write_audit_log
 from app.schemas.roster import (
@@ -325,7 +325,7 @@ async def list_roster(
     offering_id: int,
     anonymize: bool = False,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
     """
     FR2.1: `anonymize=true` redacts student name/number/email in the response,

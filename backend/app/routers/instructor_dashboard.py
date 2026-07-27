@@ -2,7 +2,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff
 from app.database import get_db
 from app.schemas.exams import UpcomingExamsResponse
 from app.schemas.instructor_dashboard import InstructorDashboardResponse
@@ -119,7 +119,7 @@ def _derive_display_status(exam_date: date | None, today: date) -> str:
 
 @router.get("/exams/upcoming", response_model=UpcomingExamsResponse)
 async def get_upcoming_exams(
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
@@ -134,7 +134,7 @@ async def get_upcoming_exams(
 
 @router.get("/dashboard", response_model=InstructorDashboardResponse)
 async def get_instructor_dashboard(
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])

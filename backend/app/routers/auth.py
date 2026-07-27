@@ -183,7 +183,7 @@ async def request_password_reset(
         SELECT user_id, email
         FROM "user"
         WHERE email = $1
-          AND role IN ('instructor', 'admin')
+          AND role IN ('instructor', 'admin', 'ta')
           AND is_active = TRUE
           AND activated_at IS NOT NULL
         """,
@@ -267,7 +267,7 @@ async def confirm_password_reset(
         otp_code=payload.otp_code,
         now=now,
         extra_valid=lambda row: (
-            row["role"] in ("instructor", "admin") and row["is_active"]
+            row["role"] in ("instructor", "admin", "ta") and row["is_active"]
         ),
     )
 
@@ -350,7 +350,7 @@ async def confirm_account_activation(
         otp_code=payload.otp_code,
         now=now,
         extra_valid=lambda row: (
-            row["role"] in ("instructor", "admin")
+            row["role"] in ("instructor", "admin", "ta")
             and row["is_active"]
             and row["activated_at"] is None
         ),

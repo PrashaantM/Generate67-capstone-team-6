@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff
 from app.database import get_db
 from app.schemas.results import (
     ResultDeletionResponse,
@@ -675,7 +675,7 @@ async def _find_question_answers(
 async def upload_exam_results(
     exam_id: int,
     file: UploadFile = File(...),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     if not file.filename or not file.filename.endswith(".csv"):
@@ -1272,7 +1272,7 @@ async def upload_exam_results(
 )
 async def list_result_uploads(
     exam_id: int,
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     await _verify_exam_owner(db, exam_id, int(current_user["sub"]))

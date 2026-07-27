@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS course_member (
     course_id INTEGER NOT NULL REFERENCES course(course_id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES "user"(user_id) ON DELETE CASCADE,
     role VARCHAR(20) NOT NULL DEFAULT 'co_instructor'
-        CHECK (role IN ('co_instructor')),
+        CHECK (role IN ('co_instructor', 'ta')),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (course_id, user_id)
 );

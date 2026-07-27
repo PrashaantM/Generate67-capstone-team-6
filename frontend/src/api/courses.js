@@ -60,6 +60,10 @@ export function addCourseMember(courseId, email) {
   return client.post(`/courses/${courseId}/members`, { email })
 }
 
+export function inviteTeachingAssistant(courseId, data) {
+  return client.post(`/courses/${courseId}/ta-invites`, data)
+}
+
 export function removeCourseMember(courseId, userId) {
   return client.delete(`/courses/${courseId}/members/${userId}`)
 }

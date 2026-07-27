@@ -4,7 +4,7 @@
 -- =============================================================================
 --
 -- Purpose:
---   Inserts default admin, instructor, and deactivated users so teammates can
+--   Inserts default admin, instructor, TA, and deactivated users so teammates can
 --   test login, RBAC, and inactive-account handling before production data exists.
 --
 -- Functional requirements supported:
@@ -17,7 +17,9 @@
 --   admin@example.com        → password123  (admin, active)
 --   instructor@example.com   → password123  (instructor, active)
 --   instructor2@example.com  → password123  (instructor, active — UR2.20 collab demos)
+--   ta@example.com           → password123  (teaching assistant, active)
 --   deactivated@example.com  → password123  (inactive — login must fail)
+--   Instructors invite additional TAs from a course's collaborator panel.
 --
 -- Hash algorithm: bcrypt ($2b$, cost factor 12)
 -- Regenerate with:
@@ -63,6 +65,16 @@ VALUES
         'instructor2@example.com',
         '$2b$12$E3qTNgEc6573zrElc91LR.OHW.hMTSsEO3twgfeI9rOqkRSoo5Zmy',
         'instructor',
+        TRUE
+    ),
+
+    -- Teaching assistant — no seeded course membership; invite flow attaches TAs.
+    (
+        'Teaching',
+        'Assistant',
+        'ta@example.com',
+        '$2b$12$E3qTNgEc6573zrElc91LR.OHW.hMTSsEO3twgfeI9rOqkRSoo5Zmy',
+        'ta',
         TRUE
     ),
 

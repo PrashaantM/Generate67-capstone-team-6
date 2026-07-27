@@ -136,7 +136,11 @@ def send_account_activation_email(
     *,
     account_role: str = "account",
 ) -> bool:
-    role_label = account_role if account_role in {"instructor", "admin"} else "account"
+    role_label = (
+        "teaching assistant"
+        if account_role == "ta"
+        else account_role if account_role in {"instructor", "admin"} else "account"
+    )
     subject = "Activate your account"
     body = (
         f"An {role_label} account has been created for you.\n\n"

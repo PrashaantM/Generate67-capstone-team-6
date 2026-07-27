@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff
 from app.database import get_db
 from app.schemas.analysis import (
     ExamPerformanceComparisonResponse,
@@ -95,7 +95,7 @@ async def _verify_exam_variant(db, exam_id: int, variant_id: int):
 )
 async def get_exam_similarity(
     exam_id: int,
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     """
@@ -239,7 +239,7 @@ async def get_exam_similarity(
 async def get_exam_summary(
     exam_id: int,
     variant_id: int | None = Query(default=None, ge=1),
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     """
@@ -446,7 +446,7 @@ async def get_course_performance(
     term: str | None = Query(default=None, min_length=1),
     year: int | None = Query(default=None, ge=1900, le=9999),
     exam_title: str | None = Query(default=None, min_length=1),
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     """
