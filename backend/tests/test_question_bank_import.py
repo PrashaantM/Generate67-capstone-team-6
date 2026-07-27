@@ -13,6 +13,7 @@ from app.parsers.question_aiken import parse_question_aiken
 from app.routers.question_banks import (
     MAX_IMPORT_FILE_SIZE_BYTES,
     MAX_IMPORT_QUESTION_BLOCKS,
+    _extension_of,
     router,
 )
 
@@ -74,11 +75,19 @@ class TestParseQuestionAiken:
         assert blocks == []
         assert file_errors[0].message == "AIKEN file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_aiken(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        # A Windows-1252 file (e.g. saved from Notepad) isn't valid UTF-8 --
+        # "é" is a single 0xE9 byte in cp1252 but two bytes in UTF-8 -- so
+        # this must decode via the cp1252 fallback rather than being
+        # rejected outright.
+        content = "Café question?\nA. Oui\nB. Non\nANSWER: A\n".encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors = parse_question_aiken(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_prose_with_no_structure_still_becomes_an_invalid_block_not_a_file_error(self):
         # Leniency means even content with no options/ANSWER line at all still
@@ -833,3 +842,67 @@ class TestImportQuestionBankEndpoint:
 
         assert response.status_code == 201
         assert response.json()["question_count"] == MAX_IMPORT_QUESTION_BLOCKS
+
+    def test_respondus_csv_with_too_many_question_blocks_is_rejected_without_writing(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        row = "MC,,,Question?,A,x,y\n"
+        content = row * (MAX_IMPORT_QUESTION_BLOCKS + 1)
+
+        response = _upload(
+            client, content=content, filename="bank.csv",
+            course_id=1, bank_name="Too Many CSV Bank",
+        )
+
+        assert response.status_code == 400
+        assert str(MAX_IMPORT_QUESTION_BLOCKS) in response.json()["detail"]
+        assert pool.execute_calls == []
+
+    def test_manual_format_is_ignored_for_a_csv_extension(self):
+        # Documented in the router: .csv always means Respondus CSV,
+        # regardless of what `format` says -- renaming a Blackboard export
+        # to .csv doesn't make the manual picker apply.
+        pool = ImportFakePool()
+        client = _build_app(pool)
+        blackboard_content = "MC\tWhat is 2+2?\t3\tincorrect\t4\tcorrect\n"
+
+        response = _upload(
+            client, content=blackboard_content, filename="bank.csv", format="blackboard",
+            course_id=1, bank_name="Mislabeled Bank",
+        )
+
+        # Parsed as Respondus CSV instead: the tab-delimited Blackboard line
+        # doesn't split into CSV columns the way Blackboard content would,
+        # so nothing recognizable comes out of it.
+        assert response.status_code == 400
+
+    def test_manual_format_is_ignored_for_a_docx_extension(self):
+        pool = ImportFakePool()
+        client = _build_app(pool)
+
+        response = _upload(
+            client, content=VALID_AIKEN, filename="bank.docx", format="aiken",
+            course_id=1, bank_name="Mislabeled Docx Bank",
+        )
+
+        # Not a real .docx (zip) file, so it fails at extraction rather than
+        # being parsed as AIKEN text despite format=aiken.
+        assert response.status_code == 400
+        assert "Could not read DOCX file" in response.json()["errors"][0]["message"]
+
+
+class TestExtensionOf:
+    def test_lowercases_the_extension(self):
+        assert _extension_of("bank.CSV") == "csv"
+
+    def test_uses_the_last_segment_of_a_compound_extension(self):
+        assert _extension_of("bank.tar.csv") == "csv"
+
+    def test_returns_empty_string_for_a_filename_with_no_extension(self):
+        assert _extension_of("bank") == ""
+
+    def test_returns_empty_string_for_none(self):
+        assert _extension_of(None) == ""
+
+    def test_returns_empty_string_for_an_empty_filename(self):
+        assert _extension_of("") == ""

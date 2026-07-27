@@ -101,4 +101,31 @@ describe('parseRespondusCsvText', () => {
     expect(questions[0].issues).toEqual([])
     expect(questions[1].issues.length).toBeGreaterThan(0)
   })
+
+  it('swallows every following row into one field on an unterminated quote, same as the backend', () => {
+    // PapaParse (used here) and Python's csv.reader (used by
+    // question_respondus_csv.py) are independent CSV implementations, so
+    // there's a general risk they disagree on malformed input -- but for
+    // an unclosed quote specifically, both extend the field to end-of-file
+    // rather than erroring, so this produces exactly one invalid record
+    // here too (see the matching backend test in
+    // test_question_respondus_csv_parser.py).
+    const { questions } = parseRespondusCsvText(
+      'MC,,,"What is 2+2?,A,3,4\nMC,,,Second question?,A,5,6\n'
+    )
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues.length).toBeGreaterThan(0)
+  })
+
+  it('still parses correctly when the text starts with a UTF-8 BOM', () => {
+    // PapaParse strips a leading U+FEFF on its own, matching the backend's
+    // utf-8-sig decode -- the Type column comes out as "MC", not "﻿MC".
+    const bom = '﻿'
+    const { questions } = parseRespondusCsvText(`${bom}MC,,,"What is 2+2?",B,3,4\n`)
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionText).toBe('What is 2+2?')
+  })
 })

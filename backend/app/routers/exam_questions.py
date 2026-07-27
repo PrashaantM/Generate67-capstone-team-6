@@ -757,6 +757,16 @@ async def add_exam_question_pool(
 
     pool = _normalize_question_pool(row)
     pool["bank_name"] = eligible_bank["bank_name"]
+    await write_audit_log(
+        db,
+        action="exam.question_pool.add",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam_question_pool",
+        target_id=row["pool_id"],
+        target_label=eligible_bank["bank_name"],
+        details=f"exam_id={exam_id}",
+    )
     return pool
 
 
@@ -797,6 +807,16 @@ async def remove_exam_question_pool(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question pool not found",
         )
+
+    await write_audit_log(
+        db,
+        action="exam.question_pool.remove",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="exam_question_pool",
+        target_id=pool_id,
+        details=f"exam_id={exam_id}",
+    )
 
     return None
 
@@ -1240,11 +1260,21 @@ async def bulk_add_exam_questions(
         )
         created_ids.append(row["exam_question_id"])
 
-    return await _fetch_exam_question_rows(
+    created = await _fetch_exam_question_rows(
         db,
         exam_id,
         exam_question_ids=created_ids,
     )
+    await write_audit_log(
+        db,
+        action="exam.question.bulk_add",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="exam",
+        target_id=exam_id,
+        details=f"added={len(created_ids)}",
+    )
+    return created
 
 
 
@@ -1407,7 +1437,17 @@ async def reorder_exam_questions(
             *final_args,
         )
 
-    return await _fetch_exam_question_rows(db, exam_id)
+    rows = await _fetch_exam_question_rows(db, exam_id)
+    await write_audit_log(
+        db,
+        action="exam.question.reorder",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam",
+        target_id=exam_id,
+        details=f"updated={len(exam_question_ids)}",
+    )
+    return rows
 
 
 @router.patch(
@@ -1442,7 +1482,17 @@ async def bulk_update_exam_question_grading_mode(
         payload.grading_mode,
     )
 
-    return await _fetch_exam_question_rows(db, exam_id)
+    rows = await _fetch_exam_question_rows(db, exam_id)
+    await write_audit_log(
+        db,
+        action="exam.question.grading_mode.update",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam",
+        target_id=exam_id,
+        details=f"grading_mode={payload.grading_mode}",
+    )
+    return rows
 
 
 @router.patch(
@@ -1538,6 +1588,16 @@ async def update_exam_question(
         exam_question_ids=[exam_question_id],
     )
 
+    await write_audit_log(
+        db,
+        action="exam.question.update",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="exam_question",
+        target_id=exam_question_id,
+        details=f"exam_id={exam_id}",
+    )
+
     return rows[0]
 
 
@@ -1583,5 +1643,15 @@ async def remove_exam_question(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Exam question not found",
         )
+
+    await write_audit_log(
+        db,
+        action="exam.question.remove",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="exam_question",
+        target_id=exam_question_id,
+        details=f"exam_id={exam_id}",
+    )
 
     return None

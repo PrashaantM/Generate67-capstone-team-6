@@ -58,6 +58,7 @@ function renderLayout(path = '/', { token, role, user } = {}) {
             <Route path="/dashboard" element={<CurrentPath />} />
             <Route path="/courses" element={<h1>Courses</h1>} />
             <Route path="/courses/:courseId" element={<PageWithContext />} />
+            <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
             <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
             <Route path="/exams" element={<h1>Exams</h1>} />
             <Route path="/exports" element={<h1>Exports</h1>} />
@@ -149,6 +150,17 @@ it('active navigation state updates correctly', () => {
     'aria-current',
     'page'
   )
+})
+
+it('highlights Question Banks (not Courses) on a course-scoped banks page', () => {
+  renderLayout('/courses/2/banks')
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+
+  expect(within(primaryNav).getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  )
+  expect(within(primaryNav).getByRole('link', { name: 'Courses' })).not.toHaveAttribute('aria-current')
 })
 
 // --- admin menu visibility ---

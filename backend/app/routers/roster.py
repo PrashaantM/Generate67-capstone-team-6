@@ -16,6 +16,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_instructor
 from app.database import get_db
+from app.services.audit_log import write_audit_log
 from app.schemas.roster import (
     STUDENT_NUMBER_PATTERN,
     RosterEntryCreate,
@@ -391,6 +392,16 @@ async def add_roster_entry(
         offering_id,
         student_id,
     )
+    await write_audit_log(
+        db,
+        action="roster.student.add",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        target_label=payload.student_number or str(payload.email),
+        details=f"offering_id={offering_id}",
+    )
     return _row_to_response(row)
 
 
@@ -452,6 +463,16 @@ async def import_roster_csv(
 
         added = await _import_rows(db, offering_id, rows)
 
+    await write_audit_log(
+        db,
+        action="roster.import",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="course_offering",
+        target_id=offering_id,
+        details=f"added={added}",
+    )
+
     return RosterImportResponse(added=added, errors=[])
 
 
@@ -510,6 +531,16 @@ async def update_roster_entry(
         offering_id,
         student_id,
     )
+    await write_audit_log(
+        db,
+        action="roster.student.update",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        target_label=row["student_number"] or row["email"],
+        details=f"offering_id={offering_id}",
+    )
     return _row_to_response(row)
 
 
@@ -537,3 +568,13 @@ async def remove_roster_entry(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Student not found on this roster",
         )
+
+    await write_audit_log(
+        db,
+        action="roster.student.remove",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        details=f"offering_id={offering_id}",
+    )

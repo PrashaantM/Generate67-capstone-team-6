@@ -215,25 +215,6 @@ export default function StudentReportPage() {
         const data = await getOfferingReportAvailability(offeringId);
         if (!active) return;
         setAvailability(data);
-
-        const studentEntry = data.student_results.find(
-          (entry) => String(entry.student_id) === String(studentId)
-        );
-        const examIds = studentEntry?.exam_ids?.map(String) ?? [];
-        const requestedExists = examIds.includes(String(requestedExamId));
-        const nextExamId = requestedExists
-          ? String(requestedExamId)
-          : examIds[0] || "";
-
-        setSelectedExamId(nextExamId);
-        if (nextExamId && String(requestedExamId) !== nextExamId) {
-          const next = new URLSearchParams(searchParams);
-          next.set("examId", nextExamId);
-          if (!next.get("courseId") && data.course_id) {
-            next.set("courseId", String(data.course_id));
-          }
-          setSearchParams(next, { replace: true });
-        }
       } catch (err) {
         if (!active) return;
         setAvailability(null);
@@ -253,8 +234,39 @@ export default function StudentReportPage() {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offeringId, studentId, requestedExamId, setSearchParams]);
+  }, [offeringId, studentId]);
+
+  useEffect(() => {
+    if (!availability) return;
+
+    const studentEntry = availability.student_results.find(
+      (entry) => String(entry.student_id) === String(studentId)
+    );
+    const examIds = studentEntry?.exam_ids?.map(String) ?? [];
+    const requestedExists = examIds.includes(String(requestedExamId));
+    const nextExamId = requestedExists
+      ? String(requestedExamId)
+      : examIds[0] || "";
+
+    setSelectedExamId((current) =>
+      current === nextExamId ? current : nextExamId
+    );
+
+    if (nextExamId && String(requestedExamId) !== nextExamId) {
+      const next = new URLSearchParams(searchParams);
+      next.set("examId", nextExamId);
+      if (!next.get("courseId") && availability.course_id) {
+        next.set("courseId", String(availability.course_id));
+      }
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    availability,
+    requestedExamId,
+    searchParams,
+    setSearchParams,
+    studentId,
+  ]);
 
   useEffect(() => {
     let active = true;

@@ -202,11 +202,15 @@ class TestParseQuestionRespondusCsvFileLevel:
         assert blocks == []
         assert file_errors[0].message == "Respondus CSV file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_respondus_csv(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        content = _row("MC", "", "", "Café question?", "A", "Oui", "Non").encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors = parse_question_respondus_csv(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_blank_lines_between_records_are_ignored(self):
         content = (
@@ -322,3 +326,28 @@ class TestParseQuestionRespondusCsvSampleBankFixture:
         # Record 8: FB (fill in the blank) is not a supported type.
         assert blocks[7].payload is None
         assert blocks[7].issues == ["Unsupported question type (FB)"]
+
+
+class TestParseQuestionRespondusCsvUnterminatedQuote:
+    def test_an_unterminated_quote_does_not_crash_and_produces_an_invalid_record(self):
+        # Python's csv.reader treats an unclosed quote as extending that
+        # field all the way to end-of-file rather than raising an error --
+        # so an unclosed quote on one row can silently swallow every row
+        # meant to come after it into a single garbled field, rather than
+        # failing loudly with a clear "malformed CSV" message. Documented
+        # here rather than fixed: PapaParse (the frontend's CSV engine for
+        # this same format, see respondusCsvParser.js) may behave
+        # differently on the same input -- see the matching frontend test.
+        content = (
+            'MC,,,"What is 2+2?,A,3,4\n'
+            "MC,,,Second question?,A,5,6\n"
+        ).encode("utf-8")
+
+        blocks, file_errors = parse_question_respondus_csv(content, {1: "easy"})
+
+        assert file_errors == []
+        # Both rows were absorbed into the single unclosed-quote field --
+        # only one record comes out, not two.
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert "Missing required field: Choice 1" in blocks[0].issues

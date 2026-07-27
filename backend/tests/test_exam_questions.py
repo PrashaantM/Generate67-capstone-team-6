@@ -318,6 +318,10 @@ class FakeExamQuestionMutationDB:
         self.fetchrow_queries = []
         self.fetchrow_args = []
 
+    async def execute(self, query, *args):
+        # audit_log writes use execute; mutation fakes only need a no-op.
+        return "INSERT 0 1"
+
     def _attached_response_row(self, row):
         question_id = row["question_id"]
         metadata = {
@@ -1606,6 +1610,10 @@ class FakeExamQuestionPoolDB:
         self.fetchrow_args = []
         self.fetch_queries = []
         self.fetch_args = []
+
+    async def execute(self, query, *args):
+        # audit_log writes use execute; pool fakes only need a no-op.
+        return "INSERT 0 1"
 
     async def fetchrow(self, query, *args):
         self.fetchrow_queries.append(query)

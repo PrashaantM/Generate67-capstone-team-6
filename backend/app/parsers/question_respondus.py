@@ -65,7 +65,7 @@ from html.parser import HTMLParser
 from typing import Literal, Optional
 
 from pydantic import ValidationError
-from app.parsers.common import ParsedQuestionBlock
+from app.parsers.common import ParsedQuestionBlock, decode_import_text
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
@@ -359,25 +359,77 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
 
 def _parse_answers_section(
     numbered_answer_lines: list[tuple[int, str]],
-) -> tuple[dict[int, str], Optional[QuestionImportRowError]]:
+) -> tuple[dict[int, str], dict[int, int], list[QuestionImportRowError]]:
+    """Returns (answers_map, entry_rows, warnings).
+
+    entry_rows mirrors answers_map's keys, holding the row each entry was
+    read from -- used only to point a later orphan-entry warning (see
+    parse_question_respondus) at the right line.
+
+    A non-blank line that isn't a numbered entry ends the list. If nothing
+    after it would have been a valid entry anyway (e.g. a trailing notes
+    paragraph after the last real answer), that's expected and stays
+    silent. But if a real entry follows -- the line interrupted the list
+    rather than closing it -- silently dropping it would be indistinguishable
+    from the answer simply being missing, so that case is warned same as a
+    blank line.
+
+    A question number repeated in the list is also warned about (last entry
+    wins, same as it always has) rather than silently overwriting the
+    earlier one with no indication anything was discarded.
+    """
     answers_map: dict[int, str] = {}
-    for row, raw_line in numbered_answer_lines:
+    entry_rows: dict[int, int] = {}
+    warnings: list[QuestionImportRowError] = []
+    for index, (row, raw_line) in enumerate(numbered_answer_lines):
         if not raw_line.strip():
-            return answers_map, QuestionImportRowError(
-                row=row,
-                message=(
-                    "Blank line in Answers: list; entries after this line "
-                    "were not read"
-                ),
+            warnings.append(
+                QuestionImportRowError(
+                    row=row,
+                    message=(
+                        "Blank line in Answers: list; entries after this line "
+                        "were not read"
+                    ),
+                )
             )
+            return answers_map, entry_rows, warnings
         match = _ANSWERS_ENTRY_RE.match(raw_line.strip())
         if not match:
+            remaining_has_entries = any(
+                _ANSWERS_ENTRY_RE.match(later_line.strip())
+                for _later_row, later_line in numbered_answer_lines[index + 1 :]
+            )
+            if remaining_has_entries:
+                warnings.append(
+                    QuestionImportRowError(
+                        row=row,
+                        message=(
+                            "Unrecognized line in Answers: list; entries after "
+                            "this line were not read"
+                        ),
+                    )
+                )
+                return answers_map, entry_rows, warnings
             break
-        answers_map[int(match.group(1))] = match.group(2).strip()
-    return answers_map, None
+        question_number = int(match.group(1))
+        if question_number in answers_map:
+            warnings.append(
+                QuestionImportRowError(
+                    row=row,
+                    message=(
+                        f"Duplicate Answers: entry for question {question_number}; "
+                        "only the last one was used"
+                    ),
+                )
+            )
+        answers_map[question_number] = match.group(2).strip()
+        entry_rows[question_number] = row
+    return answers_map, entry_rows, warnings
 
 
-def _build_raw_blocks(raw_body_lines: list[str]) -> list[_RawBlock]:
+def _build_raw_blocks(
+    raw_body_lines: list[str],
+) -> tuple[list[_RawBlock], list[QuestionImportRowError]]:
     # [img: ...] tags are stripped per line (rather than in one global pass
     # over the whole file) so each occurrence's warning can be attached to
     # whichever question the line ends up belonging to.
@@ -390,10 +442,29 @@ def _build_raw_blocks(raw_body_lines: list[str]) -> list[_RawBlock]:
             line_warnings[line_index + 1] = warnings
 
     raw_blocks: list[_RawBlock] = []
+    file_warnings: list[QuestionImportRowError] = []
     current: Optional[_RawBlock] = None
     current_seen_option = False
     pending_type_raw: Optional[str] = None
     pending_type_row: Optional[int] = None
+
+    def _discard_pending_type() -> None:
+        # A "Type:" declaration only ever applies to the question number
+        # line immediately after it. If something else happens first --
+        # another Type: line, or the file simply ends -- it's discarded
+        # with no question to attach it to, which would otherwise look
+        # like the type was never declared at all.
+        if pending_type_raw is not None:
+            file_warnings.append(
+                QuestionImportRowError(
+                    row=pending_type_row,
+                    message=(
+                        f"Type: {pending_type_raw} declaration on line "
+                        f"{pending_type_row} was never followed by a question "
+                        "number line and was discarded"
+                    ),
+                )
+            )
 
     total = len(body_lines)
     index = 0
@@ -409,6 +480,7 @@ def _build_raw_blocks(raw_body_lines: list[str]) -> list[_RawBlock]:
             if current is not None:
                 raw_blocks.append(current)
                 current = None
+            _discard_pending_type()
             pending_type_raw = type_match.group(1).upper()
             pending_type_row = offset
             index += 1
@@ -479,7 +551,9 @@ def _build_raw_blocks(raw_body_lines: list[str]) -> list[_RawBlock]:
     if current is not None:
         raw_blocks.append(current)
 
-    return raw_blocks
+    _discard_pending_type()
+
+    return raw_blocks, file_warnings
 
 
 def parse_question_respondus(
@@ -494,17 +568,14 @@ def parse_question_respondus(
     among ALL located questions (valid or not). A question with no entry in
     the map falls back to "medium" defensively.
 
-    file_errors is only non-empty for whole-file problems (not valid UTF-8,
-    empty, or no question could be located at all) -- in every other case
-    every located question, valid or not, is returned in blocks.
+    file_errors is only non-empty for whole-file problems (empty, or no
+    question could be located at all) -- in every other case every located
+    question, valid or not, is returned in blocks.
 
     file_warnings holds file-level (not per-question) notices that never
     block the import, such as a blank line ending the "Answers:" list early.
     """
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return [], [QuestionImportRowError(row=1, message="Respondus file is not valid UTF-8")], []
+    text = decode_import_text(content)
 
     text = _strip_html_blocks(text)
 
@@ -527,17 +598,32 @@ def parse_question_respondus(
             for index, raw_line in enumerate(lines)
             if index > answers_header_index
         ]
-        answers_map, answers_warning = _parse_answers_section(numbered_answer_lines)
-        if answers_warning:
-            file_warnings.append(answers_warning)
+        answers_map, entry_rows, answers_warnings = _parse_answers_section(numbered_answer_lines)
+        file_warnings.extend(answers_warnings)
     else:
         body_lines = lines
         answers_map = {}
+        entry_rows = {}
 
-    raw_blocks = _build_raw_blocks(body_lines)
+    raw_blocks, type_warnings = _build_raw_blocks(body_lines)
+    file_warnings.extend(type_warnings)
 
     if not raw_blocks:
         return [], [QuestionImportRowError(row=1, message="Respondus file has no question rows")], []
+
+    known_question_numbers = {
+        block.question_number for block in raw_blocks if block.question_number is not None
+    }
+    for question_number in sorted(set(answers_map) - known_question_numbers):
+        file_warnings.append(
+            QuestionImportRowError(
+                row=entry_rows[question_number],
+                message=(
+                    f"Answers: entry for question {question_number} does not "
+                    "match any question in the file and was ignored"
+                ),
+            )
+        )
 
     blocks = [
         _finalize_block(

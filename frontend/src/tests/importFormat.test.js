@@ -215,4 +215,13 @@ describe('detectImportFormat', () => {
       expect(detectImportFormat(text)).toBe('aiken')
     })
   })
+
+  it('still detects the format when the text starts with a UTF-8 BOM', () => {
+    // Blob.text()/File.text() and String.trim() (used per-line here) both
+    // already strip a leading U+FEFF on their own, but this confirms it
+    // end to end rather than relying on that not changing.
+    const bom = '﻿'
+    expect(detectImportFormat(`${bom}MC\tWhat is 2+2?\t3\tincorrect\t4\tcorrect\n`)).toBe('blackboard')
+    expect(detectImportFormat(`${bom}What is 2+2?\nA. 3\nB. 4\nANSWER: B\n`)).toBe('aiken')
+  })
 })

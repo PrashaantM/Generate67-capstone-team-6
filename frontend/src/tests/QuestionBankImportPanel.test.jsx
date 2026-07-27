@@ -495,4 +495,103 @@ describe('QuestionBankImportPanel', () => {
     await screen.findByText(/Legacy \.doc files are not supported/)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
+
+  it('shows a manual format picker when the content is ambiguous, and re-previews with the chosen parser on selection', async () => {
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    // Lowercase "mc" isn't recognized by detectImportFormat's (case-sensitive)
+    // Blackboard signal, so this file has no signal for any format at all --
+    // but blackboardParser.js itself upper-cases the type code, so it parses
+    // fine once the user tells it what format this is.
+    const input = screen.getByLabelText('Question bank import file')
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File(
+            ['mc\tWhat is 2+2?\t3\tincorrect\t4\tcorrect\n'],
+            'ambiguous.txt',
+            { type: 'text/plain' }
+          ),
+        ],
+      },
+    })
+
+    expect(
+      await screen.findByText("Could not automatically detect this file's format.")
+    ).toBeInTheDocument()
+    expect(screen.queryByText('What is 2+2?')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Blackboard' }))
+
+    expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
+    expect(screen.getByText('1 question detected · 0 invalid')).toBeInTheDocument()
+    // The picker stays visible so the user can change their mind.
+    expect(
+      screen.getByText("Could not automatically detect this file's format.")
+    ).toBeInTheDocument()
+  })
+
+  it('sends the manually chosen format to the backend on import', async () => {
+    importQuestionBank.mockResolvedValue({
+      bank_id: 5,
+      bank_name: 'ambiguous',
+      question_count: 1,
+      skipped: [],
+    })
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    const input = screen.getByLabelText('Question bank import file')
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File(
+            ['mc\tWhat is 2+2?\t3\tincorrect\t4\tcorrect\n'],
+            'ambiguous.txt',
+            { type: 'text/plain' }
+          ),
+        ],
+      },
+    })
+    await screen.findByText("Could not automatically detect this file's format.")
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Blackboard' }))
+    await screen.findByText('What is 2+2?')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+
+    await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
+    expect(importQuestionBank).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ format: 'blackboard' })
+    )
+  })
+
+  it('displays per-question warnings and file-level warnings from the import result, not just skipped questions', async () => {
+    importQuestionBank.mockResolvedValue({
+      bank_id: 5,
+      bank_name: 'my bank',
+      question_count: 1,
+      skipped: [],
+      warnings: [
+        { question_number: 1, row: 1, message: 'No correct answer indicated; defaulted to A' },
+      ],
+      file_warnings: [
+        { row: 9, message: 'Blank line in Answers: list; entries after this line were not read' },
+      ],
+    })
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+
+    await selectFile('1. What is 2+2?\nA. 3\nB. 4\n', 'warned.txt')
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+
+    await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
+
+    expect(await screen.findByText(/1 question\(s\) imported with a warning/)).toBeInTheDocument()
+    expect(screen.getByText(/No correct answer indicated; defaulted to A/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Blank line in Answers: list; entries after this line were not read/)
+    ).toBeInTheDocument()
+  })
 })

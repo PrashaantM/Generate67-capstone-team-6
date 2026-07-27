@@ -222,6 +222,47 @@ describe("StudentReportPage", () => {
     });
   });
 
+  it("changes exams without refetching student availability", async () => {
+    const user = userEvent.setup();
+    const secondExam = {
+      exam_id: 100,
+      exam_title: "Midterm Exam",
+      exam_date: "2026-06-20",
+      status: "analytics_available",
+      result_count: 1,
+    };
+    getOfferingReportAvailability.mockResolvedValue({
+      ...AVAILABILITY,
+      exams: [...AVAILABILITY.exams, secondExam],
+      student_results: [{ student_id: 5, exam_ids: [99, 100] }],
+    });
+    getStudentReport.mockImplementation((examId) =>
+      Promise.resolve({
+        ...REPORT,
+        context: {
+          ...REPORT.context,
+          exam_id: Number(examId),
+          exam_title:
+            String(examId) === "100" ? "Midterm Exam" : "Final Exam",
+        },
+      })
+    );
+
+    renderPage();
+    await screen.findByRole("heading", { name: "Fatima Ali" });
+    getOfferingReportAvailability.mockClear();
+
+    await user.selectOptions(screen.getByRole("combobox"), "100");
+
+    await waitFor(() => {
+      expect(getStudentReport).toHaveBeenLastCalledWith("100", "5");
+    });
+    expect(getOfferingReportAvailability).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("heading", { name: "Fatima Ali" })
+    ).toBeInTheDocument();
+  });
+
   it("shows a no-result state for a roster student without processed results", async () => {
     getOfferingReportAvailability.mockResolvedValue({
       ...AVAILABILITY,

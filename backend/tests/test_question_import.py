@@ -188,13 +188,18 @@ class TestParseQuestionCsv:
         assert rows == []
         assert errors[0].message == "CSV file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        bad_bytes = b"prompt,option_a,option_b,correct\n\xff\xfebad\n"
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        content = (
+            "prompt,option_a,option_b,correct,difficulty\n"
+            "Café question?,Oui,Non,A,easy\n"
+        ).encode("cp1252")
 
-        rows, errors = parse_question_csv(bad_bytes)
+        rows, errors = parse_question_csv(content)
 
-        assert rows == []
-        assert "UTF-8" in errors[0].message
+        assert errors == []
+        assert len(rows) == 1
+        _row_number, payload, _source_meta = rows[0]
+        assert payload.question_text == "Café question?"
 
     def test_rejects_blank_prompt(self):
         csv_content = _csv_bytes(

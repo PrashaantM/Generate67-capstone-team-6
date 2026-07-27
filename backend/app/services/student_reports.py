@@ -60,15 +60,26 @@ def calculate_midpoint_percentiles(
     if count < MIN_COHORT_FOR_PERCENTILE:
         return {result_id: None for result_id in score_by_result_id}
 
-    values = [_as_float(value) for value in score_by_result_id.values()]
+    ranked = sorted(
+        (_as_float(score), result_id)
+        for result_id, score in score_by_result_id.items()
+    )
     percentiles: dict[int, float | None] = {}
+    start = 0
 
-    for result_id, raw_score in score_by_result_id.items():
-        score = _as_float(raw_score)
-        lower_count = sum(1 for value in values if value < score)
-        equal_count = sum(1 for value in values if value == score)
-        percentile = ((lower_count + (0.5 * equal_count)) / count) * 100
-        percentiles[result_id] = round(percentile, 2)
+    while start < count:
+        end = start + 1
+        score = ranked[start][0]
+        while end < count and ranked[end][0] == score:
+            end += 1
+
+        equal_count = end - start
+        percentile = ((start + (0.5 * equal_count)) / count) * 100
+        rounded = round(percentile, 2)
+        for _, result_id in ranked[start:end]:
+            percentiles[result_id] = rounded
+
+        start = end
 
     return percentiles
 

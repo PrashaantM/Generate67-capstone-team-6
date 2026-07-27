@@ -384,17 +384,26 @@ async def list_questions(
     tag: str | None = None,
     label_ids: list[int] = Query(default_factory=list),
     match: Literal["any", "all"] = "any",
+    status_filter: str | None = Query(default="active", alias="status"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List non-archived questions in an instructor-owned question bank.
+    """List questions in an instructor-owned question bank.
 
-    Optionally filter to questions carrying a specific legacy tag, and/or
-    to questions carrying the given label(s): `match=any` (default) returns
-    questions with at least one of `label_ids`; `match=all` requires every
-    one of them. `tag` and `label_ids` can be combined -- both filters, when
-    present, must be satisfied.
+    `status` selects which questions are returned: "active" (default,
+    excludes archived), "archived", or "all". Optionally filter to
+    questions carrying a specific legacy tag, and/or to questions carrying
+    the given label(s): `match=any` (default) returns questions with at
+    least one of `label_ids`; `match=all` requires every one of them. `tag`
+    and `label_ids` can be combined -- both filters, when present, must be
+    satisfied.
     """
+
+    if status_filter not in ("active", "archived", "all"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="status must be one of 'active', 'archived', 'all'",
+        )
 
     instructor_id = int(current_user["sub"])
 
@@ -417,7 +426,7 @@ async def list_questions(
 
     normalized_tag = tag.strip().lower() if tag else None
 
-    args: list = [bank_id, normalized_tag]
+    args: list = [bank_id, normalized_tag, status_filter]
     label_filter = question_labels.build_label_filter_clause(args, label_ids, match)
 
     question_rows = await db.fetch(
@@ -433,7 +442,11 @@ async def list_questions(
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
         WHERE qbq.bank_id = $1
-          AND q.status != 'archived'
+          AND (
+              $3::text = 'all'
+              OR ($3::text = 'active' AND q.status != 'archived')
+              OR ($3::text = 'archived' AND q.status = 'archived')
+          )
           AND (
               $2::text IS NULL
               OR EXISTS (
@@ -524,6 +537,16 @@ async def create_question(
 
     await _recalculate_bank_stats(db, bank_id)
 
+    await write_audit_log(
+        db,
+        action="question.create",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=result["question_id"],
+        target_label=f"bank:{bank_id}",
+    )
+
     return result
 
 
@@ -581,6 +604,15 @@ async def import_questions(
 
     if rows:
         await _recalculate_bank_stats(db, bank_id)
+        await write_audit_log(
+            db,
+            action="question.import",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question_bank",
+            target_id=bank_id,
+            details=f"added={len(rows)}",
+        )
 
     return QuestionImportResponse(added=len(rows), errors=[])
 
@@ -621,7 +653,13 @@ async def update_question(
             require_mutable=True,
         )
 
-        if question_row["status"] == "archived":
+        is_unarchive = (
+            question_row["status"] == "archived"
+            and updates == {"status": "active"}
+            and not replace_options
+        )
+
+        if question_row["status"] == "archived" and not is_unarchive:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Archived questions cannot be modified",
@@ -743,8 +781,29 @@ async def update_question(
     ):
         await _recalculate_bank_stats(db, bank_id)
 
+    if is_unarchive:
+        await write_audit_log(
+            db,
+            action="question.unarchive",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question",
+            target_id=question_id,
+            target_label=f"bank:{bank_id}",
+        )
+
     tags = await _get_question_tags(db, question_id)
     labels = await question_labels.list_question_labels(db, question_id)
+
+    await write_audit_log(
+        db,
+        action="question.update",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=f"bank:{bank_id}",
+    )
 
     return {
         **dict(question_row),
@@ -848,6 +907,16 @@ async def add_question_tag(
             instructor_id,
         )
 
+        await write_audit_log(
+            db,
+            action="question.tag.add",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question",
+            target_id=question_id,
+            target_label=payload.tag,
+        )
+
     return await _get_question_tags(db, question_id)
 
 
@@ -901,6 +970,16 @@ async def remove_question_tag(
         question_id,
         normalized_tag,
         instructor_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="question.tag.remove",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=normalized_tag,
     )
 
     return await _get_question_tags(db, question_id)

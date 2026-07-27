@@ -352,6 +352,86 @@ class TestParseQuestionRespondusAnswersList:
 
         assert blocks[0].payload.correct_option_indices == [1]
 
+    def test_answers_list_entries_may_appear_out_of_question_number_order(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "2. A",
+            "1. B",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[1].payload.correct_option_indices == [0]
+
+    def test_a_numbered_entry_with_no_answer_text_is_silently_ignored_when_nothing_follows(self):
+        # "1. " looks almost like a valid entry, but _ANSWERS_ENTRY_RE
+        # requires something after the number once the line is stripped --
+        # there's nothing left, so it never matches and is treated as an
+        # unrecognized line like any other.
+        content = _rd(
+            "1. What is 2+2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "2. ",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_a_numbered_entry_with_no_answer_text_interrupting_real_entries_is_warned(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. ",
+            "2. A",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert "Unrecognized line" in file_warnings[0].message
+
+        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[1].payload.correct_option_indices == [0]
+        assert blocks[1].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_mr_answers_list_entry_with_only_commas_defaults_to_a_with_a_warning(self):
+        content = _rd(
+            "Type: MR",
+            "1. Which are primes?", "A. 2", "B. 4", "C. 5",
+            "Answers:",
+            "1. ,",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_type_mr_takes_priority_over_true_false_inference(self):
+        content = _rd(
+            "Type: MR",
+            "1. Which are true?", "*A. True", "*B. False",
+        )
+        blocks, file_errors, _ = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert blocks[0].payload is not None
+        # Declared MR, not inferred TF -- both stars are accepted rather
+        # than rejected as "multiple correct answers on a non-MR question".
+        assert blocks[0].issues == []
+        assert blocks[0].payload.correct_option_indices == [0, 1]
+
 
 class TestParseQuestionRespondusDiscardedContent:
     def test_title_and_points_lines_are_discarded(self):
@@ -487,11 +567,15 @@ class TestParseQuestionRespondusFileLevel:
         assert blocks == []
         assert file_errors[0].message == "Respondus file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors, _ = parse_question_respondus(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        content = "1. Café question?\nA. Oui\n*B. Non\n".encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors, _file_warnings = parse_question_respondus(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_whitespace_only_file_is_the_true_no_rows_case(self):
         blocks, file_errors, _ = parse_question_respondus(b"   \n\n  \n", {})
@@ -722,6 +806,149 @@ class TestParseQuestionRespondusBlankLineInAnswersList:
         )
         _, _, file_warnings = parse_question_respondus(content, {})
 
+        assert file_warnings == []
+
+
+class TestParseQuestionRespondusUnrecognizedLineInAnswersList:
+    def test_a_stray_non_blank_line_that_interrupts_real_entries_is_warned(self):
+        # Unlike a genuine trailing-notes line (see
+        # test_text_after_the_answers_list_is_ignored), "2. A" is a real
+        # entry sitting after the stray line -- silently dropping it would
+        # be indistinguishable from the answer simply being missing, so
+        # this must be warned same as a blank line, not silently ignored.
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "not a valid entry",
+            "2. A",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 9
+        assert "Unrecognized line" in file_warnings[0].message
+        assert "were not read" in file_warnings[0].message
+
+        # Question 1's answer was read before the stray line.
+        assert blocks[0].payload.correct_option_indices == [1]
+        # Question 2's entry came after the stray line, so it was never
+        # read -- still imports, defaulted to A, with a warning.
+        assert blocks[1].payload is not None
+        assert blocks[1].payload.correct_option_indices == [0]
+        assert blocks[1].warnings == ["No correct answer indicated; defaulted to A"]
+
+    def test_trailing_notes_with_no_further_entries_are_still_silently_ignored(self):
+        # Regression guard: a stray line at the true end of the list (no
+        # valid entries after it) must stay silent, matching Respondus's
+        # own documented "any other text after the list is ignored".
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "Notes: nothing else to see here",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert blocks[0].payload.correct_option_indices == [1]
+
+
+class TestParseQuestionRespondusDanglingTypeDeclaration:
+    def test_a_second_type_line_discards_the_first_with_a_warning(self):
+        content = _rd(
+            "Type: MR",
+            "Type: MR",
+            "1. Which are primes?", "*A. 2", "B. 4", "*C. 5",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 1
+        assert "Type: MR declaration" in file_warnings[0].message
+        assert "was never followed by a question number line" in file_warnings[0].message
+
+        # The second (surviving) Type: MR still applies normally.
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.correct_option_indices == [0, 2]
+
+    def test_a_type_line_with_no_question_after_it_at_end_of_file_is_warned(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "*B. 4",
+            "Type: MR",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 4
+        assert "Type: MR declaration" in file_warnings[0].message
+        assert "was never followed by a question number line" in file_warnings[0].message
+
+    def test_a_type_line_immediately_followed_by_its_question_produces_no_warning(self):
+        content = _rd(
+            "Type: MR",
+            "1. Which are primes?", "*A. 2", "B. 4", "*C. 5",
+        )
+        _, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert file_warnings == []
+
+
+class TestParseQuestionRespondusAnswersListDuplicateAndOrphanEntries:
+    def test_duplicate_question_number_in_answers_list_is_warned_and_last_wins(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "Answers:",
+            "1. A",
+            "1. B",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 6
+        assert "Duplicate Answers: entry for question 1" in file_warnings[0].message
+
+        # Last entry ("1. B") wins.
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_answers_entry_for_a_question_number_that_does_not_exist_is_warned_and_ignored(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "2. A",
+        )
+        blocks, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert len(file_warnings) == 1
+        assert file_warnings[0].row == 6
+        assert "Answers: entry for question 2" in file_warnings[0].message
+        assert "does not match any question" in file_warnings[0].message
+
+        # Question 1's real entry still applies normally.
+        assert blocks[0].payload.correct_option_indices == [1]
+
+    def test_no_duplicates_or_orphans_produces_no_warnings(self):
+        content = _rd(
+            "1. Q1?", "A. 3", "B. 4",
+            "2. Q2?", "A. 3", "B. 4",
+            "Answers:",
+            "1. B",
+            "2. A",
+        )
+        _, file_errors, file_warnings = parse_question_respondus(content, {})
+
+        assert file_errors == []
         assert file_warnings == []
 
 

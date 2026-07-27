@@ -615,6 +615,16 @@ async def create_exam(
             detail="An exam with this title already exists for this Course Offering",
         ) from exc
 
+    await write_audit_log(
+        db,
+        action="exam.create",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=row["exam_id"],
+        target_label=row["exam_title"],
+    )
+
     return dict(row)
 
 
@@ -1420,6 +1430,17 @@ async def generate_exam_variants(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
+    await write_audit_log(
+        db,
+        action="exam.variants.generate",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=exam_id,
+        target_label=exam["exam_title"],
+        details=f"count={len(variants)}; strategy={payload.strategy}",
+    )
+
     return GenerateVariantsResponse(
         **_variants_response(exam_id, payload.count, payload.strategy, variants)
     )
@@ -1664,6 +1685,17 @@ async def regenerate_exam_variants(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
+
+    await write_audit_log(
+        db,
+        action="exam.variants.regenerate",
+        success=True,
+        actor_user_id=user_id,
+        target_type="exam",
+        target_id=exam_id,
+        target_label=exam["exam_title"],
+        details=f"count={len(variants)}; strategy={payload.strategy}",
+    )
 
     return GenerateVariantsResponse(
         **_variants_response(

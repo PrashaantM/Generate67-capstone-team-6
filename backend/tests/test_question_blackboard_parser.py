@@ -219,11 +219,15 @@ class TestParseQuestionBlackboardFileLevel:
         assert blocks == []
         assert file_errors[0].message == "Blackboard file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_blackboard(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        content = "MC\tCafé question?\tOui\tcorrect\tNon\tincorrect\n".encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors = parse_question_blackboard(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_whitespace_only_file_is_the_true_no_rows_case(self):
         blocks, file_errors = parse_question_blackboard(b"   \n\n  \n", {})
