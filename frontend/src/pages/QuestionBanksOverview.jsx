@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { fetchCourses, fetchCourseOfferings } from '../api/courses'
 import {
   fetchQuestionBanks,
+  updateQuestionBank,
   updateBankStatus,
   fetchOfferingBanks,
   assignBankToOffering,
@@ -14,12 +15,12 @@ import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
+import IconButton from '../components/common/IconButton'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import ExportAllBanksModal from '../components/questions/ExportAllBanksModal'
-import IconButton from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
 import EmptyState from '../components/common/EmptyState'
 import { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
@@ -63,6 +64,14 @@ function BankCard({
   onOpenAssignModal,
   onUnassign,
   onExport,
+  isEditing,
+  editForm,
+  editFormError,
+  savingEdit,
+  onStartEdit,
+  onEditFormChange,
+  onSubmitEdit,
+  onCancelEdit,
 }) {
   const [inlineError, setInlineError] = useState('')
   const archived = bank.status === 'archived'
@@ -89,74 +98,115 @@ function BankCard({
       id={`bank-card-${bank.bank_id}`}
       className={styles.bankCard}
       onClick={() =>
-        navigate(`/banks/${bank.bank_id}?courseId=${courseId}`, {
+        !isEditing && navigate(`/banks/${bank.bank_id}?courseId=${courseId}`, {
           state: { bankName: bank.bank_name },
         })
       }
     >
-      <div className={styles.cardExportButton} onClick={e => e.stopPropagation()}>
-        <IconButton
-          icon="export"
-          label="Export Question Bank"
-          tooltipPosition="bottom"
-          onClick={() => onExport(course, bank)}
-        />
-      </div>
-      <div className={styles.cardTitle}>{bank.bank_name}</div>
-      {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-      {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-      <div className={styles.cardMeta}>
-        {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
-      </div>
-      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
-        <StatusBadge status={bank.status} />
-        <div className={styles.cardFooterActions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={busyBankId === bank.bank_id || archived}
-            title={
-              archived
-                ? 'Archived banks cannot be assigned'
-                : mode === 'assign' ? 'Assign to an offering' : 'Switch to a different offering'
-            }
-            onClick={handleAssignClick}
-          >
-            {mode === 'assign' ? 'Assign' : 'Switch'}
-          </button>
-          {mode === 'switch' && (
+      {isEditing ? (
+        <form onSubmit={(e) => onSubmitEdit(e, bank)} onClick={(e) => e.stopPropagation()}>
+          <input
+            className={styles.editInput}
+            value={editForm.bank_name}
+            onChange={(e) => onEditFormChange({ ...editForm, bank_name: e.target.value })}
+            required
+          />
+          <input
+            className={styles.editInput}
+            placeholder="Description (optional)"
+            value={editForm.description}
+            onChange={(e) => onEditFormChange({ ...editForm, description: e.target.value })}
+          />
+          {editFormError && <p className={styles.fieldError} role="alert">{editFormError}</p>}
+          <div className={styles.formActions} style={{ marginTop: '0.5rem' }}>
+            <button type="submit" className={styles.primary} disabled={savingEdit}>
+              {savingEdit ? 'Saving...' : 'Save'}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={savingEdit}
+              onClick={(e) => { e.stopPropagation(); onCancelEdit() }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+        <div className={styles.cardExportButton} onClick={e => e.stopPropagation()}>
+          <IconButton
+            icon="export"
+            label="Export Question Bank"
+            tooltipPosition="bottom"
+            onClick={() => onExport(course, bank)}
+          />
+        </div>
+        <div className={styles.cardTitleRow}>
+          <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+          <IconButton
+            icon="edit"
+            label="Edit this question bank"
+            onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
+            disabled={busyBankId === bank.bank_id}
+          />
+        </div>
+        {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
+        {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+        <div className={styles.cardMeta}>
+          {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+        </div>
+        <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
+          <StatusBadge status={bank.status} />
+          <div className={styles.cardFooterActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busyBankId === bank.bank_id || archived}
+              title={
+                archived
+                  ? 'Archived banks cannot be assigned'
+                  : mode === 'assign' ? 'Assign to an offering' : 'Switch to a different offering'
+              }
+              onClick={handleAssignClick}
+            >
+              {mode === 'assign' ? 'Assign' : 'Switch'}
+            </button>
+            {mode === 'switch' && (
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busyBankId === bank.bank_id}
+                title="Remove from this offering"
+                onClick={e => {
+                  e.stopPropagation()
+                  onUnassign(course, bank, assignedOfferingId)
+                }}
+              >
+                Unassign
+              </button>
+            )}
             <button
               type="button"
               className={styles.secondary}
               disabled={busyBankId === bank.bank_id}
-              title="Remove from this offering"
               onClick={e => {
                 e.stopPropagation()
-                onUnassign(course, bank, assignedOfferingId)
+                onToggleStatus(courseId, bank)
               }}
             >
-              Unassign
+              {busyBankId === bank.bank_id
+                ? 'Updating...'
+                : bank.status === 'active' ? 'Archive' : 'Activate'}
             </button>
-          )}
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={busyBankId === bank.bank_id}
-            onClick={e => {
-              e.stopPropagation()
-              onToggleStatus(courseId, bank)
-            }}
-          >
-            {busyBankId === bank.bank_id
-              ? 'Updating...'
-              : bank.status === 'active' ? 'Archive' : 'Activate'}
-          </button>
+          </div>
         </div>
-      </div>
-      {/* Space is always reserved here so an inline error never shifts the card's height. */}
-      <p className={styles.cardInlineErrorSlot} role={inlineError ? 'alert' : undefined}>
-        {inlineError}
-      </p>
+        {/* Space is always reserved here so an inline error never shifts the card's height. */}
+        <p className={styles.cardInlineErrorSlot} role={inlineError ? 'alert' : undefined}>
+          {inlineError}
+        </p>
+        </>
+      )}
     </div>
   )
 }
@@ -167,7 +217,7 @@ function BankCard({
 function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
   return (
     <div className={styles.bankCard} onClick={() => navigate(`/banks/${bank.bank_id}`)}>
-      <div className={styles.cardTitle}>{bank.bank_name}</div>
+      <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
       {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
       {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
       <div className={styles.cardMeta}>
@@ -205,6 +255,14 @@ function CourseBankRow({
   onOpenAssignModal,
   onUnassign,
   onExport,
+  editingBankId,
+  editForm,
+  editFormError,
+  savingEdit,
+  onStartEdit,
+  onEditFormChange,
+  onSubmitEdit,
+  onCancelEdit,
 }) {
   const visibleBanks = expanded ? banks : banks.slice(0, COLLAPSED_VISIBLE_COUNT)
   const hiddenCount = banks.length - visibleBanks.length
@@ -222,6 +280,14 @@ function CourseBankRow({
         courseId={course.course_id}
         navigate={navigate}
         busyBankId={busyBankId}
+        isEditing={editingBankId === bank.bank_id}
+        editForm={editForm}
+        editFormError={editFormError}
+        savingEdit={savingEdit}
+        onStartEdit={onStartEdit}
+        onEditFormChange={onEditFormChange}
+        onSubmitEdit={onSubmitEdit}
+        onCancelEdit={onCancelEdit}
         onToggleStatus={onToggleStatus}
         onOpenAssignModal={onOpenAssignModal}
         onUnassign={onUnassign}
@@ -387,6 +453,43 @@ export default function QuestionBanksOverview() {
   const [busyBankId, setBusyBankId] = useState(null)
   const [statusError, setStatusError] = useState('')
   const sectionRefs = useRef({})
+
+  const [editingBankId, setEditingBankId] = useState(null)
+  const [editForm, setEditForm] = useState({ bank_name: '', description: '' })
+  const [editFormError, setEditFormError] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  function handleStartEdit(bank) {
+    setEditingBankId(bank.bank_id)
+    setEditForm({ bank_name: bank.bank_name, description: bank.description || '' })
+    setEditFormError('')
+  }
+
+  function handleCancelEdit() {
+    setEditingBankId(null)
+    setEditFormError('')
+  }
+
+  function handleEditSubmit(e, bank) {
+    e.preventDefault()
+    const trimmed = editForm.bank_name.trim()
+    if (!trimmed) { setEditFormError('Bank name cannot be blank.'); return }
+    setEditFormError('')
+    setSavingEdit(true)
+    updateQuestionBank(bank.bank_id, bank.course_id, { ...editForm, bank_name: trimmed })
+      .then((res) => {
+        setCourseGroups((prev) =>
+          prev.map((group) =>
+            group.course.course_id !== bank.course_id
+              ? group
+              : { ...group, banks: group.banks.map((b) => (b.bank_id === bank.bank_id ? res.data : b)) }
+          )
+        )
+        setEditingBankId(null)
+      })
+      .catch((err) => setEditFormError(getBackendErrorMessage(err, 'Failed to update question bank.')))
+      .finally(() => setSavingEdit(false))
+  }
 
   const [importCourseOptions, setImportCourseOptions] = useState([])
   const [importCourseId, setImportCourseId] = useState('')
@@ -1013,6 +1116,14 @@ export default function QuestionBanksOverview() {
                   onOpenAssignModal={openAssignModal}
                   onUnassign={handleUnassign}
                   onExport={openExportBankModal}
+                  editingBankId={editingBankId}
+                  editForm={editForm}
+                  editFormError={editFormError}
+                  savingEdit={savingEdit}
+                  onStartEdit={handleStartEdit}
+                  onEditFormChange={setEditForm}
+                  onSubmitEdit={handleEditSubmit}
+                  onCancelEdit={handleCancelEdit}
                 />
               ))}
             </div>
