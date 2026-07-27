@@ -167,6 +167,17 @@ describe('QuestionBankDetailPage', () => {
     )
   })
 
+  it('roots the breadcrumb at Question Banks (not Courses) when arriving with ?courseId=', async () => {
+    renderPage('/banks/7?courseId=3')
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/question-banks'
+    )
+    expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+  })
+
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView

@@ -74,6 +74,10 @@ export default function QuestionBankDetailPage () {
   const [searchParams] = useSearchParams()
   const offeringId = searchParams.get('offering')
   const highlightQuestionId = searchParams.get('question')
+  // The global Question Banks overview links here with ?courseId=, while the
+  // course-scoped bank list doesn't -- use that to send the "Question Banks"
+  // breadcrumb back to wherever the user actually came from.
+  const cameFromOverview = searchParams.has('courseId')
   const [bank, setBank] = useState(null)
   const [offering, setOffering] = useState(null)
   const [questions, setQuestions] = useState([])
@@ -347,29 +351,37 @@ export default function QuestionBankDetailPage () {
       <div className={styles.header}>
         <div>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            <NavLink to="/courses" className={styles.breadcrumbLink}>
-              Courses
-            </NavLink>
-            {bank && offering && (
+            {cameFromOverview ? (
+              <NavLink to="/question-banks" className={styles.breadcrumbLink}>
+                Question Banks
+              </NavLink>
+            ) : (
               <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
-                  className={styles.breadcrumbLink}
-                >
-                  {offering.term} {offering.year} · Section {offering.section}
+                <NavLink to="/courses" className={styles.breadcrumbLink}>
+                  Courses
                 </NavLink>
-              </>
-            )}
-            {bank && (
-              <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
-                  className={styles.breadcrumbLink}
-                >
-                  Question Banks
-                </NavLink>
+                {bank && offering && (
+                  <>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      {offering.term} {offering.year} · Section {offering.section}
+                    </NavLink>
+                  </>
+                )}
+                {bank && (
+                  <>
+                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
+                    <NavLink
+                      to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
+                      className={styles.breadcrumbLink}
+                    >
+                      Question Banks
+                    </NavLink>
+                  </>
+                )}
               </>
             )}
             <span className={styles.breadcrumbSeparator}>{'>'}</span>
