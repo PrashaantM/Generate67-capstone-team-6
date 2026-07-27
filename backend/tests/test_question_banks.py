@@ -366,6 +366,10 @@ class QuestionBankFakePoolUpdate:
             "learning_outcomes": None,
         }
 
+    async def execute(self, query, *args):
+        # audit_log writes use execute after successful bank updates.
+        return "INSERT 0 1"
+
 
 updateapp = FastAPI()
 update_pool = QuestionBankFakePoolUpdate()
@@ -388,6 +392,9 @@ class QuestionBankFakePoolDuplicateName:
         if "LOWER(TRIM(bank_name))" in query:
             return {"bank_id": 99}
         return None
+
+    async def execute(self, query, *args):
+        return "INSERT 0 1"
 
 
 duplicate_name_app = FastAPI()

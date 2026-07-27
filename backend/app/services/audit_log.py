@@ -2,7 +2,10 @@
 Audit logging helpers for authentication and privileged actions.
 """
 
+import logging
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 async def write_audit_log(
@@ -18,9 +21,21 @@ async def write_audit_log(
     details: Optional[str] = None,
 ) -> None:
     """Persist one audit record. Failures to write should not break primary flows."""
-    await db.execute(
-        """
-        INSERT INTO audit_log (
+    try:
+        await db.execute(
+            """
+            INSERT INTO audit_log (
+                actor_user_id,
+                actor_email,
+                action,
+                target_type,
+                target_id,
+                target_label,
+                success,
+                details
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            """,
             actor_user_id,
             actor_email,
             action,
@@ -28,16 +43,7 @@ async def write_audit_log(
             target_id,
             target_label,
             success,
-            details
+            details,
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        """,
-        actor_user_id,
-        actor_email,
-        action,
-        target_type,
-        target_id,
-        target_label,
-        success,
-        details,
-    )
+    except Exception:
+        logger.warning("Failed to write audit log entry action=%s", action, exc_info=True)

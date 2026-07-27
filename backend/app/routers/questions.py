@@ -469,6 +469,16 @@ async def create_question(
 
     await _recalculate_bank_stats(db, bank_id)
 
+    await write_audit_log(
+        db,
+        action="question.create",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=result["question_id"],
+        target_label=f"bank:{bank_id}",
+    )
+
     return result
 
 
@@ -518,6 +528,15 @@ async def import_questions(
 
     if rows:
         await _recalculate_bank_stats(db, bank_id)
+        await write_audit_log(
+            db,
+            action="question.import",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question_bank",
+            target_id=bank_id,
+            details=f"added={len(rows)}",
+        )
 
     return QuestionImportResponse(added=len(rows), errors=[])
 
@@ -673,6 +692,16 @@ async def update_question(
 
     tags = await _get_question_tags(db, question_id)
 
+    await write_audit_log(
+        db,
+        action="question.update",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=f"bank:{bank_id}",
+    )
+
     return {
         **dict(question_row),
         "bank_id": bank_id,
@@ -774,6 +803,16 @@ async def add_question_tag(
             instructor_id,
         )
 
+        await write_audit_log(
+            db,
+            action="question.tag.add",
+            success=True,
+            actor_user_id=instructor_id,
+            target_type="question",
+            target_id=question_id,
+            target_label=payload.tag,
+        )
+
     return await _get_question_tags(db, question_id)
 
 
@@ -827,6 +866,16 @@ async def remove_question_tag(
         question_id,
         normalized_tag,
         instructor_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="question.tag.remove",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question",
+        target_id=question_id,
+        target_label=normalized_tag,
     )
 
     return await _get_question_tags(db, question_id)
