@@ -20,6 +20,7 @@ from app.routers.reports import (
 )
 from app.services.student_reports import (
     build_anonymized_labels,
+    build_masked_student_numbers,
     calculate_cohort_statistics,
     calculate_item_metrics,
     calculate_midpoint_percentiles,
@@ -177,6 +178,28 @@ def test_anonymized_labels_are_stable_inside_one_export():
     }
 
 
+
+def test_masked_student_numbers_hide_prefix_and_resolve_collisions():
+    masked = build_masked_student_numbers(
+        [
+            {"student_id": 7, "student_number": "91000047"},
+            {"student_id": 42, "student_number": "92000047"},
+            {"student_id": 99, "student_number": "93000048"},
+        ]
+    )
+
+    assert masked == {
+        7: "#1000047",
+        42: "#2000047",
+        99: "###00048",
+    }
+
+    single = build_masked_student_numbers(
+        [{"student_id": 5, "student_number": "91000047"}]
+    )
+    assert single == {5: "###00047"}
+
+
 def test_csv_export_hides_identity_and_can_hide_answer_key():
     report = {
         "context": {
@@ -241,6 +264,7 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
     ).decode("utf-8-sig")
 
     assert "Student 001" in output
+    assert "###10020" in output
     assert "Fatima Ali" not in output
     assert "10010020" not in output
     assert "fatima@example.edu" not in output
@@ -286,7 +310,7 @@ def test_export_filenames_include_context_and_preserve_privacy():
     assert anonymized == (
         "DATA_121_Fall_2026_Section_001_"
         "Programming_Midterm_Question_Shuffle_"
-        "Student_001_anonymized_report"
+        "Student_001_XXX00047_anonymized_report"
     )
     assert bulk == (
         "DATA_121_Fall_2026_Section_001_"
@@ -298,12 +322,14 @@ def test_export_filenames_include_context_and_preserve_privacy():
         "2_anonymized_student_reports"
     )
 
-    for private_value in ("Leo", "Brown", "91000047", "047"):
+    for private_value in ("Leo", "Brown", "91000047"):
         assert private_value not in anonymized
         assert private_value not in anonymized_bulk
 
+    assert "XXX00047" in anonymized
 
-def test_anonymized_csv_removes_full_and_partial_student_identifiers():
+
+def test_anonymized_csv_masks_number_and_removes_name_and_email():
     report = {
         "context": {
             "course_code": "DATA 121",
@@ -358,10 +384,10 @@ def test_anonymized_csv_removes_full_and_partial_student_identifiers():
     ).decode("utf-8-sig")
 
     assert "Student 001" in output
+    assert "###00047" in output
     assert "Leo" not in output
     assert "Brown" not in output
     assert "91000047" not in output
-    assert "047" not in output
     assert "leo.brown.91000047@example.edu" not in output
 
 

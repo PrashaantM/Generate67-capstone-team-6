@@ -38,6 +38,7 @@ from app.schemas.reports import (
 )
 from app.services.student_reports import (
     build_anonymized_labels,
+    build_masked_student_numbers,
     calculate_cohort_statistics,
     calculate_item_metrics,
     calculate_midpoint_percentiles,
@@ -107,7 +108,17 @@ def _individual_report_filename(
 ) -> str:
     prefix = _report_context_filename_prefix(report)
     if anonymize:
-        return _safe_filename(f"{prefix}_Student_001_anonymized_report")
+        student = report["student"]
+        masked_number = build_masked_student_numbers([student])[
+            int(student["student_id"])
+        ]
+        filename_number = _filename_component(
+            masked_number.replace("#", "X"),
+            max_length=32,
+        )
+        return _safe_filename(
+            f"{prefix}_Student_001_{filename_number}_anonymized_report"
+        )
 
     student = report["student"]
     identity = "_".join(
@@ -844,6 +855,13 @@ def _student_reports_csv(
         if anonymize
         else {}
     )
+    masked_student_numbers = (
+        build_masked_student_numbers(
+            report["student"] for report in reports
+        )
+        if anonymize
+        else {}
+    )
 
     for report in reports:
         student = report["student"]
@@ -870,7 +888,12 @@ def _student_reports_csv(
                     "exam_date": context["exam_date"] or "",
                     "student_name": _display_name(report, anonymized_label),
                     "student_number": (
-                        "" if anonymize else student["student_number"]
+                        masked_student_numbers.get(
+                            int(student["student_id"]),
+                            "",
+                        )
+                        if anonymize
+                        else student["student_number"]
                     ),
                     "email": "" if anonymize else (student["email"] or ""),
                     "score": report["performance"]["total_score"],
@@ -1304,6 +1327,13 @@ def _student_reports_pdf(
         if anonymize
         else {}
     )
+    masked_student_numbers = (
+        build_masked_student_numbers(
+            report["student"] for report in reports
+        )
+        if anonymize
+        else {}
+    )
     story: list[Any] = []
 
     def draw_footer(canvas: Any, document: Any) -> None:
@@ -1395,8 +1425,18 @@ def _student_reports_pdf(
         else:
             student_rows.extend(
                 [
-                    ("Identity", "Removed from this export"),
-                    ("Privacy", "No name, number, or email is included"),
+                    (
+                        "Masked student number",
+                        masked_student_numbers.get(
+                            int(student["student_id"]),
+                            "Unavailable",
+                        ),
+                    ),
+                    (
+                        "Privacy",
+                        "Name and email removed; first three "
+                        "student-number characters masked",
+                    ),
                 ]
             )
 
