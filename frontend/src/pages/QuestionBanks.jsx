@@ -28,7 +28,6 @@ import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './QuestionBanks.module.css'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
-import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
 function getErrorMessage(error, fallback) {
   return getBackendErrorMessage(error, fallback)
