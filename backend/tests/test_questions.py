@@ -8,6 +8,7 @@ if not os.environ.get("DATABASE_URL"):
 if not os.environ.get("JWT_SECRET_KEY"):
     os.environ["JWT_SECRET_KEY"] = "test-secret-key"
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jose import jwt
@@ -65,6 +66,7 @@ class FakeQuestionDB:
                 "bank_id": args[0],
                 "bank_status": "active",
                 "course_status": "archived" if self.course_archived else "active",
+                "course_id": 1,
             }
 
         if "INSERT INTO question" in query:
@@ -90,6 +92,11 @@ class FakeQuestionDB:
             self.created_options.append(option_row)
             return option_row
 
+        return None
+
+    async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return True
         return None
 
     async def execute(self, query, *args):
@@ -122,6 +129,7 @@ class FakeQuestionEditDB:
             "status": "active",
             "question_type": "mc",
             "course_status": "archived" if course_archived else "active",
+            "course_id": 1,
         }
         self.options = [
             {
@@ -168,6 +176,8 @@ class FakeQuestionEditDB:
         return None
 
     async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return True
         if "FROM exam_question" in query:
             return self.question_used
         return None
@@ -260,10 +270,16 @@ class FakeQuestionListDB:
                 return None
             return {
                 "bank_id": args[0],
+                "course_id": 1,
                 "bank_status": "active",
                 "course_status": "active",
             }
 
+        return None
+
+    async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return True
         return None
 
     async def fetch(self, query, *args):
@@ -1062,3 +1078,257 @@ def test_archive_question_rejects_archived_parent_course():
 
     assert response.status_code == 409
     assert "archived course" in response.json()["detail"]
+
+
+# --- UR2.27: question CRUD gated by can_edit_bank for a shared bank -------
+#
+# These simulate a caller who is neither the bank's course-member/owner nor
+# its creator, and has only a question_bank_share row -- can_edit_bank must
+# fall through to that share's permission level.
+
+
+class FakeSharePermissionDB:
+    """Fake DB for a caller whose only access to bank_id is a
+    question_bank_share row (no course membership, not the bank creator)."""
+
+    def __init__(self, share_permission=None, course_access=False, bank_owner_id=1):
+        self.share_permission = share_permission
+        self.course_access = course_access
+        self.bank_owner_id = bank_owner_id
+        self.question_status = "active"
+        self.tags = []
+
+    def transaction(self):
+        return FakeTransaction()
+
+    async def fetchrow(self, query, *args):
+        if "FROM question q" in query and "question_bank_question" in query:
+            # _get_owned_question (update / archive / tag endpoints)
+            return {
+                "question_id": 10,
+                "question_text": "Existing question",
+                "difficulty": "easy",
+                "topic": "Arithmetic",
+                "learning_outcome": "Basic addition",
+                "status": self.question_status,
+                "bank_status": "active",
+                "course_status": "active",
+                "course_id": 1,
+            }
+
+        if "FROM question_bank qb" in query and "JOIN course c" in query:
+            # _get_active_owned_bank (create_question)
+            return {
+                "bank_id": args[0],
+                "bank_status": "active",
+                "course_status": "active",
+                "course_id": 1,
+            }
+
+        if "INSERT INTO question_tag" in query:
+            tag = args[1]
+            if tag in self.tags:
+                return None
+            self.tags.append(tag)
+            return {"question_tag_id": len(self.tags)}
+
+        if "INSERT INTO question" in query:
+            return {
+                "question_id": 10,
+                "question_text": args[0],
+                "difficulty": args[1],
+                "topic": args[2],
+                "learning_outcome": args[3],
+                "status": args[4],
+            }
+
+        if "INSERT INTO answer_option" in query:
+            return {
+                "answer_option_id": 1,
+                "option_text": args[1],
+                "default_label": args[2],
+                "is_correct": args[3],
+            }
+
+        if "UPDATE question" in query:
+            return {
+                "question_id": 10,
+                "question_text": "Updated by share holder",
+                "difficulty": "easy",
+                "topic": "Arithmetic",
+                "learning_outcome": "Basic addition",
+                "status": self.question_status,
+            }
+
+        return None
+
+    async def fetchval(self, query, *args):
+        if "user_can_access_course" in query:
+            return self.course_access
+        if "created_by_user_id FROM question_bank" in query:
+            return self.bank_owner_id
+        if "permission FROM question_bank_share" in query:
+            return self.share_permission
+        return None
+
+    async def fetch(self, query, *args):
+        if "FROM answer_option" in query:
+            return [
+                {"answer_option_id": 1, "option_text": "3", "default_label": "A", "is_correct": False},
+                {"answer_option_id": 2, "option_text": "4", "default_label": "B", "is_correct": True},
+            ]
+        if "FROM question_tag" in query:
+            return [{"tag": tag} for tag in sorted(self.tags)]
+        return []
+
+    async def execute(self, query, *args):
+        if "SET status = 'archived'" in query:
+            self.question_status = "archived"
+        return "OK"
+
+
+@pytest.mark.parametrize("permission", ["edit"])
+def test_edit_or_manage_share_holder_can_create_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(user_id=2),
+        json=VALID_PAYLOAD,
+    )
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize("permission", ["edit"])
+def test_edit_or_manage_share_holder_can_update_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+        json={"question_text": "Updated by share holder"},
+    )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("permission", ["edit"])
+def test_edit_or_manage_share_holder_can_archive_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+    )
+
+    assert response.status_code == 204
+
+
+@pytest.mark.parametrize("permission", ["edit"])
+def test_edit_or_manage_share_holder_can_tag_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.post(
+        "/api/v1/banks/1/questions/10/tags",
+        headers=auth_headers(user_id=2),
+        json={"tag": "review"},
+    )
+
+    assert response.status_code == 201
+    assert "review" in response.json()
+
+
+@pytest.mark.parametrize("permission", ["view"])
+def test_view_or_copy_share_holder_cannot_create_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(user_id=2),
+        json=VALID_PAYLOAD,
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("permission", ["view"])
+def test_view_or_copy_share_holder_cannot_update_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+        json={"question_text": "Should be denied"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("permission", ["view"])
+def test_view_or_copy_share_holder_cannot_archive_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.delete(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("permission", ["view"])
+def test_view_or_copy_share_holder_cannot_tag_question(permission):
+    mock_db = FakeSharePermissionDB(share_permission=permission)
+    client = build_test_client(mock_db)
+
+    response = client.post(
+        "/api/v1/banks/1/questions/10/tags",
+        headers=auth_headers(user_id=2),
+        json={"tag": "review"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_share_holder_with_no_permission_row_is_denied():
+    mock_db = FakeSharePermissionDB(share_permission=None)
+    client = build_test_client(mock_db)
+
+    response = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+        json={"question_text": "Should be denied"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_edit_access_is_revoked_immediately_on_the_same_db_state():
+    """Simulates revocation: the same caller loses access the moment their
+    question_bank_share row's permission no longer resolves to edit/manage."""
+    mock_db = FakeSharePermissionDB(share_permission="edit")
+    client = build_test_client(mock_db)
+
+    granted = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+        json={"question_text": "While shared"},
+    )
+    assert granted.status_code == 200
+
+    mock_db.share_permission = None
+
+    revoked = client.patch(
+        "/api/v1/banks/1/questions/10",
+        headers=auth_headers(user_id=2),
+        json={"question_text": "After revocation"},
+    )
+    assert revoked.status_code == 404

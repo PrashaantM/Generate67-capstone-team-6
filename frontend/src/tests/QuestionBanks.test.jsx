@@ -14,6 +14,7 @@ import {
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
+  fetchBankShares,
 } from '../api/question_bank'
 import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
@@ -29,6 +30,10 @@ vi.mock('../api/question_bank', () => ({
   fetchOfferingBanks: vi.fn(),
   assignBankToOffering: vi.fn(),
   removeBankFromOffering: vi.fn(),
+  fetchBankShares: vi.fn(),
+  addBankShare: vi.fn(),
+  updateBankShare: vi.fn(),
+  removeBankShare: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -47,6 +52,10 @@ const BANK = {
   course_id: 1,
   status: 'active',
   created_by_user_id: 1,
+  can_edit: true,
+  can_copy: true,
+  can_manage_shares: true,
+  can_delete_bank: true,
 }
 
 function renderPage(initialEntry = '/courses/1/banks') {
@@ -67,6 +76,7 @@ beforeEach(() => {
   fetchOfferingBanks.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  fetchBankShares.mockResolvedValue({ data: [] })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
 
@@ -282,6 +292,62 @@ describe('QuestionBanks page', () => {
     })
 
     expect(await screen.findByText('Renamed Bank')).toBeInTheDocument()
+  })
+
+  it('opens the share modal for the owner via the share icon', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share this question bank' }))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+    expect(fetchBankShares).toHaveBeenCalledWith(1)
+  })
+
+  it('does not show the share icon when the user cannot manage shares', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{ ...BANK, can_manage_shares: false }],
+    })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
+  })
+
+  it('shows Copy but not Share for an edit share recipient who is not the bank creator', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{
+        ...BANK,
+        created_by_user_id: 2,
+        can_manage_shares: false,
+        can_copy: true,
+        can_edit: true,
+        can_delete_bank: false,
+      }],
+    })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+  })
+
+  it('shows a share-count badge only when the bank has been shared', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 2 }] })
+    renderPage()
+
+    expect(await screen.findByTitle('Shared with 2 instructors')).toHaveTextContent('2')
+  })
+
+  it('hides the share-count badge when the bank has not been shared', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 0 }] })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.queryByTitle(/Shared with/)).not.toBeInTheDocument()
   })
 
   it('shows a backend error message when editing fails', async () => {
@@ -564,11 +630,20 @@ describe('QuestionBanks offering assignment', () => {
 })
 
 describe('QuestionBanks copy to another course', () => {
-  it('shows the Copy action only for banks the current user owns', async () => {
+  it('shows the Copy action only for banks the user can copy', async () => {
     fetchQuestionBanks.mockResolvedValue({
       data: [
         BANK,
-        { bank_id: 2, bank_name: 'Someone Else\'s Bank', course_id: 1, status: 'active', created_by_user_id: 2 },
+        {
+          bank_id: 2,
+          bank_name: 'Someone Else\'s Bank',
+          course_id: 1,
+          status: 'active',
+          created_by_user_id: 2,
+          can_edit: true,
+          can_copy: false,
+          can_manage_shares: false,
+        },
       ],
     })
 

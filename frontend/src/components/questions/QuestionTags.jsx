@@ -10,7 +10,7 @@ function formatTimestamp (value) {
   return new Date(value).toLocaleString()
 }
 
-export default function QuestionTags ({ bankId, questionId, tags, onTagsChange }) {
+export default function QuestionTags ({ bankId, questionId, tags, onTagsChange, readOnly = false }) {
   const [tagInput, setTagInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -73,18 +73,21 @@ export default function QuestionTags ({ bankId, questionId, tags, onTagsChange }
         {tags.map(tag => (
           <span key={tag} className={styles.chip}>
             {tag}
-            <button
-              type="button"
-              className={styles.chipRemove}
-              aria-label={`Remove tag ${tag}`}
-              onClick={() => handleRemoveTag(tag)}
-              disabled={busy}
-            >
-              ×
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                className={styles.chipRemove}
+                aria-label={`Remove tag ${tag}`}
+                onClick={() => handleRemoveTag(tag)}
+                disabled={busy}
+              >
+                ×
+              </button>
+            )}
           </span>
         ))}
 
+        {!readOnly && (
         <form className={styles.addForm} onSubmit={handleAddTag}>
           <input
             type="text"
@@ -99,6 +102,7 @@ export default function QuestionTags ({ bankId, questionId, tags, onTagsChange }
             Add
           </button>
         </form>
+        )}
 
         <button
           type="button"

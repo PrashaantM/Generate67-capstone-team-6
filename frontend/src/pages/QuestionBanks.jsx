@@ -18,6 +18,7 @@ import Modal from '../components/common/Modal'
 import IconButton from '../components/common/IconButton'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
@@ -62,6 +63,7 @@ export default function QuestionBanks() {
   const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
+  const [shareBank, setShareBank] = useState(null)
   const [copyError, setCopyError] = useState('')
 
   const orderKey = `course-${courseId}`
@@ -504,24 +506,46 @@ export default function QuestionBanks() {
             ) : (
               <>
                 <div className={styles.cardTitleRow}>
-                  <div className={styles.cardTitle}>{bank.bank_name}</div>
-                  <IconButton
-                    icon="edit"
-                    label="Edit this question bank"
-                    onClick={e => handleEdit(e, bank)}
-                    disabled={busyBankId === bank.bank_id}
-                  />
+                  <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+                  {bank.can_edit && (
+                    <IconButton
+                      icon="edit"
+                      label="Edit this question bank"
+                      onClick={e => handleEdit(e, bank)}
+                      disabled={busyBankId === bank.bank_id}
+                    />
+                  )}
+                  {bank.can_manage_shares && (
+                    <IconButton
+                      icon="share"
+                      label="Share this question bank"
+                      onClick={e => { e.stopPropagation(); setShareBank(bank) }}
+                      disabled={busyBankId === bank.bank_id}
+                    />
+                  )}
                 </div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-                {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-                {bank.topics?.length > 0 && (
-                  <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
-                )}
-                {bank.learning_outcomes?.length > 0 && (
-                  <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
-                )}
-                <div className={styles.cardMeta}>
-                  {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                <div className={styles.cardMetaRow}>
+                  <div>
+                    {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                    {bank.topics?.length > 0 && (
+                      <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
+                    )}
+                    {bank.learning_outcomes?.length > 0 && (
+                      <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
+                    )}
+                    <div className={styles.cardMeta}>
+                      {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  {bank.share_count > 0 && (
+                    <span
+                      className={styles.shareBadge}
+                      title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+                    >
+                      👥 {bank.share_count}
+                    </span>
+                  )}
                 </div>
                 {offeringId && (
                   <div className={styles.assignmentRow} onClick={e => e.stopPropagation()}>
@@ -561,7 +585,7 @@ export default function QuestionBanks() {
                 <div className={styles.cardFooter}>
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
+                    {bank.can_copy && (
                       <button
                         className={styles.secondary}
                         disabled={busyBankId === bank.bank_id}
@@ -570,10 +594,14 @@ export default function QuestionBanks() {
                         Copy to Another Course
                       </button>
                     )}
-                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
-                      {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
-                    </button>
-                    <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                    {bank.can_delete_bank && (
+                      <>
+                        <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
+                          {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
+                        </button>
+                        <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                      </>
+                    )}
                   </div>
                 </div>
               </>
@@ -673,6 +701,13 @@ export default function QuestionBanks() {
           </div>
         </form>
       </Modal>
+
+      <QuestionBankShareModal
+        open={shareBank != null}
+        bankId={shareBank?.bank_id}
+        bankName={shareBank?.bank_name}
+        onClose={() => { setShareBank(null); loadBanks() }}
+      />
 
       {confirmDelete && (
         <div className={styles.overlay}>
