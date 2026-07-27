@@ -13,7 +13,6 @@ import {
   SimilarityOverview,
   VariantPerformanceChart,
 } from "../components/analysis/AnalysisCharts";
-import ResultsImportModal from "../components/analysis/ResultsImportModal";
 import { useSetPageMeta } from "../components/Layout";
 import styles from "./ExamAnalysisPage.module.css";
 
@@ -873,14 +872,6 @@ export default function ExamAnalysisPage() {
           )}
         </>
       )}
-
-      <ResultsImportModal
-        isOpen={isImportModalOpen}
-        examId={Number(examId)}
-        examTitle={examTitle}
-        onClose={() => setIsImportModalOpen(false)}
-        onAnalysisReady={handleAnalysisReady}
-      />
     </main>
   );
 }
