@@ -20,3 +20,8 @@ CREATE TABLE IF NOT EXISTS question_bank_share (
     created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (bank_id, user_id)
 );
+
+-- list_shared_with_me filters by user_id alone; the UNIQUE(bank_id, user_id)
+-- index above leads with bank_id, so it can't serve that lookup.
+CREATE INDEX IF NOT EXISTS idx_question_bank_share_user_id
+    ON question_bank_share (user_id);

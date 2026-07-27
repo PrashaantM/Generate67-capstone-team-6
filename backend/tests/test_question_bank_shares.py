@@ -1,5 +1,6 @@
 """UR2.27 question bank sharing API tests (fake DB)."""
 
+import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -18,6 +19,7 @@ class FakeDB:
             "bank_name": "Midterm Bank",
         }
         self.shares = []
+        self.raise_on_share_insert = None
         self.users = {
             1: {
                 "user_id": 1,
@@ -145,6 +147,8 @@ class FakeDB:
         self.executed.append((query, args))
         q = " ".join(query.split())
         if "INSERT INTO question_bank_share" in q:
+            if self.raise_on_share_insert is not None:
+                raise self.raise_on_share_insert
             bank_id, user_id, permission = args
             self.shares.append({"bank_id": bank_id, "user_id": user_id, "permission": permission})
         return "OK"
@@ -218,6 +222,24 @@ def test_add_share_rejects_duplicate(app_and_db):
     client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "view"})
     response = client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "edit"})
     assert response.status_code == 409
+
+
+def test_add_share_rejects_conflict_from_a_concurrent_insert(app_and_db):
+    """The pre-check SELECT finds nothing (no visible share yet), but the
+    INSERT itself hits the DB-level unique constraint because another
+    request shared the same bank with the same instructor in the race
+    window between the two."""
+    app, db, _ = app_and_db
+    client = TestClient(app)
+
+    exc = asyncpg.UniqueViolationError("duplicate key value violates unique constraint")
+    exc.constraint_name = "question_bank_share_bank_id_user_id_key"
+    db.raise_on_share_insert = exc
+
+    response = client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "view"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This instructor already has access to this question bank"
 
 
 def test_manage_permission_holder_can_add_and_remove_shares(app_and_db):

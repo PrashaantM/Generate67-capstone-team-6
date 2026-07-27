@@ -113,8 +113,14 @@ async def _get_owned_question(
     instructor_id: int,
     *,
     require_mutable: bool = False,
+    require_edit: bool = True,
 ):
-    """Validate instructor -> course -> bank -> question ownership and lifecycle."""
+    """Validate instructor -> course -> bank -> question ownership and lifecycle.
+
+    require_edit gates on can_edit_bank (the default, for mutations);
+    read-only endpoints can pass require_edit=False to gate on can_view_bank
+    instead, so view/copy share holders aren't blocked from reading.
+    """
 
     question = await db.fetchrow(
         """
@@ -142,7 +148,19 @@ async def _get_owned_question(
         question_id,
     )
 
-    if not question or not await can_edit_bank(db, bank_id, instructor_id,question["course_id"]):
+    if not question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question not found",
+        )
+
+    has_access = (
+        await can_edit_bank(db, bank_id, instructor_id, question["course_id"])
+        if require_edit
+        else await can_view_bank(db, bank_id, instructor_id, course_id=question["course_id"])
+    )
+
+    if not has_access:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question not found",
@@ -888,7 +906,7 @@ async def get_question_tag_history(
 
     instructor_id = int(current_user["sub"])
 
-    await _get_owned_question(db, bank_id, question_id, instructor_id)
+    await _get_owned_question(db, bank_id, question_id, instructor_id, require_edit=False)
 
     rows = await db.fetch(
         """

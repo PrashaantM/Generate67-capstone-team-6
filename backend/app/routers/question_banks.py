@@ -6,12 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.services.bank_access import (
-    can_copy_bank,
-    can_edit_bank,
-    can_manage_bank_shares,
-    can_view_bank,
-)
+from app.services.bank_access import can_copy_bank, get_bank_access_summary
 from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
@@ -265,15 +260,18 @@ async def get_question_bank(
         bank_id,
     )
 
-    if not row or not await can_view_bank(db, bank_id, user_id, course_id=row["course_id"]):
+    if not row:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    course_id = row["course_id"]
+    access = await get_bank_access_summary(db, bank_id, user_id, row["course_id"])
+    if not access["can_view"]:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
     return {
         **dict(row),
-        "can_edit": await can_edit_bank(db, bank_id, user_id, course_id),
-        "can_copy": await can_copy_bank(db, bank_id, user_id, course_id),
-        "can_manage_shares": await can_manage_bank_shares(db, bank_id, user_id),
+        "can_edit": access["can_edit"],
+        "can_copy": access["can_copy"],
+        "can_manage_shares": access["can_manage_shares"],
     }
 
 

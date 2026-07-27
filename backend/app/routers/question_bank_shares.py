@@ -17,7 +17,8 @@ shadowed by question_banks.py's "GET /{course_id}" route, since FastAPI
 matches routes across all included routers in inclusion order.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -31,6 +32,8 @@ from app.services.audit_log import write_audit_log
 from app.services.bank_access import require_bank_permission
 
 router = APIRouter(prefix="/banks", tags=["questions"])
+
+_SHARE_UNIQUE_CONSTRAINT = "question_bank_share_bank_id_user_id_key"
 
 
 @router.get("/shared-with-me", response_model=list[SharedQuestionBankResponse])
@@ -124,15 +127,23 @@ async def add_bank_share(
     if existing_share is not None:
         raise HTTPException(status_code=409, detail="This instructor already has access to this question bank")
 
-    await db.execute(
-        """
-        INSERT INTO question_bank_share (bank_id, user_id, permission)
-        VALUES ($1, $2, $3)
-        """,
-        bank_id,
-        invitee["user_id"],
-        payload.permission,
-    )
+    try:
+        await db.execute(
+            """
+            INSERT INTO question_bank_share (bank_id, user_id, permission)
+            VALUES ($1, $2, $3)
+            """,
+            bank_id,
+            invitee["user_id"],
+            payload.permission,
+        )
+    except asyncpg.UniqueViolationError as exc:
+        if getattr(exc, "constraint_name", None) != _SHARE_UNIQUE_CONSTRAINT:
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This instructor already has access to this question bank",
+        ) from exc
 
     await write_audit_log(
         db,
