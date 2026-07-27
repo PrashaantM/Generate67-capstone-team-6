@@ -430,7 +430,7 @@ async def duplicate_question_bank(
             SELECT
                 qbq.source_label, qbq.source_exam_name, qbq.source_year, qbq.notes,
                 q.question_id, q.question_text, q.difficulty, q.topic,
-                q.learning_outcome, q.status
+                q.learning_outcome, q.status, q.question_type
             FROM question_bank_question qbq
             JOIN question q ON q.question_id = qbq.question_id
             WHERE qbq.bank_id = $1
@@ -442,8 +442,10 @@ async def duplicate_question_bank(
         for source_question in source_questions:
             new_question_id = await db.fetchval(
                 """
-                INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)
-                VALUES ($1, $2, $3, $4, $5)
+                INSERT INTO question (
+                    question_text, difficulty, topic, learning_outcome, status, question_type
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
                 RETURNING question_id
                 """,
                 source_question["question_text"],
@@ -451,11 +453,17 @@ async def duplicate_question_bank(
                 source_question["topic"],
                 source_question["learning_outcome"],
                 source_question["status"],
+                source_question["question_type"] or "mc",
             )
 
             answer_options = await db.fetch(
                 """
-                SELECT option_text, default_label, is_correct
+                SELECT
+                    option_text,
+                    default_label,
+                    is_correct,
+                    COALESCE(is_displayed, TRUE) AS is_displayed,
+                    blank_key
                 FROM answer_option
                 WHERE question_id = $1
                 ORDER BY answer_option_id
@@ -466,13 +474,22 @@ async def duplicate_question_bank(
             for option in answer_options:
                 await db.execute(
                     """
-                    INSERT INTO answer_option (question_id, option_text, default_label, is_correct)
-                    VALUES ($1, $2, $3, $4)
+                    INSERT INTO answer_option (
+                        question_id,
+                        option_text,
+                        default_label,
+                        is_correct,
+                        is_displayed,
+                        blank_key
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6)
                     """,
                     new_question_id,
                     option["option_text"],
                     option["default_label"],
                     option["is_correct"],
+                    option["is_displayed"],
+                    option["blank_key"],
                 )
 
             await db.execute(

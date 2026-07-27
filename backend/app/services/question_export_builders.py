@@ -26,6 +26,28 @@ from docx import Document
 
 QuestionType = Literal["TF", "MC", "MA"]
 
+# FR3.5 fill-in types are not representable as lettered MC exports yet.
+_UNSUPPORTED_EXPORT_QUESTION_TYPES = frozenset({"short_answer", "cloze"})
+
+
+def _stored_question_type(question: dict) -> str:
+    return question.get("question_type") or "mc"
+
+
+def is_export_supported(question: dict) -> bool:
+    """False for short_answer/cloze until typed export formats exist."""
+    return _stored_question_type(question) not in _UNSUPPORTED_EXPORT_QUESTION_TYPES
+
+
+def _displayed_options(question: dict) -> list:
+    """Only lettered/displayed choices — never hidden accepted-answer rows."""
+    options = question.get("answer_options") or []
+    return [
+        option
+        for option in options
+        if option.get("is_displayed", True)
+    ]
+
 
 def classify_question(question: dict) -> QuestionType:
     """Classifies a question the way Blackboard/Respondus type codes do.
@@ -33,7 +55,7 @@ def classify_question(question: dict) -> QuestionType:
     TF: exactly two options whose text is "true"/"false" (case-insensitive)
     in that order. MA: more than one correct option. Otherwise MC.
     """
-    options = question["answer_options"]
+    options = _displayed_options(question)
 
     if len(options) == 2:
         first_text = options[0]["option_text"].strip().lower()
@@ -57,12 +79,17 @@ def build_aiken(questions: list[dict]) -> tuple[str, int]:
 
     AIKEN's ANSWER: line can only hold one letter, so questions with more
     than one correct option can't be represented and are skipped.
+    Short-answer / cloze questions are also skipped (lossy as MC).
     """
     blocks: list[str] = []
     skipped_count = 0
 
     for question in questions:
-        options = question["answer_options"]
+        if not is_export_supported(question):
+            skipped_count += 1
+            continue
+
+        options = _displayed_options(question)
         correct_indices = [
             index for index, option in enumerate(options) if option["is_correct"]
         ]
@@ -81,19 +108,27 @@ def build_aiken(questions: list[dict]) -> tuple[str, int]:
     return "\n\n".join(blocks), skipped_count
 
 
-def build_blackboard(questions: list[dict]) -> str:
+def build_blackboard(questions: list[dict]) -> tuple[str, int]:
     """One tab-delimited line per question, per question_blackboard.py.
 
     MC/MA: type <TAB> text <TAB> option <TAB> correct/incorrect ...
     TF: type <TAB> text <TAB> true/false
+
+    Returns (blackboard_text, skipped_count). Short-answer / cloze are skipped.
     """
     lines: list[str] = []
+    skipped_count = 0
 
     for question in questions:
-        question_type = classify_question(question)
+        if not is_export_supported(question):
+            skipped_count += 1
+            continue
+
+        options = _displayed_options(question)
+        question_type = classify_question({**question, "answer_options": options})
 
         if question_type == "TF":
-            correct_is_true = question["answer_options"][0]["is_correct"]
+            correct_is_true = options[0]["is_correct"]
             fields = [
                 "TF",
                 question["question_text"],
@@ -101,37 +136,47 @@ def build_blackboard(questions: list[dict]) -> str:
             ]
         else:
             fields = [question_type, question["question_text"]]
-            for option in question["answer_options"]:
+            for option in options:
                 fields.append(option["option_text"])
                 fields.append("correct" if option["is_correct"] else "incorrect")
 
         lines.append("\t".join(fields))
 
-    return "\n".join(lines)
+    return "\n".join(lines), skipped_count
 
 
-def build_respondus_txt(questions: list[dict]) -> str:
+def build_respondus_txt(questions: list[dict]) -> tuple[str, int]:
     """Numbered blocks per question_respondus.py.
 
     MC/TF: "1. text" / "A. opt" / "*B. opt" for the correct option(s). MA
     questions get a "Type: MR" line immediately above the question number,
     and every correct option is starred.
+
+    Returns (respondus_text, skipped_count). Short-answer / cloze are skipped.
     """
     blocks: list[str] = []
+    skipped_count = 0
+    number = 0
 
-    for number, question in enumerate(questions, start=1):
+    for question in questions:
+        if not is_export_supported(question):
+            skipped_count += 1
+            continue
+
+        options = _displayed_options(question)
+        number += 1
         lines: list[str] = []
-        if classify_question(question) == "MA":
+        if classify_question({**question, "answer_options": options}) == "MA":
             lines.append("Type: MR")
 
         lines.append(f"{number}. {question['question_text']}")
-        for index, option in enumerate(question["answer_options"]):
+        for index, option in enumerate(options):
             star = "*" if option["is_correct"] else ""
             lines.append(f"{star}{_option_label(index)}. {option['option_text']}")
 
         blocks.append("\n".join(lines))
 
-    return "\n\n".join(blocks)
+    return "\n\n".join(blocks), skipped_count
 
 
 def _rtf_utf16_units(code_point: int):
@@ -179,29 +224,29 @@ def _rtf_escape(text: str) -> str:
     return "".join(out)
 
 
-def build_respondus_rtf(questions: list[dict]) -> bytes:
+def build_respondus_rtf(questions: list[dict]) -> tuple[bytes, int]:
     """Wraps build_respondus_txt's output in minimal valid RTF markup.
 
     No RTF-writing library is available (striprtf only reads), so this
     hand-escapes the RTF-special characters, encodes non-ASCII text as
     RTF \\uN Unicode escapes, and converts newlines to \\par.
     """
-    text = build_respondus_txt(questions)
+    text, skipped_count = build_respondus_txt(questions)
     body = _rtf_escape(text)
     rtf = f"{{\\rtf1\\ansi\\deff0\n{body}\n}}"
-    return rtf.encode("ascii")
+    return rtf.encode("ascii"), skipped_count
 
 
-def build_respondus_docx(questions: list[dict]) -> bytes:
+def build_respondus_docx(questions: list[dict]) -> tuple[bytes, int]:
     """Same content as build_respondus_txt, one paragraph per line."""
-    text = build_respondus_txt(questions)
+    text, skipped_count = build_respondus_txt(questions)
     document = Document()
     for line in text.split("\n"):
         document.add_paragraph(line)
 
     buffer = io.BytesIO()
     document.save(buffer)
-    return buffer.getvalue()
+    return buffer.getvalue(), skipped_count
 
 
 _CHOICE_COUNT = 10
@@ -218,21 +263,28 @@ def _neutralize_csv_formula(value: str) -> str:
     return value
 
 
-def build_respondus_csv(questions: list[dict]) -> bytes:
+def build_respondus_csv(questions: list[dict]) -> tuple[bytes, int]:
     """Fixed-column CSV per question_respondus_csv.py's documented layout.
 
     Type, Title/ID, Points, Question Wording, Correct Answer,
     Choice 1..10, Feedback 1..10, Topic, Difficulty Level, Meta 1..4.
+
+    Short-answer / cloze questions are skipped (lossy as MC).
     """
     buffer = io.StringIO()
     writer = csv.writer(buffer)
+    skipped_count = 0
 
     for question in questions:
-        question_type = classify_question(question)
+        if not is_export_supported(question):
+            skipped_count += 1
+            continue
+
+        options = _displayed_options(question)
+        question_type = classify_question({**question, "answer_options": options})
         # Respondus CSV's multi-answer type code is "MR", not "MA".
         if question_type == "MA":
             question_type = "MR"
-        options = question["answer_options"]
         correct_labels = [
             _option_label(index)
             for index, option in enumerate(options)
@@ -255,7 +307,7 @@ def build_respondus_csv(questions: list[dict]) -> bytes:
 
         writer.writerow(row)
 
-    return buffer.getvalue().encode("utf-8")
+    return buffer.getvalue().encode("utf-8"), skipped_count
 
 
 ExportFormat = Literal["aiken", "blackboard", "respondus"]
@@ -268,20 +320,25 @@ def render_export(
     """Dispatches to the right builder.
 
     Returns (content_bytes, included_count) -- included_count is the number
-    of questions actually present in the file, which for AIKEN can be less
-    than len(questions) since multi-correct-answer questions are skipped.
+    of questions actually present in the file. Multi-correct AIKEN rows and
+    short-answer/cloze questions are skipped until typed export exists.
     """
     if export_format == "aiken":
         text, skipped_count = build_aiken(questions)
         return text.encode("utf-8"), len(questions) - skipped_count
 
     if export_format == "blackboard":
-        return build_blackboard(questions).encode("utf-8"), len(questions)
+        text, skipped_count = build_blackboard(questions)
+        return text.encode("utf-8"), len(questions) - skipped_count
 
     if extension == "txt":
-        return build_respondus_txt(questions).encode("utf-8"), len(questions)
+        text, skipped_count = build_respondus_txt(questions)
+        return text.encode("utf-8"), len(questions) - skipped_count
     if extension == "rtf":
-        return build_respondus_rtf(questions), len(questions)
+        content, skipped_count = build_respondus_rtf(questions)
+        return content, len(questions) - skipped_count
     if extension == "docx":
-        return build_respondus_docx(questions), len(questions)
-    return build_respondus_csv(questions), len(questions)
+        content, skipped_count = build_respondus_docx(questions)
+        return content, len(questions) - skipped_count
+    content, skipped_count = build_respondus_csv(questions)
+    return content, len(questions) - skipped_count

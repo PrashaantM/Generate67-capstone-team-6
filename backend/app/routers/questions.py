@@ -667,6 +667,56 @@ async def update_question(
 
         _ensure_question_course_is_active(question_row)
 
+        current_type = question_row.get("question_type") or "mc"
+        effective_type = updates.get("question_type") or current_type
+        type_changing = (
+            "question_type" in updates and updates["question_type"] != current_type
+        )
+
+        if type_changing and not replace_options:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Changing question_type requires a complete matching answer "
+                    "payload for the new type"
+                ),
+            )
+
+        if replace_accepted and effective_type not in ("short_answer", "cloze"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "accepted_answers are only valid for short_answer/cloze; "
+                    "set question_type when converting"
+                ),
+            )
+
+        if replace_mc_options and effective_type in ("short_answer", "cloze"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "answer_options are only valid for MC/MA/TF; "
+                    "set question_type when converting"
+                ),
+            )
+
+        if replace_options and effective_type in ("short_answer", "cloze"):
+            if not payload.accepted_answers:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="short_answer/cloze updates require accepted_answers",
+                )
+
+        if replace_options and effective_type not in ("short_answer", "cloze"):
+            if not payload.answer_options or payload.correct_option_indices is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "MC/MA/TF updates require answer_options and "
+                        "correct_option_indices"
+                    ),
+                )
+
         changes_exam_content = (
             replace_options
             or "question_text" in updates
@@ -700,13 +750,7 @@ async def update_question(
                 question_id,
             )
 
-            effective_type = (
-                updates.get("question_type")
-                or question_row.get("question_type")
-                or "mc"
-            )
-
-            if replace_accepted or effective_type in ("short_answer", "cloze"):
+            if effective_type in ("short_answer", "cloze"):
                 for index, accepted in enumerate(payload.accepted_answers or []):
                     await db.execute(
                         """

@@ -199,23 +199,32 @@ class QuestionUpdate(BaseModel):
         accepted_supplied = "accepted_answers" in self.model_fields_set
         options_supplied = "answer_options" in self.model_fields_set
         indices_supplied = "correct_option_indices" in self.model_fields_set
+        type_supplied = "question_type" in self.model_fields_set
 
-        if accepted_supplied and self.accepted_answers:
-            return self
-
-        if (
-            accepted_supplied
-            and self.question_type in ("short_answer", "cloze")
-            and (self.accepted_answers is None or len(self.accepted_answers) < 1)
-        ):
-            raise ValueError("accepted_answers must contain at least 1 entry")
+        # Never accept both representations in one request.
+        if accepted_supplied and (options_supplied or indices_supplied):
+            raise ValueError(
+                "accepted_answers cannot be combined with answer_options "
+                "or correct_option_indices"
+            )
 
         if options_supplied != indices_supplied:
             raise ValueError(
                 "answer_options and correct_option_indices must be updated together"
             )
 
-        if options_supplied:
+        def _validate_accepted_answers() -> None:
+            if self.accepted_answers is None or len(self.accepted_answers) < 1:
+                raise ValueError("accepted_answers must contain at least 1 entry")
+            if self.question_type == "cloze":
+                keys = {entry.blank_key for entry in self.accepted_answers}
+                if None in keys and len(keys) > 1:
+                    raise ValueError(
+                        "cloze blank_key must be set on all accepted answers "
+                        "when any blank_key is provided"
+                    )
+
+        def _validate_mc_options() -> None:
             if self.answer_options is None or self.correct_option_indices is None:
                 raise ValueError(
                     "answer_options and correct_option_indices must not be null"
@@ -244,6 +253,30 @@ class QuestionUpdate(BaseModel):
                 if key in seen:
                     raise ValueError("Answer options must not contain duplicate text")
                 seen.add(key)
+
+        # Type changes require a full replacement payload for the new type.
+        if type_supplied and self.question_type is not None:
+            if self.question_type in ("short_answer", "cloze"):
+                if not accepted_supplied:
+                    raise ValueError(
+                        f"Changing question_type to {self.question_type} requires "
+                        "accepted_answers"
+                    )
+                _validate_accepted_answers()
+            else:
+                if not options_supplied:
+                    raise ValueError(
+                        f"Changing question_type to {self.question_type} requires "
+                        "answer_options and correct_option_indices"
+                    )
+                _validate_mc_options()
+            return self
+
+        if accepted_supplied:
+            _validate_accepted_answers()
+
+        if options_supplied:
+            _validate_mc_options()
 
         return self
 

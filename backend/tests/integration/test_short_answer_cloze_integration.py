@@ -160,3 +160,199 @@ def test_update_short_answer_replaces_accepted_answers(
     texts = {opt["option_text"] for opt in body["answer_options"]}
     assert texts == {"Tokyo", "tokyo"}
     assert all(opt["is_displayed"] is False for opt in body["answer_options"])
+
+
+def test_reject_type_change_without_replacement_answers(
+    api_client, db_connection, instructor_user
+):
+    _, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    created = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "2+2?",
+            "difficulty": "easy",
+            "answer_options": [
+                {"option_text": "3"},
+                {"option_text": "4"},
+            ],
+            "correct_option_indices": [1],
+        },
+    )
+    assert created.status_code == 201, created.text
+    qid = created.json()["question_id"]
+
+    bare_type_change = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{qid}",
+        headers=headers,
+        json={"question_type": "short_answer"},
+    )
+    assert bare_type_change.status_code == 422, bare_type_change.text
+
+    converted = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{qid}",
+        headers=headers,
+        json={
+            "question_type": "short_answer",
+            "accepted_answers": [{"answer_text": "4"}],
+        },
+    )
+    assert converted.status_code == 200, converted.text
+    body = converted.json()
+    assert body["question_type"] == "short_answer"
+    assert all(opt["is_displayed"] is False for opt in body["answer_options"])
+    assert {opt["option_text"] for opt in body["answer_options"]} == {"4"}
+
+
+def test_reject_mixed_accepted_answers_and_mc_options(
+    api_client, db_connection, instructor_user
+):
+    _, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    created = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "Capital?",
+            "difficulty": "easy",
+            "question_type": "short_answer",
+            "accepted_answers": [{"answer_text": "Paris"}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    qid = created.json()["question_id"]
+
+    mixed = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{qid}",
+        headers=headers,
+        json={
+            "accepted_answers": [{"answer_text": "Paris"}],
+            "answer_options": [
+                {"option_text": "Paris"},
+                {"option_text": "London"},
+            ],
+            "correct_option_indices": [0],
+        },
+    )
+    assert mixed.status_code == 422, mixed.text
+
+
+def test_duplicate_preserves_short_answer_and_cloze_fields(
+    api_client, db_connection, instructor_user
+):
+    course_id, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    sa = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "Capital of France?",
+            "difficulty": "easy",
+            "question_type": "short_answer",
+            "accepted_answers": [
+                {"answer_text": "Paris"},
+                {"answer_text": "paris"},
+            ],
+        },
+    )
+    assert sa.status_code == 201, sa.text
+
+    cloze = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "[a] is capital of [b]",
+            "difficulty": "medium",
+            "question_type": "cloze",
+            "accepted_answers": [
+                {"answer_text": "Paris", "blank_key": "a"},
+                {"answer_text": "France", "blank_key": "b"},
+            ],
+        },
+    )
+    assert cloze.status_code == 201, cloze.text
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course (created_by_user_id, course_name, course_code, status) "
+            "VALUES (%s, %s, %s, 'active') RETURNING course_id",
+            (instructor_user, "Dup Target", f"DUP{course_id}"),
+        )
+        target_course_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    duplicated = api_client.post(
+        f"/api/v1/banks/{bank_id}/duplicate",
+        headers=headers,
+        json={"target_course_id": target_course_id},
+    )
+    assert duplicated.status_code == 201, duplicated.text
+    new_bank_id = duplicated.json()["bank_id"]
+
+    listed = api_client.get(
+        f"/api/v1/banks/{new_bank_id}/questions",
+        headers=headers,
+    )
+    assert listed.status_code == 200, listed.text
+    by_type = {q["question_type"]: q for q in listed.json()}
+    assert set(by_type) == {"short_answer", "cloze"}
+
+    sa_copy = by_type["short_answer"]
+    assert all(opt["is_displayed"] is False for opt in sa_copy["answer_options"])
+    assert {opt["option_text"] for opt in sa_copy["answer_options"]} == {
+        "Paris",
+        "paris",
+    }
+
+    cloze_copy = by_type["cloze"]
+    assert {opt["blank_key"] for opt in cloze_copy["answer_options"]} == {"a", "b"}
+    assert all(opt["is_displayed"] is False for opt in cloze_copy["answer_options"])
+
+
+def test_export_skips_short_answer_instead_of_emitting_mc(
+    api_client, db_connection, instructor_user
+):
+    _, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "2+2?",
+            "difficulty": "easy",
+            "answer_options": [
+                {"option_text": "3"},
+                {"option_text": "4"},
+            ],
+            "correct_option_indices": [1],
+        },
+    )
+    api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "Capital of France?",
+            "difficulty": "easy",
+            "question_type": "short_answer",
+            "accepted_answers": [{"answer_text": "Paris"}],
+        },
+    )
+
+    exported = api_client.get(
+        f"/api/v1/banks/{bank_id}/export",
+        headers=headers,
+        params={"format": "blackboard", "extension": "txt"},
+    )
+    assert exported.status_code == 200, exported.text
+    body = exported.content.decode("utf-8")
+    assert "2+2?" in body
+    assert "Capital of France?" not in body
+    assert "Paris" not in body
+    # Filename uses included count (1 MC question), not total bank size.
+    disposition = exported.headers.get("content-disposition", "")
+    assert "_1_question_" in disposition or "_1_questions_" in disposition
