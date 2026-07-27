@@ -1,9 +1,10 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { it, expect, beforeEach, vi } from 'vitest'
+import { it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import AuditLogs from '../pages/AuditLogs'
 import client from '../api/client'
+import { formatAuditTimestamp } from '../utils/datetime'
 
 vi.mock('../api/client', () => ({
   default: { get: vi.fn() },
@@ -49,7 +50,12 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useRealTimers()
   client.get.mockResolvedValue({ data: { logs: SAMPLE_LOGS, count: 2 } })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 it('loads and displays audit logs', async () => {
@@ -65,6 +71,7 @@ it('loads and displays audit logs', async () => {
 
   expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
     params: { limit: 50 },
+    signal: expect.any(AbortSignal),
   })
 })
 
@@ -83,29 +90,38 @@ it('filters by action preset', async () => {
   await waitFor(() => {
     expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
       params: { limit: 50, action: 'auth.login.success' },
+      signal: expect.any(AbortSignal),
     })
   })
 })
 
-it('supports custom action filter and limit', async () => {
+it('waits for custom action text before fetching', async () => {
   renderPage()
   await screen.findByRole('heading', { name: 'Audit Logs' })
+  const initialCalls = client.get.mock.calls.length
 
   fireEvent.change(screen.getByLabelText('Filter by action'), {
     target: { value: '__custom__' },
   })
 
+  expect(await screen.findByText('Enter a custom action')).toBeInTheDocument()
+  expect(client.get.mock.calls.length).toBe(initialCalls)
+
   const customInput = await screen.findByLabelText('Custom action filter')
-  fireEvent.change(customInput, { target: { value: 'exam.archive' } })
+  fireEvent.change(customInput, { target: { value: 'exam.delete' } })
   fireEvent.change(screen.getByLabelText('Result limit'), {
     target: { value: '100' },
   })
 
-  await waitFor(() => {
-    expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
-      params: { limit: 100, action: 'exam.archive' },
-    })
-  })
+  await waitFor(
+    () => {
+      expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
+        params: { limit: 100, action: 'exam.delete' },
+        signal: expect.any(AbortSignal),
+      })
+    },
+    { timeout: 1500 },
+  )
 })
 
 it('shows an error state when the request fails', async () => {
@@ -126,4 +142,9 @@ it('refreshes on button click', async () => {
   await waitFor(() => {
     expect(client.get).toHaveBeenCalledTimes(2)
   })
+})
+
+it('treats naive timestamps as UTC', () => {
+  const formatted = formatAuditTimestamp('2026-07-26 18:00:00')
+  expect(formatted).toBe(formatAuditTimestamp('2026-07-26T18:00:00Z'))
 })

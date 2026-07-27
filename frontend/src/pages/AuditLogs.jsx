@@ -1,37 +1,49 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import client from '../api/client'
+import StatusBadge from '../components/common/StatusBadge'
+import { formatAuditTimestamp } from '../utils/datetime'
 import styles from './AuditLogs.module.css'
 
 const LIMIT_OPTIONS = [25, 50, 100, 200]
+const CUSTOM_ACTION_DEBOUNCE_MS = 300
 
 const ACTION_PRESETS = [
   { value: '', label: 'All actions' },
   { value: 'auth.login.success', label: 'Login success' },
   { value: 'auth.login.failure', label: 'Login failure' },
+  { value: 'auth.password_reset.request', label: 'Password reset request' },
+  { value: 'auth.password_reset.confirm', label: 'Password reset confirm' },
+  { value: 'auth.account_activation.confirm', label: 'Account activation' },
   { value: 'admin.instructor.create', label: 'Create instructor' },
   { value: 'admin.instructor.update', label: 'Update instructor' },
   { value: 'admin.instructor.deactivate', label: 'Deactivate instructor' },
   { value: 'admin.instructor.delete', label: 'Delete instructor' },
   { value: 'admin.admin.create', label: 'Create admin' },
+  { value: 'course.create', label: 'Create course' },
+  { value: 'course.update', label: 'Update course' },
   { value: 'course.archive', label: 'Archive course' },
+  { value: 'course.unarchive', label: 'Unarchive course' },
   { value: 'course.member.add', label: 'Add course collaborator' },
   { value: 'course.member.remove', label: 'Remove course collaborator' },
+  { value: 'course.ta.invite', label: 'Invite teaching assistant' },
+  { value: 'course_offering.create', label: 'Create offering' },
+  { value: 'course_offering.archive', label: 'Archive offering' },
+  { value: 'roster.student.add', label: 'Add roster student' },
+  { value: 'roster.import', label: 'Import roster' },
+  { value: 'question_bank.create', label: 'Create question bank' },
+  { value: 'question_bank.archive', label: 'Archive question bank' },
+  { value: 'question_bank.import', label: 'Import question bank' },
+  { value: 'question.create', label: 'Create question' },
+  { value: 'question.archive', label: 'Archive question' },
+  { value: 'exam.create', label: 'Create exam' },
+  { value: 'exam.delete', label: 'Delete exam' },
+  { value: 'exam.duplicate', label: 'Duplicate exam' },
+  { value: 'exam.unarchive', label: 'Unarchive exam' },
+  { value: 'exam.variants.generate', label: 'Generate variants' },
+  { value: 'exam.question.remove', label: 'Remove exam question' },
   { value: 'results.upload', label: 'Results upload' },
+  { value: 'preset.create', label: 'Create preset' },
 ]
-
-function formatTimestamp(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-}
 
 function formatTarget(log) {
   const parts = []
@@ -43,36 +55,73 @@ function formatTarget(log) {
 
 export default function AuditLogs() {
   const [logs, setLogs] = useState([])
-  const [count, setCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [action, setAction] = useState('')
   const [customAction, setCustomAction] = useState('')
+  const [debouncedCustomAction, setDebouncedCustomAction] = useState('')
   const [limit, setLimit] = useState(50)
+  const requestIdRef = useRef(0)
+  const abortRef = useRef(null)
 
-  const effectiveAction = action === '__custom__' ? customAction.trim() : action
+  useEffect(() => {
+    if (action !== '__custom__') return undefined
+    const timer = setTimeout(() => {
+      setDebouncedCustomAction(customAction.trim())
+    }, CUSTOM_ACTION_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [action, customAction])
+
+  const isCustom = action === '__custom__'
+  const effectiveAction = isCustom ? debouncedCustomAction : action
+  const readyToFetch = !isCustom || debouncedCustomAction.length > 0
 
   const loadLogs = useCallback(async () => {
+    if (!readyToFetch) {
+      setLoading(false)
+      return
+    }
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const requestId = ++requestIdRef.current
+
     setLoading(true)
     setError(null)
     try {
       const params = { limit }
       if (effectiveAction) params.action = effectiveAction
-      const res = await client.get('/admin/audit-logs', { params })
+      const res = await client.get('/admin/audit-logs', {
+        params,
+        signal: controller.signal,
+      })
+      if (requestId !== requestIdRef.current) return
       setLogs(res.data?.logs ?? [])
-      setCount(res.data?.count ?? 0)
-    } catch {
+    } catch (err) {
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return
+      if (requestId !== requestIdRef.current) return
       setError('Failed to load audit logs.')
       setLogs([])
-      setCount(0)
     } finally {
-      setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
-  }, [effectiveAction, limit])
+  }, [effectiveAction, limit, readyToFetch])
 
   useEffect(() => {
     loadLogs()
+    return () => {
+      abortRef.current?.abort()
+    }
   }, [loadLogs])
+
+  function handleActionChange(nextAction) {
+    setAction(nextAction)
+    if (nextAction !== '__custom__') {
+      setCustomAction('')
+      setDebouncedCustomAction('')
+    }
+  }
 
   return (
     <div className={styles.page}>
@@ -87,7 +136,7 @@ export default function AuditLogs() {
           type="button"
           className={styles.refreshBtn}
           onClick={loadLogs}
-          disabled={loading}
+          disabled={loading || !readyToFetch}
         >
           Refresh
         </button>
@@ -99,7 +148,7 @@ export default function AuditLogs() {
           <select
             className={styles.select}
             value={action}
-            onChange={(e) => setAction(e.target.value)}
+            onChange={(e) => handleActionChange(e.target.value)}
             aria-label="Filter by action"
           >
             {ACTION_PRESETS.map((opt) => (
@@ -111,7 +160,7 @@ export default function AuditLogs() {
           </select>
         </label>
 
-        {action === '__custom__' && (
+        {isCustom && (
           <label className={styles.field}>
             <span className={styles.fieldLabel}>Custom</span>
             <input
@@ -119,7 +168,7 @@ export default function AuditLogs() {
               type="text"
               value={customAction}
               onChange={(e) => setCustomAction(e.target.value)}
-              placeholder="e.g. exam.archive"
+              placeholder="e.g. exam.delete"
               aria-label="Custom action filter"
             />
           </label>
@@ -142,14 +191,22 @@ export default function AuditLogs() {
         </label>
 
         <div className={styles.countBadge} aria-live="polite">
-          {loading ? 'Loading…' : `${count} shown`}
+          {!readyToFetch
+            ? 'Enter a custom action'
+            : loading
+              ? 'Loading…'
+              : `${logs.length} shown`}
         </div>
       </div>
 
       {error && <p className={styles.error}>{error}</p>}
 
       <div className={styles.tableWrapper}>
-        {loading ? (
+        {!readyToFetch ? (
+          <p className={styles.placeholder}>
+            Type a custom action name to filter audit logs.
+          </p>
+        ) : loading ? (
           <p className={styles.placeholder}>Loading audit logs…</p>
         ) : logs.length === 0 ? (
           <p className={styles.placeholder}>No audit logs match this filter.</p>
@@ -168,20 +225,17 @@ export default function AuditLogs() {
             <tbody>
               {logs.map((log) => (
                 <tr key={log.audit_id}>
-                  <td className={styles.mono}>{formatTimestamp(log.created_at)}</td>
+                  <td className={styles.mono}>{formatAuditTimestamp(log.created_at)}</td>
                   <td>
                     <code className={styles.actionCode}>{log.action}</code>
                   </td>
                   <td>{log.actor_email || '—'}</td>
                   <td>{formatTarget(log)}</td>
                   <td>
-                    <span
-                      className={
-                        log.success ? styles.badgeSuccess : styles.badgeFailure
-                      }
-                    >
-                      {log.success ? 'Success' : 'Failure'}
-                    </span>
+                    <StatusBadge
+                      status={log.success ? 'completed' : 'failed'}
+                      label={log.success ? 'Success' : 'Failure'}
+                    />
                   </td>
                   <td className={styles.details}>{log.details || '—'}</td>
                 </tr>

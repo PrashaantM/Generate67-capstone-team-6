@@ -169,25 +169,6 @@
   border-radius: 4px;
 }
 
-.badgeSuccess,
-.badgeFailure {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.badgeSuccess {
-  background: color-mix(in srgb, var(--green) 18%, transparent);
-  color: var(--green);
-}
-
-.badgeFailure {
-  background: color-mix(in srgb, var(--red) 18%, transparent);
-  color: var(--red);
-}
-
 .details {
   max-width: 240px;
   color: var(--text-2);
