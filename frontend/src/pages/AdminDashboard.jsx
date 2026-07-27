@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import client from '../api/client'
 import styles from './AdminDashboard.module.css'
 import React from 'react'
@@ -37,8 +38,21 @@ function Accordion({ title, children }) {
   )
 }
 
+function formatActivityTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null)
+  const [recentLogs, setRecentLogs] = useState([])
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -46,6 +60,11 @@ export default function AdminDashboard() {
       .get('/admin/stats')
       .then((res) => setStats(res.data))
       .catch(() => setError('Failed to load stats'))
+
+    client
+      .get('/admin/audit-logs', { params: { limit: 5 } })
+      .then((res) => setRecentLogs(res.data?.logs ?? []))
+      .catch(() => setRecentLogs([]))
   }, [])
 
   const instructorCount = stats?.instructor_count ?? '—'
@@ -91,7 +110,24 @@ export default function AdminDashboard() {
       </div>
 
       <Accordion title="Recent Activity">
-        <p className={styles.placeholder}>No recent activity to display.</p>
+        {recentLogs.length === 0 ? (
+          <p className={styles.placeholder}>No recent activity to display.</p>
+        ) : (
+          <ul className={styles.activityList}>
+            {recentLogs.map((log) => (
+              <li key={log.audit_id} className={styles.activityItem}>
+                <span className={styles.activityAction}>{log.action}</span>
+                <span className={styles.activityMeta}>
+                  {log.actor_email || 'unknown'}
+                  {log.created_at ? ` · ${formatActivityTime(log.created_at)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link className={styles.activityLink} to="/admin/audit-logs">
+          View all audit logs
+        </Link>
       </Accordion>
 
       <Accordion title="System Permissions">

@@ -13,6 +13,7 @@ import InstructorDashboard from './pages/InstructorDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import AdminAccounts from './pages/AdminAccounts'
 import Permissions from './pages/Permissions'
+import AuditLogs from './pages/AuditLogs'
 import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
@@ -116,6 +117,7 @@ export function AppRoutes() {
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
             <Route path="/admin/admins" element={<AdminAccounts />} />
+            <Route path="/admin/audit-logs" element={<AuditLogs />} />
             <Route path="/admin/permissions" element={<Permissions />} />
           </Route>
         </Route>
