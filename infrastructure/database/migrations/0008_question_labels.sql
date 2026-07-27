@@ -136,11 +136,14 @@ ON CONFLICT DO NOTHING;
 
 -- Carry the tag add/remove audit trail over onto the new history table. The
 -- WHERE NOT EXISTS guard (rather than ON CONFLICT, since this table has no
--- natural uniqueness) keeps a re-run from duplicating rows.
+-- natural uniqueness) keeps a re-run from duplicating rows. DISTINCT is
+-- needed too: a question in more than one bank in the same course joins to
+-- the same qth row multiple times (once per bank), which would otherwise
+-- produce duplicate identical history rows within this single INSERT.
 INSERT INTO question_label_history (
     question_id, label_id, label_name_snapshot, action, changed_by_user_id, changed_at
 )
-SELECT
+SELECT DISTINCT
     qth.question_id,
     ql.label_id,
     qth.tag,
