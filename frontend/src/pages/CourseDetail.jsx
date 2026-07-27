@@ -848,6 +848,36 @@ export default function CourseDetail() {
 
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
+                <h2>Analysis</h2>
+              </div>
+
+              {examsLoading ? (
+                <p className={styles.panelLoading}>Loading exams…</p>
+              ) : offeringExams.length === 0 ? (
+                <EmptyState
+                  title="No exams available for analysis"
+                  description="Create an exam before viewing exam analysis."
+                />
+              ) : (
+                <ul className={styles.linkList}>
+                  {offeringExams.map((exam) => (
+                    <li key={exam.exam_id}>
+                      <button
+                        type="button"
+                        className={styles.linkRow}
+                        onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                      >
+                        <span className={styles.linkRowTitle}>{exam.exam_title}</span>
+                        <span className={styles.linkRowMeta}>View analysis</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
                 <h2>Collaborators</h2>
               </div>
               <p className={styles.panelHint}>
@@ -928,7 +958,7 @@ export default function CourseDetail() {
           onClose={closeOfferingModal}
           onSubmit={handleSaveOffering}
         />
-      )}
+           )}
 
     </div>
   )
