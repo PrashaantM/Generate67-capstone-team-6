@@ -19,6 +19,7 @@ from app.schemas.question_labels import QuestionLabelBadge
 
 
 QuestionStatus = Literal["draft", "active", "archived"]
+TagAction = Literal["added", "removed"]
 
 
 class AnswerOptionCreate(BaseModel):
@@ -36,11 +37,13 @@ class AnswerOptionCreate(BaseModel):
 class QuestionCreate(BaseModel):
     question_text: str = Field(..., min_length=1, max_length=5000)
     difficulty: Literal["easy", "medium", "hard"]
+    topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
 
-    # Reusable question_label rows to attach on creation. Free-text topic is
-    # no longer an accepted input -- questions are categorized via labels.
+    # Reusable question_label rows to attach on creation, alongside the
+    # legacy free-text topic above. Both are accepted and written
+    # independently until the frontend cuts over to labels.
     label_ids: list[int] = Field(default_factory=list)
 
     # Minimum 2 options for an MCQ. Max 26 keeps default labels within A-Z.
@@ -59,7 +62,7 @@ class QuestionCreate(BaseModel):
             raise ValueError("question_text must not be blank")
         return value
 
-    @field_validator("learning_outcome")
+    @field_validator("topic", "learning_outcome")
     @classmethod
     def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -103,11 +106,12 @@ class QuestionUpdate(BaseModel):
 
     question_text: Optional[str] = Field(default=None, min_length=1, max_length=5000)
     difficulty: Literal["easy", "medium", "hard"] | None = None
+    topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus | None = None
 
-    # When supplied, replaces the question's full set of assigned labels.
-    # Free-text topic is no longer an accepted input.
+    # When supplied, replaces the question's full set of assigned labels,
+    # independently of the legacy topic field above.
     label_ids: Optional[list[int]] = None
     answer_options: Optional[list[AnswerOptionCreate]] = Field(
         default=None,
@@ -127,7 +131,7 @@ class QuestionUpdate(BaseModel):
             raise ValueError("question_text must not be blank")
         return value
 
-    @field_validator("learning_outcome")
+    @field_validator("topic", "learning_outcome")
     @classmethod
     def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -210,3 +214,22 @@ class QuestionImportRowError(BaseModel):
 class QuestionImportResponse(BaseModel):
     added: int
     errors: list[QuestionImportRowError]
+
+
+class QuestionTagCreate(BaseModel):
+    tag: str = Field(..., min_length=1, max_length=100)
+
+    @field_validator("tag")
+    @classmethod
+    def tag_not_blank(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("tag must not be blank")
+        return value
+
+
+class QuestionTagHistoryEntry(BaseModel):
+    tag: str
+    action: TagAction
+    changed_by_user_id: Optional[int] = None
+    changed_at: datetime

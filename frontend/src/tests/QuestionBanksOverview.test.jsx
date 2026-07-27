@@ -16,6 +16,11 @@ import {
   createQuestionBank,
   importQuestionBank,
 } from '../api/question_bank'
+import {
+  fetchQuestions,
+  downloadQuestionBankExport,
+  downloadQuestionBankExportBulk,
+} from '../api/client'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
@@ -31,6 +36,16 @@ vi.mock('../api/question_bank', () => ({
   createQuestionBank: vi.fn(),
   importQuestionBank: vi.fn(),
 }))
+
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual('../api/client')
+  return {
+    ...actual,
+    fetchQuestions: vi.fn(),
+    downloadQuestionBankExport: vi.fn(),
+    downloadQuestionBankExportBulk: vi.fn(),
+  }
+})
 
 const COURSES = [
   { course_id: 1, course_name: 'Capstone Project', course_code: 'COSC499', status: 'active' },
@@ -90,6 +105,11 @@ beforeEach(() => {
   importQuestionBank.mockResolvedValue({
     bank_id: 99, bank_name: 'Imported Bank', question_count: 1, skipped: [],
   })
+  fetchQuestions.mockResolvedValue({
+    data: [{ question_id: 1, answer_options: [{ is_correct: true }, { is_correct: false }] }],
+  })
+  downloadQuestionBankExport.mockResolvedValue()
+  downloadQuestionBankExportBulk.mockResolvedValue()
 })
 
 // The default workspace is now a single flat table across every course
@@ -646,5 +666,69 @@ describe('QuestionBanksOverview import flow (global course/offering selectors)',
 
     // The stale course-1 offering must never appear once course 2 is selected.
     expect(screen.queryByRole('option', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
+  })
+})
+
+describe('QuestionBanksOverview export', () => {
+  it('exports a single bank via its card export icon', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(screen.getByRole('button', { name: '⊞ Cards' }))
+
+    const midtermCard = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(midtermCard).getByRole('button', { name: 'Export Question Bank' }))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await screen.findByText(/will be exported/)
+    await user.click(screen.getByRole('button', { name: 'Confirm & Export' }))
+
+    await waitFor(() => {
+      expect(downloadQuestionBankExport).toHaveBeenCalledWith(
+        10,
+        { format: 'aiken', status: 'active', extension: 'txt' }
+      )
+    })
+  })
+
+  it('exports all banks across all courses by default from the header button', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(screen.getByRole('button', { name: 'Export All Banks' }))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('Course')).toHaveValue('all')
+    await screen.findByText(/will be exported/)
+    await user.click(screen.getByRole('button', { name: 'Confirm & Export' }))
+
+    await waitFor(() => {
+      expect(downloadQuestionBankExportBulk).toHaveBeenCalledWith(
+        undefined,
+        [10, 11, 20],
+        { format: 'aiken', status: 'active', extension: 'txt' }
+      )
+    })
+  })
+
+  it('scopes the export to one course when selected from the picker', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(screen.getByRole('button', { name: 'Export All Banks' }))
+    await user.selectOptions(await screen.findByLabelText('Course'), '1')
+    await screen.findByText(/will be exported/)
+    await user.click(screen.getByRole('button', { name: 'Confirm & Export' }))
+
+    await waitFor(() => {
+      expect(downloadQuestionBankExportBulk).toHaveBeenCalledWith(
+        1,
+        [10, 11],
+        { format: 'aiken', status: 'active', extension: 'txt' }
+      )
+    })
   })
 })

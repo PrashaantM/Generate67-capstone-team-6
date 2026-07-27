@@ -19,6 +19,9 @@ import QuestionBankCreateForm from '../components/questions/QuestionBankCreateFo
 import OfferingAssignModal from '../components/questions/OfferingAssignModal'
 import useBankRowState from '../components/questions/useBankRowState'
 import useMultiSelect from '../hooks/useMultiSelect'
+import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
+import ExportAllBanksModal from '../components/questions/ExportAllBanksModal'
+import IconButton from '../components/common/IconButton'
 import styles from './QuestionBanks.module.css'
 import ws from './QuestionBanksOverview.module.css'
 
@@ -157,7 +160,7 @@ function LabelsFilterChip ({ labelOptions, labelFilter, onToggleLabel, labelMatc
 
 function BankCard ({
   bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
-  onToggleStatus, onOpenAssignModal, onUnassign,
+  onToggleStatus, onOpenAssignModal, onUnassign, onExport,
   index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
 }) {
   const {
@@ -185,6 +188,15 @@ function BankCard ({
       onMouseEnter={() => onItemMouseEnter(index)}
       onClick={handleClick}
     >
+      <div className={styles.cardExportButton} onClick={e => e.stopPropagation()}>
+        <IconButton
+          icon="export"
+          label="Export Question Bank"
+          tooltipPosition="bottom"
+          onClick={() => onExport(course, bank)}
+        />
+      </div>
+
       <div className={ws.cardTopRow}>
         {selectionMode && (
           <input
@@ -248,7 +260,7 @@ function BankCard ({
 
 function BankTableRow ({
   bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
-  onToggleStatus, onOpenAssignModal, onUnassign,
+  onToggleStatus, onOpenAssignModal, onUnassign, onExport,
   index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
 }) {
   const {
@@ -308,6 +320,12 @@ function BankTableRow ({
           <button type="button" className={`${styles.primary} ${ws.tableActionBtn}`} onClick={openBank}>
             Open
           </button>
+          <IconButton
+            icon="export"
+            label="Export Question Bank"
+            tooltipPosition="bottom"
+            onClick={() => onExport(course, bank)}
+          />
           <BankActionsMenu
             archived={archived}
             mode={mode}
@@ -326,7 +344,7 @@ function BankTableRow ({
 }
 
 function BankTable ({
-  entries, navigate, busyBankIds, onToggleStatus, onOpenAssignModal, onUnassign,
+  entries, navigate, busyBankIds, onToggleStatus, onOpenAssignModal, onUnassign, onExport,
   selection,
 }) {
   const [selectAllEl, setSelectAllEl] = useState(null)
@@ -375,6 +393,7 @@ function BankTable ({
               onToggleStatus={onToggleStatus}
               onOpenAssignModal={onOpenAssignModal}
               onUnassign={onUnassign}
+              onExport={onExport}
               index={index}
               selectionMode={selectionMode}
               isSelected={isSelected(bank.bank_id)}
@@ -566,6 +585,9 @@ export default function QuestionBanksOverview () {
 
   const [assignModalState, setAssignModalState] = useState(null)
 
+  const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
+  const [exportBankModalState, setExportBankModalState] = useState(null)
+
   const loadBankGroups = useCallback(async () => {
     try {
       const coursesRes = await fetchCourses()
@@ -710,6 +732,14 @@ export default function QuestionBanksOverview () {
 
   function closeAssignModal () {
     setAssignModalState(null)
+  }
+
+  function openExportBankModal (course, bank) {
+    setExportBankModalState({ course, bank })
+  }
+
+  function closeExportBankModal () {
+    setExportBankModalState(null)
   }
 
   function handleSelectOffering (newOfferingId) {
@@ -875,6 +905,14 @@ export default function QuestionBanksOverview () {
           <p>Search, filter, and manage question banks across your active courses.</p>
         </div>
         <div className={ws.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => setExportAllModalOpen(true)}
+            disabled={courseGroups.length === 0}
+          >
+            Export All Banks
+          </button>
           <button
             type="button"
             className={styles.primary}
@@ -1158,6 +1196,7 @@ export default function QuestionBanksOverview () {
                     onToggleStatus={handleToggleStatus}
                     onOpenAssignModal={openAssignModal}
                     onUnassign={handleUnassign}
+                    onExport={openExportBankModal}
                     selection={selection}
                   />
                 ) : (
@@ -1175,6 +1214,7 @@ export default function QuestionBanksOverview () {
                         onToggleStatus={handleToggleStatus}
                         onOpenAssignModal={openAssignModal}
                         onUnassign={handleUnassign}
+                        onExport={openExportBankModal}
                         index={index}
                         selectionMode={selection.selectionMode}
                         isSelected={selection.isSelected(bank.bank_id)}
@@ -1214,6 +1254,21 @@ export default function QuestionBanksOverview () {
           error={assignModalState.error}
           onSelect={handleSelectOffering}
           onClose={closeAssignModal}
+        />
+      )}
+
+      <ExportAllBanksModal
+        open={exportAllModalOpen}
+        onClose={() => setExportAllModalOpen(false)}
+        courseGroups={courseGroups}
+      />
+
+      {exportBankModalState && (
+        <QuestionBankExportModal
+          open
+          onClose={closeExportBankModal}
+          bankIds={[exportBankModalState.bank.bank_id]}
+          courseId={exportBankModalState.course.course_id}
         />
       )}
     </div>

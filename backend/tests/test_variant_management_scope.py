@@ -73,7 +73,7 @@ def _default_db():
 
 def _owner_side_effect(owner_id=2, variant_exists=True):
     async def side(query, *args):
-        if "FROM exam" in query and "created_by_user_id" in query:
+        if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
             return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
         if "FROM exam_variant" in query and "variant_id = $1" in query:
             if not variant_exists:

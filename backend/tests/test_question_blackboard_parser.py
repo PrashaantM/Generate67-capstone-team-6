@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from app.parsers.question_blackboard import parse_question_blackboard
 
 """
@@ -12,6 +14,9 @@ file with no question line whatsoever.
 
 def _bb(*lines: str) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+BLACKBOARD_TEST_FIXTURES_DIR = Path(__file__).parent / "fixtures" / "blackboard_test"
 
 
 class TestParseQuestionBlackboardMC:
@@ -214,11 +219,15 @@ class TestParseQuestionBlackboardFileLevel:
         assert blocks == []
         assert file_errors[0].message == "Blackboard file is empty"
 
-    def test_rejects_invalid_utf8(self):
-        blocks, file_errors = parse_question_blackboard(b"\xff\xfebad", {})
+    def test_falls_back_to_cp1252_for_a_non_utf8_file(self):
+        content = "MC\tCafé question?\tOui\tcorrect\tNon\tincorrect\n".encode("cp1252")
 
-        assert blocks == []
-        assert "UTF-8" in file_errors[0].message
+        blocks, file_errors = parse_question_blackboard(content, {1: "easy"})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_text == "Café question?"
 
     def test_whitespace_only_file_is_the_true_no_rows_case(self):
         blocks, file_errors = parse_question_blackboard(b"   \n\n  \n", {})
@@ -311,3 +320,98 @@ class TestParseQuestionBlackboardDifficulty:
         assert blank_block.payload is None  # blank line, no difficulty to check
         assert ess_block.payload is None  # unsupported type, no difficulty to check
         assert tf_block.payload.difficulty == "hard"
+
+
+class TestParseQuestionBlackboardSampleBankFixtures:
+    def test_sample_bank_blackboard_is_ten_valid_questions(self):
+        # Every line is a well-formed "type code <TAB> ..." record -- all
+        # ten must import cleanly. MC x5 / MA x2 / TF x3, including two MA
+        # questions with more than one correct option.
+        fixture_path = BLACKBOARD_TEST_FIXTURES_DIR / "sample_bank_blackboard.txt"
+        blocks, file_errors = parse_question_blackboard(fixture_path.read_bytes(), {})
+
+        assert file_errors == []
+        assert len(blocks) == 10
+        assert all(block.payload is not None for block in blocks)
+        assert all(block.issues == [] for block in blocks)
+
+        # Question 4 (MA): GET/PUT/DELETE correct, FETCH incorrect.
+        assert blocks[3].payload.correct_option_indices == [0, 1, 3]
+        # Question 7 (MA): Merge Sort/Quick Sort/Bubble Sort correct,
+        # Binary Search incorrect.
+        assert blocks[6].payload.correct_option_indices == [0, 2, 3]
+
+    def test_sample_bank_blackboard_broken_is_twenty_lines_two_valid(self):
+        fixture_path = BLACKBOARD_TEST_FIXTURES_DIR / "sample_bank_blackboard_broken.txt"
+        blocks, file_errors = parse_question_blackboard(fixture_path.read_bytes(), {})
+
+        assert file_errors == []
+        assert len(blocks) == 20
+
+        valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
+        assert valid_indices == [0, 19]
+
+        # Line 1: normal MC, valid.
+        assert blocks[0].issues == []
+
+        # Line 2: MC with two options marked correct (Stack and Deque).
+        assert blocks[1].payload is None
+        assert blocks[1].issues == ["MC must have exactly one option marked correct"]
+
+        # Line 3: MC with no option marked correct.
+        assert blocks[2].payload is None
+        assert blocks[2].issues == ["MC must have exactly one option marked correct"]
+
+        # Line 4: MC with only one option.
+        assert blocks[3].payload is None
+        assert "At least two answer options are required" in blocks[3].issues
+
+        # Line 5: MA with no option marked correct.
+        assert blocks[4].payload is None
+        assert blocks[4].issues == ["MA must have at least one option marked correct"]
+
+        # Line 6: MA with only one option.
+        assert blocks[5].payload is None
+        assert "At least two answer options are required" in blocks[5].issues
+
+        # Line 7: a marker that is neither "correct" nor "incorrect" ("wrong").
+        assert blocks[6].payload is None
+        assert any("wrong" in issue for issue in blocks[6].issues)
+
+        # Line 8: TF answer is "maybe".
+        assert blocks[7].payload is None
+        assert blocks[7].issues == ["TF answer must be true or false"]
+
+        # Line 9: TF with no answer field at all.
+        assert blocks[8].payload is None
+        assert "Malformed line: fewer fields than the type requires" in blocks[8].issues
+
+        # Line 10: MC whose last option has no correct/incorrect marker.
+        assert blocks[9].payload is None
+        assert "Malformed line: fewer fields than the type requires" in blocks[9].issues
+
+        # Lines 11-17: one not-yet-supported type code per line, plus one
+        # entirely unrecognized code (XYZ) -- each reported individually,
+        # never blocking any other line.
+        for offset, type_code in enumerate(
+            ("ESS", "FIB", "MAT", "ORD", "NUM", "OP", "XYZ")
+        ):
+            index = 10 + offset
+            assert blocks[index].payload is None
+            assert blocks[index].issues == [f"Unsupported question type ({type_code})"]
+
+        # Lines 18-19: a question meant to read "MC <TAB> Which planet is
+        # closest to the sun? <TAB> Mercury <TAB> correct <TAB> ..." got
+        # split across two lines by a stray newline after "MC". Blackboard
+        # has no continuation/merging between lines -- each is parsed
+        # independently, so this becomes two malformed/unsupported rows,
+        # not one valid question.
+        assert blocks[17].payload is None  # line 18: "MC" alone, no fields
+        assert "Malformed line: fewer fields than the type requires" in blocks[17].issues
+        assert blocks[18].payload is None  # line 19: no type code at all
+        assert blocks[18].issues == [
+            "Unsupported question type (WHICH PLANET IS CLOSEST TO THE SUN?)"
+        ]
+
+        # Line 20: normal TF, valid.
+        assert blocks[19].issues == []

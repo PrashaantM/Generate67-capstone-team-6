@@ -84,8 +84,10 @@ client.interceptors.response.use(
   }
 )
 
-export function fetchQuestions (bankId) {
-  return client.get(`/banks/${bankId}/questions`)
+export function fetchQuestions (bankId, statusFilter = 'active') {
+  return client.get(`/banks/${bankId}/questions`, {
+    params: { status: statusFilter }
+  })
 }
 
 export function createQuestion (bankId, payload) {
@@ -268,6 +270,55 @@ export async function downloadExport (examId, variantId, format) {
   a.download = `exam_${examId}_variant_${variantId}_instructor_key.${format}`
   a.click()
   URL.revokeObjectURL(url)
+}
+
+const QUESTION_BANK_EXPORT_MIME_TYPES = {
+  txt: 'text/plain',
+  rtf: 'application/rtf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  csv: 'text/csv',
+}
+
+function filenameFromContentDisposition (contentDisposition, fallback) {
+  const match = /filename="?([^"]+)"?/.exec(contentDisposition || '')
+  return match ? match[1] : fallback
+}
+
+function triggerBlobDownload (data, mimeType, filename) {
+  const url = URL.createObjectURL(new Blob([data], { type: mimeType }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+export async function downloadQuestionBankExport (bankId, { format, status, extension }) {
+  const response = await client.get(
+    `/banks/${bankId}/export`,
+    { params: { format, status, extension }, responseType: 'blob' }
+  )
+  const mimeType = QUESTION_BANK_EXPORT_MIME_TYPES[extension] || 'application/octet-stream'
+  const filename = filenameFromContentDisposition(
+    response.headers['content-disposition'],
+    `question_bank_${bankId}_${format}.${extension}`
+  )
+  triggerBlobDownload(response.data, mimeType, filename)
+}
+
+export async function downloadQuestionBankExportBulk (courseId, bankIds, { format, status, extension }) {
+  const params = { bank_ids: bankIds.join(','), format, status, extension }
+  if (courseId != null) params.course_id = courseId
+
+  const response = await client.get(
+    '/banks/exports/bulk',
+    { params, responseType: 'blob' }
+  )
+  const filename = filenameFromContentDisposition(
+    response.headers['content-disposition'],
+    `question_banks_${format}.zip`
+  )
+  triggerBlobDownload(response.data, 'application/zip', filename)
 }
 
 export function fetchExamConstructionConfig(examId) {

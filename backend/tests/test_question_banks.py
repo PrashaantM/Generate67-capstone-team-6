@@ -366,6 +366,10 @@ class QuestionBankFakePoolUpdate:
             "learning_outcomes": None,
         }
 
+    async def execute(self, query, *args):
+        # audit_log writes use execute after successful bank updates.
+        return "INSERT 0 1"
+
 
 updateapp = FastAPI()
 update_pool = QuestionBankFakePoolUpdate()
@@ -388,6 +392,9 @@ class QuestionBankFakePoolDuplicateName:
         if "LOWER(TRIM(bank_name))" in query:
             return {"bank_id": 99}
         return None
+
+    async def execute(self, query, *args):
+        return "INSERT 0 1"
 
 
 duplicate_name_app = FastAPI()
@@ -700,7 +707,7 @@ def test_update_question_bank_status_valid_query():
     query = status_update_pool.last_query
     assert query is not None
     normalized_query = " ".join(query.split())
-    assert "WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4" in normalized_query
+    assert "WHERE bank_id = $2 AND course_id = $3" in normalized_query
     assert status_update_pool.last_args == ("archived", bank_id, 1, course_id)
     data = response.json()
     assert data["bank_id"] == 1 and data["status"] == "archived"

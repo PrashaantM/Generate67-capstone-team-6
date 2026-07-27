@@ -5,15 +5,23 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
-from app.routers.courses import ensure_course_is_active
 from app.routers.questions import _persist_question, _recalculate_bank_stats
-from app.parsers.common import detect_import_format
+from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
+from app.parsers.question_respondus import parse_question_respondus
+from app.parsers.question_respondus_csv import parse_question_respondus_csv
+from app.parsers.respondus_binary import (
+    DOC_UNSUPPORTED_MESSAGE,
+    extract_docx_text,
+    extract_rtf_text,
+    renumber_blocks_by_position,
+)
 
 from app.schemas.question_banks import (
     QuestionBankCreate,
     QuestionBankDetailResponse,
+    QuestionBankDuplicateRequest,
     QuestionBankImportResponse,
     QuestionBankImportSkipped,
     QuestionBankResponse,
@@ -33,6 +41,10 @@ router = APIRouter(prefix="/banks", tags=["questions"])
 # frontend/src/utils/aikenParser.js — keep both in sync.
 MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
 MAX_IMPORT_QUESTION_BLOCKS = 500
+
+# Mirrors question_bank.bank_name VARCHAR(200) in
+# infrastructure/database/init/04_question_bank.sql.
+QUESTION_BANK_NAME_MAX_LENGTH = 200
 
 
 async def verify_course_owner(
@@ -54,7 +66,7 @@ async def verify_course_owner(
         SELECT course_id, created_by_user_id, status
         FROM course
         WHERE course_id = $1
-          AND created_by_user_id = $2
+          AND user_can_access_course(course_id, $2)
         {"FOR UPDATE" if for_update else ""}
         """,
         course_id,
@@ -88,12 +100,10 @@ async def ensure_question_bank_name_is_unique(
             SELECT bank_id
             FROM question_bank
             WHERE course_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
               AND status != 'archived'
             """,
             course_id,
-            user_id,
             bank_name,
         )
     else:
@@ -102,13 +112,11 @@ async def ensure_question_bank_name_is_unique(
             SELECT bank_id
             FROM question_bank
             WHERE course_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($3))
-              AND bank_id != $4
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
+              AND bank_id != $3
               AND status != 'archived'
             """,
             course_id,
-            user_id,
             bank_name,
             bank_id,
         )
@@ -211,6 +219,16 @@ async def create_question_bank(
                 row["bank_id"],
             )
 
+    await write_audit_log(
+        db,
+        action="question_bank.create",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=row["bank_id"],
+        target_label=row["bank_name"],
+    )
+
     return dict(row)
 
 
@@ -231,11 +249,11 @@ async def get_question_bank(
                    WHERE q.status != 'archived'
                ) AS question_count
         FROM question_bank qb
-            INNER JOIN course c ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN course c ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
-          AND qb.created_by_user_id = $2
+          AND user_can_access_course(qb.course_id, $2)
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                  qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
         """,
@@ -247,6 +265,240 @@ async def get_question_bank(
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     return dict(row)
+
+
+def _build_copy_name(base_name: str, suffix: int) -> str:
+    """Build a "Copy of X" / "Copy of X (n)" name that fits bank_name's VARCHAR(200).
+
+    base_name is truncated (not the prefix/suffix) so the result never
+    exceeds the column limit, even for an already-200-char source name.
+    """
+
+    prefix = "Copy of "
+    suffix_str = f" ({suffix})" if suffix > 1 else ""
+    available = QUESTION_BANK_NAME_MAX_LENGTH - len(prefix) - len(suffix_str)
+    return f"{prefix}{base_name[:available]}{suffix_str}"
+
+
+async def _unique_copy_name(db, course_id: int, base_name: str) -> str:
+    """Build a "Copy of X" name, appending "(2)", "(3)", ... on collision."""
+
+    suffix = 1
+    while True:
+        candidate = _build_copy_name(base_name, suffix)
+        existing = await db.fetchval(
+            """
+            SELECT 1 FROM question_bank
+            WHERE course_id = $1
+              AND LOWER(TRIM(bank_name)) = LOWER(TRIM($2))
+              AND status != 'archived'
+            """,
+            course_id,
+            candidate,
+        )
+        if not existing:
+            return candidate
+        suffix += 1
+
+
+@router.post("/{bank_id}/duplicate", response_model=QuestionBankResponse, status_code=201)
+async def duplicate_question_bank(
+    bank_id: int,
+    payload: QuestionBankDuplicateRequest,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Deep-copy a bank the caller created into another course they can manage.
+
+    Copies every question, answer option, and tag regardless of status so
+    the new bank is a full, independent snapshot of the source (FR3.9).
+    """
+
+    user_id = int(current_user["sub"])
+
+    source_bank = await db.fetchrow(
+        """
+        SELECT bank_id, course_id, created_by_user_id, bank_name, description
+        FROM question_bank
+        WHERE bank_id = $1
+        """,
+        bank_id,
+    )
+
+    if not source_bank:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    await verify_course_owner(db, source_bank["course_id"], user_id)
+
+    if int(source_bank["created_by_user_id"]) != user_id:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    target_course = await verify_course_owner(
+        db,
+        payload.target_course_id,
+        user_id,
+        require_active=True,
+    )
+
+    if payload.target_course_id == source_bank["course_id"]:
+        raise HTTPException(
+            status_code=409,
+            detail="Choose a different course to copy this bank into",
+        )
+
+    if payload.target_offering_id is not None:
+        await _verify_offering_for_course(
+            db, payload.target_offering_id, payload.target_course_id
+        )
+
+    question_count = await db.fetchval(
+        "SELECT COUNT(*) FROM question_bank_question WHERE bank_id = $1",
+        bank_id,
+    )
+
+    if not question_count:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot copy a question bank with no questions",
+        )
+
+    if payload.new_name is not None:
+        await ensure_question_bank_name_is_unique(
+            db,
+            payload.target_course_id,
+            user_id,
+            payload.new_name,
+        )
+        new_name = payload.new_name
+    else:
+        new_name = await _unique_copy_name(
+            db, payload.target_course_id, source_bank["bank_name"]
+        )
+
+    async with db.transaction():
+        new_bank = await db.fetchrow(
+            """
+            INSERT INTO question_bank (course_id, created_by_user_id, bank_name, description, status)
+            VALUES ($1, $2, $3, $4, 'active')
+            RETURNING bank_id, course_id, created_by_user_id, bank_name, description,
+                      status, difficulty, topics, learning_outcomes
+            """,
+            payload.target_course_id,
+            user_id,
+            new_name,
+            source_bank["description"],
+        )
+
+        if payload.target_offering_id is not None:
+            await db.execute(
+                """
+                INSERT INTO offering_question_bank (offering_id, bank_id)
+                VALUES ($1, $2)
+                """,
+                payload.target_offering_id,
+                new_bank["bank_id"],
+            )
+
+        source_questions = await db.fetch(
+            """
+            SELECT
+                qbq.source_label, qbq.source_exam_name, qbq.source_year, qbq.notes,
+                q.question_id, q.question_text, q.difficulty, q.topic,
+                q.learning_outcome, q.status
+            FROM question_bank_question qbq
+            JOIN question q ON q.question_id = qbq.question_id
+            WHERE qbq.bank_id = $1
+            ORDER BY qbq.question_bank_question_id
+            """,
+            bank_id,
+        )
+
+        for source_question in source_questions:
+            new_question_id = await db.fetchval(
+                """
+                INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING question_id
+                """,
+                source_question["question_text"],
+                source_question["difficulty"],
+                source_question["topic"],
+                source_question["learning_outcome"],
+                source_question["status"],
+            )
+
+            answer_options = await db.fetch(
+                """
+                SELECT option_text, default_label, is_correct
+                FROM answer_option
+                WHERE question_id = $1
+                ORDER BY answer_option_id
+                """,
+                source_question["question_id"],
+            )
+
+            for option in answer_options:
+                await db.execute(
+                    """
+                    INSERT INTO answer_option (question_id, option_text, default_label, is_correct)
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    new_question_id,
+                    option["option_text"],
+                    option["default_label"],
+                    option["is_correct"],
+                )
+
+            await db.execute(
+                """
+                INSERT INTO question_bank_question (
+                    bank_id, question_id, source_label, source_exam_name, source_year, notes
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
+                """,
+                new_bank["bank_id"],
+                new_question_id,
+                source_question["source_label"],
+                source_question["source_exam_name"],
+                source_question["source_year"],
+                source_question["notes"],
+            )
+
+            tags = await db.fetch(
+                "SELECT tag FROM question_tag WHERE question_id = $1",
+                source_question["question_id"],
+            )
+
+            for tag_row in tags:
+                await db.execute(
+                    "INSERT INTO question_tag (question_id, tag) VALUES ($1, $2)",
+                    new_question_id,
+                    tag_row["tag"],
+                )
+
+    await _recalculate_bank_stats(db, new_bank["bank_id"])
+
+    refreshed = await db.fetchrow(
+        """
+        SELECT bank_id, course_id, created_by_user_id, bank_name, description,
+               status, difficulty, topics, learning_outcomes
+        FROM question_bank
+        WHERE bank_id = $1
+        """,
+        new_bank["bank_id"],
+    )
+
+    await write_audit_log(
+        db,
+        action="question_bank.duplicate",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=refreshed["bank_id"],
+        target_label=refreshed["bank_name"],
+    )
+
+    return dict(refreshed)
 
 
 @router.get("/{course_id}", response_model=list[QuestionBankResponse])
@@ -281,11 +533,11 @@ async def list_question_banks(
                    )
                END AS is_assigned
         FROM course c
-            INNER JOIN question_bank qb ON c.course_id = qb.course_id AND c.created_by_user_id = qb.created_by_user_id
+            INNER JOIN question_bank qb ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE c.course_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
           AND ($3::text IS NULL OR qb.status = $3::text)
           AND ($4::text IS NULL OR qb.difficulty = $4::text)
           AND ($5::text IS NULL OR $5::text = ANY(qb.topics))
@@ -336,7 +588,8 @@ async def update_question_bank(
         SET bank_name = COALESCE($1, bank_name),
             description = COALESCE($2, description),
             status = COALESCE($3, status)
-        WHERE bank_id = $4 AND created_by_user_id = $5 AND course_id = $6
+        WHERE bank_id = $4 AND course_id = $5
+          AND user_can_access_course(course_id, $6)
         RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
                   difficulty, topics, learning_outcomes
         """,
@@ -344,12 +597,21 @@ async def update_question_bank(
         payload.description,
         payload.status,
         bank_id,
+        course_id,
         user_id,
-        course_id
     )
 
     if row is None:
         raise HTTPException(status_code=404,detail="Question bank not found")
+    await write_audit_log(
+        db,
+        action="question_bank.update",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=row["bank_id"],
+        target_label=row["bank_name"],
+    )
     return dict(row)
 
 
@@ -381,14 +643,14 @@ async def delete_question_bank(
         UPDATE question_bank
         SET status = 'archived'
         WHERE bank_id = $1
-          AND created_by_user_id = $2
-          AND course_id = $3
+          AND course_id = $2
+          AND user_can_access_course(course_id, $3)
           AND status <> 'archived'
         RETURNING bank_id, bank_name, status
         """,
         bank_id,
-        user_id,
         course_id,
+        user_id,
     )
 
     if row is None:
@@ -397,12 +659,12 @@ async def delete_question_bank(
             SELECT bank_id, status
             FROM question_bank
             WHERE bank_id = $1
-              AND created_by_user_id = $2
-              AND course_id = $3
+              AND course_id = $2
+              AND user_can_access_course(course_id, $3)
             """,
             bank_id,
-            user_id,
             course_id,
+            user_id,
         )
 
         if existing is None:
@@ -443,13 +705,14 @@ async def update_question_bank_status(
         """
         UPDATE question_bank
         SET status = $1
-        WHERE bank_id = $2 AND created_by_user_id = $3 AND course_id = $4
+        WHERE bank_id = $2 AND course_id = $3
+          AND user_can_access_course(course_id, $4)
         RETURNING bank_id, status, course_id
         """,
         status.status,
         bank_id,
+        course_id,
         user_id,
-        course_id
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Question bank not found")
@@ -463,11 +726,27 @@ async def update_question_bank_status(
             target_type="question_bank",
             target_id=row["bank_id"],
         )
+    else:
+        await write_audit_log(
+            db,
+            action="question_bank.unarchive",
+            success=True,
+            actor_user_id=user_id,
+            target_type="question_bank",
+            target_id=row["bank_id"],
+        )
 
     return dict(row)
 
 
+def _extension_of(filename: Optional[str]) -> str:
+    if not filename or "." not in filename:
+        return ""
+    return filename.rsplit(".", 1)[-1].lower()
+
+
 _DIFFICULTY_VALUES = ("easy", "medium", "hard")
+_MANUAL_FORMAT_VALUES = ("aiken", "blackboard", "respondus")
 
 
 def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "hard"]]:
@@ -501,13 +780,21 @@ def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "
     return result
 
 
-# Import a new question bank from an AIKEN or Blackboard tab-delimited file.
+# Import a new question bank from an AIKEN, Blackboard tab-delimited, or
+# Respondus (text, CSV, RTF, or DOCX) file.
 #
-# The format is auto-detected from the file's content (a Blackboard file's
-# first non-blank line starts with a type code immediately followed by a
-# tab; anything else is parsed as AIKEN). An import always creates a brand
-# new question bank; it never appends to an existing one. Nothing is written
-# to the database when the file fails to parse.
+# The format is chosen by file extension first: .csv is Respondus CSV; .rtf
+# and .docx are Respondus text extracted from the document (formatting is
+# not preserved); .doc is rejected outright, since there is no reliable way
+# to extract text from the legacy binary Word format. Any other extension
+# (including .txt) uses the caller-supplied `format` field when present
+# (the client's own detection may have come back ambiguous and asked the
+# user to pick manually); otherwise it falls back to content-based
+# detection (see detect_import_format). Either way, "unknown"/an
+# unrecognized manual value is rejected outright rather than silently
+# guessed as AIKEN. An import always creates a brand new question bank; it
+# never appends to an existing one. Nothing is written to the database when
+# the file fails to parse.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),
@@ -515,6 +802,7 @@ async def import_question_bank(
     bank_name: str = Form(...),
     difficulties: str = Form(...),
     offering_id: Optional[int] = Form(default=None),
+    manual_format: Optional[str] = Form(default=None, alias="format"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -546,10 +834,73 @@ async def import_question_bank(
             detail=f"File exceeds the {MAX_IMPORT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit",
         )
 
-    if detect_import_format(content) == "blackboard":
-        blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
+    extension = _extension_of(file.filename)
+
+    if extension == "doc":
+        return JSONResponse(
+            status_code=400,
+            content=QuestionImportResponse(
+                added=0,
+                errors=[QuestionImportRowError(row=1, message=DOC_UNSUPPORTED_MESSAGE)],
+            ).model_dump(),
+        )
+
+    file_warnings: list[QuestionImportRowError] = []
+
+    if extension == "csv":
+        blocks, file_errors = parse_question_respondus_csv(content, parsed_difficulties)
+    elif extension in ("rtf", "docx"):
+        try:
+            extracted_text = (
+                extract_rtf_text(content) if extension == "rtf" else extract_docx_text(content)
+            )
+        except Exception as exc:
+            return JSONResponse(
+                status_code=400,
+                content=QuestionImportResponse(
+                    added=0,
+                    errors=[
+                        QuestionImportRowError(
+                            row=1, message=f"Could not read {extension.upper()} file: {exc}"
+                        )
+                    ],
+                ).model_dump(),
+            )
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            extracted_text.encode("utf-8"), parsed_difficulties
+        )
+        if not file_errors:
+            blocks = renumber_blocks_by_position(blocks)
     else:
-        blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
+        if manual_format is not None:
+            normalized_manual_format = manual_format.strip().lower()
+            if normalized_manual_format not in _MANUAL_FORMAT_VALUES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="format must be aiken, blackboard, or respondus",
+                )
+            detected_format = normalized_manual_format
+        else:
+            detected_format = detect_import_format(content)
+
+        if detected_format == "blackboard":
+            blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
+        elif detected_format == "respondus":
+            blocks, file_errors, file_warnings = parse_question_respondus(content, parsed_difficulties)
+        elif detected_format == "unknown":
+            # An empty file has no signal for any format -- there's nothing
+            # to disambiguate, so say so directly rather than asking the
+            # user to pick a format that can't change the outcome.
+            message = "File is empty" if not content.strip() else UNKNOWN_FORMAT_MESSAGE
+            return JSONResponse(
+                status_code=400,
+                content=QuestionImportResponse(
+                    added=0,
+                    errors=[QuestionImportRowError(row=1, message=message)],
+                ).model_dump(),
+            )
+        else:
+            blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
 
     if file_errors:
         return JSONResponse(
@@ -572,6 +923,11 @@ async def import_question_bank(
         (question_number, block)
         for question_number, block in numbered_blocks
         if block.payload is None
+    ]
+    warned_blocks = [
+        (question_number, block)
+        for question_number, block in numbered_blocks
+        if block.payload is not None and block.warnings
     ]
 
     if not valid_blocks:
@@ -634,6 +990,17 @@ async def import_question_bank(
         # while the client is told the import failed.
         await _recalculate_bank_stats(db, bank_id)
 
+    await write_audit_log(
+        db,
+        action="question_bank.import",
+        success=True,
+        actor_user_id=user_id,
+        target_type="question_bank",
+        target_id=bank_id,
+        target_label=trimmed_name,
+        details=f"questions={len(valid_blocks)}",
+    )
+
     return QuestionBankImportResponse(
         bank_id=bank_id,
         course_id=course_id,
@@ -648,4 +1015,13 @@ async def import_question_bank(
             )
             for question_number, block in skipped_blocks
         ],
+        warnings=[
+            QuestionBankImportSkipped(
+                question_number=question_number,
+                row=block.row,
+                message="; ".join(block.warnings),
+            )
+            for question_number, block in warned_blocks
+        ],
+        file_warnings=file_warnings,
     )

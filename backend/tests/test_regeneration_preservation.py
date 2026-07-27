@@ -119,7 +119,7 @@ def test_regeneration_returns_409_when_history_is_referenced(client):
     db.transaction = MagicMock(return_value=FakeTransaction())
 
     async def fetchrow_side_effect(query, *args):
-        if "FROM exam" in query and "created_by_user_id" in query:
+        if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
             return FINALIZED_EXAM
 
         if query.strip() == "SELECT status FROM exam WHERE exam_id = $1":

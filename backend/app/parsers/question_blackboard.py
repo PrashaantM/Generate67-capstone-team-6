@@ -28,7 +28,7 @@ when no question line could be located at all.
 from typing import Literal
 
 from pydantic import ValidationError
-from app.parsers.common import ParsedQuestionBlock
+from app.parsers.common import ParsedQuestionBlock, decode_import_text
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
@@ -89,6 +89,7 @@ def _finalize_mc_ma(
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
+        "topic": None,
         "learning_outcome": None,
         "status": "active",
         "answer_options": [AnswerOptionCreate(option_text=text) for text, _ in options],
@@ -123,6 +124,7 @@ def _finalize_tf(
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
+        "topic": None,
         "learning_outcome": None,
         "status": "active",
         "answer_options": [
@@ -188,14 +190,11 @@ def parse_question_blackboard(
     module docstring). A line with no entry in the map falls back to
     "medium" defensively.
 
-    file_errors is only non-empty for whole-file problems (not valid UTF-8,
-    empty, or no question line could be located at all) — in every other
-    case every line, valid or not, is returned in blocks.
+    file_errors is only non-empty for whole-file problems (empty, or no
+    question line could be located at all) — in every other case every
+    line, valid or not, is returned in blocks.
     """
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return [], [QuestionImportRowError(row=1, message="Blackboard file is not valid UTF-8")]
+    text = decode_import_text(content)
 
     if not text.strip():
         return [], [QuestionImportRowError(row=1, message="Blackboard file is empty")]

@@ -4,7 +4,7 @@ Schemas for Course Management endpoints.
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 from datetime import date
 
 
@@ -165,3 +165,17 @@ class CourseOfferingResponse(BaseModel):
     term: str
     year: int
     status: Literal["active", "archived"]
+
+
+class CourseMemberResponse(BaseModel):
+    """A course owner or co-instructor, as shown on the Collaborators panel."""
+
+    user_id: int
+    email: str
+    first_name: str
+    last_name: str
+    role: Literal["owner", "co_instructor"]
+
+
+class CourseMemberAdd(BaseModel):
+    email: EmailStr

@@ -5,7 +5,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NotificationProvider } from '../context/NotificationContext'
 import NotificationViewport from '../components/common/NotificationViewport'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,8 +21,9 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
-import { fetchQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings } from '../api/courses'
+import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 
 vi.mock('../api/client', () => ({
   archiveQuestion: vi.fn(),
@@ -37,15 +39,32 @@ vi.mock('../api/client', () => ({
   removeQuestionLabel: vi.fn(),
   fetchQuestionLabelHistory: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => fallback),
+  downloadQuestionBankExport: vi.fn(),
+  downloadQuestionBankExportBulk: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBank: vi.fn(),
+  duplicateQuestionBank: vi.fn(),
 }))
 
 vi.mock('../api/courses', () => ({
   fetchCourseOfferings: vi.fn(),
+  fetchCourses: vi.fn(),
 }))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(),
+}))
+
+const mockNavigate = vi.fn()
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  }
+})
 
 vi.mock('../components/questions/QuestionForm', async () => {
   const React = await import('react')
@@ -116,6 +135,10 @@ const QUESTION = {
   ],
 }
 
+function NavLinkToBank () {
+  return <Link to="/banks/99">Go to bank 99</Link>
+}
+
 function renderPage (path = '/banks/7') {
   return render(
     <NotificationProvider>
@@ -140,11 +163,15 @@ beforeEach(() => {
   archiveQuestion.mockResolvedValue({ data: null })
   importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
   fetchQuestionBank.mockResolvedValue({
-    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank' },
+    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1 },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchCourseLabels.mockResolvedValue([])
   fetchQuestionLabelHistory.mockResolvedValue([])
+  fetchCourses.mockResolvedValue({ data: [] })
+  duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  useAuth.mockReturnValue({ user: { user_id: 1 } })
+  mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -180,6 +207,82 @@ describe('QuestionBankDetailPage', () => {
     )
   })
 
+  it('roots the breadcrumb at Question Banks (not Courses) when arriving with ?courseId=', async () => {
+    renderPage('/banks/7?courseId=3')
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/question-banks'
+    )
+    expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+  })
+
+  it('does not let a stale offering lookup from the previous bank leak into the breadcrumb after navigating cross-course without remounting', async () => {
+    // Regression test: navigating from /banks/:bankId straight to another
+    // /banks/:bankId (e.g. after Copy to Another Course) doesn't remount the
+    // page, so an in-flight fetchCourseOfferings call for the bank we left
+    // must not clobber state once we've moved on to a bank in another
+    // course with no offering context.
+    fetchQuestionBank.mockImplementation((id) =>
+      Promise.resolve({
+        data:
+          id === '7'
+            ? { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1 }
+            : { bank_id: 99, course_id: 5, bank_name: 'Copied Bank', created_by_user_id: 1 },
+      })
+    )
+
+    let resolveOfferings
+    fetchCourseOfferings.mockImplementation((id) =>
+      String(id) === '3'
+        ? new Promise((resolve) => { resolveOfferings = resolve })
+        : Promise.resolve({ data: [] })
+    )
+
+    render(
+      <NotificationProvider>
+        <MemoryRouter initialEntries={['/banks/7?offering=132']}>
+          <Routes>
+            <Route
+              path="/banks/:bankId"
+              element={(
+                <>
+                  <NavLinkToBank />
+                  <QuestionBankDetailPage />
+                </>
+              )}
+            />
+          </Routes>
+        </MemoryRouter>
+      </NotificationProvider>
+    )
+
+    await screen.findByText('Midterm Bank', { selector: 'span' })
+
+    // Navigate to a bank in a different course, with no offering, before
+    // the course-3 offerings request resolves.
+    fireEvent.click(screen.getByText('Go to bank 99'))
+    await screen.findByText('Copied Bank', { selector: 'span' })
+
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/5/banks'
+    )
+
+    // The stale course-3 offerings request finally resolves.
+    resolveOfferings({ data: [{ offering_id: 132, term: 'Fall', year: 2026, section: 'A' }] })
+
+    // Give the resolved promise's state update a chance to land, then
+    // confirm it did not resurrect the old offering breadcrumb.
+    await waitFor(() => expect(screen.getByText('Copied Bank', { selector: 'span' })).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
+      'href',
+      '/courses/5/banks'
+    )
+  })
+
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
@@ -202,7 +305,7 @@ describe('QuestionBankDetailPage', () => {
       await screen.findByText('Existing question')
     ).toBeInTheDocument()
 
-    expect(fetchQuestions).toHaveBeenCalledWith('7')
+    expect(fetchQuestions).toHaveBeenCalledWith('7', 'active')
     expect(screen.getByText('Q1')).toBeInTheDocument()
 
     // Options are collapsed until the row is expanded, so the page scales
@@ -244,7 +347,6 @@ describe('QuestionBankDetailPage', () => {
       expect(createQuestion).toHaveBeenCalledWith('7', {
         question_text: 'Created question',
         difficulty: 'medium',
-        label_ids: [1],
         learning_outcome: 'Test integrations',
         status: 'active',
         answer_options: [
@@ -252,6 +354,7 @@ describe('QuestionBankDetailPage', () => {
           { option_text: 'Correct' },
         ],
         correct_option_indices: [1],
+        label_ids: [1],
       })
     })
 
@@ -332,6 +435,34 @@ describe('QuestionBankDetailPage', () => {
     expect(fetchQuestions).toHaveBeenCalledTimes(1)
   })
 
+  it('disables all question actions when the question bank itself is archived', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived' },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'New Question' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
+  })
+
+  it('disables the Activate button for an archived question when the bank is also archived', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, status: 'archived' }],
+    })
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', status: 'archived' },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByRole('button', { name: 'Activate' })).toBeDisabled()
+  })
+
   it('displays backend validation errors from save requests', async () => {
     createQuestion.mockRejectedValueOnce({
       response: {
@@ -389,6 +520,163 @@ describe('QuestionBankDetailPage', () => {
 
     expect(headerButtons[0]).toBe(importButton)
     expect(headerButtons[1]).toBe(createButton)
+  })
+
+  it('opens the export modal from the Export button', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+
+    expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
+  })
+
+  it('shows the Copy action for the bank owner and opens the copy modal', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [
+        { course_id: 3, course_code: 'CS101', course_name: 'Own current course', created_by_user_id: 1, status: 'active' },
+        { course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' },
+        { course_id: 8, course_code: 'CS303', course_name: 'Archived course', created_by_user_id: 1, status: 'archived' },
+        { course_id: 9, course_code: 'CS404', course_name: 'Collaborator course', created_by_user_id: 2, status: 'active' },
+      ],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+
+    expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
+
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(options).toContain('CS202 — Own other course')
+    expect(options).toContain('CS404 — Collaborator course')
+    expect(options).not.toContain('CS101 — Own current course')
+    expect(options).not.toContain('CS303 — Archived course')
+  })
+
+  it('accepts multi-character input in the new bank name field without losing focus', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    // Regression test: Modal used to re-run its focus effect whenever the
+    // consumer's onClose reference changed, which happened on every
+    // keystroke here and yanked focus back to the dialog after each
+    // character. Typing key-by-key (unlike fireEvent.change, which sets
+    // the whole value in one shot) is what actually exercises that bug.
+    const nameInput = screen.getByLabelText(/New bank name/)
+    await user.type(nameInput, 'My Copy')
+
+    expect(nameInput).toHaveValue('My Copy')
+  })
+
+  it('does not show the Copy action when the current user does not own the bank', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 2 },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
+  })
+
+  it('submits a copy and navigates to the newly created bank', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
+        targetCourseId: 5,
+        targetOfferingId: null,
+        newName: '',
+      })
+    )
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/banks/99'))
+  })
+
+  it('loads offerings for the chosen target course and includes the selected one in the request', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+    fetchCourseOfferings.mockResolvedValue({
+      data: [
+        { offering_id: 41, term: 'Fall', year: 2026, section: 'A', status: 'active' },
+        { offering_id: 42, term: 'Winter', year: 2027, section: 'B', status: 'archived' },
+      ],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    const offeringSelect = screen.getByLabelText(/Course offering/)
+    expect(offeringSelect).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+
+    await waitFor(() => expect(fetchCourseOfferings).toHaveBeenCalledWith('5'))
+    expect(offeringSelect).not.toBeDisabled()
+
+    const optionLabels = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(optionLabels).toContain('Fall 2026 · Section A')
+    expect(optionLabels).not.toContain('Winter 2027 · Section B')
+
+    fireEvent.change(offeringSelect, { target: { value: '41' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
+        targetCourseId: 5,
+        targetOfferingId: 41,
+        newName: '',
+      })
+    )
+  })
+
+  it('shows a backend error when copying fails', async () => {
+    fetchCourses.mockResolvedValue({
+      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
+    })
+    duplicateQuestionBank.mockRejectedValue({
+      response: { data: { detail: 'A question bank with this name already exists for this course' } },
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    await screen.findByText('Copy Question Bank')
+
+    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    expect(
+      await screen.findByText('A question bank with this name already exists for this course')
+    ).toBeInTheDocument()
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 
   function selectQuestionFile(content, filename = 'questions.csv') {

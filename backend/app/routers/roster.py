@@ -16,6 +16,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_instructor
 from app.database import get_db
+from app.services.audit_log import write_audit_log
 from app.schemas.roster import (
     STUDENT_NUMBER_PATTERN,
     RosterEntryCreate,
@@ -50,6 +51,7 @@ _ROSTER_SELECT = """
         s.first_name,
         s.last_name,
         s.email,
+        s.anonymous_id,
         r.enrolled_at
     FROM offering_roster r
     JOIN student s ON s.student_id = r.student_id
@@ -66,9 +68,14 @@ async def _require_offering_owner(
     require_active: bool = False,
 ) -> dict:
     """
-    Validate the complete instructor -> course -> offering chain.
+    Validate the instructor -> course -> offering access chain (UR2.20:
+    the course owner or any co-instructor added as a course_member).
 
-    A single ownership-filtered query returns 404 for missing and non-owned
+    Despite the name (kept since offering_banks.py also imports this), this
+    is an access check, not an ownership check — every roster action here is
+    shared collaboration territory, unlike course-level owner-only actions.
+
+    A single access-filtered query returns 404 for missing and inaccessible
     offerings so another instructor's data is not disclosed.
 
     Archived offerings remain readable for historical purposes, while roster
@@ -85,7 +92,7 @@ async def _require_offering_owner(
         FROM course_offering co
         JOIN course c ON c.course_id = co.course_id
         WHERE co.offering_id = $1
-          AND c.created_by_user_id = $2
+          AND user_can_access_course(c.course_id, $2)
         """,
         offering_id,
         int(current_user["sub"]),
@@ -117,6 +124,27 @@ async def _require_offering_owner(
 
 def _row_to_response(row) -> dict:
     return dict(row)
+
+
+def _anonymize_entry(entry: dict) -> dict:
+    """
+    FR2.1: Replace PII with the student's stable anonymous_id for analysis
+    contexts where instructors should not see identifying roster data.
+    """
+    anonymous_id = entry.get("anonymous_id")
+    if not anonymous_id:
+        student_id = entry.get("student_id")
+        anonymous_id = (
+            f"S{int(student_id):06d}" if student_id is not None else "S000000"
+        )
+    return {
+        **entry,
+        "anonymous_id": anonymous_id,
+        "student_number": anonymous_id,
+        "first_name": "Student",
+        "last_name": str(anonymous_id).removeprefix("S"),
+        "email": "redacted@example.invalid",
+    }
 
 
 def _parse_csv_rows(
@@ -295,12 +323,22 @@ async def _import_rows(
 @router.get("/{offering_id}/roster", response_model=list[RosterEntryResponse])
 async def list_roster(
     offering_id: int,
+    anonymize: bool = False,
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
+    """
+    FR2.1: `anonymize=true` redacts student name/number/email in the response,
+    keeping only `anonymous_id`. The full roster is always fetched — the
+    frontend can also toggle this client-side using the always-present
+    `anonymous_id` field for a snappier UX, without a refetch.
+    """
     await _require_offering_owner(db, offering_id, current_user)
     rows = await db.fetch(_ROSTER_SELECT, offering_id)
-    return [_row_to_response(row) for row in rows]
+    entries = [_row_to_response(row) for row in rows]
+    if anonymize:
+        entries = [_anonymize_entry(entry) for entry in entries]
+    return entries
 
 
 @router.post(
@@ -345,6 +383,7 @@ async def add_roster_entry(
             s.first_name,
             s.last_name,
             s.email,
+            s.anonymous_id,
             r.enrolled_at
         FROM offering_roster r
         JOIN student s ON s.student_id = r.student_id
@@ -352,6 +391,16 @@ async def add_roster_entry(
         """,
         offering_id,
         student_id,
+    )
+    await write_audit_log(
+        db,
+        action="roster.student.add",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        target_label=payload.student_number or str(payload.email),
+        details=f"offering_id={offering_id}",
     )
     return _row_to_response(row)
 
@@ -414,6 +463,16 @@ async def import_roster_csv(
 
         added = await _import_rows(db, offering_id, rows)
 
+    await write_audit_log(
+        db,
+        action="roster.import",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="course_offering",
+        target_id=offering_id,
+        details=f"added={added}",
+    )
+
     return RosterImportResponse(added=added, errors=[])
 
 
@@ -463,6 +522,7 @@ async def update_roster_entry(
             s.first_name,
             s.last_name,
             s.email,
+            s.anonymous_id,
             r.enrolled_at
         FROM offering_roster r
         JOIN student s ON s.student_id = r.student_id
@@ -470,6 +530,16 @@ async def update_roster_entry(
         """,
         offering_id,
         student_id,
+    )
+    await write_audit_log(
+        db,
+        action="roster.student.update",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        target_label=row["student_number"] or row["email"],
+        details=f"offering_id={offering_id}",
     )
     return _row_to_response(row)
 
@@ -498,3 +568,13 @@ async def remove_roster_entry(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Student not found on this roster",
         )
+
+    await write_audit_log(
+        db,
+        action="roster.student.remove",
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="student",
+        target_id=student_id,
+        details=f"offering_id={offering_id}",
+    )

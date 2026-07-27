@@ -1,0 +1,771 @@
+.page {
+  width: min(1480px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 30px 0 56px;
+  color: var(--text);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator,
+.breadcrumbCurrent {
+  color: var(--text-3);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 28px;
+  margin-bottom: 22px;
+}
+
+.header h1 {
+  margin: 3px 0 0;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.05;
+}
+
+.eyebrow,
+.sectionEyebrow {
+  margin: 0;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sectionEyebrow {
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+.headingWithHelp,
+.metricLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headingWithHelp h2 {
+  margin: 0;
+}
+
+.helpPopover {
+  position: relative;
+  z-index: 10;
+  display: inline-flex;
+}
+
+.helpPopover summary {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+}
+
+.helpPopover summary::-webkit-details-marker {
+  display: none;
+}
+
+.helpPopover summary:hover,
+.helpPopover summary:focus-visible,
+.helpPopover[open] summary {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.helpPopoverPanel {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  width: min(360px, 72vw);
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  transform: translateX(-50%) translateY(-4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.helpPopover:hover .helpPopoverPanel,
+.helpPopover:focus-within .helpPopoverPanel,
+.helpPopover[open] .helpPopoverPanel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.examField {
+  min-width: min(340px, 100%);
+  display: grid;
+  gap: 7px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.examField select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 38px 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.examField select:hover,
+.examField select:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.identityCard,
+.exportCard,
+.summaryCard,
+.insightCard,
+.itemAnalysisCard,
+.reportCard,
+.emptyCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.identityCard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(170px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  background: var(--border);
+}
+
+.identityCard > div {
+  min-height: 88px;
+  padding: 18px 20px;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  background: var(--surface);
+}
+
+.identityCard span,
+.metricLabel {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.identityCard strong {
+  overflow-wrap: anywhere;
+}
+
+.exportCard {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+
+.exportOptions,
+.exportButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+
+.exportOptions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(145px, 1fr));
+  gap: 13px;
+  margin-bottom: 18px;
+}
+
+.summaryCard {
+  min-height: 108px;
+  padding: 18px;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+
+.summaryCard strong {
+  font-size: 21px;
+}
+
+.visualGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.insightCard {
+  padding: 20px 22px;
+}
+
+.visualHeader {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.visualHeader h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.outcomeBadge {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.performanceVisual {
+  min-height: 224px;
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+}
+
+.percentileDial {
+  width: 156px;
+  height: 156px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      var(--primary) 0deg var(--progress),
+      var(--surface-hover) var(--progress) 360deg
+    );
+}
+
+.percentileDialInner {
+  width: 116px;
+  height: 116px;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  border-radius: 50%;
+  background: var(--surface);
+  text-align: center;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.percentileDialInner strong {
+  font-size: 22px;
+}
+
+.percentileDialInner span {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.comparisonList {
+  display: grid;
+  gap: 14px;
+}
+
+.comparisonRow {
+  display: grid;
+  gap: 7px;
+}
+
+.comparisonLabel,
+.topicBarLabel,
+.accuracySummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.comparisonLabel strong,
+.topicBarLabel strong,
+.accuracySummary strong {
+  color: var(--text);
+}
+
+.comparisonTrack,
+.topicBarTrack {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-hover);
+}
+
+.comparisonFill,
+.topicBarFill {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: var(--text-3);
+  opacity: 0.72;
+  transition: width 180ms ease;
+}
+
+.comparisonFillEmphasized,
+.topicBarFill {
+  background: var(--primary);
+  opacity: 0.88;
+}
+
+.accuracySummary {
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.topicBars {
+  min-height: 224px;
+  display: grid;
+  align-content: center;
+  gap: 13px;
+}
+
+.topicBarRow {
+  display: grid;
+  gap: 7px;
+}
+
+.compactEmpty {
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.itemAnalysisCard {
+  margin-bottom: 18px;
+  padding: 20px 22px 22px;
+}
+
+.itemAnalysisHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 14px;
+}
+
+.itemAnalysisHeader h2 {
+  font-size: 22px;
+}
+
+.itemOutcomeSummary {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  align-items: baseline;
+  gap: 5px 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.itemOutcomeSummary strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.outcomeTrack {
+  width: 100%;
+  height: 12px;
+  display: flex;
+  overflow: hidden;
+  margin-bottom: 18px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+}
+
+.outcomeCorrect,
+.outcomeIncorrect {
+  display: block;
+  height: 100%;
+}
+
+.outcomeCorrect {
+  background: var(--primary);
+}
+
+.outcomeIncorrect {
+  background: color-mix(in srgb, var(--primary) 24%, var(--surface-hover));
+}
+
+.itemMetricGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.itemMetricCard {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+}
+
+.itemMetricLabel {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+
+.itemMetricCard > strong {
+  display: block;
+  margin-bottom: 17px;
+  color: var(--text);
+  font-size: 22px;
+}
+
+.itemMetricScale {
+  position: relative;
+  height: 9px;
+  margin: 0 5px 5px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--primary) 8%, var(--surface)) 0%,
+      color-mix(in srgb, var(--primary) 16%, var(--surface)) 50%,
+      color-mix(in srgb, var(--primary) 26%, var(--surface)) 100%
+    );
+}
+
+.itemMetricRange {
+  position: absolute;
+  top: 2px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  opacity: 0.38;
+}
+
+.itemMetricMarker {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 17px;
+  border-radius: 999px;
+  background: var(--primary);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.itemMetricScaleLabels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.itemMetricCard small {
+  display: block;
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.reportCard {
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.cardHeader {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cardHeader h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table,
+.questionTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.questionTable {
+  min-width: 1500px;
+}
+
+.table th,
+.table td,
+.questionTable th,
+.questionTable td {
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th,
+.questionTable th {
+  background: var(--surface-hover);
+  color: var(--text-2);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.table tbody tr:hover,
+.questionTable tbody tr:hover {
+  background: color-mix(in srgb, var(--surface-hover) 70%, transparent);
+}
+
+.table tbody tr:last-child td,
+.questionTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.questionText {
+  display: block;
+  max-width: 320px;
+  margin-top: 5px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.correctBadge,
+.incorrectBadge {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.correctBadge {
+  background: #e8f6ed;
+  color: #247044;
+}
+
+.incorrectBadge {
+  background: #fff0f0;
+  color: #a32929;
+}
+
+.unavailableMetric {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 40px;
+  padding: 9px 15px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.primaryButton {
+  background: var(--primary);
+  color: #fff;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.secondaryButton {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.emptyCard {
+  padding: 40px;
+  text-align: center;
+}
+
+.emptyCard h2 {
+  margin: 0 0 8px;
+}
+
+.emptyCard p,
+.tableEmpty {
+  color: var(--text-2);
+}
+
+.tableEmpty {
+  padding: 28px;
+  text-align: center;
+}
+
+.loading {
+  padding: 36px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.error {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #f4b7b7;
+  border-radius: var(--radius);
+  background: #fff1f1;
+  color: #a32929;
+}
+
+@media (max-width: 1180px) {
+  .summaryGrid {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+  }
+
+  .visualGrid,
+  .itemMetricGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .identityCard {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .header,
+  .exportCard,
+  .itemAnalysisHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    width: min(100% - 24px, 1480px);
+    padding-top: 20px;
+  }
+
+  .summaryGrid,
+  .identityCard {
+    grid-template-columns: 1fr;
+  }
+
+  .performanceVisual {
+    grid-template-columns: 1fr;
+  }
+
+  .exportButtons,
+  .exportOptions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    width: 100%;
+  }
+
+  .itemOutcomeSummary {
+    grid-template-columns: auto auto;
+    justify-content: start;
+  }
+}

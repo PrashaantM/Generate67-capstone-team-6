@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
+import mammoth from 'mammoth'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import {
@@ -8,7 +9,10 @@ import {
   suggestBankNameFromFilename,
 } from '../../utils/aikenParser'
 import { parseBlackboardText } from '../../utils/blackboardParser'
-import { detectImportFormat } from '../../utils/importFormat'
+import { parseRespondusText, renumberQuestionsByPosition } from '../../utils/respondusParser'
+import { parseRespondusCsvText } from '../../utils/respondusCsvParser'
+import { rtfToPlainText } from '../../utils/rtfText'
+import { detectImportFormat, getRespondusExtensionCategory } from '../../utils/importFormat'
 import Modal from '../common/Modal'
 import Tooltip from '../common/Tooltip'
 import DifficultySelector from './DifficultySelector'
@@ -18,13 +22,30 @@ const MAX_FILE_SIZE_MB = Math.round(MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024))
 
 const DEFAULT_DIFFICULTY = 'medium'
 
+// Mirrors DOC_UNSUPPORTED_MESSAGE in backend/app/parsers/respondus_binary.py.
+const DOC_UNSUPPORTED_MESSAGE = (
+  'Legacy .doc files are not supported. Please save the file as .docx or ' +
+  '.txt and try again.'
+)
+
+const MANUAL_FORMAT_OPTIONS = [
+  { value: 'aiken', label: 'AIKEN' },
+  { value: 'blackboard', label: 'Blackboard' },
+  { value: 'respondus', label: 'Respondus' },
+]
+
 // Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
 //
-// The format (AIKEN or Blackboard tab-delimited) is auto-detected from the
-// file's content, not its extension — see detectImportFormat. Both parsers
-// return the same preview shape (row, questionText, options, correctLabels,
-// issues), so everything below this point is format-independent.
+// The format is chosen by file extension first — .csv is Respondus CSV;
+// .rtf and .docx are Respondus text extracted from the document; .doc is
+// rejected outright (see getRespondusExtensionCategory) — and any other
+// extension (including .txt) falls back to content-based detection between
+// AIKEN, Blackboard, and Respondus text (see detectImportFormat). Every
+// parser returns the same preview shape (row, questionText, options,
+// correctLabels, issues), so everything below this point is
+// format-independent, aside from the `positionIsLine` flag that decides
+// whether a row's position is a meaningful file line number to display.
 //
 // Parsing is lenient: the preview always shows every question that could be
 // located in the file (valid or not) as a table row, and invalid questions are
@@ -57,6 +78,16 @@ export default function QuestionBankImportPanel ({
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
   const [importResult, setImportResult] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [fileFormatCategory, setFileFormatCategory] = useState(null)
+  // formatUnknown: client-side detection (see detectImportFormat) couldn't
+  // tell AIKEN/Blackboard/Respondus apart for this .txt-like file -- the
+  // user must pick one manually before a preview can be generated.
+  // manualFormat is that pick; pendingFileText is the file's text, held
+  // onto so a pick (or a change of mind) can (re-)generate the preview
+  // without re-reading the file.
+  const [formatUnknown, setFormatUnknown] = useState(false)
+  const [manualFormat, setManualFormat] = useState(null)
+  const [pendingFileText, setPendingFileText] = useState(null)
 
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
@@ -73,6 +104,10 @@ export default function QuestionBankImportPanel ({
     setPendingBulkDifficulty(null)
     setDifficultyOverrides({})
     setSubmitError('')
+    setFileFormatCategory(null)
+    setFormatUnknown(false)
+    setManualFormat(null)
+    setPendingFileText(null)
   }
 
   function handleFileSelect (event) {
@@ -81,6 +116,7 @@ export default function QuestionBankImportPanel ({
     if (!selected) return
 
     const generation = ++readGenerationRef.current
+    const category = getRespondusExtensionCategory(selected.name)
 
     setImportResult(null)
     setSubmitError('')
@@ -88,6 +124,10 @@ export default function QuestionBankImportPanel ({
     setPreview(null)
     setPreviewLoading(true)
     setDifficultyOverrides({})
+    setFileFormatCategory(category)
+    setFormatUnknown(false)
+    setManualFormat(null)
+    setPendingFileText(null)
 
     if (!bankNameTouched) {
       setBankName(suggestBankNameFromFilename(selected.name))
@@ -99,21 +139,53 @@ export default function QuestionBankImportPanel ({
       return
     }
 
-    selected.text().then((text) => {
+    if (category === 'doc') {
+      setPreviewLoading(false)
+      setSubmitError(DOC_UNSUPPORTED_MESSAGE)
+      return
+    }
+
+    const readPromise = category === 'docx'
+      ? selected.arrayBuffer()
+        .then((buffer) => mammoth.extractRawText({ arrayBuffer: buffer }))
+        .then((result) => result.value)
+      : selected.text()
+
+    readPromise.then((text) => {
       if (readGenerationRef.current !== generation) return // superseded by a later file selection
 
-      const format = detectImportFormat(text)
-      const parsed = format === 'blackboard' ? parseBlackboardText(text) : parseAikenText(text)
-      if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
-        setPreviewLoading(false)
-        setSubmitError(
-          `This file has ${parsed.questions.length} question blocks, which exceeds the ` +
-          `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
-        )
-        return
+      let parsed
+      if (category === 'csv') {
+        parsed = { ...parseRespondusCsvText(text), positionIsLine: false }
+      } else if (category === 'rtf' || category === 'docx') {
+        const plainText = category === 'rtf' ? rtfToPlainText(text) : text
+        const result = parseRespondusText(plainText)
+        parsed = {
+          questions: renumberQuestionsByPosition(result.questions),
+          noQuestionsFound: result.noQuestionsFound,
+          positionIsLine: false,
+        }
+      } else {
+        // An empty file has no signal for any format -- there's nothing to
+        // disambiguate, so skip the picker and let AIKEN's own "no question
+        // blocks found" handling produce the result, same as before.
+        const format = text.trim() ? detectImportFormat(text) : 'aiken'
+        if (format === 'unknown') {
+          setFormatUnknown(true)
+          setManualFormat(null)
+          setPendingFileText(text)
+          setPreviewLoading(false)
+          return
+        }
+        const result = format === 'blackboard'
+          ? parseBlackboardText(text)
+          : format === 'respondus'
+            ? parseRespondusText(text)
+            : parseAikenText(text)
+        parsed = { ...result, positionIsLine: true }
       }
 
-      setPreview(parsed)
+      applyParsedPreview(parsed)
       setPreviewLoading(false)
     }).catch(() => {
       if (readGenerationRef.current !== generation) return // superseded by a later file selection
@@ -121,6 +193,35 @@ export default function QuestionBankImportPanel ({
       setPreviewLoading(false)
       setSubmitError('Could not read the selected file. Please try again.')
     })
+  }
+
+  // Shared by the normal auto-detected flow and the manual-format-pick flow
+  // below: enforces the question-count limit, then commits the preview.
+  function applyParsedPreview (parsed) {
+    if (parsed.questions.length > MAX_IMPORT_QUESTION_BLOCKS) {
+      setSubmitError(
+        `This file has ${parsed.questions.length} question blocks, which exceeds the ` +
+        `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
+      )
+      setPreview(null)
+      return
+    }
+    setSubmitError('')
+    setPreview(parsed)
+  }
+
+  // The user picked a format manually because client-side detection came
+  // back ambiguous (see formatUnknown) -- (re-)generate the preview with
+  // the chosen parser. Picking again (changing their mind) simply re-runs
+  // this against the same stored file text.
+  function handleManualFormatSelect (format) {
+    setManualFormat(format)
+    const result = format === 'blackboard'
+      ? parseBlackboardText(pendingFileText)
+      : format === 'respondus'
+        ? parseRespondusText(pendingFileText)
+        : parseAikenText(pendingFileText)
+    applyParsedPreview({ ...result, positionIsLine: true })
   }
 
   function difficultyForRow (questionNumber) {
@@ -179,6 +280,7 @@ export default function QuestionBankImportPanel ({
     setSubmitting(true)
     setSubmitError('')
 
+    const positionIsLine = preview.positionIsLine
     const difficulties = {}
     preview.questions.forEach((question, questionIndex) => {
       difficulties[questionIndex + 1] = difficultyForRow(questionIndex + 1)
@@ -190,11 +292,15 @@ export default function QuestionBankImportPanel ({
         bankName: trimmedBankName,
         difficulties,
         offeringId: offeringId || undefined,
+        format: formatUnknown ? manualFormat : undefined,
       })
       setImportResult({
         bankName: result.bank_name,
         questionCount: result.question_count,
         skipped: result.skipped || [],
+        warnings: result.warnings || [],
+        fileWarnings: result.file_warnings || [],
+        positionIsLine,
       })
       resetImportState()
       onImported?.(result)
@@ -276,6 +382,18 @@ export default function QuestionBankImportPanel ({
                 Blackboard format
               </span>
             </Tooltip>
+            {' · '}
+            <Tooltip
+              content={'Plain text (.txt), CSV (.csv), or Word (.rtf/.docx). Each question starts ' +
+                'with a number ("1.") followed by the question text, and options labelled ' +
+                '"A.", "B.", … A correct option is marked with a "*" directly before its ' +
+                'letter (e.g. "*B."), or listed in a trailing "Answers:" section. The ' +
+                'format is detected automatically — no need to choose it.'}
+            >
+              <span className={styles.glossaryTerm} tabIndex={0}>
+                Respondus format
+              </span>
+            </Tooltip>
           </p>
 
           <div className={styles.fileStatusRow}>
@@ -285,7 +403,7 @@ export default function QuestionBankImportPanel ({
             <input
               id="bank-import-file"
               type="file"
-              accept=".txt,.aiken,.tsv,text/plain,text/tab-separated-values"
+              accept=".txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,text/csv,application/rtf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               aria-label="Question bank import file"
               className={styles.hiddenInput}
               onChange={handleFileSelect}
@@ -320,6 +438,41 @@ export default function QuestionBankImportPanel ({
             </button>
           </div>
 
+          {(fileFormatCategory === 'rtf' || fileFormatCategory === 'doc' || fileFormatCategory === 'docx') && (
+            <p className={styles.hint} role="note">
+              Formatting such as bold, italics, and embedded images is not preserved
+              when importing a {fileFormatCategory.toUpperCase()} file.
+            </p>
+          )}
+
+          {formatUnknown && (
+            <div className={styles.noteBox} role="alert">
+              <strong>Could not automatically detect this file&apos;s format.</strong>
+              <p className={styles.manualFormatPrompt}>
+                Please choose the format that matches this file:
+              </p>
+              <div
+                className={styles.manualFormatChoices}
+                role="radiogroup"
+                aria-label="Select the import format"
+              >
+                {MANUAL_FORMAT_OPTIONS.map((option) => (
+                  <label key={option.value} className={styles.manualFormatOption}>
+                    <input
+                      type="radio"
+                      name="manual-format"
+                      value={option.value}
+                      checked={manualFormat === option.value}
+                      onChange={() => handleManualFormatSelect(option.value)}
+                      disabled={submitting}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {preview?.noQuestionsFound && (
             <div className={styles.errorBox} role="alert">
               No question blocks were found in this file.
@@ -329,6 +482,17 @@ export default function QuestionBankImportPanel ({
           {!hasPreview && submitError && (
             <div className={styles.errorBox} role="alert">
               {submitError}
+            </div>
+          )}
+
+          {hasPreview && preview.fileWarnings?.length > 0 && (
+            <div className={styles.noteBox} role="status">
+              <strong>Note:</strong>
+              <ul className={styles.errorList}>
+                {preview.fileWarnings.map((warning) => (
+                  <li key={`${warning.row}-${warning.message}`}>{warning.message}</li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -345,6 +509,11 @@ export default function QuestionBankImportPanel ({
                     required
                     disabled={submitting}
                   />
+                  <div className={styles.fieldErrorSlot} aria-live="polite">
+                    {submitError && (
+                      <p className={styles.error} role="alert">{submitError}</p>
+                    )}
+                  </div>
                 </label>
                 <label className={styles.bankNameField}>
                   Difficulty (bulk — overridable per question below)
@@ -358,11 +527,6 @@ export default function QuestionBankImportPanel ({
                     <option value="hard">Hard</option>
                   </select>
                 </label>
-                <div className={styles.fieldErrorSlot} aria-live="polite">
-                  {submitError && (
-                    <p className={styles.error} role="alert">{submitError}</p>
-                  )}
-                </div>
               </div>
 
               {!courseId && (
@@ -395,9 +559,19 @@ export default function QuestionBankImportPanel ({
                     <tbody>
                       {preview.questions.map((question, questionIndex) => {
                         const isInvalid = question.issues.length > 0
+                        const hasWarning = !isInvalid && question.warnings?.length > 0
                         const questionNumber = questionIndex + 1
                         return (
-                          <tr key={question.row} className={isInvalid ? styles.invalidRow : undefined}>
+                          <tr
+                            key={question.row}
+                            className={
+                              isInvalid
+                                ? styles.invalidRow
+                                : hasWarning
+                                  ? styles.warningRow
+                                  : undefined
+                            }
+                          >
                             <td>{questionNumber}</td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
@@ -428,8 +602,20 @@ export default function QuestionBankImportPanel ({
                                 compact
                               />
                             </td>
-                            <td className={isInvalid ? styles.issueCell : undefined}>
-                              {isInvalid ? `Line ${question.row}: ${question.issues.join('; ')}` : '—'}
+                            <td
+                              className={
+                                isInvalid
+                                  ? styles.issueCell
+                                  : hasWarning
+                                    ? styles.warningCell
+                                    : undefined
+                              }
+                            >
+                              {isInvalid
+                                ? `${preview.positionIsLine ? `Line ${question.row}: ` : ''}${question.issues.join('; ')}`
+                                : hasWarning
+                                  ? question.warnings.join('; ')
+                                  : '—'}
                             </td>
                           </tr>
                         )
@@ -509,8 +695,32 @@ export default function QuestionBankImportPanel ({
               <ul className={styles.errorList}>
                 {importResult.skipped.map((skip) => (
                   <li key={`${skip.question_number}-${skip.message}`}>
-                    Question {skip.question_number} (line {skip.row}): {skip.message}
+                    Question {skip.question_number}
+                    {importResult.positionIsLine ? ` (line ${skip.row})` : ''}: {skip.message}
                   </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {importResult.warnings.length > 0 && (
+            <div className={styles.errorBox} role="status">
+              <strong>{importResult.warnings.length} question(s) imported with a warning:</strong>
+              <ul className={styles.errorList}>
+                {importResult.warnings.map((warning) => (
+                  <li key={`${warning.question_number}-${warning.message}`}>
+                    Question {warning.question_number}
+                    {importResult.positionIsLine ? ` (line ${warning.row})` : ''}: {warning.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {importResult.fileWarnings.length > 0 && (
+            <div className={styles.noteBox} role="status">
+              <strong>Note:</strong>
+              <ul className={styles.errorList}>
+                {importResult.fileWarnings.map((warning) => (
+                  <li key={`${warning.row}-${warning.message}`}>{warning.message}</li>
                 ))}
               </ul>
             </div>
