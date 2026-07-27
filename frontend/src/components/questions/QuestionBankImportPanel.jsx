@@ -10,35 +10,13 @@ import {
 import { parseBlackboardText } from '../../utils/blackboardParser'
 import { detectImportFormat } from '../../utils/importFormat'
 import Modal from '../common/Modal'
+import Tooltip from '../common/Tooltip'
+import DifficultySelector from './DifficultySelector'
 import styles from './QuestionBankImportPanel.module.css'
 
 const MAX_FILE_SIZE_MB = Math.round(MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024))
 
 const DEFAULT_DIFFICULTY = 'medium'
-const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard']
-
-function DifficultyButtonGroup ({ value, onChange, disabled, ariaLabel, compact = false }) {
-  return (
-    <div
-      className={`${styles.difficultyButtonGroup}${compact ? ` ${styles.difficultyButtonGroupCompact}` : ''}`}
-      role="group"
-      aria-label={ariaLabel}
-    >
-      {DIFFICULTY_LEVELS.map((level) => (
-        <button
-          key={level}
-          type="button"
-          className={`${styles.difficultyButton}${value === level ? ` ${styles.difficultyButtonActive}` : ''}`}
-          aria-pressed={value === level}
-          onClick={() => onChange(level)}
-          disabled={disabled}
-        >
-          {level[0].toUpperCase() + level.slice(1)}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 // Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
@@ -278,24 +256,26 @@ export default function QuestionBankImportPanel ({
       {!collapsed && (
         <form onSubmit={handleSubmit} noValidate>
           <p className={styles.hint}>
-            <span className={styles.glossaryTerm} tabIndex={0}>
-              AIKEN format
-              <span className={styles.glossaryTooltip} role="tooltip">
-                Plain text (.txt). One question per block: the question text on its
-                own line, options labelled "A.", "B.", … and a final "ANSWER: X" line
-                naming the correct option. Blocks are separated by a blank line.
+            <Tooltip
+              content={'Plain text (.txt). One question per block: the question text on its ' +
+                'own line, options labelled "A.", "B.", … and a final "ANSWER: X" line ' +
+                'naming the correct option. Blocks are separated by a blank line.'}
+            >
+              <span className={styles.glossaryTerm} tabIndex={0}>
+                AIKEN format
               </span>
-            </span>
+            </Tooltip>
             {' · '}
-            <span className={styles.glossaryTerm} tabIndex={0}>
-              Blackboard format
-              <span className={styles.glossaryTooltip} role="tooltip">
-                Plain text, tab-delimited. One question per line, starting with a type
-                code: MC or MA followed by the question text and option/correct-incorrect
-                pairs, or TF followed by the question text and true/false. The format is
-                detected automatically — no need to choose it.
+            <Tooltip
+              content={'Plain text, tab-delimited. One question per line, starting with a type ' +
+                'code: MC or MA followed by the question text and option/correct-incorrect ' +
+                'pairs, or TF followed by the question text and true/false. The format is ' +
+                'detected automatically — no need to choose it.'}
+            >
+              <span className={styles.glossaryTerm} tabIndex={0}>
+                Blackboard format
               </span>
-            </span>
+            </Tooltip>
           </p>
 
           <div className={styles.fileStatusRow}>
@@ -313,7 +293,9 @@ export default function QuestionBankImportPanel ({
             />
             {file ? (
               <span className={styles.fileChip}>
-                <span className={styles.fileName} title={file.name}>{file.name}</span>
+                <Tooltip content={file.name}>
+                  <span className={styles.fileName}>{file.name}</span>
+                </Tooltip>
                 <button
                   type="button"
                   className={styles.removeButton}
@@ -438,7 +420,7 @@ export default function QuestionBankImportPanel ({
                             </td>
                             <td>{question.correctLabels.length > 0 ? question.correctLabels.join(', ') : '—'}</td>
                             <td>
-                              <DifficultyButtonGroup
+                              <DifficultySelector
                                 value={difficultyForRow(questionNumber)}
                                 onChange={(value) => handleRowDifficultyChange(questionNumber, value)}
                                 disabled={submitting || isInvalid}

@@ -1,9 +1,7 @@
 .form {
   width: 700px;
   max-width: calc(100vw - 3rem);
-  max-height: 90vh;
   padding: 2rem;
-  overflow-y: auto;
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
@@ -84,41 +82,6 @@
   font-size: 0.8rem;
 }
 
-/* Step 2 */
-
-.collapsedQuestion {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  padding: 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-
-.collapsedQuestion > div {
-  min-width: 0;
-}
-
-.collapsedTitle {
-  display: block;
-  margin-bottom: 0.2rem;
-  color: var(--text-2);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.collapsedText {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.editButton,
 .trashButton,
 .addButton,
 .topicRemove {
@@ -127,7 +90,6 @@
   cursor: pointer;
 }
 
-.editButton,
 .addButton {
   color: var(--primary);
   font-weight: 600;
@@ -222,12 +184,12 @@
   margin-top: 0.4rem;
 }
 
-/* Step 3: two-column layout — editable fields on the left, live preview on
-   the right. Each field card reserves a fixed-height error slot below it
+/* Two-column layout — editable fields on the left, live preview on the
+   right. Each field card reserves a fixed-height error slot below it
    (shown or not) so a validation message appearing/disappearing never
    shifts the cards around it. */
 
-.stepThreeGrid {
+.layoutGrid {
   display: grid;
   grid-template-columns: 7fr 5fr;
   align-items: start;
@@ -235,14 +197,14 @@
   margin-bottom: 1.5rem;
 }
 
-.stepThreeLeft {
+.layoutLeft {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
   min-width: 0;
 }
 
-.stepThreeRight {
+.layoutRight {
   min-width: 0;
 }
 
@@ -268,38 +230,6 @@
 
 .errorSlot .error {
   margin: 0;
-}
-
-.difficultySegments {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.difficultySegment {
-  flex: 1;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.difficultySegment:hover {
-  background: var(--primary-light);
-}
-
-.difficultySegmentActive {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.difficultySegmentActive:hover {
-  background: var(--primary-h);
 }
 
 .previewCard {
@@ -453,7 +383,7 @@
     width: 100%;
   }
 
-  .stepThreeGrid {
+  .layoutGrid {
     grid-template-columns: 1fr;
   }
 
@@ -473,10 +403,6 @@
     min-height: 100vh;
     padding: 1.25rem;
     border-radius: 0;
-  }
-
-  .difficultySegments {
-    flex-wrap: wrap;
   }
 
   .optionRow {

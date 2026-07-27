@@ -1,4 +1,5 @@
 import React from 'react'
+import Tooltip from './Tooltip'
 import styles from './IconButton.module.css'
 
 const ICONS = {
@@ -27,7 +28,7 @@ export default function IconButton ({
   const path = ICONS[icon]
 
   return (
-    <span className={styles.wrap}>
+    <Tooltip content={label}>
       <button
         type={type}
         className={`${styles.button} ${danger ? styles.danger : ''} ${className}`}
@@ -39,7 +40,6 @@ export default function IconButton ({
           <path d={path} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <span className={styles.tooltip} role="tooltip">{label}</span>
-    </span>
+    </Tooltip>
   )
 }

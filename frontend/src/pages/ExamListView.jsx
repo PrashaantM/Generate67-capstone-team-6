@@ -12,6 +12,7 @@ import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
+import Tooltip from '../components/common/Tooltip'
 import Modal from '../components/common/Modal'
 import PopoverCard from '../components/common/PopoverCard'
 import ContextMenu from '../components/common/ContextMenu'
@@ -828,7 +829,9 @@ export default function ExamListView () {
                       >
                         <td className={styles.serialCell}>{index + 1}</td>
                         <td>
-                          <span className={styles.examTitle} title={exam.exam_title}>{exam.exam_title}</span>
+                          <Tooltip content={exam.exam_title}>
+                            <span className={styles.examTitle}>{exam.exam_title}</span>
+                          </Tooltip>
                         </td>
                         <td className={styles.fixedCell}>{formatDate(exam.exam_date)}</td>
                         <td className={styles.fixedCell}>{formatMarks(exam.total_marks)}</td>

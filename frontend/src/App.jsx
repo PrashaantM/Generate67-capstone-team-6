@@ -2,6 +2,8 @@ import React from "react"
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { NotificationProvider } from './context/NotificationContext'
+import NotificationViewport from './components/common/NotificationViewport'
 import { setUnauthorizedHandler } from './api/client'
 import { decodeJwtPayload } from './utils/jwt'
 import LoginPage from './pages/LoginPage'
@@ -17,6 +19,7 @@ import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
+import LabelManagementPage from './pages/LabelManagementPage'
 import OfferingRoster from './pages/OfferingRoster'
 import ExamListView from './pages/ExamListView'
 import NewExamPage from './pages/NewExamPage'
@@ -96,6 +99,7 @@ export function AppRoutes() {
 
           <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
+          <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
           <Route path="/courses/:courseId" element={<CourseDetail />} />
           <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
           <Route
@@ -132,10 +136,13 @@ export function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AuthSetup />
-        <AppRoutes />
-      </AuthProvider>
+      <NotificationProvider>
+        <AuthProvider>
+          <AuthSetup />
+          <AppRoutes />
+        </AuthProvider>
+        <NotificationViewport />
+      </NotificationProvider>
     </BrowserRouter>
   )
 }
