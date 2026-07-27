@@ -150,7 +150,7 @@ function BankCard({
           {bank.can_manage_shares && (
             <IconButton
               icon="share"
-              label="Share this question bank"
+              label="Manage sharing for this question bank"
               tooltipPosition="bottom"
               onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
               disabled={busyBankId === bank.bank_id}
@@ -172,12 +172,17 @@ function BankCard({
             </div>
           </div>
           {bank.share_count > 0 && (
-            <span
+            <button
+              type="button"
               className={styles.shareBadge}
-              title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+              title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'} — click to manage`}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (bank.can_manage_shares) onOpenShareModal(bank)
+              }}
             >
               👥 {bank.share_count}
-            </span>
+            </button>
           )}
         </div>
         <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
@@ -282,6 +287,42 @@ function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
               Copy to My Course
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// UR2.27: banks the caller owns that are currently shared out — manage/revoke from here.
+function ManageSharesBankCard({ bank, course, navigate, onOpenShareModal }) {
+  const shareCount = bank.share_count ?? 0
+  return (
+    <div
+      className={styles.bankCard}
+      onClick={() => navigate(`/banks/${bank.bank_id}?courseId=${course.course_id}`)}
+    >
+      <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+      <div className={styles.cardMeta}>
+        {course.course_code} · {bank.question_count ?? 0} question{(bank.question_count ?? 0) === 1 ? '' : 's'}
+      </div>
+      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
+        <span
+          className={styles.shareBadge}
+          title={`Shared with ${shareCount} instructor${shareCount === 1 ? '' : 's'}`}
+        >
+          👥 {shareCount} with access
+        </span>
+        <div className={styles.cardFooterActions}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={(e) => {
+              e.stopPropagation()
+              onOpenShareModal(bank)
+            }}
+          >
+            Manage access
+          </button>
         </div>
       </div>
     </div>
@@ -785,6 +826,13 @@ export default function QuestionBanksOverview() {
     }))
     .filter(g => g.banks.length > 0)
 
+  // Banks the instructor owns that already have at least one share recipient.
+  const managedSharedBanks = courseGroups.flatMap(({ course, banks }) =>
+    banks
+      .filter((bank) => bank.can_manage_shares && (bank.share_count ?? 0) > 0)
+      .map((bank) => ({ bank, course }))
+  )
+
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
   if (error) return <p style={{ padding: '2rem', color: 'var(--red)' }}>{error}</p>
 
@@ -837,6 +885,15 @@ export default function QuestionBanksOverview() {
           onClick={() => setActiveTab('shared')}
         >
           Shared With Me
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'manage'}
+          className={activeTab === 'manage' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          onClick={() => setActiveTab('manage')}
+        >
+          Manage Shares
         </button>
       </div>
 
@@ -984,6 +1041,31 @@ export default function QuestionBanksOverview() {
               </div>
             </form>
           </Modal>
+        </>
+      ) : activeTab === 'manage' ? (
+        <>
+          <p className={styles.message}>
+            Question banks you have shared with other instructors. Open{' '}
+            <strong>Manage access</strong> to change permissions or remove someone.
+          </p>
+          {managedSharedBanks.length === 0 ? (
+            <EmptyState
+              title="No shared banks yet"
+              description="Share a bank from My Question Banks (share icon). Once someone has access, it appears here so you can revoke or change it."
+            />
+          ) : (
+            <div className={styles.grid}>
+              {managedSharedBanks.map(({ bank, course }) => (
+                <ManageSharesBankCard
+                  key={bank.bank_id}
+                  bank={bank}
+                  course={course}
+                  navigate={navigate}
+                  onOpenShareModal={setShareBank}
+                />
+              ))}
+            </div>
+          )}
         </>
       ) : (
       <>
@@ -1282,6 +1364,8 @@ export default function QuestionBanksOverview() {
           courseId={exportBankModalState.course.course_id}
         />
       )}
+      </>
+      )}
 
       <QuestionBankShareModal
         open={shareBank != null}
@@ -1295,8 +1379,6 @@ export default function QuestionBanksOverview() {
           }
         }}
       />
-      </>
-      )}
     </div>
   )
 }
