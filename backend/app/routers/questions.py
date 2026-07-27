@@ -30,6 +30,7 @@ from app.schemas.questions import (
 )
 from app.services import question_labels
 from app.services.audit_log import write_audit_log
+from app.services.bank_access import can_edit_bank, can_view_bank
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -115,8 +116,14 @@ async def _get_owned_question(
     instructor_id: int,
     *,
     require_mutable: bool = False,
+    require_edit: bool = True,
 ):
-    """Validate instructor -> course -> bank -> question ownership and lifecycle."""
+    """Validate instructor -> course -> bank -> question ownership and lifecycle.
+
+    require_edit gates on can_edit_bank (the default, for mutations);
+    read-only endpoints can pass require_edit=False to gate on can_view_bank
+    instead, so view/copy share holders aren't blocked from reading.
+    """
 
     question = await db.fetchrow(
         """
@@ -139,14 +146,24 @@ async def _get_owned_question(
           ON c.course_id = qb.course_id
         WHERE qb.bank_id = $1
           AND q.question_id = $2
-          AND user_can_access_course(c.course_id, $3)
         """,
         bank_id,
         question_id,
-        instructor_id,
     )
 
     if not question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Question not found",
+        )
+
+    has_access = (
+        await can_edit_bank(db, bank_id, instructor_id, question["course_id"])
+        if require_edit
+        else await can_view_bank(db, bank_id, instructor_id, course_id=question["course_id"])
+    )
+
+    if not has_access:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question not found",
@@ -193,13 +210,11 @@ async def _get_active_owned_bank(db, bank_id: int, instructor_id: int):
         JOIN course c
           ON c.course_id = qb.course_id
         WHERE qb.bank_id = $1
-          AND user_can_access_course(c.course_id, $2)
         """,
         bank_id,
-        instructor_id,
     )
 
-    if not bank:
+    if not bank or not await can_edit_bank(db, bank_id, instructor_id,bank["course_id"]):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question bank not found",
@@ -421,17 +436,11 @@ async def list_questions(
     instructor_id = int(current_user["sub"])
 
     bank = await db.fetchrow(
-        """
-        SELECT bank_id, course_id
-        FROM question_bank
-        WHERE bank_id = $1
-          AND user_can_access_course(course_id, $2)
-        """,
+        "SELECT bank_id, course_id FROM question_bank WHERE bank_id = $1",
         bank_id,
-        instructor_id,
     )
 
-    if not bank:
+    if not bank or not await can_view_bank(db, bank_id, instructor_id, course_id=bank["course_id"]):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question bank not found",
@@ -1044,7 +1053,7 @@ async def get_question_tag_history(
 
     instructor_id = int(current_user["sub"])
 
-    await _get_owned_question(db, bank_id, question_id, instructor_id)
+    await _get_owned_question(db, bank_id, question_id, instructor_id, require_edit=False)
 
     rows = await db.fetch(
         """
