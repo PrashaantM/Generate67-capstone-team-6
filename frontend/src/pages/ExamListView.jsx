@@ -9,6 +9,7 @@ import {
   updateExam,
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { removeExamResults } from '../api/results'
 import styles from './ExamListView.module.css'
 import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
@@ -379,6 +380,44 @@ export default function ExamListView () {
         uploadOrigin: 'exam-list',
       },
     })
+  }
+
+  async function handleRemoveResults(exam) {
+    if (savingRef.current) return
+
+    const confirmed = window.confirm(
+      `Remove all uploaded results for "${exam.exam_title}"?\n\n` +
+      'This will delete student responses, scores, upload history, and the ' +
+      'current analysis. You will be able to import a new results CSV afterward.'
+    )
+
+    if (!confirmed) return
+
+    savingRef.current = true
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const result = await removeExamResults(exam.exam_id)
+
+      await loadExams()
+
+      setSuccess(
+        result?.message ||
+        'Exam results and analysis removed successfully. You can now import new results.'
+      )
+    } catch (requestError) {
+      setError(
+        getErrorMessage(
+          requestError,
+          'Unable to remove the uploaded results. Please try again.'
+        )
+      )
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   async function openCreateMenu () {
@@ -968,34 +1007,41 @@ export default function ExamListView () {
                               </>
                             )}
                             {exam.status === 'analytics_available' && (
-                              <>
-                                <IconButton
-                                  icon="export"
-                                  label="Export Exam"
-                                  disabled={saving}
-                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
-                                />
-                                <IconButton
-                                  icon="duplicate"
-                                  label="Duplicate"
-                                  disabled={saving}
-                                  onClick={() => handleDuplicateClick(exam)}
-                                />
-                                <IconButton
-                                  icon="analytics"
-                                  label="Export Analytics"
-                                  disabled={saving}
-                                  onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
-                                />
-                                <IconButton
-                                  icon="archive"
-                                  label="Archive"
-                                  danger
-                                  disabled={saving}
-                                  onClick={() => handleArchive(exam.exam_id)}
-                                />
-                              </>
-                            )}
+                            <>
+                              <IconButton
+                                icon="export"
+                                label="Export Exam"
+                                disabled={saving}
+                                onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                              />
+                              <IconButton
+                                icon="duplicate"
+                                label="Duplicate"
+                                disabled={saving}
+                                onClick={() => handleDuplicateClick(exam)}
+                              />
+                              <IconButton
+                                icon="analytics"
+                                label="View Analysis"
+                                disabled={saving}
+                                onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                              />
+                              <IconButton
+                                icon="remove"
+                                label="Remove Results"
+                                danger
+                                disabled={saving}
+                                onClick={() => handleRemoveResults(exam)}
+                              />
+                              <IconButton
+                                icon="archive"
+                                label="Archive"
+                                danger
+                                disabled={saving}
+                                onClick={() => handleArchive(exam.exam_id)}
+                              />
+                            </>
+                          )}
                           </div>
                         </td>
                       </tr>
