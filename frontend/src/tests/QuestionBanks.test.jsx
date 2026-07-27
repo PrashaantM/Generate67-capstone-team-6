@@ -342,6 +342,26 @@ describe('QuestionBanks page', () => {
     expect(await screen.findByTitle('Shared with 2 instructors')).toHaveTextContent('2')
   })
 
+  it('opens the share modal when a share manager clicks the share-count badge', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 2 }] })
+    fetchBankShares.mockResolvedValue({ data: [] })
+    renderPage()
+
+    fireEvent.click(await screen.findByTitle('Shared with 2 instructors'))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+  })
+
+  it('renders the share-count badge as inert text for a non-manager viewer', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{ ...BANK, share_count: 2, can_manage_shares: false }],
+    })
+    renderPage()
+
+    const badge = await screen.findByTitle('Shared with 2 instructors')
+    expect(badge.tagName).not.toBe('BUTTON')
+  })
+
   it('hides the share-count badge when the bank has not been shared', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, share_count: 0 }] })
     renderPage()

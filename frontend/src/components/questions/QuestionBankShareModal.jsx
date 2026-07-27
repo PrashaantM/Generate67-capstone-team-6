@@ -102,7 +102,7 @@ function PermissionDropdown({ value, onChange, disabled, ariaLabel }) {
 // question_bank_share rows for one bank. Mirrors the Collaborators panel in
 // CourseDetail.jsx, but owns its own data since it's mounted from both
 // QuestionBanks.jsx and QuestionBankDetailPage.jsx.
-export default function QuestionBankShareModal({ open, bankId, bankName, onClose, isCreator = false }) {
+export default function QuestionBankShareModal({ open, bankId, bankName, onClose, isCreator = false, currentUserId = null }) {
   const [shares, setShares] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -259,7 +259,9 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
             />
           ) : (
             <ul className={styles.list}>
-              {shares.map((share) => (
+              {shares.map((share) => {
+                const isSelf = currentUserId != null && Number(share.user_id) === Number(currentUserId)
+                return (
                 <li key={share.user_id} className={styles.row}>
                   <div>
                     <div className={styles.name}>
@@ -287,7 +289,7 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
                     <PermissionDropdown
                       value={share.permission}
                       onChange={(newPermission) => handlePermissionChange(share.user_id, newPermission)}
-                      disabled={busyUserId === share.user_id}
+                      disabled={busyUserId === share.user_id || (isSelf && !isCreator)}
                       ariaLabel={`Permission for ${share.email}`}
                     />
                     <button
@@ -300,7 +302,8 @@ export default function QuestionBankShareModal({ open, bankId, bankName, onClose
                     </button>
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
         </div>

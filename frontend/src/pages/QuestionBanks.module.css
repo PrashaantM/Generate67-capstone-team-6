@@ -728,6 +728,15 @@
   cursor: default;
 }
 
+.shareBadgeButton {
+  border: none;
+  cursor: pointer;
+}
+
+.shareBadgeButton:hover {
+  background: var(--surface-3);
+}
+
 /* Overview page bank cards: Status badge and action buttons must always
    stay on one line, never wrap under each other, even at the card's
    narrowest fixed width. */

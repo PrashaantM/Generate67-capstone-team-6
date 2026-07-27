@@ -216,6 +216,11 @@ async def update_bank_share(
             status_code=403,
             detail="Only the bank creator can change this instructor's manage-shares access",
         )
+    if user_id == actor_id and not actor_is_creator:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot change your own share permissions",
+        )
     new_can_manage_shares = payload.can_manage_shares if actor_is_creator else None
 
     updated = await db.fetchrow(

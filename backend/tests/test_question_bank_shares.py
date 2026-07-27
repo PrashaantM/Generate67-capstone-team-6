@@ -381,6 +381,27 @@ def test_non_creator_share_manager_can_update_permission_without_touching_flag(a
     assert response.json()["can_manage_shares"] is False
 
 
+def test_delegated_share_manager_cannot_self_promote_permission(app_and_db):
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 3, "permission": "view", "can_manage_shares": True})
+    _as(app, 3)
+    client = TestClient(app)
+
+    response = client.patch("/banks/5/shares/3", json={"permission": "edit"})
+    assert response.status_code == 403
+    assert db.shares[0]["permission"] == "view"
+
+
+def test_creator_can_update_own_share_permission(app_and_db):
+    app, db, _ = app_and_db
+    db.shares.append({"bank_id": 5, "user_id": 1, "permission": "view", "can_manage_shares": False})
+    client = TestClient(app)
+
+    response = client.patch("/banks/5/shares/1", json={"permission": "edit"})
+    assert response.status_code == 200
+    assert db.shares[0]["permission"] == "edit"
+
+
 def test_update_share_permission(app_and_db):
     app, db, _ = app_and_db
     db.shares.append({"bank_id": 5, "user_id": 2, "permission": "view"})

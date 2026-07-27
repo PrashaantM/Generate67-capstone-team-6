@@ -161,6 +161,41 @@ describe('QuestionBankShareModal', () => {
     expect(await screen.findByText('Manager')).toBeInTheDocument()
   })
 
+  it('disables the permission dropdown on the viewer\'s own row when they are not the creator', async () => {
+    fetchBankShares.mockResolvedValue({ data: [{ ...SHARE, user_id: 3, can_manage_shares: true }] })
+
+    render(
+      <QuestionBankShareModal
+        open
+        bankId={5}
+        bankName="Midterm Bank"
+        onClose={vi.fn()}
+        currentUserId={3}
+      />
+    )
+    await screen.findByText('Collab Two')
+
+    expect(screen.getByLabelText('Permission for collab@example.com')).toBeDisabled()
+  })
+
+  it('leaves the permission dropdown enabled on the creator\'s own row', async () => {
+    fetchBankShares.mockResolvedValue({ data: [{ ...SHARE, user_id: 1 }] })
+
+    render(
+      <QuestionBankShareModal
+        open
+        bankId={5}
+        bankName="Midterm Bank"
+        onClose={vi.fn()}
+        isCreator
+        currentUserId={1}
+      />
+    )
+    await screen.findByText('Collab Two')
+
+    expect(screen.getByLabelText('Permission for collab@example.com')).toBeEnabled()
+  })
+
   it('removes a share', async () => {
     fetchBankShares.mockResolvedValueOnce({ data: [SHARE] }).mockResolvedValueOnce({ data: [] })
 
