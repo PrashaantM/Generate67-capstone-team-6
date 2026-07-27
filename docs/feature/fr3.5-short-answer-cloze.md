@@ -38,9 +38,21 @@ Uses **0010 / 22** to avoid clashes with open PRs claiming `0008`/`0009`/`20`/`2
 docker compose up -d
 docker compose exec -T backend pytest \
   tests/test_short_answer_cloze_parsers.py \
-  tests/integration/test_short_answer_cloze_integration.py -q
+  tests/integration/test_short_answer_cloze_integration.py \
+  tests/test_questions.py \
+  tests/test_question_banks.py -q
 
+# FR3.5 only
 ./scripts/smoke-short-answer-cloze.sh
+
+# UR2.2 / UR2.3 / UR2.4 / FR3.5 checklist on one bank
+./scripts/smoke-question-bank-requirements.sh
+
+# Three banks: MC+SA, cloze+MC, SA-only — edit/tag/archive/isolation
+./scripts/smoke-question-bank-multi-bank.sh
+
+# Run all three scripts twice (catch flaky isolation)
+./scripts/smoke-question-bank-double-pass.sh
 ```
 
 ### Manual UI
@@ -48,8 +60,9 @@ docker compose exec -T backend pytest \
 2. Open a question bank → **New Question**
 3. Choose **Short answer** or **Cloze** → add accepted answers → save
 4. Confirm card shows type badge + accepted answers (not A/B/C options)
-5. Open exam builder available questions → short-answer/cloze **must not appear**
-6. Import a Blackboard line starting with `FIB` or Respondus `Type: F` → preview/import succeeds
+5. **Edit** the question → change accepted answers → save; confirm list updates
+6. Open exam builder available questions → short-answer/cloze **must not appear**
+7. Import a Blackboard line starting with `FIB` or Respondus `Type: F` → preview/import succeeds
 
 ## Merge notes
 
