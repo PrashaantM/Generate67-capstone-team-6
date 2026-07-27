@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import client from '../api/client'
+import { formatAuditActivityTime } from '../utils/datetime'
 import styles from './AdminDashboard.module.css'
 import React from 'react'
 
@@ -38,22 +39,12 @@ function Accordion({ title, children }) {
   )
 }
 
-function formatActivityTime(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
   const [error, setError] = useState(null)
+  const [activityError, setActivityError] = useState(null)
+  const [activityLoading, setActivityLoading] = useState(true)
 
   useEffect(() => {
     client
@@ -61,10 +52,18 @@ export default function AdminDashboard() {
       .then((res) => setStats(res.data))
       .catch(() => setError('Failed to load stats'))
 
+    setActivityLoading(true)
     client
       .get('/admin/audit-logs', { params: { limit: 5 } })
-      .then((res) => setRecentLogs(res.data?.logs ?? []))
-      .catch(() => setRecentLogs([]))
+      .then((res) => {
+        setRecentLogs(res.data?.logs ?? [])
+        setActivityError(null)
+      })
+      .catch(() => {
+        setRecentLogs([])
+        setActivityError('Failed to load recent activity.')
+      })
+      .finally(() => setActivityLoading(false))
   }, [])
 
   const instructorCount = stats?.instructor_count ?? '—'
@@ -110,7 +109,10 @@ export default function AdminDashboard() {
       </div>
 
       <Accordion title="Recent Activity">
-        {recentLogs.length === 0 ? (
+        {activityError && <p className={styles.error}>{activityError}</p>}
+        {activityLoading ? (
+          <p className={styles.placeholder}>Loading recent activity…</p>
+        ) : recentLogs.length === 0 && !activityError ? (
           <p className={styles.placeholder}>No recent activity to display.</p>
         ) : (
           <ul className={styles.activityList}>
@@ -119,7 +121,7 @@ export default function AdminDashboard() {
                 <span className={styles.activityAction}>{log.action}</span>
                 <span className={styles.activityMeta}>
                   {log.actor_email || 'unknown'}
-                  {log.created_at ? ` · ${formatActivityTime(log.created_at)}` : ''}
+                  {log.created_at ? ` · ${formatAuditActivityTime(log.created_at)}` : ''}
                 </span>
               </li>
             ))}
