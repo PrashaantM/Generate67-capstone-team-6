@@ -442,19 +442,29 @@ async def test_write_audit_log_does_not_raise_on_db_failure():
 @pytest.mark.asyncio
 async def test_failed_otp_password_reset_writes_audit(monkeypatch):
     """Invalid OTP on password reset writes an audit entry with success=False."""
+    from fastapi import HTTPException
+
     db = AsyncMock()
+    _async_transaction(db)
     audit_log = AsyncMock()
     monkeypatch.setattr(auth, "write_audit_log", audit_log)
+    monkeypatch.setattr(
+        auth,
+        "verify_and_lock_otp",
+        AsyncMock(
+            return_value=(
+                {
+                    "user_id": 5,
+                    "token_id": 2,
+                    "role": "instructor",
+                    "is_active": True,
+                },
+                False,
+            )
+        ),
+    )
 
-    db.fetchrow.return_value = {
-        "user_id": 5,
-        "email": "user@example.com",
-        "otp_hash": "wrong_hash",
-        "otp_expires_at": "2099-01-01T00:00:00Z",
-    }
-    monkeypatch.setattr(auth, "verify_password", lambda _a, _b: False)
-
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException) as exc_info:
         await auth.confirm_password_reset(
             PasswordResetConfirmRequest(
                 email="user@example.com",
@@ -464,28 +474,44 @@ async def test_failed_otp_password_reset_writes_audit(monkeypatch):
             db,
         )
 
-    failed_calls = [c for c in audit_log.await_args_list if c.kwargs.get("success") is False]
-    assert failed_calls
-    assert failed_calls[0].kwargs["action"] == "auth.password_reset.confirm"
-    assert failed_calls[0].kwargs["details"] == "invalid_or_expired_otp"
+    assert exc_info.value.status_code == 400
+    audit_log.assert_awaited_once()
+    kwargs = audit_log.await_args.kwargs
+    assert kwargs["action"] == "auth.password_reset.confirm"
+    assert kwargs["success"] is False
+    assert kwargs["details"] == "invalid_or_expired_otp"
+    assert kwargs["actor_email"] == "user@example.com"
+    assert "000000" not in str(kwargs)
+    assert "NewPass123!" not in str(kwargs)
 
 
 @pytest.mark.asyncio
 async def test_failed_otp_activation_writes_audit(monkeypatch):
     """Invalid OTP on account activation writes an audit entry with success=False."""
+    from fastapi import HTTPException
+
     db = AsyncMock()
+    _async_transaction(db)
     audit_log = AsyncMock()
     monkeypatch.setattr(auth, "write_audit_log", audit_log)
+    monkeypatch.setattr(
+        auth,
+        "verify_and_lock_otp",
+        AsyncMock(
+            return_value=(
+                {
+                    "user_id": 9,
+                    "token_id": 4,
+                    "role": "instructor",
+                    "is_active": True,
+                    "activated_at": None,
+                },
+                False,
+            )
+        ),
+    )
 
-    db.fetchrow.return_value = {
-        "user_id": 9,
-        "email": "new@example.com",
-        "otp_hash": "wrong_hash",
-        "otp_expires_at": "2099-01-01T00:00:00Z",
-    }
-    monkeypatch.setattr(auth, "verify_password", lambda _a, _b: False)
-
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException) as exc_info:
         await auth.confirm_account_activation(
             AccountActivationConfirmRequest(
                 email="new@example.com",
@@ -495,7 +521,12 @@ async def test_failed_otp_activation_writes_audit(monkeypatch):
             db,
         )
 
-    failed_calls = [c for c in audit_log.await_args_list if c.kwargs.get("success") is False]
-    assert failed_calls
-    assert failed_calls[0].kwargs["action"] == "auth.account_activation.confirm"
-    assert failed_calls[0].kwargs["details"] == "invalid_or_expired_otp"
+    assert exc_info.value.status_code == 400
+    audit_log.assert_awaited_once()
+    kwargs = audit_log.await_args.kwargs
+    assert kwargs["action"] == "auth.account_activation.confirm"
+    assert kwargs["success"] is False
+    assert kwargs["details"] == "invalid_or_expired_otp"
+    assert kwargs["actor_email"] == "new@example.com"
+    assert "000000" not in str(kwargs)
+    assert "ActivateMe123!" not in str(kwargs)
