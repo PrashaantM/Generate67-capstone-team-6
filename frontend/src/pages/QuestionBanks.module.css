@@ -233,21 +233,21 @@
 
 .pageTabs {
   display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--border);
 }
 
 .pageTab {
   border: none;
-  border-bottom: 2px solid transparent;
   background: none;
   color: var(--text-2);
   font-size: 0.9rem;
   font-weight: 600;
-  padding: 0.6rem 0.25rem;
+  padding: 0.65rem 0.25rem 0.85rem;
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color 140ms ease, box-shadow 140ms ease;
 }
 
 .pageTab:hover {
@@ -256,7 +256,7 @@
 
 .pageTabActive {
   color: var(--primary-h);
-  border-bottom-color: var(--primary);
+  box-shadow: inset 0 -2px 0 var(--primary);
 }
 
 .permissionBadge {
@@ -372,6 +372,11 @@
 .courseSection {
   margin-bottom: 2rem;
   scroll-margin-top: 1rem;
+}
+
+.courseSection + .courseSection {
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
 }
 
 .courseSectionHeader {
