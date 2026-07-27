@@ -229,12 +229,14 @@ async def request_password_reset(
         db,
         action="auth.password_reset.request",
         success=True,
-        actor_user_id=user["user_id"] if user else None,
-        actor_email=payload.email,
+        # Unauthenticated endpoint: never attribute the request to the matched
+        # account holder. The submitted email is only a claimed identifier.
+        actor_user_id=None,
+        actor_email=str(payload.email),
         target_type="user" if user else None,
         target_id=user["user_id"] if user else None,
-        target_label=payload.email,
-        details="requested",
+        target_label=user["email"] if user else None,
+        details="unauthenticated_request",
     )
 
     return {
