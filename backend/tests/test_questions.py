@@ -1171,7 +1171,7 @@ class FakeSharePermissionDB:
         return "OK"
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_holder_can_create_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1185,7 +1185,7 @@ def test_edit_or_manage_share_holder_can_create_question(permission):
     assert response.status_code == 201
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_holder_can_update_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1199,7 +1199,7 @@ def test_edit_or_manage_share_holder_can_update_question(permission):
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_holder_can_archive_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1212,7 +1212,7 @@ def test_edit_or_manage_share_holder_can_archive_question(permission):
     assert response.status_code == 204
 
 
-@pytest.mark.parametrize("permission", ["edit", "manage"])
+@pytest.mark.parametrize("permission", ["edit"])
 def test_edit_or_manage_share_holder_can_tag_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1227,7 +1227,7 @@ def test_edit_or_manage_share_holder_can_tag_question(permission):
     assert "review" in response.json()
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_holder_cannot_create_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1241,7 +1241,7 @@ def test_view_or_copy_share_holder_cannot_create_question(permission):
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_holder_cannot_update_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1255,7 +1255,7 @@ def test_view_or_copy_share_holder_cannot_update_question(permission):
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_holder_cannot_archive_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)
@@ -1268,7 +1268,7 @@ def test_view_or_copy_share_holder_cannot_archive_question(permission):
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("permission", ["view", "copy"])
+@pytest.mark.parametrize("permission", ["view"])
 def test_view_or_copy_share_holder_cannot_tag_question(permission):
     mock_db = FakeSharePermissionDB(share_permission=permission)
     client = build_test_client(mock_db)

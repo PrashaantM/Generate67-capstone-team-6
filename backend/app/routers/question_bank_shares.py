@@ -4,10 +4,10 @@ Question bank sharing — UR2.27 / FR3.6-3.8.
 Endpoints
 ---------
 GET    /banks/shared-with-me      (discovery: banks shared with the caller)
-GET    /banks/{bank_id}/shares    (owner or manage-permission)
-POST   /banks/{bank_id}/shares    (owner or manage-permission)
-PATCH  /banks/{bank_id}/shares/{user_id}  (owner or manage-permission)
-DELETE /banks/{bank_id}/shares/{user_id}  (owner or manage-permission)
+GET    /banks/{bank_id}/shares    (bank creator only)
+POST   /banks/{bank_id}/shares    (bank creator only)
+PATCH  /banks/{bank_id}/shares/{user_id}  (bank creator only)
+DELETE /banks/{bank_id}/shares/{user_id}  (bank creator only)
 
 Kept in a separate router (mirroring question_bank_export.py) rather than
 folded into question_banks.py, which is already close to the project's
@@ -29,7 +29,7 @@ from app.schemas.question_banks import (
     SharedQuestionBankResponse,
 )
 from app.services.audit_log import write_audit_log
-from app.services.bank_access import require_bank_permission
+from app.services.bank_access import require_bank_creator, share_access_from_permission
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
@@ -63,7 +63,13 @@ async def list_shared_with_me(
         """,
         user_id,
     )
-    return [dict(row) for row in rows]
+
+    results = []
+    for row in rows:
+        bank = dict(row)
+        bank.update(share_access_from_permission(bank.get("permission")))
+        results.append(bank)
+    return results
 
 
 @router.get("/{bank_id}/shares", response_model=list[QuestionBankShareResponse])
@@ -72,9 +78,9 @@ async def list_bank_shares(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """Lists every instructor a bank has been shared with. Owner or manage-permission only."""
+    """Lists every instructor a bank has been shared with. Bank creator only."""
     user_id = int(current_user["sub"])
-    await require_bank_permission(db, bank_id, user_id, "manage")
+    await require_bank_creator(db, bank_id, user_id)
 
     rows = await db.fetch(
         """
@@ -102,7 +108,7 @@ async def add_bank_share(
 ):
     """Shares a bank with an active instructor at the given permission level."""
     user_id = int(current_user["sub"])
-    bank = await require_bank_permission(db, bank_id, user_id, "manage")
+    bank = await require_bank_creator(db, bank_id, user_id)
 
     invitee = await db.fetchrow(
         """
@@ -114,7 +120,14 @@ async def add_bank_share(
     )
 
     if invitee is None or invitee["role"] != "instructor" or not invitee["is_active"]:
-        raise HTTPException(status_code=404, detail="No active instructor was found with this email")
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "No active instructor was found with this email. "
+                "Check the spelling and use their registered login email "
+                "(local dev seed: instructor2@example.com)."
+            ),
+        )
 
     if invitee["user_id"] == user_id:
         raise HTTPException(status_code=400, detail="You already own this question bank")
@@ -173,9 +186,9 @@ async def update_bank_share(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """Changes an existing share's permission level. Owner or manage-permission only."""
+    """Changes an existing share's permission level. Bank creator only."""
     actor_id = int(current_user["sub"])
-    await require_bank_permission(db, bank_id, actor_id, "manage")
+    await require_bank_creator(db, bank_id, actor_id)
 
     updated = await db.fetchrow(
         """
@@ -216,9 +229,9 @@ async def remove_bank_share(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """Revokes a share. Owner or manage-permission only."""
+    """Revokes a share. Bank creator only."""
     actor_id = int(current_user["sub"])
-    await require_bank_permission(db, bank_id, actor_id, "manage")
+    await require_bank_creator(db, bank_id, actor_id)
 
     deleted = await db.fetchrow(
         """

@@ -1,57 +1,57 @@
 """
 UR2.27: Shared helpers for question-bank sharing access control.
 
-A question bank is accessible to its creator (question_bank.created_by_user_id,
-implicitly at "manage" level) and to any instructor granted a row in
-question_bank_share (see
-infrastructure/database/init/19_question_bank_share.sql) at one of four
-cumulative permission levels: view < copy < edit < manage.
+A question bank is accessible to its creator (question_bank.created_by_user_id)
+and to any instructor granted a row in question_bank_share at one of two
+permission levels:
 
-- view:   can see the bank and its questions.
-- copy:   view + can duplicate the bank into one of their own courses.
-- edit:   copy + can directly edit the original bank's questions.
-- manage: edit + can manage the bank's share list (invite/revoke/change level).
+- view: can see the bank and its questions.
+- edit: can view and directly edit the bank's questions (and copy it).
 
-Archiving/deleting the bank itself stays owner-only, mirroring the
-course-level pattern where owner-only actions stay owner-gated
-(see app/services/course_access.py).
+Only the bank creator may manage the share list. Archiving/deleting the bank
+itself stays creator-only.
 """
 
 from fastapi import HTTPException, status
 
 from app.services.course_access import is_course_owner, user_can_access_course
 
-PERMISSION_RANK = {"view": 1, "copy": 2, "edit": 3, "manage": 4}
+PERMISSION_RANK = {"view": 1, "edit": 2}
 
 
-async def get_bank_permission(db, bank_id: int, user_id: int) -> str | None:
-    """Returns the caller's effective permission on bank_id, or None.
+def normalize_bank_permission(permission: str | None) -> str | None:
+    """Map legacy share levels (copy/manage) onto the current view/edit model."""
+    if permission is None:
+        return None
+    if permission in ("copy", "manage", "edit"):
+        return "edit"
+    return permission
 
-    The bank creator always resolves to "manage" without needing a
-    question_bank_share row.
-    """
+
+async def is_bank_creator(db, bank_id: int, user_id: int) -> bool:
     owner_id = await db.fetchval(
         "SELECT created_by_user_id FROM question_bank WHERE bank_id = $1",
         bank_id,
     )
-    if owner_id is None:
+    return owner_id is not None and int(owner_id) == int(user_id)
+
+
+async def get_bank_permission(db, bank_id: int, user_id: int) -> str | None:
+    """Returns the caller's share-row permission, or None if not shared."""
+    if await is_bank_creator(db, bank_id, user_id):
         return None
-    if int(owner_id) == int(user_id):
-        return "manage"
-    return await db.fetchval(
+    permission = await db.fetchval(
         "SELECT permission FROM question_bank_share WHERE bank_id = $1 AND user_id = $2",
         bank_id,
         user_id,
     )
+    return normalize_bank_permission(permission)
 
 
 async def can_view_bank(db, bank_id: int, user_id: int, course_id: int | None = None) -> bool:
-    """True if user_id can view bank_id, either via course access or a share.
+    if await is_bank_creator(db, bank_id, user_id):
+        return True
 
-    Covers both existing readers (course owner/co-instructor, unrelated to
-    sharing) and instructors who only have a question_bank_share row on this
-    specific bank.
-    """
     if course_id is None:
         course_id = await db.fetchval(
             "SELECT course_id FROM question_bank WHERE bank_id = $1",
@@ -63,80 +63,105 @@ async def can_view_bank(db, bank_id: int, user_id: int, course_id: int | None = 
     if await user_can_access_course(db, course_id, user_id):
         return True
 
-    return await get_bank_permission(db, bank_id, user_id) is not None
+    permission = await get_bank_permission(db, bank_id, user_id)
+    return permission in ("view", "edit")
 
 
 async def can_edit_bank(db, bank_id: int, user_id: int, course_id: int) -> bool:
-    """True if user_id can edit bank_id's questions directly.
-
-    Course access (owner/co-instructor) covers the existing case; a
-    question_bank_share row at edit/manage permission covers a recipient
-    who isn't otherwise a member of the bank's course (UR2.27).
-    """
-    if await user_can_access_course(db, course_id, user_id):
+    if await is_bank_creator(db, bank_id, user_id):
         return True
     permission = await get_bank_permission(db, bank_id, user_id)
-    return permission in ("edit", "manage")
+    if permission is not None:
+        return permission == "edit"
+    return await user_can_access_course(db, course_id, user_id)
 
 
 async def can_copy_bank(db, bank_id: int, user_id: int, course_id: int) -> bool:
-    """True if user_id can duplicate bank_id into another course (FR3.8).
-
-    Mirrors duplicate_question_bank's source-bank check: course ownership
-    (not just course access) covers the existing case; a copy/edit/manage
-    share covers a recipient who doesn't own the bank's course.
-    """
-    if await is_course_owner(db, course_id, user_id):
+    if await is_bank_creator(db, bank_id, user_id):
         return True
     permission = await get_bank_permission(db, bank_id, user_id)
-    return permission in ("copy", "edit", "manage")
+    if permission is not None:
+        return permission == "edit"
+    if await is_course_owner(db, course_id, user_id):
+        return True
+    return False
 
 
-async def can_manage_bank_shares(db, bank_id: int, user_id: int) -> bool:
-    """True if user_id may administer bank_id's share list (add/remove/change).
+async def can_delete_bank(db, bank_id: int, user_id: int, course_id: int) -> bool:
+    """Archive/delete the bank shell — blocked for any share recipient (UR2.27)."""
+    if await get_bank_permission(db, bank_id, user_id) is not None:
+        return False
+    if await is_bank_creator(db, bank_id, user_id):
+        return True
+    return await user_can_access_course(db, course_id, user_id)
 
-    Narrower than course access: only the bank owner or an explicit
-    "manage"-level share holder may do this, per require_bank_permission.
-    """
-    permission = await get_bank_permission(db, bank_id, user_id)
-    return permission == "manage"
+
+def share_access_from_permission(permission: str | None) -> dict[str, bool]:
+    """Access flags for a bank reached only through a share row (UR2.27)."""
+    perm = normalize_bank_permission(permission)
+    return {
+        "can_view": perm in ("view", "edit"),
+        "can_edit": perm == "edit",
+        "can_copy": perm == "edit",
+        "can_manage_shares": False,
+        "can_delete_bank": False,
+    }
 
 
 async def get_bank_access_summary(
     db, bank_id: int, user_id: int, course_id: int
 ) -> dict[str, bool]:
-    """Returns the caller's {can_view, can_edit, can_copy, can_manage_shares}
-    rights on bank_id.
+    is_creator = await is_bank_creator(db, bank_id, user_id)
+    if is_creator:
+        return {
+            "can_view": True,
+            "can_edit": True,
+            "can_copy": True,
+            "can_manage_shares": True,
+            "can_delete_bank": True,
+        }
 
-    Fetches course access, course ownership, and the bank's own permission
-    level once each and derives all four flags from them, instead of
-    calling can_view_bank/can_edit_bank/can_copy_bank/can_manage_bank_shares
-    separately -- each of which re-queries the same underlying rows.
-    """
+    permission = await get_bank_permission(db, bank_id, user_id)
+    if permission is not None:
+        caps = share_access_from_permission(permission)
+        caps["can_view"] = True
+        return caps
+
     has_course_access = await user_can_access_course(db, course_id, user_id)
     is_owner = has_course_access and await is_course_owner(db, course_id, user_id)
-    permission = await get_bank_permission(db, bank_id, user_id)
 
     return {
-        "can_view": has_course_access or permission is not None,
-        "can_edit": has_course_access or permission in ("edit", "manage"),
-        "can_copy": is_owner or permission in ("copy", "edit", "manage"),
-        "can_manage_shares": permission == "manage",
+        "can_view": has_course_access,
+        "can_edit": has_course_access,
+        "can_copy": is_owner,
+        "can_manage_shares": False,
+        "can_delete_bank": has_course_access,
     }
 
 
-async def require_bank_permission(db, bank_id: int, user_id: int, min_permission: str) -> dict:
-    """Raises 404 unless user_id has at least min_permission on bank_id.
-
-    Returns the question_bank row on success so callers avoid a second
-    round trip.
-    """
+async def require_bank_creator(db, bank_id: int, user_id: int) -> dict:
     bank = await db.fetchrow(
         "SELECT * FROM question_bank WHERE bank_id = $1",
         bank_id,
     )
     if not bank:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+    if not await is_bank_creator(db, bank_id, user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+    return dict(bank)
+
+
+async def require_bank_permission(db, bank_id: int, user_id: int, min_permission: str) -> dict:
+    """Raises 404 unless user_id has at least min_permission on bank_id."""
+    bank = await db.fetchrow(
+        "SELECT * FROM question_bank WHERE bank_id = $1",
+        bank_id,
+    )
+    if not bank:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question bank not found")
+
+    if await is_bank_creator(db, bank_id, user_id):
+        return dict(bank)
 
     permission = await get_bank_permission(db, bank_id, user_id)
     if permission is None or PERMISSION_RANK[permission] < PERMISSION_RANK[min_permission]:

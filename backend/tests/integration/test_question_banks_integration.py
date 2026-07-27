@@ -148,6 +148,23 @@ def test_list_question_banks_share_count_reflects_active_shares(
     assert bank["share_count"] == 1
 
 
+def test_list_question_banks_includes_access_flags_for_course_owner(
+    api_client, bank_with_mixed_questions
+):
+    user_id, course_id, bank_id = bank_with_mixed_questions
+
+    response = api_client.get(
+        f"/api/v1/banks/{course_id}",
+        headers=auth_headers(user_id),
+    )
+
+    assert response.status_code == 200
+    bank = next(b for b in response.json() if b["bank_id"] == bank_id)
+    assert bank["can_edit"] is True
+    assert bank["can_copy"] is True
+    assert bank["can_manage_shares"] is True
+
+
 def test_list_question_banks_offering_id_annotates_is_assigned(
     db_connection, api_client, instructor_user, offering_id
 ):

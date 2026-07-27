@@ -599,11 +599,11 @@ def _share_bank(db_connection, bank_id, user_id, permission):
     db_connection.commit()
 
 
-@pytest.mark.parametrize("permission", ["copy", "edit", "manage"])
-def test_duplicate_allowed_via_bank_share_at_copy_or_above(
+@pytest.mark.parametrize("permission", ["edit"])
+def test_duplicate_allowed_via_bank_share_at_edit(
     api_client, db_connection, duplication_fixture, other_owned_bank, permission
 ):
-    """copy/edit/manage share permission lets the recipient duplicate the bank (FR3.8)."""
+    """Edit share permission lets the recipient duplicate the bank (FR3.8)."""
     ids = duplication_fixture
     _share_bank(db_connection, other_owned_bank, ids["instructor_user"], permission)
 
@@ -619,7 +619,7 @@ def test_duplicate_allowed_via_bank_share_at_copy_or_above(
 def test_duplicate_rejects_view_only_share(
     api_client, db_connection, duplication_fixture, other_owned_bank
 ):
-    """A view-only share cannot be used to reuse/copy the bank (FR3.8's copy/edit gate)."""
+    """A view-only share cannot be used to reuse/copy the bank."""
     ids = duplication_fixture
     _share_bank(db_connection, other_owned_bank, ids["instructor_user"], "view")
 
@@ -668,9 +668,7 @@ def test_detail_reports_full_rights_for_the_owner(api_client, duplication_fixtur
     "permission,expected_edit,expected_copy,expected_manage",
     [
         ("view", False, False, False),
-        ("copy", False, True, False),
         ("edit", True, True, False),
-        ("manage", True, True, True),
     ],
 )
 def test_detail_reports_rights_matching_the_share_permission(

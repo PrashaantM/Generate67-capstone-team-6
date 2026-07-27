@@ -52,6 +52,10 @@ const BANK = {
   course_id: 1,
   status: 'active',
   created_by_user_id: 1,
+  can_edit: true,
+  can_copy: true,
+  can_manage_shares: true,
+  can_delete_bank: true,
 }
 
 function renderPage(initialEntry = '/courses/1/banks') {
@@ -301,12 +305,34 @@ describe('QuestionBanks page', () => {
     expect(fetchBankShares).toHaveBeenCalledWith(1)
   })
 
-  it('does not show the share icon when the current user does not own the bank', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, created_by_user_id: 2 }] })
+  it('does not show the share icon when the user cannot manage shares', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{ ...BANK, can_manage_shares: false }],
+    })
     renderPage()
     await screen.findByText('Midterm Bank')
 
     expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
+  })
+
+  it('shows Copy but not Share for an edit share recipient who is not the bank creator', async () => {
+    fetchQuestionBanks.mockResolvedValue({
+      data: [{
+        ...BANK,
+        created_by_user_id: 2,
+        can_manage_shares: false,
+        can_copy: true,
+        can_edit: true,
+        can_delete_bank: false,
+      }],
+    })
+    renderPage()
+    await screen.findByText('Midterm Bank')
+
+    expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
   })
 
   it('shows a share-count badge only when the bank has been shared', async () => {
@@ -604,11 +630,20 @@ describe('QuestionBanks offering assignment', () => {
 })
 
 describe('QuestionBanks copy to another course', () => {
-  it('shows the Copy action only for banks the current user owns', async () => {
+  it('shows the Copy action only for banks the user can copy', async () => {
     fetchQuestionBanks.mockResolvedValue({
       data: [
         BANK,
-        { bank_id: 2, bank_name: 'Someone Else\'s Bank', course_id: 1, status: 'active', created_by_user_id: 2 },
+        {
+          bank_id: 2,
+          bank_name: 'Someone Else\'s Bank',
+          course_id: 1,
+          status: 'active',
+          created_by_user_id: 2,
+          can_edit: true,
+          can_copy: false,
+          can_manage_shares: false,
+        },
       ],
     })
 

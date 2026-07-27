@@ -575,7 +575,7 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
   })
 
-  it('shows Copy and Share for a share recipient at "manage" permission, without owning the bank', async () => {
+  it('shows Copy and edit controls for an edit share recipient, but not Share', async () => {
     fetchQuestionBank.mockResolvedValue({
       data: {
         bank_id: 7,
@@ -584,7 +584,7 @@ describe('QuestionBankDetailPage', () => {
         created_by_user_id: 2,
         can_edit: true,
         can_copy: true,
-        can_manage_shares: true,
+        can_manage_shares: false,
       },
     })
 
@@ -592,7 +592,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeInTheDocument()
   })
 
@@ -618,29 +618,9 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.getByText(/view-only access/i)).toBeInTheDocument()
     // Viewing is still allowed -- the bank's questions render read-only.
     expect(screen.getByText('Existing question')).toBeInTheDocument()
-  })
-
-  it('shows Copy but not Edit/Share for a copy-only share recipient', async () => {
-    fetchQuestionBank.mockResolvedValue({
-      data: {
-        bank_id: 7,
-        course_id: 3,
-        bank_name: 'Midterm Bank',
-        created_by_user_id: 2,
-        can_edit: false,
-        can_copy: true,
-        can_manage_shares: false,
-      },
-    })
-
-    renderPage()
-    await screen.findByText('Existing question')
-
-    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'New Question' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
   })
 
   it('submits a copy and navigates to the newly created bank', async () => {

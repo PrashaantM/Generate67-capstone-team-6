@@ -309,8 +309,26 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
+}
+
+@media (max-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .card {
@@ -407,41 +425,39 @@
 }
 
 /*
- * Mobile-first: cards wrap/stack to fit the available width, no horizontal
- * scrolling. From the md breakpoint up, the row locks to a single line and
- * scrolls horizontally instead of wrapping (mirrors Tailwind's
- * flex-wrap/md:flex-nowrap/md:overflow-x-auto pattern with plain CSS, since
- * this project uses CSS Modules rather than Tailwind).
+ * Four cards per row, wrapping downward instead of horizontal scrolling.
  */
 .bankGrid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
 }
 
 .bankGrid > .bankCard {
-  flex: 1 1 280px;
   min-width: 0;
-  max-width: 100%;
 }
 
-@media (min-width: 768px) {
+@media (max-width: 1200px) {
   .bankGrid {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
 
-  .bankGrid > .bankCard {
-    flex: 0 0 320px;
+@media (max-width: 900px) {
+  .bankGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .bankGrid {
+    grid-template-columns: 1fr;
   }
 }
 
 /*
- * Unassigned / Assigned-<offering> sub-sections stack vertically on narrow
- * viewports, and sit side by side as columns from the md breakpoint up.
- * Each column keeps its own horizontally-scrolling card row (see .bankGrid
- * below), so a column with more cards than fits just scrolls independently.
+ * Unassigned / Assigned-<offering> sub-sections stack vertically so bank
+ * cards wrap in a 4-column grid and scroll down the page.
  */
 .offeringColumns {
   display: flex;
@@ -451,13 +467,7 @@
 
 @media (min-width: 768px) {
   .offeringColumns {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-
-  .offeringColumns > .offeringGroup {
-    flex: 1 1 0;
-    min-width: 0;
+    flex-direction: column;
   }
 }
 

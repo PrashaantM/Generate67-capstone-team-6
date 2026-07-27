@@ -507,13 +507,15 @@ export default function QuestionBanks() {
               <>
                 <div className={styles.cardTitleRow}>
                   <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
-                  <IconButton
-                    icon="edit"
-                    label="Edit this question bank"
-                    onClick={e => handleEdit(e, bank)}
-                    disabled={busyBankId === bank.bank_id}
-                  />
-                  {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
+                  {bank.can_edit && (
+                    <IconButton
+                      icon="edit"
+                      label="Edit this question bank"
+                      onClick={e => handleEdit(e, bank)}
+                      disabled={busyBankId === bank.bank_id}
+                    />
+                  )}
+                  {bank.can_manage_shares && (
                     <IconButton
                       icon="share"
                       label="Share this question bank"
@@ -583,7 +585,7 @@ export default function QuestionBanks() {
                 <div className={styles.cardFooter}>
                   <StatusBadge status={bank.status || 'active'} />
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    {user?.user_id != null && Number(bank.created_by_user_id) === Number(user.user_id) && (
+                    {bank.can_copy && (
                       <button
                         className={styles.secondary}
                         disabled={busyBankId === bank.bank_id}
@@ -592,10 +594,14 @@ export default function QuestionBanks() {
                         Copy to Another Course
                       </button>
                     )}
-                    <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
-                      {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
-                    </button>
-                    <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                    {bank.can_delete_bank && (
+                      <>
+                        <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
+                          {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
+                        </button>
+                        <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
+                      </>
+                    )}
                   </div>
                 </div>
               </>
