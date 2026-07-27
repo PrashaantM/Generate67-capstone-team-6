@@ -2,25 +2,30 @@ import React from 'react'
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import QuestionBanksOverview from '../pages/QuestionBanksOverview'
 import { fetchCourses, fetchCourseOfferings } from '../api/courses'
 import {
   fetchQuestionBanks,
+  updateQuestionBank,
   updateBankStatus,
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
   createQuestionBank,
   importQuestionBank,
+  fetchSharedWithMe,
+  duplicateQuestionBank,
+  fetchBankShares,
 } from '../api/question_bank'
 import {
   fetchQuestions,
   downloadQuestionBankExport,
   downloadQuestionBankExportBulk,
 } from '../api/client'
+import { useAuth } from '../context/AuthContext'
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
@@ -29,12 +34,23 @@ vi.mock('../api/courses', () => ({
 
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(),
+  updateQuestionBank: vi.fn(),
   updateBankStatus: vi.fn(),
   fetchOfferingBanks: vi.fn(),
   assignBankToOffering: vi.fn(),
   removeBankFromOffering: vi.fn(),
   createQuestionBank: vi.fn(),
   importQuestionBank: vi.fn(),
+  fetchSharedWithMe: vi.fn(),
+  duplicateQuestionBank: vi.fn(),
+  fetchBankShares: vi.fn(),
+  addBankShare: vi.fn(),
+  updateBankShare: vi.fn(),
+  removeBankShare: vi.fn(),
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(),
 }))
 
 vi.mock('../api/client', async () => {
@@ -53,12 +69,12 @@ const COURSES = [
 ]
 
 const BANKS_1 = [
-  { bank_id: 10, bank_name: 'Midterm Bank', question_count: 5, status: 'active' },
-  { bank_id: 11, bank_name: 'Final Bank', question_count: 8, status: 'active' },
+  { bank_id: 10, bank_name: 'Midterm Bank', course_id: 1, question_count: 5, status: 'active' },
+  { bank_id: 11, bank_name: 'Final Bank', course_id: 1, question_count: 8, status: 'active' },
 ]
 
 const BANKS_2 = [
-  { bank_id: 20, bank_name: 'Quiz Bank', question_count: 3, status: 'active' },
+  { bank_id: 20, bank_name: 'Quiz Bank', course_id: 2, question_count: 3, status: 'active' },
 ]
 
 function BankDetailStub() {
@@ -71,12 +87,18 @@ function BankDetailStub() {
   )
 }
 
+function CoursesStub() {
+  const location = useLocation()
+  return <h1>Courses{location.state?.openCreate ? ' (create open)' : ''}</h1>
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/question-banks']}>
       <Routes>
         <Route path="/question-banks" element={<QuestionBanksOverview />} />
         <Route path="/banks/:bankId" element={<BankDetailStub />} />
+        <Route path="/courses" element={<CoursesStub />} />
       </Routes>
     </MemoryRouter>
   )
@@ -92,6 +114,7 @@ beforeEach(() => {
   fetchQuestionBanks.mockImplementation((courseId) =>
     Promise.resolve({ data: courseId === 1 ? BANKS_1 : BANKS_2 })
   )
+  updateQuestionBank.mockResolvedValue({ data: {} })
   updateBankStatus.mockResolvedValue({ data: {} })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchOfferingBanks.mockResolvedValue([])
@@ -106,6 +129,10 @@ beforeEach(() => {
   })
   downloadQuestionBankExport.mockResolvedValue()
   downloadQuestionBankExportBulk.mockResolvedValue()
+  fetchSharedWithMe.mockResolvedValue({ data: [] })
+  duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 999 } })
+  fetchBankShares.mockResolvedValue({ data: [] })
+  useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
 
 describe('QuestionBanksOverview', () => {
@@ -172,6 +199,59 @@ describe('QuestionBanksOverview', () => {
 
     expect(await within(card).findByRole('button', { name: 'Activate' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('edits a question bank from its card without navigating to it', async () => {
+    const user = userEvent.setup()
+    const updated = { bank_id: 10, bank_name: 'Renamed Bank', course_id: 1, question_count: 5, status: 'active' }
+    updateQuestionBank.mockResolvedValue({ data: updated })
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const card = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(card).getByRole('button', { name: 'Edit this question bank' }))
+
+    const nameInput = within(card).getByDisplayValue('Midterm Bank')
+    fireEvent.change(nameInput, { target: { value: 'Renamed Bank' } })
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateQuestionBank).toHaveBeenCalledWith(10, 1, {
+        bank_name: 'Renamed Bank',
+        description: '',
+      })
+    })
+
+    expect(await screen.findAllByText('Renamed Bank')).not.toHaveLength(0)
+    expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('opens the share modal from a bank card without navigating to it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    const card = screen.getAllByText('Midterm Bank')[0].closest('div[id^="bank-card-"]')
+    await user.click(within(card).getByRole('button', { name: 'Share this question bank' }))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+    expect(fetchBankShares).toHaveBeenCalledWith(10)
+    expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('shows a share-count badge only when a bank has been shared', async () => {
+    fetchQuestionBanks.mockImplementation((courseId) =>
+      Promise.resolve({
+        data: courseId === 1
+          ? [{ ...BANKS_1[0], share_count: 3 }, BANKS_1[1]]
+          : BANKS_2,
+      })
+    )
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(await screen.findByTitle('Shared with 3 instructors')).toHaveTextContent('3')
+    expect(screen.getAllByTitle(/Shared with/)).toHaveLength(1)
   })
 
   it('shows an archived bank under its course when the Archived filter is applied, and it can be unarchived', async () => {
@@ -598,5 +678,130 @@ describe('QuestionBanksOverview export', () => {
         { format: 'aiken', status: 'active', extension: 'txt' }
       )
     })
+  })
+})
+
+describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
+  const VIEW_BANK = {
+    bank_id: 501,
+    bank_name: 'View Only Bank',
+    description: 'A shared bank',
+    difficulty: 'easy',
+    status: 'active',
+    question_count: 3,
+    permission: 'view',
+  }
+
+  const COPY_BANK = {
+    bank_id: 502,
+    bank_name: 'Copyable Bank',
+    difficulty: 'hard',
+    status: 'archived',
+    question_count: 5,
+    permission: 'copy',
+  }
+
+  it('defaults to the "My Question Banks" tab', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(screen.getByRole('tab', { name: 'My Question Banks' })).toHaveAttribute('aria-selected', 'true')
+    expect(fetchSharedWithMe).not.toHaveBeenCalled()
+  })
+
+  it('lazily loads and lists shared banks with their permission badge when switching tabs', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+
+    expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
+    expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
+    expect(screen.getByText('View-only')).toBeInTheDocument()
+    expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows an empty state when nothing has been shared', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+
+    expect(await screen.findByText('Nothing shared with you yet')).toBeInTheDocument()
+  })
+
+  it('filters shared banks by status and difficulty', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('View Only Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+    expect(screen.queryByText('View Only Bank')).not.toBeInTheDocument()
+    expect(screen.getByText('Copyable Bank')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'easy' } })
+    expect(screen.getByText('View Only Bank')).toBeInTheDocument()
+    expect(screen.queryByText('Copyable Bank')).not.toBeInTheDocument()
+  })
+
+  it('only shows "Copy to My Course" for copy/edit/manage permission, not view', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, COPY_BANK] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('View Only Bank')
+
+    expect(screen.getAllByRole('button', { name: 'Copy to My Course' })).toHaveLength(1)
+  })
+
+  it('copies a shared bank into a course the user owns', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [COPY_BANK] })
+    fetchCourses.mockResolvedValue({ data: COURSES.map((c) => ({ ...c, created_by_user_id: 1 })) })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('Copyable Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to My Course' }))
+
+    const courseSelect = await screen.findByLabelText('Target course')
+    fireEvent.change(courseSelect, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    await waitFor(() =>
+      expect(duplicateQuestionBank).toHaveBeenCalledWith(502, {
+        targetCourseId: 1,
+        targetOfferingId: null,
+        newName: '',
+      })
+    )
+  })
+
+  it('tells an instructor with no courses of their own to create one before copying', async () => {
+    fetchSharedWithMe.mockResolvedValue({ data: [COPY_BANK] })
+    fetchCourses.mockResolvedValue({ data: COURSES.map((c) => ({ ...c, created_by_user_id: 2 })) })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
+    await screen.findByText('Copyable Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to My Course' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "You don't own any active courses yet. Please create a course first before copying this bank."
+    )
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'create a course' }))
+    expect(await screen.findByRole('heading', { name: 'Courses (create open)' })).toBeInTheDocument()
   })
 })

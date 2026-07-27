@@ -1,8 +1,10 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.schemas.questions import QuestionImportRowError
+
+BankPermission = Literal["view", "copy", "edit", "manage"]
 
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
@@ -37,9 +39,22 @@ class QuestionBankResponse(BaseModel):
     learning_outcomes: list[str] | None = None
     question_count: int = 0
     is_assigned: bool | None = None
+    # UR2.27: how many instructors this bank has been shared with. Only
+    # meaningful for the bank's own owner; 0 for everyone else.
+    share_count: int = 0
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
+    # The caller's effective rights on this bank (UR2.27), so the frontend
+    # can show/hide edit, copy, and share-management controls for a bank
+    # reached only through a share rather than the caller's own course.
+    # Course access (owner/co-instructor) grants can_edit/can_copy the same
+    # way it always has; can_manage_shares is narrower -- only the bank
+    # owner or an explicit "manage"-level share holder may administer the
+    # share list itself, so it does NOT fall out of course access alone.
+    can_edit: bool
+    can_copy: bool
+    can_manage_shares: bool
 
 class QuestionBankDuplicateRequest(BaseModel):
     target_course_id: int = Field(..., gt=0)
@@ -121,6 +136,24 @@ class QuestionBankImportSkipped(BaseModel):
     question_number: int
     row: int
     message: str
+
+
+class QuestionBankShareResponse(BaseModel):
+    user_id: int
+    email: str
+    first_name: str
+    last_name: str
+    permission: BankPermission
+
+class QuestionBankShareAdd(BaseModel):
+    email: EmailStr
+    permission: BankPermission
+
+class QuestionBankShareUpdate(BaseModel):
+    permission: BankPermission
+
+class SharedQuestionBankResponse(QuestionBankResponse):
+    permission: BankPermission
 
 
 class QuestionBankImportResponse(BaseModel):

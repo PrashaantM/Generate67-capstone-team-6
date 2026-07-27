@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
 from app.routers.questions import _persist_question, _recalculate_bank_stats
+from app.services.bank_access import can_copy_bank, get_bank_access_summary
 from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
@@ -253,18 +254,25 @@ async def get_question_bank(
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
-          AND user_can_access_course(qb.course_id, $2)
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                  qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
         """,
         bank_id,
-        user_id,
     )
 
     if not row:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    return dict(row)
+    access = await get_bank_access_summary(db, bank_id, user_id, row["course_id"])
+    if not access["can_view"]:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    return {
+        **dict(row),
+        "can_edit": access["can_edit"],
+        "can_copy": access["can_copy"],
+        "can_manage_shares": access["can_manage_shares"],
+    }
 
 
 def _build_copy_name(base_name: str, suffix: int) -> str:
@@ -328,9 +336,7 @@ async def duplicate_question_bank(
     if not source_bank:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    await verify_course_owner(db, source_bank["course_id"], user_id)
-
-    if int(source_bank["created_by_user_id"]) != user_id:
+    if not await can_copy_bank(db, bank_id, user_id, source_bank["course_id"]):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     target_course = await verify_course_owner(
@@ -531,7 +537,8 @@ async def list_question_banks(
                        SELECT 1 FROM offering_question_bank oqb
                        WHERE oqb.bank_id = qb.bank_id AND oqb.offering_id = $7::int
                    )
-               END AS is_assigned
+               END AS is_assigned,
+               (SELECT COUNT(*) FROM question_bank_share qbs WHERE qbs.bank_id = qb.bank_id) AS share_count
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id
             LEFT JOIN question_bank_question qbq ON qb.bank_id = qbq.bank_id
