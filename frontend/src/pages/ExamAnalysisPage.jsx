@@ -6,6 +6,12 @@ import { fetchExam } from "../api/exams";
 import { formatVariantDisplayLabel } from "../api/variants";
 import { useSetPageMeta } from "../components/Layout";
 import ExamResultsUpload from "../components/results/ExamResultsUpload";
+import {
+  AnalysisInsights,
+  ScoreHistogram,
+  SimilarityOverview,
+  VariantPerformanceChart,
+} from "../components/analysis/AnalysisCharts";
 import styles from "./ExamAnalysisPage.module.css";
 
 function formatPercentFromRatio(value) {
@@ -46,14 +52,6 @@ function getLowestSimilarityQuestion(questions) {
   return questions.reduce((lowest, question) =>
     question.similarity_score < lowest.similarity_score ? question : lowest
   );
-}
-
-function getMaxDistributionCount(buckets) {
-  if (!buckets?.length) {
-    return 0;
-  }
-
-  return Math.max(...buckets.map((bucket) => bucket.count));
 }
 
 function clamp(value, minimum, maximum, fallback = minimum) {
@@ -436,7 +434,6 @@ export default function ExamAnalysisPage() {
   const hasResults = (summary?.student_count ?? 0) > 0;
   const itemStatistics = summary?.questions ?? [];
   const scoreDistribution = summary?.score_distribution ?? [];
-  const maxDistributionCount = getMaxDistributionCount(scoreDistribution);
 
   return (
     <main className={styles.page}>
@@ -598,6 +595,11 @@ export default function ExamAnalysisPage() {
             </div>
           </section>
 
+          <AnalysisInsights
+            questions={itemStatistics}
+            similarityQuestions={similarityQuestions}
+          />
+
           <section className={styles.tableCard}>
             <div className={styles.sectionHeader}>
               <div>
@@ -613,34 +615,7 @@ export default function ExamAnalysisPage() {
                 There is not enough score data to display a distribution.
               </p>
             ) : (
-              <div
-                className={styles.distributionList}
-                aria-label="Exam score distribution"
-              >
-                {scoreDistribution.map((bucket) => (
-                  <div key={bucket.label} className={styles.distributionRow}>
-                    <span className={styles.distributionLabel}>
-                      {bucket.label}
-                    </span>
-
-                    <div className={styles.distributionTrack}>
-                      <div
-                        className={styles.distributionBar}
-                        style={{
-                          width:
-                            maxDistributionCount > 0
-                              ? `${(bucket.count / maxDistributionCount) * 100}%`
-                              : "0%",
-                        }}
-                      />
-                    </div>
-
-                    <span className={styles.distributionCount}>
-                      {bucket.count}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <ScoreHistogram buckets={scoreDistribution} />
             )}
           </section>
 
@@ -757,7 +732,9 @@ export default function ExamAnalysisPage() {
                 No variant performance data was found.
               </p>
             ) : (
-              <div className={styles.tableWrapper}>
+              <>
+                <VariantPerformanceChart variants={variantOptions} />
+                <div className={styles.tableWrapper}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
@@ -797,7 +774,8 @@ export default function ExamAnalysisPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </section>
         </>
@@ -820,6 +798,8 @@ export default function ExamAnalysisPage() {
           </p>
         ) : (
           <>
+            <SimilarityOverview questions={similarityQuestions} />
+
             <section
               className={styles.similarityGrid}
               aria-label="Similarity statistics"
