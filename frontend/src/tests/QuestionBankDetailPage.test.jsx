@@ -6,11 +6,15 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { NotificationProvider } from '../context/NotificationContext'
+import NotificationViewport from '../components/common/NotificationViewport'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   archiveQuestion,
   createQuestion,
+  fetchCourseLabels,
+  fetchQuestionLabelHistory,
   fetchQuestions,
   importQuestionsCsv,
   updateQuestion,
@@ -25,9 +29,14 @@ vi.mock('../api/client', () => ({
   fetchQuestions: vi.fn(),
   importQuestionsCsv: vi.fn(),
   updateQuestion: vi.fn(),
-  addQuestionTag: vi.fn(),
-  removeQuestionTag: vi.fn(),
-  fetchQuestionTagHistory: vi.fn(),
+  fetchCourseLabels: vi.fn(),
+  createQuestionLabel: vi.fn(),
+  fetchQuestionLabels: vi.fn(),
+  assignQuestionLabel: vi.fn(),
+  assignQuestionLabels: vi.fn(),
+  removeQuestionLabel: vi.fn(),
+  fetchQuestionLabelHistory: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => fallback),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -52,7 +61,7 @@ vi.mock('../components/questions/QuestionForm', async () => {
         options: ['Wrong', 'Correct'],
         correct: [1],
         difficulty: 'medium',
-        topic: 'Testing',
+        labels: [{ label_id: 1, name: 'Testing', color: null }],
         outcome: 'Test integrations',
         status: 'active',
       }
@@ -88,7 +97,7 @@ const QUESTION = {
   bank_id: 7,
   question_text: 'Existing question',
   difficulty: 'easy',
-  topic: 'Arithmetic',
+  labels: [],
   learning_outcome: 'Add numbers',
   status: 'active',
   answer_options: [
@@ -109,14 +118,17 @@ const QUESTION = {
 
 function renderPage (path = '/banks/7') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route
-          path="/banks/:bankId"
-          element={<QuestionBankDetailPage />}
-        />
-      </Routes>
-    </MemoryRouter>
+    <NotificationProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/banks/:bankId"
+            element={<QuestionBankDetailPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+      <NotificationViewport />
+    </NotificationProvider>
   )
 }
 
@@ -131,6 +143,8 @@ beforeEach(() => {
     data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank' },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
+  fetchCourseLabels.mockResolvedValue([])
+  fetchQuestionLabelHistory.mockResolvedValue([])
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -190,7 +204,12 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledWith('7')
     expect(screen.getByText('Q1')).toBeInTheDocument()
-    expect(screen.getByText('Four (correct)')).toBeInTheDocument()
+
+    // Options are collapsed until the row is expanded, so the page scales
+    // to many questions instead of showing every option for all of them.
+    expect(screen.queryByText('Four (correct)')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Existing question'))
+    expect(await screen.findByText('Four (correct)')).toBeInTheDocument()
   })
 
   it('numbers questions sequentially by position, not by database id', async () => {
@@ -225,7 +244,7 @@ describe('QuestionBankDetailPage', () => {
       expect(createQuestion).toHaveBeenCalledWith('7', {
         question_text: 'Created question',
         difficulty: 'medium',
-        topic: 'Testing',
+        label_ids: [1],
         learning_outcome: 'Test integrations',
         status: 'active',
         answer_options: [
@@ -266,7 +285,7 @@ describe('QuestionBankDetailPage', () => {
         expect.objectContaining({
           question_text: 'Existing question',
           difficulty: 'easy',
-          topic: 'Arithmetic',
+          label_ids: [],
           learning_outcome: 'Add numbers',
           status: 'active',
           correct_option_indices: [1],
@@ -541,5 +560,22 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByText('Supports CSV')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
     expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+  })
+
+  it('shows which CSV labels already exist and which will be created', async () => {
+    fetchCourseLabels.mockResolvedValue([{ label_id: 1, name: 'Arithmetic', color: null }])
+
+    renderPage()
+    await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    await waitFor(() => expect(fetchCourseLabels).toHaveBeenCalledWith(3))
+
+    selectQuestionFile(
+      'prompt,option_a,option_b,correct,difficulty,labels\n' +
+      'What is 2+2?,3,4,B,easy,Arithmetic;Geometry\n'
+    )
+
+    expect(await screen.findByText(/Existing labels:/)).toHaveTextContent('✓ Arithmetic')
+    expect(screen.getByText(/New labels/)).toHaveTextContent('+ Geometry')
   })
 })

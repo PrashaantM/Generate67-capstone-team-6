@@ -12,6 +12,8 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
+import Tooltip from '../components/common/Tooltip'
+import DifficultyBadge from '../components/questions/DifficultyBadge'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import useDragReorder from '../hooks/useDragReorder'
@@ -35,7 +37,8 @@ export default function QuestionBanks() {
   const [showForm, setShowForm] = useState(false)
   const [filter, setFilter] = useState('all')
   const [difficultyFilter, setDifficultyFilter] = useState('all')
-  const [topicFilter, setTopicFilter] = useState('all')
+  const [labelFilter, setLabelFilter] = useState([])
+  const [labelMatchMode, setLabelMatchMode] = useState('any')
   const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [editingBank, setEditingBank] = useState(null)
@@ -204,20 +207,34 @@ export default function QuestionBanks() {
       .finally(() => setBusyBankId(null))
   }
 
-  const topicOptions = Array.from(new Set(banks.flatMap(b => b.topics || []))).sort()
+  const labelOptions = Array.from(new Set(banks.flatMap(b => b.topics || []))).sort()
   const outcomeOptions = Array.from(new Set(banks.flatMap(b => b.learning_outcomes || []))).sort()
 
   const orderedBanks = applyOrder(banks, order)
 
+  function toggleLabelFilter (label) {
+    setLabelFilter(current =>
+      current.includes(label)
+        ? current.filter(item => item !== label)
+        : [...current, label]
+    )
+  }
+
   const filtered = orderedBanks.filter(bank => {
     if (filter !== 'all' && bank.status !== filter) return false
     if (difficultyFilter !== 'all' && bank.difficulty !== difficultyFilter) return false
-    if (topicFilter !== 'all' && !(bank.topics || []).includes(topicFilter)) return false
+    if (labelFilter.length > 0) {
+      const bankLabels = bank.topics || []
+      const matches = labelMatchMode === 'all'
+        ? labelFilter.every(label => bankLabels.includes(label))
+        : labelFilter.some(label => bankLabels.includes(label))
+      if (!matches) return false
+    }
     if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
     return true
   })
 
-  const dragEnabled = filter === 'all' && difficultyFilter === 'all' && topicFilter === 'all' && outcomeFilter === 'all'
+  const dragEnabled = filter === 'all' && difficultyFilter === 'all' && labelFilter.length === 0 && outcomeFilter === 'all'
 
   const { handleProps, dropProps, draggedId } = useDragReorder(filtered, 'bank_id', (nextIds) => {
     setOrder(nextIds)
@@ -258,13 +275,22 @@ export default function QuestionBanks() {
               Archived course cannot be edited
             </p>
           )}
-          <button
-            className={styles.primary}
-            onClick={() => setShowForm(prev => !prev)}
-            disabled={courseArchived}
-          >
-            + New Question Bank
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <NavLink
+              to={`/courses/${courseId}/labels`}
+              className={styles.secondary}
+              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+            >
+              Manage Labels
+            </NavLink>
+            <button
+              className={styles.primary}
+              onClick={() => setShowForm(prev => !prev)}
+              disabled={courseArchived}
+            >
+              + New Question Bank
+            </button>
+          </div>
         </div>
       </div>
 
@@ -344,20 +370,6 @@ export default function QuestionBanks() {
           ))}
         </select>
 
-        {topicOptions.length > 0 && (
-          <select
-            aria-label="Topic"
-            className={styles.filterBtn}
-            value={topicFilter}
-            onChange={e => setTopicFilter(e.target.value)}
-          >
-            <option value="all">All topics</option>
-            {topicOptions.map(topic => (
-              <option key={topic} value={topic}>{topic}</option>
-            ))}
-          </select>
-        )}
-
         {outcomeOptions.length > 0 && (
           <select
             aria-label="Learning outcome"
@@ -372,6 +384,46 @@ export default function QuestionBanks() {
           </select>
         )}
       </div>
+
+      {labelOptions.length > 0 && (
+        <div className={styles.filters}>
+          <span aria-hidden="true">Labels:</span>
+          {labelOptions.map(label => (
+            <button
+              key={label}
+              type="button"
+              className={`${styles.filterBtn} ${labelFilter.includes(label) ? styles.active : ''}`}
+              aria-pressed={labelFilter.includes(label)}
+              onClick={() => toggleLabelFilter(label)}
+            >
+              {label}
+            </button>
+          ))}
+
+          {labelFilter.length > 1 && (
+            <span role="radiogroup" aria-label="Label match mode" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <input
+                  type="radio"
+                  name="bank-label-match"
+                  checked={labelMatchMode === 'any'}
+                  onChange={() => setLabelMatchMode('any')}
+                />
+                Any label
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <input
+                  type="radio"
+                  name="bank-label-match"
+                  checked={labelMatchMode === 'all'}
+                  onChange={() => setLabelMatchMode('all')}
+                />
+                All labels
+              </label>
+            </span>
+          )}
+        </div>
+      )}
 
       {filtered.length === 0 && (
         <div className={styles.empty}>
@@ -391,19 +443,20 @@ export default function QuestionBanks() {
             {...(dragEnabled ? dropProps(bank) : {})}
           >
             {dragEnabled && (
-              <span
-                className={styles.dragHandle}
-                title="Drag to reorder"
-                aria-label="Drag to reorder"
-                onClick={e => e.stopPropagation()}
-                {...handleProps(bank)}
-              >
-                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
-                  <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
-                  <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
-                </svg>
-              </span>
+              <Tooltip content="Drag to reorder">
+                <span
+                  className={styles.dragHandle}
+                  aria-label="Drag to reorder"
+                  onClick={e => e.stopPropagation()}
+                  {...handleProps(bank)}
+                >
+                  <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" />
+                    <circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" />
+                    <circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" />
+                  </svg>
+                </span>
+              </Tooltip>
             )}
             {editingBank === bank.bank_id ? (
               <form onSubmit={e => handleEditSubmit(e, bank)} onClick={e => e.stopPropagation()}>
@@ -431,9 +484,13 @@ export default function QuestionBanks() {
               <>
                 <div className={styles.cardTitle}>{bank.bank_name}</div>
                 {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-                {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
+                {bank.difficulty && (
+                  <div className={styles.cardMeta}>
+                    Difficulty: <DifficultyBadge difficulty={bank.difficulty} />
+                  </div>
+                )}
                 {bank.topics?.length > 0 && (
-                  <div className={styles.cardMeta}>Topics: {bank.topics.join(', ')}</div>
+                  <div className={styles.cardMeta}>Labels: {bank.topics.join(', ')}</div>
                 )}
                 {bank.learning_outcomes?.length > 0 && (
                   <div className={styles.cardMeta}>Learning outcomes: {bank.learning_outcomes.join(', ')}</div>
@@ -454,17 +511,19 @@ export default function QuestionBanks() {
                         ? 'Assigned to this offering'
                         : 'Not assigned'}
                     </span>
+                    <Tooltip
+                      content={
+                        !assignedBankIds.has(bank.bank_id) && bank.status === 'archived'
+                          ? 'Archived banks cannot be assigned'
+                          : ''
+                      }
+                    >
                     <button
                       type="button"
                       className={styles.secondary}
                       disabled={
                         assigningBankId === bank.bank_id ||
                         (!assignedBankIds.has(bank.bank_id) && bank.status === 'archived')
-                      }
-                      title={
-                        !assignedBankIds.has(bank.bank_id) && bank.status === 'archived'
-                          ? 'Archived banks cannot be assigned'
-                          : undefined
                       }
                       onClick={() => handleAssignToggle(bank)}
                     >
@@ -474,6 +533,7 @@ export default function QuestionBanks() {
                           ? 'Unassign'
                           : 'Assign to this offering'}
                     </button>
+                    </Tooltip>
                   </div>
                 )}
                 <div className={styles.cardFooter}>

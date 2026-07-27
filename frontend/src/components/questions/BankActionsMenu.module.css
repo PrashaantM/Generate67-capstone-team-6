@@ -1,0 +1,64 @@
+.trigger {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.trigger:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 180px;
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.menuItem:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.menuItemDanger {
+  color: var(--red);
+}
+
+.menuItemDanger:hover:not(:disabled) {
+  background: var(--red-light);
+}
+
+.menuDivider {
+  height: 1px;
+  background: var(--border);
+  margin: 0.25rem 0.2rem;
+}

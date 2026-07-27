@@ -321,14 +321,8 @@
 }
 
 @media (min-width: 768px) {
-  .bankGrid {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.5rem;
-  }
-
   .bankGrid > .bankCard {
-    flex: 0 0 320px;
+    flex: 0 1 320px;
   }
 }
 
@@ -381,7 +375,8 @@
   min-width: 0;
 }
 
-.cardFooterActions .secondary {
+.cardFooterActions .secondary,
+.cardFooterActions .danger {
   padding: 0.35rem 0.45rem;
   font-size: 0.72rem;
   white-space: nowrap;
