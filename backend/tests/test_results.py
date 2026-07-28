@@ -1750,7 +1750,7 @@ class TestResultImportValidationSummary:
     def test_upload_results_includes_summary_for_unrecognized_student(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1,q2\n"
-            "99999999,Asha,Patel,asha@example.com,1,A,B\n"
+            "99999999,Asha,Patel,asha@example.com,1,Z,B\n"
         )
 
         response = self.client.post(
@@ -1769,6 +1769,9 @@ class TestResultImportValidationSummary:
         assert summary["issues"][0]["code"] == "unrecognized_student"
         assert summary["issues"][0]["row"] == 2
         assert "not on this offering roster" in summary["issues"][0]["message"]
+        assert [issue["code"] for issue in summary["issues"]] == [
+            "unrecognized_student"
+        ]
 
     def test_upload_results_file_level_failure_does_not_fabricate_row_counts(self):
         csv_data = (

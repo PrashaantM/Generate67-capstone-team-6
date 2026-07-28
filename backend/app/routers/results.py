@@ -873,7 +873,11 @@ async def upload_exam_results(
                             error_status_codes.append(409)
 
                     prepared_questions: list[dict[str, Any]] = []
-                    if variant is not None:
+                    # Once the roster lookup fails, the row cannot be
+                    # accepted regardless of its printed answers. Keep the
+                    # student error as the sole row-level failure and avoid
+                    # adding misleading answer-validation noise.
+                    if variant is not None and student is not None:
                         for column in question_columns:
                             selected_labels = _parse_selected_labels(
                                 row.get(column)
