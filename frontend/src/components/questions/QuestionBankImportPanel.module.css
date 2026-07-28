@@ -15,6 +15,20 @@
   gap: 1.1rem;
 }
 
+/* Same content, no card chrome — for embedding inside a container (e.g. a
+   tab panel) that already supplies its own border/background/padding. */
+.panelBare {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.panelBare form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
 .headingRow {
   display: flex;
   align-items: center;

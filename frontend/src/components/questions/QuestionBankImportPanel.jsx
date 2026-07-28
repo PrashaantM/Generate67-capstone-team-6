@@ -80,9 +80,14 @@ export default function QuestionBankImportPanel ({
   offeringId,
   selectorsSlot,
   defaultCollapsed = false,
+  // Renders without its own heading/collapse toggle and outer card chrome,
+  // for embedding inside a container (e.g. a tab panel) that already
+  // supplies both. Content is always shown in this mode.
+  bare = false,
   onImported,
 }) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const isCollapsed = bare ? false : collapsed
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [bankName, setBankName] = useState('')
@@ -350,33 +355,44 @@ export default function QuestionBankImportPanel ({
     : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
 
   return (
-    <div className={styles.panel}>
-      <div className={styles.headingRow}>
-        <div className={styles.headingSide}>
-          <button
-            type="button"
-            className={styles.sectionToggle}
-            onClick={() => setCollapsed((value) => !value)}
-            aria-expanded={!collapsed}
-          >
-            <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-            Create Question Bank
-          </button>
+    <div className={bare ? styles.panelBare : styles.panel}>
+      {!bare && (
+        <div className={styles.headingRow}>
+          <div className={styles.headingSide}>
+            <button
+              type="button"
+              className={styles.sectionToggle}
+              onClick={() => setCollapsed((value) => !value)}
+              aria-expanded={!collapsed}
+            >
+              <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
+              Create Question Bank
+            </button>
+          </div>
+          <div className={styles.headingCenter}>
+            {!collapsed && preview && !preview.noQuestionsFound && (
+              <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+                {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
+              </p>
+            )}
+            {!collapsed && preview?.noQuestionsFound && (
+              <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+            )}
+          </div>
+          <div className={styles.headingSide} />
         </div>
-        <div className={styles.headingCenter}>
-          {!collapsed && preview && !preview.noQuestionsFound && (
-            <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-              {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
-            </p>
-          )}
-          {!collapsed && preview?.noQuestionsFound && (
-            <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
-          )}
-        </div>
-        <div className={styles.headingSide} />
-      </div>
+      )}
 
-      {!collapsed && (
+      {bare && preview && !preview.noQuestionsFound && (
+        <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+          {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
+        </p>
+      )}
+      {bare && preview?.noQuestionsFound && (
+        <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+      )}
+
+      {!isCollapsed && (
         <form onSubmit={handleSubmit} noValidate>
           <p className={styles.hint}>
             <Tooltip

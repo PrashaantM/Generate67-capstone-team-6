@@ -706,7 +706,8 @@ describe('QuestionBanksOverview import flow (global course/offering selectors)',
   // parsed (they live inside the preview section), so every scenario below
   // picks a file first.
   async function expandImportPanelAndSelectFile (user) {
-    await user.click(screen.getByRole('button', { name: /Create Question Bank/ }))
+    await user.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    await user.click(screen.getByRole('tab', { name: 'Import from file' }))
     const input = screen.getByLabelText('Question bank import file')
     fireEvent.change(input, { target: { files: [makeAikenFile(AIKEN_CONTENT, 'algebra.txt')] } })
     await screen.findByText('1 question detected · 0 invalid')
