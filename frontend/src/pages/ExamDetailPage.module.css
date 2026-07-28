@@ -613,6 +613,7 @@
    actions cell. Stays a real checkbox (same aria-label/checked semantics)
    so it's still reachable the same way -- only its appearance changes. */
 .mandatoryToggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -622,9 +623,16 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-2);
-  font-size: 15px;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+/* Same 16x16 stroked-SVG convention as IconButton's icons (see
+   IconButton.module.css) so Mandatory reads as the same size/weight as the
+   Exclude icon beside it. */
+.mandatoryToggle svg {
+  width: 16px;
+  height: 16px;
 }
 
 .mandatoryToggle:hover {
@@ -644,6 +652,10 @@
   cursor: not-allowed;
 }
 
+/* Positioned absolutely against .mandatoryToggle's own `position: relative`
+   above -- without that, the browser resolves this against whatever
+   ancestor (if any) is positioned instead, and focusing this input on
+   toggle scrolls the page to wherever that turned out to be. */
 .mandatoryToggleInput {
   position: absolute;
   width: 1px;
@@ -697,6 +709,21 @@
   background: var(--primary-light);
   border-color: var(--primary);
   color: var(--primary-h);
+}
+
+/* Decorative icon inlined into a chip's label text (e.g. the "Excluded/
+   mandatory on top" toggle) -- same 16x16 stroked-SVG convention as
+   IconButton, just sized down slightly to sit inline with the chip's text. */
+.inlineIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.labelsDropdownPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .addButton {

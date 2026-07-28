@@ -2,7 +2,11 @@ import React from 'react'
 import Tooltip from './Tooltip'
 import styles from './IconButton.module.css'
 
-const ICONS = {
+// Exported so screens that need to render one of these glyphs decoratively
+// (not as a standalone button) can reuse the exact same path rather than
+// hand-copying it -- e.g. the "Excluded/mandatory on top" toggle's inline
+// icons, which must look identical to the per-row action icons below.
+export const ICONS = {
   duplicate: 'M7 3h9a1 1 0 011 1v9M4 7h9a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z',
   finalize: 'M4 10.5l4 4 8-9',
   upload: 'M10 13V3m0 0L6 7m4-4l4 4M4 15v1a2 2 0 002 2h8a2 2 0 002-2v-1',
@@ -15,6 +19,7 @@ const ICONS = {
   export: 'M10 12V3m0 0L7 6m3-3l3 3M4 14v2a2 2 0 002 2h8a2 2 0 002-2v-2',
   exclude: 'M10 2a8 8 0 100 16 8 8 0 000-16z M6.5 10h7',
   include: 'M10 2a8 8 0 100 16 8 8 0 000-16z M10 6.5v7 M6.5 10h7',
+  mandatory: 'M10 2a8 8 0 100 16 8 8 0 000-16z M10 5v10 M6.3 7.3l7.4 5.4 M13.7 7.3l-7.4 5.4',
 }
 
 export default function IconButton ({

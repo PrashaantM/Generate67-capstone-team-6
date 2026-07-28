@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
-import IconButton from '../common/IconButton'
+import IconButton, { ICONS } from '../common/IconButton'
 import Tooltip from '../common/Tooltip'
+import Dropdown from '../common/Dropdown'
 import useDragReorder from '../../hooks/useDragReorder'
 import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
@@ -665,6 +666,37 @@ export default function ExamQuestionSelectionPanel ({
 
         {!panelCollapsed && selectionMode === 'manual' && (
           <div className={styles.headerActions}>
+            {availableLabelOptions.length > 0 && (
+              <Dropdown
+                trigger={({ toggle, open }) => (
+                  <button
+                    type="button"
+                    className={styles.toggleChip}
+                    aria-expanded={open}
+                    onClick={toggle}
+                    data-preserve-selection
+                  >
+                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
+                    <span aria-hidden="true"> ▾</span>
+                  </button>
+                )}
+              >
+                {() => (
+                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
+                    {availableLabelOptions.map(label => (
+                      <label key={label.label_id} className={styles.toggleChip}>
+                        <input
+                          type="checkbox"
+                          checked={selectedLabelFilterIds.has(label.label_id)}
+                          onChange={() => toggleLabelFilter(label.label_id)}
+                        />
+                        {label.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </Dropdown>
+            )}
             {bankAttachedQuestions.length > 0 && (
               <label className={styles.toggleChip}>
                 <input
@@ -673,7 +705,10 @@ export default function ExamQuestionSelectionPanel ({
                   checked={flaggedOnTop}
                   onChange={() => setFlaggedOnTop(current => !current)}
                 />
-                <span aria-hidden="true">✕</span>Excluded/<span aria-hidden="true">⊛</span>mandatory on top
+                <svg className={styles.inlineIcon} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <path d={ICONS.exclude} strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Excluded/<span aria-hidden="true">⊛</span>mandatory on top
               </label>
             )}
             <button
@@ -718,22 +753,6 @@ export default function ExamQuestionSelectionPanel ({
                 {draftDirty || bankSelectionDirty ? 'Unsaved changes' : 'Saved'}
               </span>
             </div>
-
-            {availableLabelOptions.length > 0 && (
-              <div className={styles.tableToolbarActions} data-preserve-selection>
-                <span className={styles.muted}>Labels:</span>
-                {availableLabelOptions.map(label => (
-                  <label key={label.label_id} className={styles.toggleChip}>
-                    <input
-                      type="checkbox"
-                      checked={selectedLabelFilterIds.has(label.label_id)}
-                      onChange={() => toggleLabelFilter(label.label_id)}
-                    />
-                    {label.name}
-                  </label>
-                ))}
-              </div>
-            )}
 
             <div className={styles.tableToolbarActions}>
               {bankAvailableQuestions.length > 0 && (
@@ -919,7 +938,9 @@ export default function ExamQuestionSelectionPanel ({
                                 onChange={event => onUpdateMandatory(question.exam_question_id, event.target.checked)}
                                 disabled={question.is_excluded}
                               />
-                              <span aria-hidden="true">⊛</span>
+                              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                                <path d={ICONS.mandatory} strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
                             </label>
                           </Tooltip>
                           <IconButton
