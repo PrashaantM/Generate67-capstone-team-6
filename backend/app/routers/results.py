@@ -117,13 +117,6 @@ def _collect_import_error(
 ) -> None:
     """Add a structured row error to an aggregate validation response."""
     detail = exc.detail
-    if not (
-        isinstance(detail, dict)
-        and isinstance(detail.get("code"), str)
-        and isinstance(detail.get("message"), str)
-    ):
-        raise exc
-
     issues.append(
         ResultImportIssue(
             row=detail.get("row"),
