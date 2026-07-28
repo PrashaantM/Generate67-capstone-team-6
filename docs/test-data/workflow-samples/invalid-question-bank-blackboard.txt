@@ -1,0 +1,2 @@
+MC	Which keyword declares a class?	class	correct	struct	incorrect	type	incorrect	define
+TF	A Set prevents duplicate values.	maybe
