@@ -195,15 +195,6 @@ function BankCard ({
       onMouseEnter={() => onItemMouseEnter(index)}
       onClick={handleClick}
     >
-      <div className={styles.cardExportButton} onClick={e => e.stopPropagation()}>
-        <IconButton
-          icon="export"
-          label="Export Question Bank"
-          tooltipPosition="bottom"
-          onClick={() => onExport(course, bank)}
-        />
-      </div>
-
       <div className={ws.cardTopRow}>
         {selectionMode && (
           <input
@@ -216,6 +207,28 @@ function BankCard ({
           />
         )}
         <div className={ws.cardTitle}>{bank.bank_name}</div>
+        {bank.can_edit && (
+          <IconButton
+            icon="edit"
+            label="Rename this question bank"
+            tooltipPosition="bottom"
+            onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
+          />
+        )}
+        {bank.can_manage_shares && (
+          <IconButton
+            icon="share"
+            label="Share this question bank"
+            tooltipPosition="bottom"
+            onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
+          />
+        )}
+        <IconButton
+          icon="export"
+          label="Export Question Bank"
+          tooltipPosition="bottom"
+          onClick={(e) => { e.stopPropagation(); onExport(course, bank) }}
+        />
       </div>
 
       <div className={ws.cardMetaRow}>
@@ -262,11 +275,7 @@ function BankCard ({
           onAssignClick={handleAssignClick}
           onUnassignClick={handleUnassignClick}
           onToggleStatusClick={handleToggleStatusClick}
-          canEdit={bank.can_edit}
-          canManageShares={bank.can_manage_shares}
           canCopy={bank.can_copy}
-          onRenameClick={() => onStartEdit(bank)}
-          onShareClick={() => onOpenShareModal(bank)}
           onCopyClick={() => onOpenCopyModal(bank)}
         />
       </div>
