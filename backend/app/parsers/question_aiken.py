@@ -109,6 +109,7 @@ def _finalize_block(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": "mc",
         "answer_options": [AnswerOptionCreate(option_text=text) for _, text in options],
         "correct_option_indices": [labels.index(answer_label)],
     }

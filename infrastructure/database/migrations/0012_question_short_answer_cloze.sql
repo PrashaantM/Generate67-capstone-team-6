@@ -34,3 +34,25 @@ WHERE q.question_id = classified.question_id
   AND q.question_type = 'mc';
 
 CREATE INDEX IF NOT EXISTS idx_question_type ON question (question_type);
+
+-- Upgrade path: recreate pool availability view with MC/MA/TF-only filter now
+-- that question_type exists (fresh init applies the same definition in
+-- init/22_question_short_answer_cloze.sql).
+CREATE OR REPLACE VIEW available_questions_by_pool AS
+SELECT
+    ep.pool_id,
+    ep.exam_id,
+    ep.bank_id,
+    q.question_id,
+    q.difficulty,
+    q.topic,
+    q.usage_count,
+    q.status
+FROM exam_question_pool ep
+JOIN question_bank_question qbq
+  ON qbq.bank_id = ep.bank_id
+JOIN question q
+  ON q.question_id = qbq.question_id
+WHERE q.status = 'active'
+  AND q.difficulty IS NOT NULL
+  AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf');

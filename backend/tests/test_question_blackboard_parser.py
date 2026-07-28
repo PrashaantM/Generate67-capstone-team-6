@@ -103,7 +103,7 @@ class TestParseQuestionBlackboardMA:
 
         assert len(blocks) == 1
         assert blocks[0].payload is None
-        assert "MA must have at least one option marked correct" in blocks[0].issues
+        assert "MA must have at least two options marked correct" in blocks[0].issues
 
     def test_ma_with_only_one_option_is_invalid(self):
         content = _bb("MA\tQuestion?\tYes\tcorrect")
@@ -379,7 +379,7 @@ class TestParseQuestionBlackboardSampleBankFixtures:
 
         # Line 5: MA with no option marked correct.
         assert blocks[4].payload is None
-        assert blocks[4].issues == ["MA must have at least one option marked correct"]
+        assert blocks[4].issues == ["MA must have at least two options marked correct"]
 
         # Line 6: MA with only one option.
         assert blocks[5].payload is None

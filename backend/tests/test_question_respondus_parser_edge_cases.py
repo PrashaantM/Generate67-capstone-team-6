@@ -64,11 +64,11 @@ class TestParseQuestionRespondusTrueFalseCaseAndWhitespace:
 
         assert file_errors == []
         assert blocks[0].payload is not None
-        # Recognized as TF (not MC), so the single star resolves normally
-        # and the options are stored as written.
+        # Recognized as TF (not MC); option text is canonicalized for storage.
+        assert blocks[0].payload.question_type == "tf"
         assert [opt.option_text for opt in blocks[0].payload.answer_options] == [
-            "TRUE",
-            "FALSE",
+            "True",
+            "False",
         ]
         assert blocks[0].payload.correct_option_indices == [1]
 

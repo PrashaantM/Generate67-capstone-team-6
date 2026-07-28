@@ -148,11 +148,11 @@ describe('QuestionForm', () => {
     attemptSave()
 
     expect(
-      screen.getByText('Select at least one non-empty correct answer.')
+      screen.getByText('Select exactly one non-empty correct answer.')
     ).toBeInTheDocument()
   })
 
-  it('labels the correct-answer checkbox column so it is not mistaken for decoration', () => {
+  it('labels the correct-answer column so it is not mistaken for decoration', () => {
     renderForm()
     enterQuestion()
 
@@ -182,6 +182,9 @@ describe('QuestionForm', () => {
 
   it('shows Correct answers labels for multi-correct selections', () => {
     renderForm()
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
 
@@ -203,8 +206,31 @@ describe('QuestionForm', () => {
     )
   })
 
-  it('supports selecting multiple correct answers', () => {
+  it('uses radio inputs for MC and checkboxes for MA', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: [] })
+
+    expect(screen.getByLabelText('Mark option A as correct')).toHaveAttribute(
+      'type',
+      'radio'
+    )
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
+
+    expect(screen.getByLabelText('Mark option A as correct')).toHaveAttribute(
+      'type',
+      'checkbox'
+    )
+  })
+
+  it('supports selecting multiple correct answers only for MA', () => {
     const { onSave } = renderForm()
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
@@ -212,7 +238,7 @@ describe('QuestionForm', () => {
     attemptSave()
 
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ correct: [0, 2] })
+      expect.objectContaining({ questionType: 'ma', correct: [0, 2] })
     )
   })
 
@@ -282,6 +308,7 @@ describe('QuestionForm', () => {
     const { onSave } = renderForm({
       initial: {
         prompt: 'Choose the even numbers.',
+        questionType: 'ma',
         options: ['One', 'Two', 'Three', 'Four'],
         correct: [1, 3],
       },
@@ -293,6 +320,7 @@ describe('QuestionForm', () => {
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
+        questionType: 'ma',
         options: ['Two', 'Three', 'Four'],
         correct: [0, 2],
       })

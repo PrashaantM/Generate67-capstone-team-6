@@ -401,13 +401,33 @@ def _finalize_block(
             row=block.first_row, payload=None, source_meta=None, issues=[resolve_issue]
         )
 
+    if q_type == "MR" and len(correct_indices) < 2:
+        return ParsedQuestionBlock(
+            row=block.first_row,
+            payload=None,
+            source_meta=None,
+            issues=["Type: MR requires at least two correct answers"],
+        )
+
+    stored_type = {"MC": "mc", "TF": "tf", "MR": "ma"}[q_type]
+    if q_type == "TF":
+        # Canonicalize T/F / True/False spellings for schema + bank storage.
+        answer_options = [
+            AnswerOptionCreate(option_text="True"),
+            AnswerOptionCreate(option_text="False"),
+        ]
+    else:
+        answer_options = [
+            AnswerOptionCreate(option_text=text) for _, text, _ in options
+        ]
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
         "topic": None,
         "learning_outcome": None,
         "status": "active",
-        "answer_options": [AnswerOptionCreate(option_text=text) for _, text, _ in options],
+        "question_type": stored_type,
+        "answer_options": answer_options,
         "correct_option_indices": correct_indices,
     }
 

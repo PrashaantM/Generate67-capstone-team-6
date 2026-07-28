@@ -768,6 +768,11 @@ async def update_question(
 
         _ensure_question_course_is_active(question_row)
 
+        from app.schemas.questions import (
+            validate_cloze_accepted_answers,
+            validate_option_based_answers,
+        )
+
         current_type = question_row.get("question_type") or "mc"
         effective_type = updates.get("question_type") or current_type
         type_changing = (
@@ -807,6 +812,16 @@ async def update_question(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="short_answer/cloze updates require accepted_answers",
                 )
+            # Validate against the effective stored type even when PATCH omits
+            # question_type (schema only sees None and would skip cloze rules).
+            try:
+                if effective_type == "cloze":
+                    validate_cloze_accepted_answers(payload.accepted_answers)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                ) from exc
 
         if replace_options and effective_type not in ("short_answer", "cloze"):
             if not payload.answer_options or payload.correct_option_indices is None:
@@ -817,6 +832,17 @@ async def update_question(
                         "correct_option_indices"
                     ),
                 )
+            try:
+                validate_option_based_answers(
+                    effective_type,
+                    payload.answer_options,
+                    payload.correct_option_indices,
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                ) from exc
 
         changes_exam_content = (
             replace_options

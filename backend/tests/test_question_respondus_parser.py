@@ -132,6 +132,11 @@ class TestParseQuestionRespondusTF:
         blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
+        assert [o.option_text for o in blocks[0].payload.answer_options] == [
+            "True",
+            "False",
+        ]
+        assert blocks[0].payload.question_type == "tf"
         assert blocks[0].payload.correct_option_indices == [0]
 
 
@@ -166,7 +171,7 @@ class TestParseQuestionRespondusMR:
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0, 1]
 
-    def test_mr_with_a_single_starred_choice_is_valid(self):
+    def test_mr_with_a_single_starred_choice_is_invalid(self):
         content = _rd(
             "Type: MR",
             "1. Select the prime.",
@@ -175,10 +180,10 @@ class TestParseQuestionRespondusMR:
         )
         blocks, _, _ = parse_question_respondus(content, {})
 
-        assert blocks[0].payload is not None
-        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[0].issues
 
-    def test_mr_with_no_stars_and_no_answers_list_defaults_to_choice_a(self):
+    def test_mr_with_no_stars_and_no_answers_list_is_invalid(self):
         content = _rd(
             "Type: MR",
             "1. Select all primes.",
@@ -187,9 +192,8 @@ class TestParseQuestionRespondusMR:
         )
         blocks, _, _ = parse_question_respondus(content, {})
 
-        assert blocks[0].payload is not None
-        assert blocks[0].payload.correct_option_indices == [0]
-        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[0].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[0].issues
 
     def test_mr_answers_list_accepts_space_separated_letters(self):
         content = _rd(
@@ -403,7 +407,7 @@ class TestParseQuestionRespondusAnswersList:
         assert blocks[1].payload.correct_option_indices == [0]
         assert blocks[1].warnings == ["No correct answer indicated; defaulted to A"]
 
-    def test_mr_answers_list_entry_with_only_commas_defaults_to_a_with_a_warning(self):
+    def test_mr_answers_list_entry_with_only_commas_is_invalid(self):
         content = _rd(
             "Type: MR",
             "1. Which are primes?", "A. 2", "B. 4", "C. 5",
@@ -414,9 +418,8 @@ class TestParseQuestionRespondusAnswersList:
 
         assert file_errors == []
         assert file_warnings == []
-        assert blocks[0].payload is not None
-        assert blocks[0].payload.correct_option_indices == [0]
-        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[0].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[0].issues
 
     def test_type_mr_takes_priority_over_true_false_inference(self):
         content = _rd(
@@ -1043,7 +1046,7 @@ class TestParseQuestionRespondusSampleBankFixtures:
         assert len(blocks) == 11
 
         valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
-        assert valid_indices == [0, 3, 5, 8, 10]
+        assert valid_indices == [0, 3, 5, 8]
 
         # Q1: normal MC, correct B.
         assert blocks[0].issues == []
@@ -1095,10 +1098,9 @@ class TestParseQuestionRespondusSampleBankFixtures:
 
         # Q11: Type: MR declared, no "*" star, and not covered by the
         # Answers: list (which only has an entry for question 1) --
-        # defaults to A, valid with a warning.
-        assert blocks[10].payload is not None
-        assert blocks[10].payload.correct_option_indices == [0]
-        assert blocks[10].warnings == ["No correct answer indicated; defaulted to A"]
+        # defaults to a single A, which is invalid for MR (needs ≥2).
+        assert blocks[10].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[10].issues
 
         # A blank line inside the Answers: list ends it early (after "1. B"),
         # so "2. A C" is never read -- reported as a file-level warning.

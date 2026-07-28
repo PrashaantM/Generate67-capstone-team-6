@@ -208,13 +208,24 @@ def _finalize_record(
 
     if type_code == "MC":
         correct_indices, answer_error = _resolve_mc_answer(correct_raw, len(options))
+        stored_type = "mc"
     elif type_code == "TF":
         correct_indices, answer_error = _resolve_tf_answer(correct_raw)
+        stored_type = "tf"
     else:
         correct_indices, answer_error = _resolve_mr_answer(correct_raw, len(options))
+        stored_type = "ma"
 
     if answer_error:
         return ParsedQuestionBlock(row=position, payload=None, source_meta=None, issues=[answer_error])
+
+    if stored_type == "ma" and len(correct_indices) < 2:
+        return ParsedQuestionBlock(
+            row=position,
+            payload=None,
+            source_meta=None,
+            issues=["MR requires at least two correct answers"],
+        )
 
     payload_data = {
         "question_text": question_text,
@@ -222,6 +233,7 @@ def _finalize_record(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": stored_type,
         "answer_options": [AnswerOptionCreate(option_text=text) for text in options],
         "correct_option_indices": correct_indices,
     }

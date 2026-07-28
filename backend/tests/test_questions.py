@@ -356,10 +356,11 @@ def test_create_question_returns_created_question_with_answer_options():
     assert body["answer_options"][0]["is_correct"] is False
 
 
-def test_create_question_allows_multiple_correct_answers():
+def test_create_question_allows_multiple_correct_answers_for_ma():
     client = build_test_client(FakeQuestionDB())
     payload = {
         **VALID_PAYLOAD,
+        "question_type": "ma",
         "correct_option_indices": [1, 2],
     }
 
@@ -372,8 +373,26 @@ def test_create_question_allows_multiple_correct_answers():
     assert response.status_code == 201
 
     body = response.json()
+    assert body["question_type"] == "ma"
     assert body["answer_options"][1]["is_correct"] is True
     assert body["answer_options"][2]["is_correct"] is True
+
+
+def test_create_question_rejects_multiple_correct_answers_for_mc():
+    client = build_test_client(FakeQuestionDB())
+    payload = {
+        **VALID_PAYLOAD,
+        "question_type": "mc",
+        "correct_option_indices": [1, 2],
+    }
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json=payload,
+    )
+
+    assert response.status_code == 422
 
 
 def test_create_question_rejects_missing_question_text():

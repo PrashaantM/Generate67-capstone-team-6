@@ -240,6 +240,59 @@ def test_reject_mixed_accepted_answers_and_mc_options(
     assert mixed.status_code == 422, mixed.text
 
 
+def test_cloze_patch_without_question_type_still_enforces_blank_key_rule(
+    api_client, db_connection, instructor_user
+):
+    """Ishaan: cloze blank-key validation must use the effective stored type."""
+    _, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    created = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "[a] is capital of [b]",
+            "difficulty": "medium",
+            "question_type": "cloze",
+            "accepted_answers": [
+                {"answer_text": "Paris", "blank_key": "a"},
+                {"answer_text": "France", "blank_key": "b"},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    qid = created.json()["question_id"]
+    original_options = {
+        (opt["option_text"], opt.get("blank_key"))
+        for opt in created.json()["answer_options"]
+    }
+
+    # Omit question_type — previously bypassed cloze blank-key validation.
+    mixed = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{qid}",
+        headers=headers,
+        json={
+            "accepted_answers": [
+                {"answer_text": "Paris", "blank_key": "a"},
+                {"answer_text": "France"},
+            ],
+        },
+    )
+    assert mixed.status_code == 422, mixed.text
+    assert "blank_key" in mixed.text.lower()
+
+    listed = api_client.get(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+    )
+    assert listed.status_code == 200, listed.text
+    body = next(q for q in listed.json() if q["question_id"] == qid)
+    assert {
+        (opt["option_text"], opt.get("blank_key"))
+        for opt in body["answer_options"]
+    } == original_options
+
+
 def test_duplicate_preserves_short_answer_and_cloze_fields(
     api_client, db_connection, instructor_user
 ):

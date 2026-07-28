@@ -83,12 +83,19 @@ export default function QuestionForm ({
     optionsUnique
 
   const correctOK =
-    correct.length > 0 &&
-    correct.every(index =>
-      index >= 0 &&
-      index < trimmedOptions.length &&
-      Boolean(trimmedOptions[index])
-    )
+    questionType === 'ma'
+      ? correct.length >= 2 &&
+        correct.every(index =>
+          index >= 0 &&
+          index < trimmedOptions.length &&
+          Boolean(trimmedOptions[index])
+        )
+      : correct.length === 1 &&
+        correct.every(index =>
+          index >= 0 &&
+          index < trimmedOptions.length &&
+          Boolean(trimmedOptions[index])
+        )
 
   const filledAccepted = trimmedAccepted.filter((entry) => entry.text)
   const clozeBlankKeysConsistent =
@@ -154,6 +161,12 @@ export default function QuestionForm ({
 
   function toggleCorrect (index) {
     if (!trimmedOptions[index]) return
+
+    // MC and TF are single-correct; MA keeps multi-select checkboxes.
+    if (questionType === 'mc' || questionType === 'tf') {
+      setCorrect([index])
+      return
+    }
 
     setCorrect(current =>
       current.includes(index)
@@ -439,7 +452,12 @@ export default function QuestionForm ({
 
                     <div className={styles.correctControls}>
                       <input
-                        type="checkbox"
+                        type={questionType === 'ma' ? 'checkbox' : 'radio'}
+                        name={
+                          questionType === 'ma'
+                            ? undefined
+                            : 'question-correct-option'
+                        }
                         checked={correct.includes(index)}
                         disabled={!trimmedOptions[index]}
                         onChange={() => toggleCorrect(index)}
@@ -511,7 +529,9 @@ export default function QuestionForm ({
 
               {saveAttempted && !correctOK && (
                 <p className={styles.error} role="alert">
-                  Select at least one non-empty correct answer.
+                  {questionType === 'ma'
+                    ? 'Select at least two non-empty correct answers.'
+                    : 'Select exactly one non-empty correct answer.'}
                 </p>
               )}
             </div>

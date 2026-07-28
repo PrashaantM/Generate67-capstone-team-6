@@ -82,8 +82,8 @@ def _finalize_mc_ma(
     correct_count = sum(1 for _, is_correct in options if is_correct)
     if type_code == "MC" and correct_count != 1:
         issues.append("MC must have exactly one option marked correct")
-    if type_code == "MA" and correct_count < 1:
-        issues.append("MA must have at least one option marked correct")
+    if type_code == "MA" and correct_count < 2:
+        issues.append("MA must have at least two options marked correct")
 
     if issues:
         return ParsedQuestionBlock(row=row, payload=None, source_meta=None, issues=issues)
@@ -94,6 +94,7 @@ def _finalize_mc_ma(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": "ma" if type_code == "MA" else "mc",
         "answer_options": [AnswerOptionCreate(option_text=text) for text, _ in options],
         "correct_option_indices": [
             index for index, (_, is_correct) in enumerate(options) if is_correct
@@ -129,6 +130,7 @@ def _finalize_tf(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": "tf",
         "answer_options": [
             AnswerOptionCreate(option_text="True"),
             AnswerOptionCreate(option_text="False"),
