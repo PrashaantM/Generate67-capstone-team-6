@@ -381,12 +381,12 @@ export default function QuestionBankDetailPage () {
 
       if (bulkLabelMode === 'add') {
         await Promise.all(
-          questionIds.map(questionId => assignQuestionLabels(questionId, labelIds))
+          questionIds.map(questionId => assignQuestionLabels(bankId, questionId, labelIds))
         )
       } else {
         await Promise.all(
           questionIds.flatMap(questionId =>
-            labelIds.map(labelId => removeQuestionLabel(questionId, labelId))
+            labelIds.map(labelId => removeQuestionLabel(bankId, questionId, labelId))
           )
         )
       }
