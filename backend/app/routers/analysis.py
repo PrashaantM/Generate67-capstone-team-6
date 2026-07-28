@@ -63,7 +63,7 @@ async def _verify_owned_course(db, course_id: int, user_id: int):
         SELECT course_id
         FROM course
         WHERE course_id = $1
-        AND created_by_user_id = $2
+        AND user_can_access_course(course_id, $2)
         """,
         course_id,
         user_id,
