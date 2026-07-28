@@ -955,6 +955,19 @@ export default function QuestionBankDetailPage () {
         <p className={styles.importHint}>
           Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct, difficulty.
         </p>
+        {importErrors.length > 0 && (
+          <div className={styles.importError} role="alert">
+            <strong>Import validation failed:</strong>
+            <ul className={styles.errorList}>
+              {importErrors.map((importError) => (
+                <li key={`${importError.row}-${importError.message}`}>
+                  {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                  {importError.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <CsvImportPanel
           fileInputId="question-csv-input"
           fileInputLabel="Question import CSV file"
@@ -994,19 +1007,6 @@ export default function QuestionBankDetailPage () {
             </div>
           )}
         </CsvImportPanel>
-        {importErrors.length > 0 && (
-          <div className={styles.importError} role="alert">
-            <strong>Import validation failed:</strong>
-            <ul className={styles.errorList}>
-              {importErrors.map((importError) => (
-                <li key={`${importError.row}-${importError.message}`}>
-                  {importError.row > 0 ? `Row ${importError.row}: ` : ''}
-                  {importError.message}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Modal>
 
       {formOpen && (

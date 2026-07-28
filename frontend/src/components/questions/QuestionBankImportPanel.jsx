@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import mammoth from 'mammoth'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
@@ -80,9 +80,19 @@ export default function QuestionBankImportPanel ({
   offeringId,
   selectorsSlot,
   defaultCollapsed = false,
+  // Renders without its own heading/collapse toggle and outer card chrome,
+  // for embedding inside a container (e.g. a tab panel) that already
+  // supplies both. Content is always shown in this mode.
+  bare = false,
+  // Keeps the submit button continuously pulsing instead of just once when
+  // courseId first gets picked -- for pages where courseId is fixed from
+  // the start (e.g. a course-scoped route) and that pick-moment pulse would
+  // otherwise never fire.
+  alwaysHighlightSubmit = false,
   onImported,
 }) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const isCollapsed = bare ? false : collapsed
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [bankName, setBankName] = useState('')
@@ -109,6 +119,28 @@ export default function QuestionBankImportPanel ({
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
   const readGenerationRef = useRef(0)
+
+  // Briefly pulses the submit button to draw the eye to what's now
+  // unblocked -- not a persistent state, so it clears itself on a timer
+  // after the same few seconds either way. Normally that's the moment
+  // courseId first becomes set (the user just picked a course); on pages
+  // with no course picker (alwaysHighlightSubmit, courseId fixed from the
+  // start), there's no such transition, so it fires once the file finishes
+  // parsing into a preview instead.
+  const highlightTrigger = alwaysHighlightSubmit
+    ? Boolean(preview) && !preview?.noQuestionsFound
+    : Boolean(courseId)
+  const [highlightPulse, setHighlightPulse] = useState(false)
+  const prevHighlightTriggerRef = useRef(highlightTrigger)
+  useEffect(() => {
+    const had = prevHighlightTriggerRef.current
+    prevHighlightTriggerRef.current = highlightTrigger
+    if (!had && highlightTrigger) {
+      setHighlightPulse(true)
+      const timer = setTimeout(() => setHighlightPulse(false), 2500)
+      return () => clearTimeout(timer)
+    }
+  }, [highlightTrigger])
 
   function resetImportState () {
     readGenerationRef.current += 1
@@ -349,34 +381,49 @@ export default function QuestionBankImportPanel ({
     ? `Import ${validQuestions.length} of ${totalCount} Questions`
     : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
 
-  return (
-    <div className={styles.panel}>
-      <div className={styles.headingRow}>
-        <div className={styles.headingSide}>
-          <button
-            type="button"
-            className={styles.sectionToggle}
-            onClick={() => setCollapsed((value) => !value)}
-            aria-expanded={!collapsed}
-          >
-            <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-            Create Question Bank
-          </button>
-        </div>
-        <div className={styles.headingCenter}>
-          {!collapsed && preview && !preview.noQuestionsFound && (
-            <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-              {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
-            </p>
-          )}
-          {!collapsed && preview?.noQuestionsFound && (
-            <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
-          )}
-        </div>
-        <div className={styles.headingSide} />
-      </div>
+  const submitButtonClassName = highlightPulse
+    ? `${styles.submitButton} ${styles.submitButtonHighlight}`
+    : styles.submitButton
 
-      {!collapsed && (
+  return (
+    <div className={bare ? styles.panelBare : styles.panel}>
+      {!bare && (
+        <div className={styles.headingRow}>
+          <div className={styles.headingSide}>
+            <button
+              type="button"
+              className={styles.sectionToggle}
+              onClick={() => setCollapsed((value) => !value)}
+              aria-expanded={!collapsed}
+            >
+              <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
+              Create Question Bank
+            </button>
+          </div>
+          <div className={styles.headingCenter}>
+            {!collapsed && preview && !preview.noQuestionsFound && (
+              <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+                {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
+              </p>
+            )}
+            {!collapsed && preview?.noQuestionsFound && (
+              <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+            )}
+          </div>
+          <div className={styles.headingSide} />
+        </div>
+      )}
+
+      {bare && preview && !preview.noQuestionsFound && (
+        <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+          {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
+        </p>
+      )}
+      {bare && preview?.noQuestionsFound && (
+        <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+      )}
+
+      {!isCollapsed && (
         <form onSubmit={handleSubmit} noValidate>
           <p className={styles.hint}>
             <Tooltip
@@ -447,14 +494,6 @@ export default function QuestionBankImportPanel ({
               <span className={styles.noFile}>No file selected</span>
             )}
             {previewLoading && <span className={styles.hint}>Reading file…</span>}
-
-            <button
-              type="submit"
-              className={styles.submitButton}
-              disabled={submitting || !canSubmit}
-            >
-              {submitting ? 'Importing…' : submitLabel}
-            </button>
           </div>
 
           {(fileFormatCategory === 'rtf' || fileFormatCategory === 'doc' || fileFormatCategory === 'docx') && (
@@ -534,25 +573,31 @@ export default function QuestionBankImportPanel ({
                     )}
                   </div>
                 </label>
-                <label className={styles.bankNameField}>
-                  Difficulty (bulk — overridable per question below)
-                  <select
-                    value={bulkDifficulty}
-                    onChange={handleBulkDifficultyChange}
-                    disabled={submitting}
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </label>
+                <div className={styles.difficultyAndSubmitRow}>
+                  <label className={styles.bankNameField}>
+                    Difficulty (bulk — overridable per question below)
+                    <select
+                      value={bulkDifficulty}
+                      onChange={handleBulkDifficultyChange}
+                      disabled={submitting}
+                    >
+                      <option value="easy">Easy</option>
+                      <option value="medium">Medium</option>
+                      <option value="hard">Hard</option>
+                    </select>
+                  </label>
+
+                  {!selectorsSlot && (
+                    <button
+                      type="submit"
+                      className={submitButtonClassName}
+                      disabled={submitting || !canSubmit}
+                    >
+                      {submitting ? 'Importing…' : submitLabel}
+                    </button>
+                  )}
+                </div>
               </div>
-
-              {!courseId && (
-                <p className={styles.hint}>Choose a course below to finish the import.</p>
-              )}
-
-              {selectorsSlot}
 
               <div className={styles.tableWrapper}>
                 <div className={styles.tableScroll}>
@@ -673,6 +718,20 @@ export default function QuestionBankImportPanel ({
                   {totalCount} question{totalCount === 1 ? '' : 's'} detected · {invalidCount} invalid
                 </p>
               </div>
+
+              {selectorsSlot && (
+              <div className={styles.importFooter}>
+                {selectorsSlot}
+
+                <button
+                  type="submit"
+                  className={submitButtonClassName}
+                  disabled={submitting || !canSubmit}
+                >
+                  {submitting ? 'Importing…' : submitLabel}
+                </button>
+              </div>
+              )}
             </div>
           )}
         </form>

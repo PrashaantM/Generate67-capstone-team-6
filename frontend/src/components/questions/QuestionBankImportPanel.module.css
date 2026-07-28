@@ -15,6 +15,20 @@
   gap: 1.1rem;
 }
 
+/* Same content, no card chrome — for embedding inside a container (e.g. a
+   tab panel) that already supplies its own border/background/padding. */
+.panelBare {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.panelBare form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
 .headingRow {
   display: flex;
   align-items: center;
@@ -181,6 +195,30 @@
   cursor: not-allowed;
 }
 
+/* Attention pulse the moment a course gets picked -- see justPickedCourse
+   in QuestionBankImportPanel.jsx. */
+@keyframes submitButtonPulse {
+  0% {
+    background: var(--primary);
+    box-shadow: 0 0 0 0 var(--primary-mid);
+    transform: scale(1);
+  }
+  40% {
+    background: var(--primary-h);
+    box-shadow: 0 0 0 6px var(--primary-mid), 0 0 0 14px transparent;
+    transform: scale(1.08);
+  }
+  100% {
+    background: var(--primary);
+    box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+
+.submitButtonHighlight {
+  animation: submitButtonPulse 0.8s ease-in-out 3;
+}
+
 .successMessage {
   margin: 0;
   color: var(--green, #1a7f37);
@@ -242,12 +280,47 @@
   padding-top: 1.1rem;
 }
 
+/* Course/offering + submit — stays pinned to the bottom of the viewport
+   while the question table (which scrolls internally, see .tableScroll)
+   grows tall, so it's never scrolled out of reach. */
+.importFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-top: 0.9rem;
+  margin-top: -0.1rem;
+}
+
 .bankNameGroup {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 1rem;
+}
+
+/* Submit sits directly beside the difficulty dropdown, in the same row, on
+   pages with no course/offering selectors (see the !selectorsSlot branch).
+   The button is a sibling of the label (not nested inside it -- nesting a
+   button inside a <label> pollutes its accessible name with the label's
+   text). flex-end lines the button's bottom edge up with the select's
+   bottom edge, since the label column (text + select) is the taller of the
+   two items in this row. */
+.difficultyAndSubmitRow {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.difficultyAndSubmitRow .submitButton {
+  margin-left: 0;
 }
 
 .bankNameField {

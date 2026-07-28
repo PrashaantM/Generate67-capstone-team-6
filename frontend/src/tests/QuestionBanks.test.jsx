@@ -15,6 +15,7 @@ import {
   assignBankToOffering,
   removeBankFromOffering,
   fetchBankShares,
+  importQuestionBank,
 } from '../api/question_bank'
 import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
@@ -31,6 +32,7 @@ vi.mock('../api/question_bank', () => ({
   assignBankToOffering: vi.fn(),
   removeBankFromOffering: vi.fn(),
   fetchBankShares: vi.fn(),
+  importQuestionBank: vi.fn(),
   addBankShare: vi.fn(),
   updateBankShare: vi.fn(),
   removeBankShare: vi.fn(),
@@ -83,6 +85,12 @@ beforeEach(() => {
   fetchOfferingBanks.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  importQuestionBank.mockResolvedValue({
+    bank_id: 99,
+    bank_name: 'Course Import',
+    question_count: 1,
+    skipped: [],
+  })
   fetchBankShares.mockResolvedValue({ data: [] })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
 })
@@ -683,6 +691,45 @@ describe('QuestionBanks offering assignment', () => {
         bank_name: 'Final Bank',
         description: '',
       })
+    })
+  })
+})
+
+describe('QuestionBanks course-scoped import', () => {
+  it('imports into the route course without showing a redundant course selector', async () => {
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+    renderPage('/courses/1/banks')
+    await screen.findByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Import from file' }))
+
+    expect(screen.queryByLabelText('Course')).not.toBeInTheDocument()
+
+    const file = new File(
+      ['What is 2+2?\nA. 3\nB. 4\nANSWER: B'],
+      'course-import.txt',
+      { type: 'text/plain' }
+    )
+    fireEvent.change(screen.getByLabelText('Question bank import file'), {
+      target: { files: [file] },
+    })
+
+    await screen.findByText(/1 question detected/)
+    expect(screen.queryByLabelText('Course')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 Question' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+
+    await waitFor(() => {
+      expect(importQuestionBank).toHaveBeenCalledWith(
+        file,
+        expect.objectContaining({
+          courseId: 1,
+          bankName: 'course-import',
+          difficulties: { 1: 'medium' },
+        })
+      )
     })
   })
 })
