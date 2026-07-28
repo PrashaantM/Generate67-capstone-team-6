@@ -1444,41 +1444,56 @@ export default function QuestionBanksOverview () {
                 bare
                 onImported={handleBankImported}
                 selectorsSlot={
-                  <div className={styles.filters}>
-                    <select
-                      aria-label="Course"
-                      className={styles.filterBtn}
-                      value={importCourseId}
-                      onChange={e => setImportCourseId(e.target.value)}
-                      required
-                    >
-                      <option value="">Choose a course…</option>
-                      {importCourseOptions.map(course => (
-                        <option key={course.course_id} value={course.course_id}>
-                          {course.course_name} ({course.course_code})
-                        </option>
-                      ))}
-                    </select>
+                  <>
+                    <div className={styles.filters}>
+                      <div className={ws.courseFieldGroup}>
+                        <span className={ws.courseFieldLabel}>
+                          Course <span className={ws.requiredAsterisk} aria-hidden="true">*</span>
+                        </span>
+                        <select
+                          aria-label="Course"
+                          className={
+                            importCourseId
+                              ? styles.filterBtn
+                              : `${styles.filterBtn} ${ws.filterBtnRequired}`
+                          }
+                          value={importCourseId}
+                          onChange={e => setImportCourseId(e.target.value)}
+                          required
+                        >
+                          <option value="">Choose a course…</option>
+                          {importCourseOptions.map(course => (
+                            <option key={course.course_id} value={course.course_id}>
+                              {course.course_name} ({course.course_code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                    <select
-                      aria-label="Course offering (optional)"
-                      className={styles.filterBtn}
-                      value={importOfferingId}
-                      onChange={e => setImportOfferingId(e.target.value)}
-                      disabled={!importCourseId || importOfferingOptions.length === 0}
-                    >
-                      <option value="">No offering (course only)</option>
-                      {importOfferingOptions.map(offering => (
-                        <option key={offering.offering_id} value={offering.offering_id}>
-                          {formatOfferingLabel(offering)}
-                        </option>
-                      ))}
-                    </select>
+                      <select
+                        aria-label="Course offering (optional)"
+                        className={styles.filterBtn}
+                        value={importOfferingId}
+                        onChange={e => setImportOfferingId(e.target.value)}
+                        disabled={!importCourseId || importOfferingOptions.length === 0}
+                      >
+                        <option value="">No offering (course only)</option>
+                        {importOfferingOptions.map(offering => (
+                          <option key={offering.offering_id} value={offering.offering_id}>
+                            {formatOfferingLabel(offering)}
+                          </option>
+                        ))}
+                      </select>
 
-                    {importOfferingsError && (
-                      <p className={styles.error} role="alert">{importOfferingsError}</p>
+                      {importOfferingsError && (
+                        <p className={styles.error} role="alert">{importOfferingsError}</p>
+                      )}
+                    </div>
+
+                    {!importCourseId && (
+                      <p className={ws.courseRequiredHint} role="alert">Select a course to import</p>
                     )}
-                  </div>
+                  </>
                 }
               />
             )}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import mammoth from 'mammoth'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
@@ -114,6 +114,21 @@ export default function QuestionBankImportPanel ({
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
   const readGenerationRef = useRef(0)
+
+  // Briefly pulses the submit button the moment courseId first becomes set
+  // (i.e. the user just picked a course), to draw the eye to what's now
+  // unblocked -- not a persistent state, so it clears itself on a timer.
+  const [justPickedCourse, setJustPickedCourse] = useState(false)
+  const prevCourseIdRef = useRef(courseId)
+  useEffect(() => {
+    const hadCourse = Boolean(prevCourseIdRef.current)
+    prevCourseIdRef.current = courseId
+    if (!hadCourse && courseId) {
+      setJustPickedCourse(true)
+      const timer = setTimeout(() => setJustPickedCourse(false), 2500)
+      return () => clearTimeout(timer)
+    }
+  }, [courseId])
 
   function resetImportState () {
     readGenerationRef.current += 1
@@ -463,14 +478,6 @@ export default function QuestionBankImportPanel ({
               <span className={styles.noFile}>No file selected</span>
             )}
             {previewLoading && <span className={styles.hint}>Reading file…</span>}
-
-            <button
-              type="submit"
-              className={styles.submitButton}
-              disabled={submitting || !canSubmit}
-            >
-              {submitting ? 'Importing…' : submitLabel}
-            </button>
           </div>
 
           {(fileFormatCategory === 'rtf' || fileFormatCategory === 'doc' || fileFormatCategory === 'docx') && (
@@ -563,12 +570,6 @@ export default function QuestionBankImportPanel ({
                   </select>
                 </label>
               </div>
-
-              {!courseId && (
-                <p className={styles.hint}>Choose a course below to finish the import.</p>
-              )}
-
-              {selectorsSlot}
 
               <div className={styles.tableWrapper}>
                 <div className={styles.tableScroll}>
@@ -688,6 +689,22 @@ export default function QuestionBankImportPanel ({
                 <p className={styles.tableMeta}>
                   {totalCount} question{totalCount === 1 ? '' : 's'} detected · {invalidCount} invalid
                 </p>
+              </div>
+
+              <div className={styles.importFooter}>
+                {selectorsSlot}
+
+                <button
+                  type="submit"
+                  className={
+                    justPickedCourse
+                      ? `${styles.submitButton} ${styles.submitButtonHighlight}`
+                      : styles.submitButton
+                  }
+                  disabled={submitting || !canSubmit}
+                >
+                  {submitting ? 'Importing…' : submitLabel}
+                </button>
               </div>
             </div>
           )}

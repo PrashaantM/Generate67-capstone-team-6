@@ -87,6 +87,38 @@
   color: var(--text);
 }
 
+.courseFieldGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.courseFieldLabel {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.requiredAsterisk {
+  color: var(--red, #d1242f);
+  font-weight: 700;
+}
+
+.filterBtnRequired {
+  border-color: var(--red, #d1242f);
+  box-shadow: 0 0 0 1px var(--red, #d1242f);
+}
+
+.courseRequiredHint {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--red, #d1242f);
+  font-size: 1.1rem;
+  font-weight: 800;
+  text-align: center;
+}
+
 /* ── unified filter toolbar ── */
 
 .toolbar {
