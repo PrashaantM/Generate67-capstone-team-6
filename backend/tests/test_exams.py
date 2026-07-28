@@ -1350,15 +1350,15 @@ def test_duplicate_truncates_title_to_display_name_limit(client):
 
     assert response.status_code == 201
     new_title = response.json()["exam_title"]
-    assert len(new_title) <= 24
-    assert new_title == "A" * 17 + " (Copy)"
+    assert len(new_title) <= 100
+    assert new_title == "A" * 93 + " (Copy)"
 
 
 def test_duplicate_truncates_numbered_copy_to_display_name_limit(client):
     long_title = "A" * 250
     fake_db = _DuplicateFakeDb(
         source_row=_sample_exam_row(1, exam_title=long_title),
-        taken_titles=["A" * 17 + " (Copy)"],
+        taken_titles=["A" * 93 + " (Copy)"],
     )
 
     with db_override(fake_db):
@@ -1366,8 +1366,8 @@ def test_duplicate_truncates_numbered_copy_to_display_name_limit(client):
 
     assert response.status_code == 201
     new_title = response.json()["exam_title"]
-    assert len(new_title) <= 24
-    assert new_title == "A" * 15 + " (Copy 1)"
+    assert len(new_title) <= 100
+    assert new_title == "A" * 91 + " (Copy 1)"
 
 
 class _VariantCopyFakeDb:
