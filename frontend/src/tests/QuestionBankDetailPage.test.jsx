@@ -503,6 +503,59 @@ describe('QuestionBankDetailPage', () => {
     })
   })
 
+  it('shows type badges, Bank only hint, and accepted answers when expanded', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        {
+          ...QUESTION,
+          question_id: 11,
+          question_text: 'Capital of France?',
+          question_type: 'short_answer',
+          exam_eligible: false,
+          answer_options: [
+            {
+              answer_option_id: 9,
+              option_text: 'Paris',
+              default_label: null,
+              is_correct: true,
+              is_displayed: false,
+            },
+          ],
+        },
+        {
+          ...QUESTION,
+          question_id: 12,
+          question_text: 'Water freezes at 0C',
+          question_type: 'tf',
+          exam_eligible: true,
+          answer_options: [
+            {
+              answer_option_id: 10,
+              option_text: 'True',
+              default_label: 'A',
+              is_correct: true,
+            },
+            {
+              answer_option_id: 11,
+              option_text: 'False',
+              default_label: 'B',
+              is_correct: false,
+            },
+          ],
+        },
+      ],
+    })
+
+    renderPage()
+    expect(await screen.findByText('Short answer')).toBeInTheDocument()
+    expect(screen.getByText('Bank only')).toBeInTheDocument()
+    expect(screen.getByText('True / False')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Capital of France?'))
+    expect(await screen.findByText(/Accepted answers/i)).toBeInTheDocument()
+    expect(screen.getByText('Paris')).toBeInTheDocument()
+  })
+
   it('loads initial values and updates an existing question', async () => {
     renderPage()
     await screen.findByText('Existing question')
@@ -1104,7 +1157,7 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByText('Supports CSV')).toBeInTheDocument()
+    expect(screen.getByText('MC CSV')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
     expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
   })

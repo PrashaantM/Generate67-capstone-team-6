@@ -555,4 +555,28 @@ describe('QuestionForm', () => {
       screen.getByText('Add at least one accepted answer.')
     ).toBeInTheDocument()
   })
+
+  it('keeps true/false options fixed and labels the preview as TRUE / FALSE', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'tf' },
+    })
+
+    expect(screen.getByLabelText('Option A')).toHaveValue('True')
+    expect(screen.getByLabelText('Option B')).toHaveValue('False')
+    expect(screen.getByLabelText('Option A')).toHaveAttribute('readonly')
+    expect(screen.queryByRole('button', { name: '+ Add option' })).not.toBeInTheDocument()
+    expect(screen.getByText('TRUE / FALSE')).toBeInTheDocument()
+  })
+
+  it('labels multi-select preview as MULTI-SELECT', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
+
+    expect(screen.getByText('MULTI-SELECT')).toBeInTheDocument()
+  })
 })

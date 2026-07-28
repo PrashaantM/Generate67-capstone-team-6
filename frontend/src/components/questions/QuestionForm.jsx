@@ -216,7 +216,13 @@ export default function QuestionForm ({
               <select
                 id="question-type"
                 className={styles.select}
-                value={questionType}
+                value={
+                  questionType === 'ma' || questionType === 'tf'
+                    ? questionType
+                    : questionType === 'short_answer' || questionType === 'cloze'
+                      ? questionType
+                      : 'mc'
+                }
                 onChange={(event) => {
                   const nextType = event.target.value
                   setQuestionType(nextType)
@@ -224,9 +230,15 @@ export default function QuestionForm ({
                   if (nextType === 'short_answer' || nextType === 'cloze') {
                     setAcceptedAnswers([{ text: '', blankKey: '' }])
                   }
+                  if (nextType === 'tf') {
+                    setOptions(['True', 'False'])
+                    setCorrect([0])
+                  }
                 }}
               >
-                <option value="mc">Multiple choice / multi-select</option>
+                <option value="mc">Multiple choice</option>
+                <option value="ma">Multi-select</option>
+                <option value="tf">True / False</option>
                 <option value="short_answer">Short answer</option>
                 <option value="cloze">Cloze / fill-in-the-blank</option>
               </select>
@@ -234,6 +246,16 @@ export default function QuestionForm ({
                 <p className={styles.helpText}>
                   Stored in the question bank now. Paper/OMR exam construction
                   stays MC-only until typed grading ships.
+                </p>
+              )}
+              {questionType === 'tf' && (
+                <p className={styles.helpText}>
+                  True/False options are fixed. Mark the correct statement below.
+                </p>
+              )}
+              {questionType === 'ma' && (
+                <p className={styles.helpText}>
+                  Select every option that should be marked correct.
                 </p>
               )}
             </div>
@@ -403,6 +425,7 @@ export default function QuestionForm ({
                       aria-invalid={
                         saveAttempted && !trimmedOptions[index]
                       }
+                      readOnly={questionType === 'tf'}
                       onChange={event =>
                         updateOption(index, event.target.value)
                       }
@@ -418,6 +441,7 @@ export default function QuestionForm ({
                       />
                     </div>
 
+                    {questionType !== 'tf' && (
                     <Tooltip
                       content={
                         cannotDelete
@@ -435,11 +459,13 @@ export default function QuestionForm ({
                         <TrashIcon />
                       </button>
                     </Tooltip>
+                    )}
+                    {questionType === 'tf' && <span />}
                   </div>
                 )
               })}
 
-              {options.length < 26 && (
+              {questionType !== 'tf' && options.length < 26 && (
                 <button
                   type="button"
                   className={styles.addButton}
@@ -587,7 +613,11 @@ export default function QuestionForm ({
                     ? 'SHORT ANSWER'
                     : questionType === 'cloze'
                       ? 'CLOZE'
-                      : 'MULTIPLE CHOICE'}
+                      : questionType === 'tf'
+                        ? 'TRUE / FALSE'
+                        : questionType === 'ma'
+                          ? 'MULTI-SELECT'
+                          : 'MULTIPLE CHOICE'}
                 </strong>
               </span>
               <span>

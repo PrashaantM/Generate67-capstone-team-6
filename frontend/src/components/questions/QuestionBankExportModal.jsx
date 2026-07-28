@@ -10,10 +10,46 @@ const FORMAT_LABELS = {
   respondus: 'Respondus',
 }
 
-function countAikenSkips (questions) {
-  return questions.filter(
-    (question) => question.answer_options.filter((option) => option.is_correct).length !== 1
-  ).length
+const FILL_IN_TYPES = new Set(['short_answer', 'cloze'])
+
+function isFillInQuestion (question) {
+  return FILL_IN_TYPES.has(question.question_type)
+}
+
+function countCorrectOptions (question) {
+  return (question.answer_options || []).filter((option) => option.is_correct).length
+}
+
+// Mirror backend export builders: short_answer/cloze are skipped for every
+// lettered format, and AIKEN additionally skips multi-correct questions.
+function countExportSkips (questions, format) {
+  return questions.filter((question) => {
+    if (isFillInQuestion(question)) return true
+    if (format === 'aiken' && countCorrectOptions(question) !== 1) return true
+    return false
+  }).length
+}
+
+function describeExportSkips (questions, format) {
+  const fillInSkips = questions.filter(isFillInQuestion).length
+  const aikenMultiSkips = format === 'aiken'
+    ? questions.filter(
+      (question) => !isFillInQuestion(question) && countCorrectOptions(question) !== 1
+    ).length
+    : 0
+
+  const parts = []
+  if (fillInSkips > 0) {
+    parts.push(
+      `${fillInSkips} short-answer/cloze (not supported by ${FORMAT_LABELS[format]} export yet)`
+    )
+  }
+  if (aikenMultiSkips > 0) {
+    parts.push(
+      `${aikenMultiSkips} with multiple correct answers (not supported by AIKEN)`
+    )
+  }
+  return parts.join('; ')
 }
 
 export default function QuestionBankExportModal ({ open, onClose, bankIds, courseId, title, topSlot }) {
@@ -61,9 +97,12 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
   }, [open, bankIds.join(','), statusFilter])
 
   const totalCount = previewQuestions?.length ?? 0
-  const skippedCount = format === 'aiken' && previewQuestions ? countAikenSkips(previewQuestions) : 0
+  const skippedCount = previewQuestions ? countExportSkips(previewQuestions, format) : 0
   const exportCount = totalCount - skippedCount
   const bankCountSuffix = isBulk ? ` across ${bankIds.length} question banks` : ''
+  const skipReason = previewQuestions && skippedCount > 0
+    ? describeExportSkips(previewQuestions, format)
+    : ''
 
   return (
     <Modal
@@ -156,7 +195,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
         )}
         {!previewLoading && totalCount > 0 && skippedCount > 0 && (
           `${exportCount} of ${totalCount} questions will be exported in ${FORMAT_LABELS[format]} format${bankCountSuffix}` +
-          ` — ${skippedCount} skipped (multiple correct answers not supported by AIKEN).`
+          ` — ${skippedCount} skipped (${skipReason}).`
         )}
       </p>
     </Modal>

@@ -98,5 +98,7 @@ From the repo root, with the stack up:
 
 - Respondus text `Type: F` and CSV `FB` → `short_answer`
 - Multiple `Answers:` synonym lines for the same question number are kept for Type F
-- Export skips short_answer/cloze until typed export exists
+- Export skips short_answer/cloze until typed export exists (export modal skip counts match)
 - Exam construction stays MC / MA / TF only for now
+- Bank-detail **Import CSV File** remains MC-oriented; use Blackboard/Respondus import (FIB / Type F / FB) from the banks overview for fill-in types
+- Create/edit type picker includes MC, multi-select, T/F, short answer, and cloze

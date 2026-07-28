@@ -532,12 +532,8 @@ async def list_questions(
             q.difficulty,
             q.topic,
             q.learning_outcome,
-<<<<<<< HEAD
             q.status,
             q.question_type
-=======
-            q.status
->>>>>>> origin/feature/503/exam-coverage-count
         ORDER BY q.question_id
         """,
         *args,

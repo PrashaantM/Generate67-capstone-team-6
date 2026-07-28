@@ -476,11 +476,14 @@
 
 .qTextCell {
   max-width: 480px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.qTextCell > div:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text);
-  font-weight: 500;
 }
 
 .qMuted {

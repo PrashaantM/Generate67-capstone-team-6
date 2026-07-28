@@ -715,7 +715,7 @@ export default function QuestionBankDetailPage () {
                   data-tooltip={
                     bankArchived
                       ? 'Archived question banks are read-only'
-                      : 'Import questions in bulk from a CSV file'
+                      : 'Import multiple-choice questions in bulk from a CSV file (short-answer/cloze: use Blackboard/Respondus import from the banks overview)'
                   }
                 >
                   <button
@@ -728,7 +728,7 @@ export default function QuestionBankDetailPage () {
                   </button>
                 </span>
                 <span className={styles.importHint}>
-                  Supports CSV
+                  MC CSV
                 </span>
                 <span
                   className={styles.tooltipWrap}
