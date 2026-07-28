@@ -4,6 +4,34 @@
 // each other, regardless of which hue each label happens to use. Light-mode
 // only; dark theme is out of scope for label chips.
 
+// Shared base-color palette for anywhere a label needs one: the manage-
+// labels page's swatch picker, and the label picker's quick-create fallback.
+// 16 hues spaced evenly around the wheel (22.5deg apart) at a fixed
+// saturation/lightness, rather than hand-picked colors -- since the chip
+// renderer below only keeps a base color's *hue* (see getLabelChipColors),
+// evenly-spaced hues are what actually give the picker maximally distinct
+// options, not variety in lightness/saturation. --primary is deliberately
+// excluded: it's reserved for primary actions/selection, not spent on
+// incidental label colors.
+export const LABEL_COLOR_PALETTE = [
+  '#ac3939',
+  '#ac6439',
+  '#ac8f39',
+  '#9eac39',
+  '#73ac39',
+  '#48ac39',
+  '#39ac56',
+  '#39ac81',
+  '#39acac',
+  '#3981ac',
+  '#3956ac',
+  '#4839ac',
+  '#7339ac',
+  '#9e39ac',
+  '#ac398f',
+  '#ac3964',
+]
+
 const TEXT_LIGHTNESS = 0.45
 const TEXT_CHROMA = 0.13
 const BG_LIGHTNESS = 0.96
@@ -70,4 +98,40 @@ export function getLabelChipColors (hex) {
     background: oklch(BG_LIGHTNESS, isAchromatic ? 0 : BG_CHROMA, hue),
     border: oklch(BORDER_LIGHTNESS, isAchromatic ? 0 : BORDER_CHROMA, hue),
   }
+}
+
+function hueDistanceDegrees (a, b) {
+  const diff = Math.abs(a - b) % 360
+  return diff > 180 ? 360 - diff : diff
+}
+
+// Buckets `usedColors` (hex strings already assigned to existing labels) onto
+// the nearest swatch in `palette` by hue -- since chips only render by hue
+// (see getLabelChipColors above), a label saved with some other lightness of
+// "green" still reads as the same color as the green swatch, so it must
+// count toward that swatch's usage too, not just exact hex matches.
+// Returns a Map from palette hex -> usage count.
+export function countUsageByPaletteColor (usedColors, palette = LABEL_COLOR_PALETTE) {
+  const paletteHues = palette.map((color) => hexToOklchHueAndChroma(color).hue)
+  const counts = new Map(palette.map((color) => [color, 0]))
+
+  for (const hex of usedColors) {
+    if (!hex) continue
+    const { hue } = hexToOklchHueAndChroma(hex)
+
+    let nearestIndex = 0
+    let nearestDistance = Infinity
+    paletteHues.forEach((paletteHue, index) => {
+      const distance = hueDistanceDegrees(hue, paletteHue)
+      if (distance < nearestDistance) {
+        nearestDistance = distance
+        nearestIndex = index
+      }
+    })
+
+    const nearestColor = palette[nearestIndex]
+    counts.set(nearestColor, (counts.get(nearestColor) ?? 0) + 1)
+  }
+
+  return counts
 }
