@@ -10,6 +10,7 @@ import {
   MemoryRouter,
   Route,
   Routes,
+  useNavigate
 } from "react-router-dom";
 import {
   beforeEach,
@@ -291,9 +292,24 @@ const emptySimilarityFixture = {
   questions: [],
 };
 
+function AnalysisNavigationControls() {
+  const navigate = useNavigate();
+
+  return (
+    <button
+      type="button"
+      onClick={() => navigate("/exams/99/analysis")}
+    >
+      Open second exam
+    </button>
+  );
+}
+
 function renderPage(initialEntry = "/exams/42/analysis") {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
+      <AnalysisNavigationControls />
+
       <Routes>
         <Route
           path="/exams/:examId/analysis"
@@ -1216,4 +1232,74 @@ describe("ExamAnalysisPage", () => {
       ).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("clears the previous exam state when navigating to another exam", async () => {
+    let rejectSecondExam;
+
+    const secondExamRequest = new Promise((_resolve, reject) => {
+        rejectSecondExam = reject;
+    });
+
+    fetchExam
+        .mockResolvedValueOnce(examFixture)
+        .mockReturnValueOnce(secondExamRequest);
+
+    getExamSimilarity
+        .mockResolvedValueOnce(similarityFixture)
+        .mockResolvedValueOnce(emptySimilarityFixture);
+
+    getExamSummary
+        .mockResolvedValueOnce(summaryFixture)
+        .mockResolvedValueOnce(emptySummaryFixture);
+
+    getCoursePerformance.mockResolvedValue(
+        coursePerformanceFixture
+    );
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    expect(
+        screen.getByRole("heading", {
+        name: "Midterm Exam Analysis",
+        })
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+        screen.getByRole("button", {
+        name: "Open second exam",
+        })
+    );
+
+    expect(
+        screen.getByText("Loading exam analysis...")
+    ).toBeInTheDocument();
+
+    expect(
+        screen.queryByRole("heading", {
+        name: "Midterm Exam Analysis",
+        })
+    ).not.toBeInTheDocument();
+
+    expect(
+        screen.queryByRole("region", {
+        name: "Overall exam statistics",
+        })
+    ).not.toBeInTheDocument();
+
+    rejectSecondExam(new Error("Second exam failed"));
+
+    expect(
+        await screen.findByText("Analysis could not be loaded")
+    ).toBeInTheDocument();
+
+    expect(
+        screen.queryByText("Midterm Exam Analysis")
+    ).not.toBeInTheDocument();
+
+    expect(fetchExam).toHaveBeenLastCalledWith("99");
+    expect(getExamSimilarity).toHaveBeenLastCalledWith(99);
+    expect(getExamSummary).toHaveBeenLastCalledWith(99);
+    });
 });

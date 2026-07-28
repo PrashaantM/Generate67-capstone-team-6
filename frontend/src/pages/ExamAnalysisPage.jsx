@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import {
   getCoursePerformance,
@@ -251,6 +251,7 @@ export default function ExamAnalysisPage() {
   const [refreshToken, setRefreshToken] = useState(0);
   const analysisContentRef = useRef(null);
   const variantRequestTokenRef = useRef(0);
+  const exportRequestTokenRef = useRef(0);
   const currentExamIdRef = useRef(examId);
 
   currentExamIdRef.current = examId;
@@ -262,6 +263,34 @@ export default function ExamAnalysisPage() {
   const [exportErrorMessage, setExportErrorMessage] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
+
+  useLayoutEffect(() => {
+    variantRequestTokenRef.current += 1;
+    exportRequestTokenRef.current += 1;
+
+    setExam(null);
+    setSimilarity(null);
+    setSummary(null);
+    setCoursePerformance(null);
+    setCoursePerformanceErrorMessage("");
+
+    setSelectedVariantId("");
+    setVariantOptions([]);
+    setActiveSection("overview");
+
+    setIsLoading(true);
+    setIsRefreshing(false);
+    setIsFiltering(false);
+
+    setErrorMessage("");
+    setFilterErrorMessage("");
+
+    setIsExporting(false);
+    setIsPdfPreviewOpen(false);
+    setPdfPreviewUrl("");
+    setPdfBlob(null);
+    setExportErrorMessage("");
+  }, [examId]);
 
   useEffect(() => {
     return () => {
@@ -431,135 +460,174 @@ export default function ExamAnalysisPage() {
     }
   }
 
-  async function handleExport() {
-    if (isExporting || !hasResults) {
+async function handleExport() {
+  if (isExporting || !hasResults) {
+    return;
+  }
+
+  const requestExamId = examId;
+  const requestToken = exportRequestTokenRef.current + 1;
+  const originalSection = activeSection;
+
+  exportRequestTokenRef.current = requestToken;
+
+  const isCurrentExport = () =>
+    exportRequestTokenRef.current === requestToken &&
+    currentExamIdRef.current === requestExamId;
+
+  setIsExporting(true);
+  setExportErrorMessage("");
+
+  try {
+    const pdf = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+      compress: true,
+    });
+
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const headerHeight = 13;
+    const availableWidth = pageWidth - margin * 2;
+    const availableHeight =
+      pageHeight - margin * 2 - headerHeight;
+
+    for (
+      let index = 0;
+      index < ANALYSIS_SECTIONS.length;
+      index += 1
+    ) {
+      if (!isCurrentExport()) {
+        return;
+      }
+
+      const section = ANALYSIS_SECTIONS[index];
+
+      setActiveSection(section.id);
+      await waitForRender();
+
+      if (!isCurrentExport()) {
+        return;
+      }
+
+      const sectionElement =
+        analysisContentRef.current?.querySelector(
+          `.${styles.sectionPanel}`
+        );
+
+      if (!sectionElement) {
+        throw new Error(
+          `Unable to render the ${section.label} dashboard.`
+        );
+      }
+
+      const canvas = await html2canvas(sectionElement, {
+        scale: 1.5,
+        useCORS: true,
+        backgroundColor: "#f8fafc",
+        logging: false,
+        windowWidth: sectionElement.scrollWidth,
+        windowHeight: sectionElement.scrollHeight,
+      });
+
+      if (!isCurrentExport()) {
+        return;
+      }
+
+      if (index > 0) {
+        pdf.addPage();
+      }
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(15);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text(
+        `${examTitle} Analysis - ${section.label}`,
+        margin,
+        margin + 5
+      );
+
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      pdf.setTextColor(100, 116, 139);
+      pdf.text(
+        selectedVariantId
+          ? "Filtered by selected exam variant"
+          : "All exam variants",
+        margin,
+        margin + 10
+      );
+
+      const imageData = canvas.toDataURL("image/png", 0.95);
+
+      const imageRatio = Math.min(
+        availableWidth / canvas.width,
+        availableHeight / canvas.height
+      );
+
+      const renderedWidth = canvas.width * imageRatio;
+      const renderedHeight = canvas.height * imageRatio;
+      const imageX =
+        margin + (availableWidth - renderedWidth) / 2;
+      const imageY = margin + headerHeight;
+
+      pdf.addImage(
+        imageData,
+        "PNG",
+        imageX,
+        imageY,
+        renderedWidth,
+        renderedHeight,
+        undefined,
+        "FAST"
+      );
+    }
+
+    if (!isCurrentExport()) {
       return;
     }
 
-    const originalSection = activeSection;
+    setActiveSection(originalSection);
+    await waitForRender();
 
-    setIsExporting(true);
-    setExportErrorMessage("");
+    if (!isCurrentExport()) {
+      return;
+    }
 
-    try {
-      const pdf = new jsPDF({
-        orientation: "landscape",
-        unit: "mm",
-        format: "a4",
-        compress: true,
-      });
+    const nextPdfBlob = pdf.output("blob");
+    const nextPreviewUrl = URL.createObjectURL(nextPdfBlob);
 
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 10;
-      const headerHeight = 13;
-      const availableWidth = pageWidth - margin * 2;
-      const availableHeight =
-        pageHeight - margin * 2 - headerHeight;
+    if (!isCurrentExport()) {
+      URL.revokeObjectURL(nextPreviewUrl);
+      return;
+    }
 
-      for (
-        let index = 0;
-        index < ANALYSIS_SECTIONS.length;
-        index += 1
-      ) {
-        const section = ANALYSIS_SECTIONS[index];
+    if (pdfPreviewUrl) {
+      URL.revokeObjectURL(pdfPreviewUrl);
+    }
 
-        setActiveSection(section.id);
-        await waitForRender();
+    setPdfBlob(nextPdfBlob);
+    setPdfPreviewUrl(nextPreviewUrl);
+    setIsPdfPreviewOpen(true);
+  } catch (error) {
+    if (!isCurrentExport()) {
+      return;
+    }
 
-        const sectionElement =
-          analysisContentRef.current?.querySelector(
-            `.${styles.sectionPanel}`
-          );
-
-        if (!sectionElement) {
-          throw new Error(
-            `Unable to render the ${section.label} dashboard.`
-          );
-        }
-
-        const canvas = await html2canvas(sectionElement, {
-          scale: 1.5,
-          useCORS: true,
-          backgroundColor: "#f8fafc",
-          logging: false,
-          windowWidth: sectionElement.scrollWidth,
-          windowHeight: sectionElement.scrollHeight,
-        });
-
-        if (index > 0) {
-          pdf.addPage();
-        }
-
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(15);
-        pdf.setTextColor(15, 23, 42);
-        pdf.text(
-          `${examTitle} Analysis - ${section.label}`,
-          margin,
-          margin + 5
-        );
-
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(8);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(
-          selectedVariantId
-            ? "Filtered by selected exam variant"
-            : "All exam variants",
-          margin,
-          margin + 10
-        );
-
-        const imageData = canvas.toDataURL("image/png", 0.95);
-
-        const imageRatio = Math.min(
-          availableWidth / canvas.width,
-          availableHeight / canvas.height
-        );
-
-        const renderedWidth = canvas.width * imageRatio;
-        const renderedHeight = canvas.height * imageRatio;
-        const imageX =
-          margin + (availableWidth - renderedWidth) / 2;
-        const imageY = margin + headerHeight;
-
-        pdf.addImage(
-          imageData,
-          "PNG",
-          imageX,
-          imageY,
-          renderedWidth,
-          renderedHeight,
-          undefined,
-          "FAST"
-        );
-      }
-
-      setActiveSection(originalSection);
-      await waitForRender();
-
-      const nextPdfBlob = pdf.output("blob");
-      const nextPreviewUrl = URL.createObjectURL(nextPdfBlob);
-
-      if (pdfPreviewUrl) {
-        URL.revokeObjectURL(pdfPreviewUrl);
-      }
-
-      setPdfBlob(nextPdfBlob);
-      setPdfPreviewUrl(nextPreviewUrl);
-      setIsPdfPreviewOpen(true);
-    } catch (error) {
-      setActiveSection(originalSection);
-      setExportErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to create the analysis PDF."
-      );
-    } finally {
+    setActiveSection(originalSection);
+    setExportErrorMessage(
+      error instanceof Error
+        ? error.message
+        : "Unable to create the analysis PDF."
+    );
+  } finally {
+    if (isCurrentExport()) {
       setIsExporting(false);
     }
   }
+}
 
   function handleDownloadPdf() {
     if (!pdfBlob) {
