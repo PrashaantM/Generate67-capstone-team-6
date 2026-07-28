@@ -323,14 +323,20 @@ describe('QuestionBankDetailPage', () => {
     expect(await screen.findByText('Four (correct)')).toBeInTheDocument()
   })
 
-  it('shows FR3.1 exam coverage badge when a question is used in exams', async () => {
+  it('shows FR3.1 exam coverage in its own Exam usage column', async () => {
     fetchQuestions.mockResolvedValue({
       data: [{ ...QUESTION, exam_coverage_count: 2 }],
     })
 
     renderPage()
 
+    expect(await screen.findByRole('columnheader', { name: 'Exam usage' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
     expect(await screen.findByText('Used in 2 exams')).toBeInTheDocument()
+
+    const usageHeader = screen.getByRole('columnheader', { name: 'Exam usage' })
+    const statusHeader = screen.getByRole('columnheader', { name: 'Status' })
+    expect(usageHeader).not.toBe(statusHeader)
   })
 
   it('uses singular "exam" when coverage count is 1', async () => {
@@ -352,6 +358,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.queryByText(/Used in/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('columnheader', { name: 'Exam usage' })).toBeInTheDocument()
   })
 
   it('numbers questions sequentially by position, not by database id', async () => {
