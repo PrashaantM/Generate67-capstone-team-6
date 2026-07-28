@@ -16,7 +16,7 @@ function formatTimestamp (value) {
 // instead of typed as arbitrary text, and every add/remove is applied
 // immediately against the backend (unlike QuestionForm, which batches
 // selection into its save payload).
-export default function QuestionLabels ({ courseId, bankId, questionId, labels, onLabelsChange }) {
+export default function QuestionLabels ({ courseId, bankId, questionId, labels, onLabelsChange, disabled = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -71,7 +71,7 @@ export default function QuestionLabels ({ courseId, bankId, questionId, labels, 
         courseId={courseId}
         value={labels}
         onChange={handlePickerChange}
-        disabled={busy}
+        disabled={disabled || busy}
       />
 
       <button

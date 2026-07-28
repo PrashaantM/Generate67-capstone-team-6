@@ -279,6 +279,7 @@ function BankCard ({
           onUnassignClick={handleUnassignClick}
           onToggleStatusClick={handleToggleStatusClick}
           canCopy={bank.can_copy}
+          canToggleStatus={bank.can_delete_bank}
           onCopyClick={() => onOpenCopyModal(bank)}
         />
       </div>
@@ -406,6 +407,7 @@ function BankTableRow ({
             canEdit={bank.can_edit}
             canManageShares={bank.can_manage_shares}
             canCopy={bank.can_copy}
+            canToggleStatus={bank.can_delete_bank}
             onRenameClick={() => onStartEdit(bank)}
             onShareClick={() => onOpenShareModal(bank)}
             onCopyClick={() => onOpenCopyModal(bank)}
@@ -717,7 +719,7 @@ export default function QuestionBanksOverview () {
     const toUpdate = []
     courseGroups.forEach((group) => {
       group.banks.forEach((bank) => {
-        if (selection.selectedIds.has(bank.bank_id) && bank.status !== targetStatus) {
+        if (selection.selectedIds.has(bank.bank_id) && bank.status !== targetStatus && bank.can_delete_bank) {
           toUpdate.push({ courseId: group.course.course_id, bank })
         }
       })
@@ -780,11 +782,15 @@ export default function QuestionBanksOverview () {
     setSavingEdit(true)
     updateQuestionBank(bank.bank_id, bank.course_id, { ...editForm, bank_name: trimmed })
       .then((res) => {
+        // The rename endpoint only returns the columns it updates (name/
+        // description/status/etc.), not the computed can_*/count fields the
+        // list endpoint adds -- merge onto the existing bank so those don't
+        // vanish (hiding the actions menu) until the next full reload.
         setCourseGroups((prev) =>
           prev.map((group) =>
             group.course.course_id !== bank.course_id
               ? group
-              : { ...group, banks: group.banks.map((b) => (b.bank_id === bank.bank_id ? res.data : b)) }
+              : { ...group, banks: group.banks.map((b) => (b.bank_id === bank.bank_id ? { ...b, ...res.data } : b)) }
           )
         )
         setEditingBankId(null)
@@ -1087,6 +1093,13 @@ export default function QuestionBanksOverview () {
   // growing its own pattern. Range-selection is computed over this exact
   // (filtered) order, so it always matches what's on screen.
   const selection = useMultiSelect(filteredEntries.map(({ bank }) => bank.bank_id))
+
+  // Bulk Archive/Activate mirrors the per-bank menu's can_delete_bank gate
+  // (see BankActionsMenu) -- enabled as soon as at least one selected bank
+  // qualifies; bulkUpdateStatus itself still skips any that don't.
+  const canBulkToggleStatus = filteredEntries.some(
+    ({ bank }) => selection.selectedIds.has(bank.bank_id) && bank.can_delete_bank
+  )
 
   const hasActiveFilters =
     statusFilter !== 'all' ||
@@ -1444,7 +1457,7 @@ export default function QuestionBanksOverview () {
                 type="button"
                 className={styles.secondary}
                 onClick={() => bulkUpdateStatus('archived')}
-                disabled={selection.selectedIds.size === 0}
+                disabled={selection.selectedIds.size === 0 || !canBulkToggleStatus}
               >
                 Archive
               </button>
@@ -1452,7 +1465,7 @@ export default function QuestionBanksOverview () {
                 type="button"
                 className={styles.secondary}
                 onClick={() => bulkUpdateStatus('active')}
-                disabled={selection.selectedIds.size === 0}
+                disabled={selection.selectedIds.size === 0 || !canBulkToggleStatus}
               >
                 Activate
               </button>

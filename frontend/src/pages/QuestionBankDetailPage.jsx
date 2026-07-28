@@ -1171,6 +1171,7 @@ export default function QuestionBankDetailPage () {
                                 bankId={bankId}
                                 questionId={question.question_id}
                                 labels={question.labels || []}
+                                disabled={!canEditBank}
                                 onLabelsChange={newLabels => {
                                   setQuestions(current =>
                                     current.map(q =>

@@ -19,6 +19,7 @@ export default function BankActionsMenu ({
   canEdit,
   canManageShares,
   canCopy,
+  canToggleStatus,
   onRenameClick,
   onShareClick,
   onCopyClick,
@@ -115,19 +116,23 @@ export default function BankActionsMenu ({
               Unassign from Offering
             </button>
           )}
-          <div className={styles.menuDivider} />
-          <button
-            type="button"
-            role="menuitem"
-            className={`${styles.menuItem} ${bankStatus === 'active' ? styles.menuItemDanger : ''}`}
-            disabled={isBusy}
-            onClick={(e) => {
-              onToggleStatusClick(e)
-              close()
-            }}
-          >
-            {statusActionLabel === 'Updating...' ? statusActionLabel : `${statusActionLabel} Bank`}
-          </button>
+          {canToggleStatus && (
+            <>
+              <div className={styles.menuDivider} />
+              <button
+                type="button"
+                role="menuitem"
+                className={`${styles.menuItem} ${bankStatus === 'active' ? styles.menuItemDanger : ''}`}
+                disabled={isBusy}
+                onClick={(e) => {
+                  onToggleStatusClick(e)
+                  close()
+                }}
+              >
+                {statusActionLabel === 'Updating...' ? statusActionLabel : `${statusActionLabel} Bank`}
+              </button>
+            </>
+          )}
         </div>
       )}
     </Dropdown>

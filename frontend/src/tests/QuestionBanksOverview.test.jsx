@@ -68,7 +68,7 @@ const COURSES = [
   { course_id: 2, course_name: 'Data Structures', course_code: 'COSC211', status: 'active' },
 ]
 
-const BANK_ACCESS = { can_edit: true, can_copy: true, can_manage_shares: true }
+const BANK_ACCESS = { can_edit: true, can_copy: true, can_manage_shares: true, can_delete_bank: true }
 
 const BANKS_1 = [
   { bank_id: 10, bank_name: 'Midterm Bank', course_id: 1, question_count: 5, status: 'active', ...BANK_ACCESS },

@@ -645,6 +645,33 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByText('Existing question')).toBeInTheDocument()
   })
 
+  it('disables label editing for a view-only share recipient', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        created_by_user_id: 2,
+        can_edit: false,
+        can_copy: false,
+        can_manage_shares: false,
+      },
+    })
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, labels: [{ label_id: 1, name: 'Chapter 1', color: '#3e5590' }] }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByText('Existing question').closest('tr'))
+
+    const addLabelInput = await screen.findByLabelText('Add label')
+    expect(addLabelInput).toBeDisabled()
+    expect(screen.getAllByText('Chapter 1').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Remove label Chapter 1' })).not.toBeInTheDocument()
+  })
+
   it('submits a copy and navigates to the newly created bank', async () => {
     fetchCourses.mockResolvedValue({
       data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
