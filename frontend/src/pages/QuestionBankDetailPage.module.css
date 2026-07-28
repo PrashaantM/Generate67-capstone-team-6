@@ -414,7 +414,7 @@
 }
 
 .qActionsHeader {
-  text-align: right;
+  text-align: left;
 }
 
 .questionTable tbody td {
@@ -505,7 +505,7 @@
 .qActionsCell {
   cursor: default;
   white-space: nowrap;
-  text-align: right;
+  text-align: left;
 }
 
 .qActionsCell .secondary,
