@@ -461,10 +461,19 @@ async def list_questions(
             q.difficulty,
             q.topic,
             q.learning_outcome,
-            q.status
+            q.status,
+            COUNT(DISTINCT eq.exam_id) FILTER (
+                WHERE e.exam_id IS NOT NULL
+                  AND e.status <> 'archived'
+                  AND eq.is_excluded = FALSE
+            ) AS exam_coverage_count
         FROM question q
         JOIN question_bank_question qbq
           ON qbq.question_id = q.question_id
+        LEFT JOIN exam_question eq
+          ON eq.question_id = q.question_id
+        LEFT JOIN exam e
+          ON e.exam_id = eq.exam_id
         WHERE qbq.bank_id = $1
           AND (
               $3::text = 'all'
@@ -479,6 +488,13 @@ async def list_questions(
               )
           )
           AND ({label_filter})
+        GROUP BY
+            q.question_id,
+            q.question_text,
+            q.difficulty,
+            q.topic,
+            q.learning_outcome,
+            q.status
         ORDER BY q.question_id
         """,
         *args,

@@ -42,3 +42,4 @@ docs/issues/
 *.swp
 *.swo
 *.sublime-workspace
+scripts/logs/

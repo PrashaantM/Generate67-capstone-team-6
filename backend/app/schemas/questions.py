@@ -204,6 +204,7 @@ class QuestionResponse(BaseModel):
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
     labels: list[QuestionLabelBadge] = []
+    exam_coverage_count: int = 0
 
 
 class QuestionImportRowError(BaseModel):
