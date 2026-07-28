@@ -2,8 +2,9 @@
 FR3.1 — live exam coverage frequency on GET /banks/{bank_id}/questions.
 
 exam_coverage_count = COUNT(DISTINCT exam_id) via exam_question for
-non-archived exams. Detaching a question or archiving an exam must drop
-the count (unlike stale question.usage_count).
+non-archived exams where the question is not excluded (is_excluded = FALSE).
+Detaching a question, excluding it, or archiving an exam must drop the count
+(unlike stale question.usage_count).
 """
 
 import uuid
@@ -97,14 +98,29 @@ def _create_exam(db_connection, offering_id, user_id, title, status="draft"):
     return exam_id
 
 
-def _attach(db_connection, exam_id, question_id, number=1):
+def _attach(db_connection, exam_id, question_id, number=1, is_excluded=False):
     with db_connection.cursor() as cursor:
         cursor.execute(
             """
-            INSERT INTO exam_question (exam_id, question_id, question_number, marks, is_mandatory)
-            VALUES (%s, %s, %s, 1, FALSE)
+            INSERT INTO exam_question (
+                exam_id, question_id, question_number, marks, is_mandatory, is_excluded
+            )
+            VALUES (%s, %s, %s, 1, FALSE, %s)
             """,
-            (exam_id, question_id, number),
+            (exam_id, question_id, number, is_excluded),
+        )
+    db_connection.commit()
+
+
+def _set_excluded(db_connection, exam_id, question_id, is_excluded):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE exam_question
+            SET is_excluded = %s
+            WHERE exam_id = %s AND question_id = %s
+            """,
+            (is_excluded, exam_id, question_id),
         )
     db_connection.commit()
 
@@ -180,6 +196,44 @@ def test_archived_exam_does_not_count_toward_coverage(api_client, db_connection,
     _attach(db_connection, active, qid)
     _attach(db_connection, archived, qid)
 
+    response = api_client.get(
+        f"/api/v1/banks/{coverage_bank['bank_id']}/questions",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["exam_coverage_count"] == 1
+
+
+def test_excluded_exam_question_does_not_count_toward_coverage(
+    api_client, db_connection, coverage_bank
+):
+    """Excluded exam_question rows stay linked but are not shown to students."""
+    headers = auth_headers(coverage_bank["user_id"])
+    qid = coverage_bank["question_id"]
+    offering_id = coverage_bank["offering_id"]
+    user_id = coverage_bank["user_id"]
+
+    included = _create_exam(db_connection, offering_id, user_id, "Included Coverage")
+    excluded = _create_exam(db_connection, offering_id, user_id, "Excluded Coverage")
+    _attach(db_connection, included, qid, is_excluded=False)
+    _attach(db_connection, excluded, qid, is_excluded=True)
+
+    response = api_client.get(
+        f"/api/v1/banks/{coverage_bank['bank_id']}/questions",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["exam_coverage_count"] == 1
+
+    _set_excluded(db_connection, included, qid, True)
+    response = api_client.get(
+        f"/api/v1/banks/{coverage_bank['bank_id']}/questions",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["exam_coverage_count"] == 0
+
+    _set_excluded(db_connection, included, qid, False)
     response = api_client.get(
         f"/api/v1/banks/{coverage_bank['bank_id']}/questions",
         headers=headers,

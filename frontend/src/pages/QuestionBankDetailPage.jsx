@@ -1112,6 +1112,7 @@ export default function QuestionBankDetailPage () {
                   <th>Question</th>
                   <th>Difficulty</th>
                   <th>Status</th>
+                  <th>Exam usage</th>
                   <th>Labels</th>
                   <th className={styles.qActionsHeader}>Actions</th>
                 </tr>
@@ -1164,10 +1165,15 @@ export default function QuestionBankDetailPage () {
                         <td>{question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : <span className={styles.qMuted}>—</span>}</td>
                         <td>
                           <StatusBadge status={question.status} />
-                          {question.exam_coverage_count > 0 && (
-                            <div className={styles.coverageHint}>
-                              Used in {question.exam_coverage_count} exam{question.exam_coverage_count === 1 ? '' : 's'}
-                            </div>
+                        </td>
+                        <td className={styles.coverageCell}>
+                          {question.exam_coverage_count > 0 ? (
+                            <span className={styles.coverageHint}>
+                              Used in {question.exam_coverage_count} exam
+                              {question.exam_coverage_count === 1 ? '' : 's'}
+                            </span>
+                          ) : (
+                            <span className={styles.qMuted}>—</span>
                           )}
                         </td>
                         <td>

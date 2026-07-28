@@ -503,7 +503,9 @@ async def list_questions(
             q.status,
             q.question_type,
             COUNT(DISTINCT eq.exam_id) FILTER (
-                WHERE e.exam_id IS NOT NULL AND e.status <> 'archived'
+                WHERE e.exam_id IS NOT NULL
+                  AND e.status <> 'archived'
+                  AND eq.is_excluded = FALSE
             ) AS exam_coverage_count
         FROM question q
         JOIN question_bank_question qbq
