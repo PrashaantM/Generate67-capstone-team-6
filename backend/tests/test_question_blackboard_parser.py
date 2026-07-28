@@ -169,7 +169,8 @@ class TestParseQuestionBlackboardUnsupportedTypes:
         assert blocks[0].issues == ["Unsupported question type (XYZ)"]
 
     def test_every_documented_unsupported_type_code_is_reported(self):
-        for type_code in ("ESS", "FIB", "MAT", "ORD", "NUM", "OP"):
+        # FIB / FIB_PLUS / SR are supported as cloze / short_answer (FR3.5).
+        for type_code in ("ESS", "MAT", "ORD", "NUM", "OP"):
             content = _bb(f"{type_code}\tSome content")
             blocks, file_errors = parse_question_blackboard(content, {})
 
@@ -177,6 +178,15 @@ class TestParseQuestionBlackboardUnsupportedTypes:
             assert len(blocks) == 1
             assert blocks[0].payload is None
             assert blocks[0].issues == [f"Unsupported question type ({type_code})"]
+
+    def test_fib_without_accepted_answers_is_reported(self):
+        content = _bb("FIB\tSome content")
+        blocks, file_errors = parse_question_blackboard(content, {})
+
+        assert file_errors == []
+        assert len(blocks) == 1
+        assert blocks[0].payload is None
+        assert blocks[0].issues == ["FIB requires at least one accepted answer"]
 
     def test_type_code_alone_with_no_other_fields_is_malformed(self):
         content = _bb("MC")
@@ -341,15 +351,16 @@ class TestParseQuestionBlackboardSampleBankFixtures:
         # Binary Search incorrect.
         assert blocks[6].payload.correct_option_indices == [0, 2, 3]
 
-    def test_sample_bank_blackboard_broken_is_twenty_lines_two_valid(self):
+    def test_sample_bank_blackboard_broken_is_twenty_lines_three_valid(self):
         fixture_path = BLACKBOARD_TEST_FIXTURES_DIR / "sample_bank_blackboard_broken.txt"
         blocks, file_errors = parse_question_blackboard(fixture_path.read_bytes(), {})
 
         assert file_errors == []
         assert len(blocks) == 20
 
+        # Line 1 (MC) + line 12 (FIB → cloze, FR3.5) + line 20 (TF) are valid.
         valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
-        assert valid_indices == [0, 19]
+        assert valid_indices == [0, 11, 19]
 
         # Line 1: normal MC, valid.
         assert blocks[0].issues == []
@@ -390,13 +401,27 @@ class TestParseQuestionBlackboardSampleBankFixtures:
         assert blocks[9].payload is None
         assert "Malformed line: fewer fields than the type requires" in blocks[9].issues
 
-        # Lines 11-17: one not-yet-supported type code per line, plus one
-        # entirely unrecognized code (XYZ) -- each reported individually,
-        # never blocking any other line.
-        for offset, type_code in enumerate(
-            ("ESS", "FIB", "MAT", "ORD", "NUM", "OP", "XYZ")
+        # Line 11: ESS remains unsupported.
+        assert blocks[10].payload is None
+        assert blocks[10].issues == ["Unsupported question type (ESS)"]
+
+        # Line 12: FIB is supported as cloze with accepted-answer synonyms.
+        assert blocks[11].issues == []
+        assert blocks[11].payload.question_type == "cloze"
+        assert [a.answer_text for a in blocks[11].payload.accepted_answers] == [
+            "LIFO",
+            "lifo",
+            "Last In First Out",
+        ]
+
+        # Lines 13-17: remaining unsupported / unrecognized type codes.
+        for index, type_code in (
+            (12, "MAT"),
+            (13, "ORD"),
+            (14, "NUM"),
+            (15, "OP"),
+            (16, "XYZ"),
         ):
-            index = 10 + offset
             assert blocks[index].payload is None
             assert blocks[index].issues == [f"Unsupported question type ({type_code})"]
 

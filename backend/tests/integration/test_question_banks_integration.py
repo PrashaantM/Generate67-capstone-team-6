@@ -385,16 +385,14 @@ class TestRespondusImportPersistence:
 
         assert response.status_code == 201, response.text
         body = response.json()
-        assert body["question_count"] == 6
-        # Records 7 (ES) and 8 (FB) are not supported types -- skipped, not
-        # persisted, but the other 6 must still import cleanly.
+        assert body["question_count"] == 7
+        # Record 7 (ES) stays unsupported; record 8 (FB) imports as short_answer.
         assert [skipped["message"] for skipped in body["skipped"]] == [
             "Unsupported question type (ES)",
-            "Unsupported question type (FB)",
         ]
 
         questions = _fetch_persisted_questions(db_connection, body["bank_id"])
-        assert len(questions) == 6
+        assert len(questions) == 7
 
         # Record 1: MC, correct answer given by letter (B).
         assert questions[0]["question_text"] == "Who determined the exact speed of light?"
@@ -422,6 +420,14 @@ class TestRespondusImportPersistence:
             {"option_text": "7", "default_label": "C", "is_correct": True},
             {"option_text": "9", "default_label": "D", "is_correct": False},
         ]
+
+        # Record 8: FB → short_answer with synonyms stored as accepted answers.
+        assert questions[6]["question_text"] == "A stack uses _____ ordering."
+        assert [option["option_text"] for option in questions[6]["options"]] == [
+            "LIFO",
+            "lifo",
+        ]
+        assert all(option["is_correct"] for option in questions[6]["options"])
 
     def test_rtf_import_persists_options_and_correctness(
         self, db_connection, api_client, instructor_user, offering_id
