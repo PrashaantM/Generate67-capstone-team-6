@@ -45,6 +45,7 @@ _EXAM_QUESTIONS_SQL = """
     JOIN answer_option ao ON ao.question_id = q.question_id
     WHERE eq.exam_id = $1
       AND eq.is_excluded = FALSE
+      AND COALESCE(ao.is_displayed, TRUE) = TRUE
     ORDER BY eq.question_number, ao.default_label
 """
 

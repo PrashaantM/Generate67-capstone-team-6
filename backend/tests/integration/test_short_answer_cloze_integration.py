@@ -356,3 +356,104 @@ def test_export_skips_short_answer_instead_of_emitting_mc(
     # Filename uses included count (1 MC question), not total bank size.
     disposition = exported.headers.get("content-disposition", "")
     assert "_1_question_" in disposition or "_1_questions_" in disposition
+
+
+def test_auto_generate_skips_short_answer_and_cloze_in_pools(
+    api_client, db_connection, instructor_user
+):
+    """FR3.5: pool-based auto-generate must not attach fill-in types (#512/#517)."""
+    import json
+
+    course_id, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    mc = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "2+2?",
+            "difficulty": "easy",
+            "answer_options": [{"option_text": "3"}, {"option_text": "4"}],
+            "correct_option_indices": [1],
+        },
+    )
+    assert mc.status_code == 201, mc.text
+    mc_id = mc.json()["question_id"]
+
+    sa = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "Capital?",
+            "difficulty": "easy",
+            "question_type": "short_answer",
+            "accepted_answers": [{"answer_text": "Paris"}],
+        },
+    )
+    assert sa.status_code == 201, sa.text
+    sa_id = sa.json()["question_id"]
+
+    cloze = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "[a] blank",
+            "difficulty": "easy",
+            "question_type": "cloze",
+            "accepted_answers": [{"answer_text": "x", "blank_key": "a"}],
+        },
+    )
+    assert cloze.status_code == 201, cloze.text
+    cloze_id = cloze.json()["question_id"]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course_offering (course_id, section, term, year) "
+            "VALUES (%s, 'AG', 'Fall', 2026) RETURNING offering_id",
+            (course_id,),
+        )
+        offering_id = cursor.fetchone()[0]
+        cursor.execute(
+            "INSERT INTO offering_question_bank (offering_id, bank_id) VALUES (%s, %s)",
+            (offering_id, bank_id),
+        )
+        cursor.execute(
+            "INSERT INTO exam (offering_id, created_by_user_id, exam_title, total_marks, status) "
+            "VALUES (%s, %s, 'AutoGen FillIn Gate', 1, 'draft') RETURNING exam_id",
+            (offering_id, instructor_user),
+        )
+        exam_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO exam_construction_config (
+                exam_id, number_of_versions, questions_per_exam,
+                shuffle_questions, shuffle_answers, difficulty_distribution
+            )
+            VALUES (%s, 1, 1, FALSE, FALSE, %s::jsonb)
+            """,
+            (exam_id, json.dumps({"easy": 1, "medium": 0, "hard": 0})),
+        )
+        cursor.execute(
+            """
+            INSERT INTO exam_question_pool (
+                exam_id, bank_id, questions_to_draw, difficulty_distribution
+            )
+            VALUES (%s, %s, 1, '{}'::jsonb)
+            """,
+            (exam_id, bank_id),
+        )
+    db_connection.commit()
+
+    generated = api_client.post(
+        f"/api/v1/exams/{exam_id}/auto-generate",
+        headers=headers,
+        json={"randomization_seed": 7},
+    )
+    assert generated.status_code == 201, generated.text
+
+    attached = api_client.get(f"/api/v1/exams/{exam_id}/questions", headers=headers)
+    assert attached.status_code == 200, attached.text
+    attached_ids = {row["question_id"] for row in attached.json()}
+    assert mc_id in attached_ids
+    assert sa_id not in attached_ids
+    assert cloze_id not in attached_ids

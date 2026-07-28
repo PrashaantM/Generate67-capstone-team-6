@@ -30,4 +30,5 @@ JOIN question_bank_question qbq
 JOIN question q
   ON q.question_id = qbq.question_id
 WHERE q.status = 'active'
-  AND q.difficulty IS NOT NULL;
+  AND q.difficulty IS NOT NULL
+  AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf');

@@ -260,6 +260,7 @@ async def _fetch_exam_question_rows(
                 SELECT ao.option_text
                 FROM answer_option ao
                 WHERE ao.question_id = q.question_id
+                  AND COALESCE(ao.is_displayed, TRUE) = TRUE
                 ORDER BY ao.answer_option_id
             ) AS answer_options
         FROM exam_question eq

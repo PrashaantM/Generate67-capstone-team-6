@@ -118,7 +118,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
             type="button"
             className={styles.primary}
             onClick={handleExport}
-            disabled={downloading || previewLoading || totalCount === 0}
+            disabled={downloading || previewLoading || totalCount === 0 || exportCount === 0}
           >
             {downloading ? 'Exporting...' : 'Confirm & Export'}
           </button>

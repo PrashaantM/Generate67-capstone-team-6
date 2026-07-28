@@ -32,6 +32,7 @@ docker compose restart backend frontend
 From the repo root, with the stack up:
 
 ```bash
+./scripts/smoke-fr35-pr557-workflow.sh
 ./scripts/smoke-short-answer-cloze.sh
 ./scripts/smoke-question-bank-requirements.sh
 ./scripts/smoke-question-bank-multi-bank.sh
@@ -39,10 +40,12 @@ From the repo root, with the stack up:
 ./scripts/smoke-question-bank-share.sh
 ./scripts/smoke-multi-email-share.sh
 ./scripts/smoke-multi-email-manage-shares.sh
+./scripts/smoke-exam-coverage-count.sh
 ```
 
 | Script | What it checks |
 |--------|----------------|
+| `smoke-fr35-pr557-workflow.sh` | Full #512/#517/#557 path: create all types, BB FIB/FIB_PLUS, Respondus Type F + Answers:, CSV FB, export skips, exam gate, share view |
 | `smoke-short-answer-cloze.sh` | Create SA + cloze; `exam_eligible=false`; hidden accepted answers |
 | `smoke-question-bank-requirements.sh` | UR2.2 / UR2.3 / UR2.4 / FR3.5 on one bank |
 | `smoke-question-bank-multi-bank.sh` | Several banks; edit / tag / archive / isolation |
@@ -50,6 +53,7 @@ From the repo root, with the stack up:
 | `smoke-question-bank-share.sh` | Share between instructor1 and instructor2 |
 | `smoke-multi-email-share.sh` | Share to multiple emails; upgrade edit; revoke |
 | `smoke-multi-email-manage-shares.sh` | Manage Shares list / partial revoke / full revoke |
+| `smoke-exam-coverage-count.sh` | FR3.1 `exam_coverage_count` on bank questions |
 
 **Share test accounts** (password `password123`):
 

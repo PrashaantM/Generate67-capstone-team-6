@@ -105,6 +105,22 @@ describe('QuestionBankExportModal', () => {
     await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('7', 'archived'))
   })
 
+  it('disables Confirm & Export when every question would be skipped', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        { question_id: 1, question_type: 'short_answer', answer_options: [] },
+        { question_id: 2, question_type: 'cloze', answer_options: [] },
+      ],
+    })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
+
+    expect(
+      await screen.findByText(/0 of 2 questions will be exported/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm & Export' })).toBeDisabled()
+  })
+
   it('disables Confirm & Export when there are no matching questions', async () => {
     fetchQuestions.mockResolvedValue({ data: [] })
 

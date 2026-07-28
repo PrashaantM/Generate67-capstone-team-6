@@ -55,18 +55,22 @@ assert all(q.get('exam_eligible') is False for q in qs if q['question_type'] in 
 "
 pass "list returns question_type + exam_eligible=false"
 
-# Blackboard FIB import into same bank
+# Blackboard FIB import creates a new bank via /banks/import (overview path).
 FIB=$'FIB\tThe capital of France is _____.\tParis\tparis\n'
-IMP=$(curl -s -o /tmp/fr35_imp.json -w "%{http_code}" -X POST "$API/banks/$BID/questions/import" \
+IMP_CODE=$(curl -s -o /tmp/fr35_imp.json -w "%{http_code}" -X POST "$API/banks/import" \
   -H "$(auth)" \
   -F "file=@-;filename=fib.txt;type=text/plain" \
+  -F "course_id=$CID" \
+  -F "bank_name=FR35 FIB Smoke $(date +%s)" \
   -F 'difficulties={"1":"easy"}' <<< "$FIB")
-# Some stacks use /banks/import — try alternate if needed
-if [[ "$IMP" != "200" && "$IMP" != "201" ]]; then
-  pass "Import endpoint returned $IMP (manual import still covered by unit tests)"
-else
-  pass "Blackboard FIB import HTTP $IMP"
-fi
+[[ "$IMP_CODE" == "201" || "$IMP_CODE" == "200" ]] || fail "Blackboard FIB /banks/import HTTP $IMP_CODE: $(cat /tmp/fr35_imp.json)"
+python3 -c "
+import json
+body=json.load(open('/tmp/fr35_imp.json'))
+assert body.get('added', 0) >= 1 or body.get('bank_id'), body
+print('imported_bank', body.get('bank_id'), 'added', body.get('added'))
+"
+pass "Blackboard FIB import HTTP $IMP_CODE"
 
 echo -e "${GREEN}All FR3.5 smoke checks passed.${NC}"
 echo "UI: http://localhost:5173 → Question Banks → bank $BID → New Question → Short answer / Cloze"
