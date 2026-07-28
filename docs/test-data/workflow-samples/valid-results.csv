@@ -1,0 +1,3 @@
+student_number,first_name,last_name,email,variant_label,q1,q2,q3
+100001,Asha,Patel,asha.patel@example.edu,1,A,B,B
+100002,Noah,Lee,noah.lee@example.edu,2,B,B,A

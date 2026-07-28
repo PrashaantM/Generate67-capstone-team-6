@@ -1,0 +1,3 @@
+MC	Which keyword declares a class?	class	correct	struct	incorrect	type	incorrect	define	incorrect
+TF	A Set prevents duplicate values.	true
+MA	Which are sorting algorithms?	Merge Sort	correct	Binary Search	incorrect	Quick Sort	correct

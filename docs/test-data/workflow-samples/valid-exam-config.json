@@ -1,0 +1,11 @@
+{
+  "exam_title": "Java Midterm Fall 2026",
+  "instructions": "Answer every question. Select one option unless noted otherwise.",
+  "questions_per_exam": 3,
+  "shuffle_strategy": "both",
+  "difficulty_distribution": {
+    "easy": 2,
+    "medium": 1,
+    "hard": 0
+  }
+}

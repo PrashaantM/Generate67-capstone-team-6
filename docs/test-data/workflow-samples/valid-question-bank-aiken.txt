@@ -1,0 +1,13 @@
+What does JVM stand for?
+A. Java Variable Method
+B. Java Virtual Machine
+C. Java Verified Module
+D. Joined Version Manager
+ANSWER: B
+
+Which collection prevents duplicate values?
+A. List
+B. Set
+C. Map
+D. Queue
+ANSWER: B

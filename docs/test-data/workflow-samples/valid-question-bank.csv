@@ -1,0 +1,4 @@
+prompt,option_a,option_b,option_c,option_d,correct,topic,difficulty
+"Which keyword declares a class in Java?",class,struct,type,define,A,Java,easy
+"Which collection prevents duplicate values?",List,Set,Map,Queue,B,Collections,medium
+"What does JVM stand for?",Java Variable Method,Java Virtual Machine,Java Verified Module,Joined Version Manager,B,Runtime,easy
