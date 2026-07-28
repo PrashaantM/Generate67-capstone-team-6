@@ -38,6 +38,14 @@ class ResultUploadHistoryItem(BaseModel):
     upload_date: datetime
 
 
+class ResultDeletionResponse(BaseModel):
+    exam_id: int
+    results_deleted: int
+    responses_deleted: int
+    uploads_deleted: int
+    message: str
+
+
 def build_validation_summary(
     *,
     rows_total: int,

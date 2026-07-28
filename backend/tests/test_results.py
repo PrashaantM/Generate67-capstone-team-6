@@ -1864,3 +1864,101 @@ class TestResultUploadHistory:
 
         assert response.status_code == 200
         assert [item["upload_id"] for item in response.json()] == [3, 2, 1]
+
+class TestDeleteExamResults:
+    def test_delete_exam_results_removes_results_and_restores_completed_status(self):
+        class DeleteResultsPool(FakePool):
+            async def fetchval(self, query, *args):
+                self.calls.append((query, args))
+
+                if (
+                    "COUNT(*)" in query
+                    and "FROM student_exam_result ser" in query
+                    and "student_question_response" not in query
+                ):
+                    return 10
+
+                if (
+                    "COUNT(*)" in query
+                    and "FROM student_question_response sqr" in query
+                ):
+                    return 30
+
+                if (
+                    "COUNT(*)" in query
+                    and "FROM result_upload" in query
+                ):
+                    return 2
+
+                return None
+
+            async def fetchrow(self, query, *args):
+                if (
+                    "UPDATE exam" in query
+                    and "SET status = 'completed'" in query
+                ):
+                    self.calls.append((query, args))
+                    return {"exam_id": args[0]}
+
+                return await super().fetchrow(query, *args)
+
+        pool = DeleteResultsPool(exam_status="analytics_available")
+        client = TestClient(get_test_app(pool))
+
+        response = client.delete(
+            "/api/v1/results/exams/1",
+            headers=auth_headers(),
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "exam_id": 1,
+            "results_deleted": 10,
+            "responses_deleted": 30,
+            "uploads_deleted": 2,
+            "message": "Exam results and analysis removed successfully.",
+        }
+
+        queries = [query for query, _args in pool.calls]
+
+        assert any(
+            "DELETE FROM student_response_selected_option" in query
+            for query in queries
+        )
+        assert any(
+            "DELETE FROM student_question_response" in query
+            for query in queries
+        )
+        assert any(
+            "DELETE FROM student_exam_result" in query
+            for query in queries
+        )
+        assert any(
+            "DELETE FROM result_upload" in query
+            for query in queries
+        )
+        assert any(
+            "UPDATE exam" in query
+            and "SET status = 'completed'" in query
+            for query in queries
+        )
+
+    def test_delete_exam_results_rejects_exam_without_processed_results(self):
+        pool = FakePool(exam_status="completed")
+        client = TestClient(get_test_app(pool))
+
+        response = client.delete(
+            "/api/v1/results/exams/1",
+            headers=auth_headers(),
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == (
+            "This exam does not have processed results to remove."
+        )
+
+        assert not any(
+            "DELETE FROM student_exam_result" in query
+            or "DELETE FROM result_upload" in query
+            for query, _args in pool.calls
+        )

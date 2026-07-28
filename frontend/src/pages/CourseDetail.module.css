@@ -136,24 +136,30 @@
 
 .workspaceGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.25rem;
   align-items: start;
 }
 
 .panel {
+  height: 400px;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   padding: 1.25rem;
   box-shadow: var(--shadow-sm);
+
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  min-height: 0;
 }
 
 .panelHeader {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -196,15 +202,20 @@
 
 /* ── roster list ── */
 
-.rosterList {
+.rosterList,
+.linkList {
+  flex: 1 1 auto;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 320px;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .rosterRow {
@@ -321,16 +332,6 @@
 
 /* ── question banks / exams link lists ── */
 
-.linkList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 320px;
-  overflow-y: auto;
-}
 
 .linkListItem {
   display: flex;
@@ -339,11 +340,10 @@
 }
 
 .linkRow {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
   border: none;
   background: none;
@@ -356,17 +356,43 @@
   transition: background-color 140ms ease;
 }
 
-.linkRow:hover {
-  background: var(--surface-hover);
-}
-
 .linkRowTitle {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
   font-size: 0.9rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.analysisAvailabilityTag {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.linkRow:hover {
+  background: var(--surface-hover);
+}
+
+.linkRow:disabled {
+  cursor: wait;
+}
+
+.linkRow:disabled:hover {
+  background: none;
+}
+
 
 .linkRowMeta {
   color: var(--text-3);
@@ -408,6 +434,10 @@
 @media (max-width: 1100px) {
   .workspaceGrid {
     grid-template-columns: 1fr;
+  }
+
+  .panel {
+    height: 420px;
   }
 }
 
@@ -548,5 +578,141 @@
   .rowActionGroup {
     align-items: stretch;
     flex-direction: column;
+  }
+}
+
+/* ── analysis availability ── */
+
+.analysisAvailableRow {
+  border: 1px solid transparent;
+}
+
+.analysisAvailableRow:hover {
+  border-color: color-mix(in srgb, var(--green) 28%, transparent);
+  background: color-mix(in srgb, var(--green-light) 55%, var(--surface));
+}
+
+.analysisUnavailableRow {
+  border: 1px solid transparent;
+  color: var(--text-2);
+}
+
+.analysisUnavailableRow:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+
+
+.analysisAvailabilityDot {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.analysisAvailabilityAvailable {
+  border-color: color-mix(in srgb, var(--green) 25%, transparent);
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.analysisAvailabilityUnavailable {
+  border-color: color-mix(in srgb, var(--red) 35%, transparent);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+
+.analysisNotice {
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--text);
+  padding: 0.75rem 0.85rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.analysisError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--red) 28%, transparent);
+  border-radius: var(--radius);
+  background: var(--red-light);
+  color: var(--red);
+  padding: 0.75rem 0.85rem;
+}
+
+.analysisError p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.analysisRetryButton {
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--red);
+  padding: 0.4rem 0.65rem;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.analysisRetryButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red-light) 55%, var(--surface));
+}
+
+.analysisRetryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.analysisEmptyHint {
+  margin: 0.15rem 0 0;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  color: var(--text-3);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+@keyframes analysisPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+
+@media (max-width: 560px) {
+  .analysisError {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .analysisRetryButton {
+    width: 100%;
+  }
+
+  .analysisAvailabilityTag {
+    padding-inline: 0.45rem;
   }
 }

@@ -73,10 +73,12 @@ export default function CourseDetail() {
 
   const [exams, setExams] = useState([])
   const [examsLoading, setExamsLoading] = useState(false)
+  const [examsError, setExamsError] = useState('')
 
   const [reportAvailability, setReportAvailability] = useState(null)
   const [reportsLoading, setReportsLoading] = useState(false)
   const [reportsError, setReportsError] = useState('')
+  const [analysisMessage, setAnalysisMessage] = useState('')
 
   const [members, setMembers] = useState([])
   const [membersLoading, setMembersLoading] = useState(false)
@@ -133,13 +135,41 @@ export default function CourseDetail() {
     loadMembers()
   }, [course, loadMembers])
 
-  useEffect(() => {
+  const loadExams = useCallback(async () => {
     setExamsLoading(true)
-    fetchExams()
-      .then((res) => setExams(res.data || []))
-      .catch(() => setExams([]))
-      .finally(() => setExamsLoading(false))
-  }, [courseId])
+    setExamsError('')
+
+    try {
+      const response = await fetchExams()
+      setExams(response.data || [])
+    } catch (err) {
+      setExams([])
+      setExamsError(
+        getBackendErrorMessage(
+          err,
+          'Unable to load exams and determine analysis availability.'
+        )
+      )
+    } finally {
+      setExamsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadExams()
+  }, [courseId, loadExams])
+
+  useEffect(() => {
+    if (!analysisMessage) return undefined
+
+    const timeoutId = window.setTimeout(() => {
+      setAnalysisMessage('')
+    }, 15000)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [analysisMessage])
 
   const activeOfferings = useMemo(
     () => offerings.filter((offering) => offering.status === 'active'),
@@ -405,10 +435,25 @@ export default function CourseDetail() {
 
   function handleSelectOffering(offeringId) {
     setRosterLoading(true)
+    setAnalysisMessage('')
     setSelectedOfferingId(offeringId)
+
     const next = new URLSearchParams(searchParams)
     next.set('offering', offeringId)
     setSearchParams(next, { replace: true })
+  }
+
+  function handleAnalysisClick(exam) {
+    setAnalysisMessage('')
+
+    if (exam.status !== 'analytics_available') {
+      setAnalysisMessage(
+        `No analysis is available for ${exam.exam_title}. Import and process this exam's results from the Exams page.`
+      )
+      return
+    }
+
+    navigate(`/exams/${exam.exam_id}/analysis`)
   }
 
   function openCreateOfferingModal() {
@@ -853,6 +898,88 @@ export default function CourseDetail() {
 
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
+                <h2>Analysis</h2>
+              </div>
+
+              {analysisMessage && (
+                <p className={styles.analysisNotice} role="status">
+                  {analysisMessage}
+                </p>
+              )}
+
+              {examsError && (
+                <div className={styles.analysisError} role="alert">
+                  <p>{examsError}</p>
+
+                  <button
+                    type="button"
+                    className={styles.analysisRetryButton}
+                    onClick={loadExams}
+                    disabled={examsLoading}
+                  >
+                    {examsLoading ? 'Loading…' : 'Try Again'}
+                  </button>
+                </div>
+              )}
+
+              {examsLoading ? (
+                <p className={styles.panelLoading} aria-live="polite">
+                  Loading exams…
+                </p>
+              ) : examsError ? null : offeringExams.length === 0 ? (
+                <EmptyState
+                  title="No exams available for analysis"
+                  description="Create an exam before viewing exam analysis."
+                />
+              ) : (
+                <ul className={styles.linkList}>
+                  {offeringExams.map((exam) => {
+                    const isAvailable = exam.status === 'analytics_available'
+
+                    return (
+                      <li key={exam.exam_id}>
+                        <button
+                          type="button"
+                          className={`${styles.linkRow} ${
+                            isAvailable
+                              ? styles.analysisAvailableRow
+                              : styles.analysisUnavailableRow
+                          }`}
+                          onClick={() => handleAnalysisClick(exam)}
+                          aria-label={
+                            isAvailable
+                              ? `${exam.exam_title}: analysis available`
+                              : `${exam.exam_title}: analysis unavailable`
+                          }
+                        >
+                          <span className={styles.linkRowTitle}>
+                            {exam.exam_title}
+                          </span>
+
+                          <span
+                            className={`${styles.analysisAvailabilityTag} ${
+                              isAvailable
+                                ? styles.analysisAvailabilityAvailable
+                                : styles.analysisAvailabilityUnavailable
+                            }`}
+                          >
+                            <span
+                              className={styles.analysisAvailabilityDot}
+                              aria-hidden="true"
+                            />
+
+                            {isAvailable ? 'Available' : 'Unavailable'}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
                 <h2>Collaborators</h2>
               </div>
               <p className={styles.panelHint}>
@@ -933,7 +1060,7 @@ export default function CourseDetail() {
           onClose={closeOfferingModal}
           onSubmit={handleSaveOffering}
         />
-      )}
+           )}
 
     </div>
   )
