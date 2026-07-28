@@ -250,6 +250,10 @@ export default function ExamAnalysisPage() {
 
   const [refreshToken, setRefreshToken] = useState(0);
   const analysisContentRef = useRef(null);
+  const variantRequestTokenRef = useRef(0);
+  const currentExamIdRef = useRef(examId);
+
+  currentExamIdRef.current = examId;
 
   const [isExporting, setIsExporting] = useState(false);
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
@@ -269,6 +273,8 @@ export default function ExamAnalysisPage() {
 
   useEffect(() => {
     let ignore = false;
+    variantRequestTokenRef.current += 1;
+    setIsFiltering(false);
 
     async function loadAnalysis() {
       try {
@@ -378,24 +384,50 @@ export default function ExamAnalysisPage() {
 
   async function handleVariantChange(event) {
     const nextVariantId = event.target.value;
+    const requestExamId = examId;
+    const requestToken = variantRequestTokenRef.current + 1;
+
+    variantRequestTokenRef.current = requestToken;
 
     setFilterErrorMessage("");
     setIsFiltering(true);
 
     try {
       const summaryData = await getExamSummary(
-        Number(examId),
+        Number(requestExamId),
         nextVariantId || null
       );
+
+      const isCurrentRequest =
+        variantRequestTokenRef.current === requestToken &&
+        currentExamIdRef.current === requestExamId;
+
+      if (!isCurrentRequest) {
+        return;
+      }
 
       setSummary(summaryData);
       setSelectedVariantId(nextVariantId);
     } catch {
+      const isCurrentRequest =
+        variantRequestTokenRef.current === requestToken &&
+        currentExamIdRef.current === requestExamId;
+
+      if (!isCurrentRequest) {
+        return;
+      }
+
       setFilterErrorMessage(
         "Unable to update the analysis for the selected variant."
       );
     } finally {
-      setIsFiltering(false);
+      const isCurrentRequest =
+        variantRequestTokenRef.current === requestToken &&
+        currentExamIdRef.current === requestExamId;
+
+      if (isCurrentRequest) {
+        setIsFiltering(false);
+      }
     }
   }
 
