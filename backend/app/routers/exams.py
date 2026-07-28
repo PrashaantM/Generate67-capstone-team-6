@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import get_current_user, require_instructor
 from app.database import get_db
+from app.name_validation import MAX_DISPLAY_NAME_LENGTH
 from app.schemas.exams import (
     ExamCreate,
     ExamDetailResponse,
@@ -1009,7 +1010,7 @@ async def _exam_title_taken(
     return existing is not None
 
 
-_EXAM_TITLE_MAX_LENGTH = 255
+_EXAM_TITLE_MAX_LENGTH = MAX_DISPLAY_NAME_LENGTH
 
 
 def _truncate_with_suffix(base_title: str, suffix_text: str) -> str:

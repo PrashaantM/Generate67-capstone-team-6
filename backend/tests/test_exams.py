@@ -1219,7 +1219,7 @@ def test_duplicate_accepts_metadata_in_the_same_transaction(client):
     )
 
 
-def test_duplicate_preserves_explicitly_cleared_metadata(client):
+def test_duplicate_rejects_empty_explicit_title(client):
     fake_db = _DuplicateFakeDb(
         source_row=_sample_exam_row(1, exam_title="Midterm 1")
     )
@@ -1231,8 +1231,8 @@ def test_duplicate_preserves_explicitly_cleared_metadata(client):
             json={"exam_title": "", "instructions": ""},
         )
 
-    assert response.status_code == 201
-    assert fake_db.inserted_exam_args[2:4] == ("", "")
+    assert response.status_code == 422
+    assert "Exam title" in response.json()["detail"][0]["msg"]
 
 
 def test_duplicate_retries_explicit_title_with_a_new_unique_candidate(client):
@@ -1341,7 +1341,7 @@ def test_duplicating_a_duplicate_does_not_chain_copy_suffixes(client):
     assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
 
 
-def test_duplicate_truncates_title_near_255_char_limit(client):
+def test_duplicate_truncates_title_to_display_name_limit(client):
     long_title = "A" * 250
     fake_db = _DuplicateFakeDb(source_row=_sample_exam_row(1, exam_title=long_title))
 
@@ -1350,15 +1350,15 @@ def test_duplicate_truncates_title_near_255_char_limit(client):
 
     assert response.status_code == 201
     new_title = response.json()["exam_title"]
-    assert len(new_title) <= 255
-    assert new_title == "A" * 248 + " (Copy)"
+    assert len(new_title) <= 100
+    assert new_title == "A" * 93 + " (Copy)"
 
 
-def test_duplicate_truncates_title_when_numbered_copy_needed(client):
+def test_duplicate_truncates_numbered_copy_to_display_name_limit(client):
     long_title = "A" * 250
     fake_db = _DuplicateFakeDb(
         source_row=_sample_exam_row(1, exam_title=long_title),
-        taken_titles=["A" * 248 + " (Copy)"],
+        taken_titles=["A" * 93 + " (Copy)"],
     )
 
     with db_override(fake_db):
@@ -1366,8 +1366,8 @@ def test_duplicate_truncates_title_when_numbered_copy_needed(client):
 
     assert response.status_code == 201
     new_title = response.json()["exam_title"]
-    assert len(new_title) <= 255
-    assert new_title == "A" * 246 + " (Copy 1)"
+    assert len(new_title) <= 100
+    assert new_title == "A" * 91 + " (Copy 1)"
 
 
 class _VariantCopyFakeDb:

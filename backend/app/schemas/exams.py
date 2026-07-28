@@ -2,11 +2,12 @@ from datetime import date, datetime, timezone
 from typing import Optional, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from app.name_validation import validate_display_name
 
 
 class ExamCreate(BaseModel):
     offering_id: int = Field(..., gt=0)
-    exam_title: str = Field(..., min_length=1, max_length=255)
+    exam_title: str = Field(..., min_length=1, max_length=100)
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float = Field(default=0, ge=0)
@@ -14,9 +15,7 @@ class ExamCreate(BaseModel):
     @field_validator("exam_title")
     @classmethod
     def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip()
+        return validate_display_name(value, "Exam title")
 
     @field_validator("instructions")
     @classmethod
@@ -36,7 +35,12 @@ class ExamDuplicateRequest(BaseModel):
     #: "analytics_available" — every other source status either predates
     #: variant generation or wouldn't have variants worth keeping.
     keep_variants: bool = False
-    exam_title: Optional[str] = Field(default=None, max_length=255)
+    exam_title: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("exam_title")
+    @classmethod
+    def validate_exam_title(cls, value: Optional[str]) -> Optional[str]:
+        return validate_display_name(value, "Exam title") if value is not None else value
     instructions: Optional[str] = None
     edited_questions: dict[int, ExamDuplicateQuestionEdit] = Field(default_factory=dict)
 
@@ -94,7 +98,7 @@ class UpcomingExamsResponse(BaseModel):
 
 class ExamUpdate(BaseModel):
     offering_id: Optional[int] = Field(default=None, gt=0)
-    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=100)
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
@@ -112,9 +116,7 @@ class ExamUpdate(BaseModel):
     @field_validator("exam_title")
     @classmethod
     def not_blank(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None and not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip() if value is not None else value
+        return validate_display_name(value, "Exam title") if value is not None else value
 
     @field_validator("instructions")
     @classmethod

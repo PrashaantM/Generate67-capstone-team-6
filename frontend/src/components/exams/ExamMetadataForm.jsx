@@ -3,6 +3,7 @@ import InfoTooltip from '../common/InfoTooltip'
 import Tooltip from '../common/Tooltip'
 import MiniCalendar from '../common/MiniCalendar'
 import styles from '../../pages/ExamDetailPage.module.css'
+import { MAX_NAME_LENGTH } from '../../utils/nameValidation'
 
 export default function ExamMetadataForm ({
   form,
@@ -23,15 +24,18 @@ export default function ExamMetadataForm ({
   return (
     <section className={styles.panel}>
       <div className={styles.metadataRow}>
-        <label className={styles.metadataField}>
-          Exam Title
+        <div className={styles.metadataField}>
+          <label htmlFor="exam-title-input">Exam Title</label>
           <input
+            id="exam-title-input"
             className={styles.input}
             value={form.exam_title}
+            maxLength={MAX_NAME_LENGTH}
             disabled={!isDraft || savingMetadata}
             onChange={event => onFieldChange('exam_title', event.target.value)}
           />
-        </label>
+          <small className={styles.inputHint}>Up to {MAX_NAME_LENGTH} characters; letters, numbers, spaces, and common punctuation.</small>
+        </div>
 
         <label className={styles.metadataField}>
           Course Offering

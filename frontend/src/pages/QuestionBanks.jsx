@@ -27,6 +27,7 @@ import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
 import styles from './QuestionBanks.module.css'
+import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
 function getErrorMessage(error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -209,6 +210,13 @@ export default function QuestionBanks() {
   async function handleCopySubmit(event) {
     event.preventDefault()
     if (!copyBank || !copyTargetCourseId || copying) return
+    const nameError = copyName.trim()
+      ? validateDisplayName(copyName, 'Bank name')
+      : ''
+    if (nameError) {
+      setCopyError(nameError)
+      return
+    }
 
     setCopying(true)
     setCopyError('')
@@ -247,7 +255,8 @@ export default function QuestionBanks() {
     e.preventDefault()
     e.stopPropagation()
     const trimmed = editForm.bank_name.trim()
-    if (!trimmed) { setEditFormError('Bank name cannot be blank.'); return }
+    const nameError = validateDisplayName(trimmed, 'Bank name')
+    if (nameError) { setEditFormError(nameError); return }
     setEditFormError('')
     setSavingEdit(true)
     updateQuestionBank(bank.bank_id, courseId, { ...editForm, bank_name: trimmed })
@@ -541,6 +550,7 @@ export default function QuestionBanks() {
                 <input
                   className={styles.editInput}
                   value={editForm.bank_name}
+                  maxLength={MAX_NAME_LENGTH}
                   onChange={e => setEditForm(prev => ({ ...prev, bank_name: e.target.value }))}
                   required
                 />
@@ -785,6 +795,7 @@ export default function QuestionBanks() {
               className={styles.input}
               type="text"
               value={copyName}
+              maxLength={MAX_NAME_LENGTH}
               onChange={(event) => setCopyName(event.target.value)}
               placeholder={`Copy of ${copyBank?.bank_name ?? ''}`}
             />

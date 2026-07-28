@@ -3,22 +3,21 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.schemas.questions import QuestionImportRowError
+from app.name_validation import validate_display_name
 
 BankPermission = Literal["view", "edit"]
 
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
     offering_id: int | None = Field(default=None, gt=0)
-    bank_name: str = Field(min_length=1, max_length=200)
+    bank_name: str = Field(min_length=1, max_length=100)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
 
     @field_validator("bank_name")
     @classmethod
     def bank_name_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip()
+        return validate_display_name(value, "Question bank name")
 
     @field_validator("description")
     @classmethod
@@ -59,14 +58,12 @@ class QuestionBankDetailResponse(QuestionBankResponse):
 class QuestionBankDuplicateRequest(BaseModel):
     target_course_id: int = Field(..., gt=0)
     target_offering_id: int | None = Field(default=None, gt=0)
-    new_name: str | None = Field(default=None, min_length=1, max_length=200)
+    new_name: str | None = Field(default=None, min_length=1, max_length=100)
 
     @field_validator("new_name")
     @classmethod
     def clean_new_name(cls, value: str | None) -> str | None:
-        if value is not None and not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip() if value is not None else value
+        return validate_display_name(value, "Question bank name") if value is not None else value
 
 class QuestionBankQuestionCreate(BaseModel):
     bank_id: int
@@ -95,16 +92,14 @@ class Question(BaseModel):
 
 
 class QuestionBankUpdate(BaseModel):
-    bank_name: str | None = Field(default=None, min_length=1, max_length=200)
+    bank_name: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = None
     status: Literal["active", "archived"] | None = None
 
     @field_validator("bank_name")
     @classmethod
     def bank_name_not_blank(cls, value: str | None) -> str | None:
-        if value is not None and not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip() if value is not None else value
+        return validate_display_name(value, "Question bank name") if value is not None else value
 
     @field_validator("description")
     @classmethod

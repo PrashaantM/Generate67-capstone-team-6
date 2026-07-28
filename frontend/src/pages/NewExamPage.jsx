@@ -6,6 +6,7 @@ import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import { useSetPageMeta } from '../components/Layout'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
+import { validateDisplayName } from '../utils/nameValidation'
 
 // Nothing is persisted until the instructor explicitly saves exam details
 // here — the exam row is only created on a successful Save. Navigating away
@@ -46,8 +47,9 @@ export default function NewExamPage () {
     if (creating) return
 
     const title = form.exam_title.trim()
-    if (!title) {
-      setError('Exam title is required.')
+    const titleError = validateDisplayName(title, 'Exam title')
+    if (titleError) {
+      setError(titleError)
       return
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {
