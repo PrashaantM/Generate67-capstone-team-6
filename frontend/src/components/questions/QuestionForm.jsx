@@ -91,17 +91,30 @@ export default function QuestionForm ({
     )
 
   const filledAccepted = trimmedAccepted.filter((entry) => entry.text)
-  const acceptedOK =
-    filledAccepted.length > 0 &&
-    (questionType !== 'cloze' ||
-      filledAccepted.every((entry) => entry.blankKey) ||
-      filledAccepted.every((entry) => !entry.blankKey))
+  const clozeBlankKeysConsistent =
+    questionType !== 'cloze' ||
+    filledAccepted.every((entry) => entry.blankKey) ||
+    filledAccepted.every((entry) => !entry.blankKey)
+  const acceptedOK = filledAccepted.length > 0 && clozeBlankKeysConsistent
 
   const difficultyOK = difficulty !== ''
 
   const canSave = isFillIn
     ? promptOK && acceptedOK && difficultyOK
     : promptOK && optionsOK && correctOK && difficultyOK
+
+  const acceptedAnswersError = (() => {
+    if (!saveAttempted || !isFillIn || acceptedOK) return null
+    if (filledAccepted.length < 1) {
+      return questionType === 'cloze'
+        ? 'Add at least one accepted answer (use blank keys for multi-blank cloze).'
+        : 'Add at least one accepted answer.'
+    }
+    if (!clozeBlankKeysConsistent) {
+      return 'Cloze blank keys must be set on all accepted answers, or on none of them.'
+    }
+    return 'Add at least one accepted answer.'
+  })()
 
   /* Option helpers */
   function addOption () {
@@ -318,13 +331,9 @@ export default function QuestionForm ({
                 >
                   + Add accepted answer
                 </button>
-                {saveAttempted && !acceptedOK && (
+                {acceptedAnswersError && (
                   <p className={styles.error} role="alert">
-                    Add at least one accepted answer
-                    {questionType === 'cloze'
-                      ? ' (use blank keys for multi-blank cloze)'
-                      : ''}
-                    .
+                    {acceptedAnswersError}
                   </p>
                 )}
               </div>

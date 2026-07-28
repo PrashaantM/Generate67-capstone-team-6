@@ -433,4 +433,126 @@ describe('QuestionForm', () => {
 
     expect(onCancel).toHaveBeenCalledOnce()
   })
+
+  it('saves a short_answer payload with accepted answers and no MC options', () => {
+    const { onSave } = renderForm({ courseId: '5' })
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'short_answer' },
+    })
+    enterQuestion('  Capital of France?  ')
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: '  Paris  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add accepted answer' }))
+    fireEvent.change(screen.getByLabelText('Accepted answer 2'), {
+      target: { value: 'paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).toHaveBeenCalledWith({
+      prompt: 'Capital of France?',
+      questionType: 'short_answer',
+      options: ['', '', '', ''],
+      correct: [],
+      acceptedAnswers: [
+        { text: 'Paris', blankKey: '' },
+        { text: 'paris', blankKey: '' },
+      ],
+      difficulty: 'easy',
+      labels: [],
+      outcome: '',
+      status: 'active',
+    })
+    expect(screen.queryByLabelText('Option A')).not.toBeInTheDocument()
+  })
+
+  it('saves a cloze payload with blank keys on every accepted answer', () => {
+    const { onSave } = renderForm({ courseId: '5' })
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+    enterQuestion('[a] is the capital of [b].')
+    fireEvent.change(screen.getByLabelText('Blank key 1'), {
+      target: { value: 'a' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: 'Paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add accepted answer' }))
+    fireEvent.change(screen.getByLabelText('Blank key 2'), {
+      target: { value: 'b' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 2'), {
+      target: { value: 'France' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
+
+    attemptSave()
+
+    expect(onSave).toHaveBeenCalledWith({
+      prompt: '[a] is the capital of [b].',
+      questionType: 'cloze',
+      options: ['', '', '', ''],
+      correct: [],
+      acceptedAnswers: [
+        { text: 'Paris', blankKey: 'a' },
+        { text: 'France', blankKey: 'b' },
+      ],
+      difficulty: 'medium',
+      labels: [],
+      outcome: '',
+      status: 'active',
+    })
+  })
+
+  it('rejects cloze when blank keys are mixed (some set, some blank)', () => {
+    const { onSave } = renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+    enterQuestion('[a] capital')
+    fireEvent.change(screen.getByLabelText('Blank key 1'), {
+      target: { value: 'a' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: 'Paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add accepted answer' }))
+    fireEvent.change(screen.getByLabelText('Accepted answer 2'), {
+      target: { value: 'paris' },
+    })
+    // Blank key 2 intentionally left empty → mixed keys.
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(
+        'Cloze blank keys must be set on all accepted answers, or on none of them.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('requires at least one accepted answer for short_answer', () => {
+    const { onSave } = renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'short_answer' },
+    })
+    enterQuestion('Name H2O.')
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(
+      screen.getByText('Add at least one accepted answer.')
+    ).toBeInTheDocument()
+  })
 })

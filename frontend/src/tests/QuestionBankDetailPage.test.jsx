@@ -103,6 +103,50 @@ vi.mock('../components/questions/QuestionForm', async () => {
         ),
         React.createElement(
           'button',
+          {
+            type: 'button',
+            onClick: () =>
+              onSave({
+                prompt: 'Capital of France?',
+                questionType: 'short_answer',
+                options: [],
+                correct: [],
+                acceptedAnswers: [
+                  { text: 'Paris', blankKey: '' },
+                  { text: 'paris', blankKey: '' },
+                ],
+                difficulty: 'easy',
+                labels: [],
+                outcome: '',
+                status: 'active',
+              }),
+          },
+          'Submit short answer mock form'
+        ),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              onSave({
+                prompt: '[a] capital of [b]',
+                questionType: 'cloze',
+                options: [],
+                correct: [],
+                acceptedAnswers: [
+                  { text: 'Paris', blankKey: 'a' },
+                  { text: 'France', blankKey: 'b' },
+                ],
+                difficulty: 'medium',
+                labels: [],
+                outcome: '',
+                status: 'active',
+              }),
+          },
+          'Submit cloze mock form'
+        ),
+        React.createElement(
+          'button',
           { type: 'button', onClick: onCancel },
           'Cancel mock form'
         )
@@ -384,6 +428,58 @@ describe('QuestionBankDetailPage', () => {
     expect(
       await screen.findByText('Question created successfully.')
     ).toBeInTheDocument()
+  })
+
+  it('posts short_answer accepted_answers without MC options', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Question' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit short answer mock form' })
+    )
+
+    await waitFor(() => {
+      expect(createQuestion).toHaveBeenCalledWith('7', {
+        question_text: 'Capital of France?',
+        difficulty: 'easy',
+        topic: null,
+        learning_outcome: null,
+        status: 'active',
+        question_type: 'short_answer',
+        label_ids: [],
+        accepted_answers: [
+          { answer_text: 'Paris', blank_key: null },
+          { answer_text: 'paris', blank_key: null },
+        ],
+      })
+    })
+  })
+
+  it('posts cloze accepted_answers with blank_key values', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Question' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit cloze mock form' })
+    )
+
+    await waitFor(() => {
+      expect(createQuestion).toHaveBeenCalledWith('7', {
+        question_text: '[a] capital of [b]',
+        difficulty: 'medium',
+        topic: null,
+        learning_outcome: null,
+        status: 'active',
+        question_type: 'cloze',
+        label_ids: [],
+        accepted_answers: [
+          { answer_text: 'Paris', blank_key: 'a' },
+          { answer_text: 'France', blank_key: 'b' },
+        ],
+      })
+    })
   })
 
   it('loads initial values and updates an existing question', async () => {
