@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import {
   createQuestionLabel,
@@ -9,9 +9,40 @@ import {
 } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
 import Modal from '../components/common/Modal'
+import { countUsageByPaletteColor, LABEL_COLOR_PALETTE } from '../utils/labelColor'
 import styles from './LabelManagementPage.module.css'
 
 const EMPTY_FORM = { name: '', description: '', color: '' }
+
+// `usageCounts`: Map from palette hex -> how many existing labels already
+// use that color (see countUsageByPaletteColor). Shown as a small badge so
+// picking a still-unused swatch is a glance, not a memory test.
+function ColorSwatchPicker ({ value, onChange, usageCounts }) {
+  return (
+    <div>
+      <div className={styles.colorSwatchGrid} role="radiogroup" aria-label="Label color">
+        {LABEL_COLOR_PALETTE.map((color) => {
+          const count = usageCounts?.get(color) ?? 0
+          return (
+            <button
+              key={color}
+              type="button"
+              role="radio"
+              aria-checked={value === color}
+              aria-label={count > 0 ? `${color}, in use by ${count} label${count === 1 ? '' : 's'}` : color}
+              className={`${styles.colorSwatch}${value === color ? ` ${styles.colorSwatchSelected}` : ''}`}
+              style={{ background: color }}
+              onClick={() => onChange(color)}
+            >
+              {count > 0 && <span className={styles.colorSwatchCount}>{count}</span>}
+            </button>
+          )
+        })}
+      </div>
+      <p className={styles.colorSwatchLegend}>In use (number = count)</p>
+    </div>
+  )
+}
 
 export default function LabelManagementPage () {
   const { courseId } = useParams()
@@ -35,6 +66,18 @@ export default function LabelManagementPage () {
 
   useSetPageMeta({ hideSidebar: true })
 
+  const colorUsageCounts = useMemo(
+    () => countUsageByPaletteColor(labels.map((label) => label.color)),
+    [labels]
+  )
+
+  // First swatch nobody's used yet (falls back to the first swatch overall
+  // once every color has at least one label on it).
+  const nextUnusedColor = useMemo(
+    () => LABEL_COLOR_PALETTE.find((color) => (colorUsageCounts.get(color) ?? 0) === 0) ?? LABEL_COLOR_PALETTE[0],
+    [colorUsageCounts]
+  )
+
   const loadLabels = useCallback(() => {
     setLoading(true)
     fetchCourseLabels(courseId)
@@ -48,7 +91,7 @@ export default function LabelManagementPage () {
   }, [loadLabels])
 
   function openCreateModal () {
-    setCreateForm(EMPTY_FORM)
+    setCreateForm({ ...EMPTY_FORM, color: nextUnusedColor })
     setCreateError('')
     setCreateOpen(true)
   }
@@ -213,12 +256,14 @@ export default function LabelManagementPage () {
             />
           </label>
           <label className={styles.formLabel}>
-            Color:
-            <input
-              type="color"
-              className={styles.formColor}
-              value={createForm.color || '#4f8ef7'}
-              onChange={(e) => setCreateForm((f) => ({ ...f, color: e.target.value }))}
+            <span className={styles.formLabelRow}>
+              Color:
+              <span className={styles.formLabelHint}>Defaulted to an unused color</span>
+            </span>
+            <ColorSwatchPicker
+              value={createForm.color}
+              onChange={(color) => setCreateForm((f) => ({ ...f, color }))}
+              usageCounts={colorUsageCounts}
             />
           </label>
           {createError && <p className={styles.error} role="alert">{createError}</p>}
@@ -254,11 +299,10 @@ export default function LabelManagementPage () {
           </label>
           <label className={styles.formLabel}>
             Color:
-            <input
-              type="color"
-              className={styles.formColor}
-              value={editForm.color || '#4f8ef7'}
-              onChange={(e) => setEditForm((f) => ({ ...f, color: e.target.value }))}
+            <ColorSwatchPicker
+              value={editForm.color}
+              onChange={(color) => setEditForm((f) => ({ ...f, color }))}
+              usageCounts={colorUsageCounts}
             />
           </label>
           {editError && <p className={styles.error} role="alert">{editError}</p>}

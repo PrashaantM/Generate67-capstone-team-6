@@ -1,23 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createQuestionLabel, fetchCourseLabels, getBackendErrorMessage } from '../../api/client'
+import { LABEL_COLOR_PALETTE } from '../../utils/labelColor'
 import QuestionLabelBadge from './QuestionLabelBadge'
 import styles from './QuestionLabelPicker.module.css'
 
-// Distinct, WCAG-AA-checked hues already used for status tags elsewhere in
-// the app (see index.css) -- reused here so a quick-created label isn't left
-// colorless. --primary is deliberately excluded: it's reserved for primary
-// actions/selection, not spent on incidental label colors.
-const QUICK_CREATE_PALETTE = [
-  '#3e5590',
-  '#1c6b3b',
-  '#92620e',
-  '#b3261e',
-  '#0e6e71',
-  '#5b3a94',
-]
-
 function randomPaletteColor () {
-  return QUICK_CREATE_PALETTE[Math.floor(Math.random() * QUICK_CREATE_PALETTE.length)]
+  return LABEL_COLOR_PALETTE[Math.floor(Math.random() * LABEL_COLOR_PALETTE.length)]
 }
 
 // Reusable multi-select label picker: loads a course's reusable labels,

@@ -27,7 +27,7 @@ function clamp (value, min, max) {
 // button markup (label, aria-expanded) and panel content, while this
 // component owns the shared behavior — outside-click to close, Escape to
 // close, and closing after an item inside calls the `close` it's handed.
-export default function Dropdown ({ trigger, children, align = 'left', panelClassName }) {
+export default function Dropdown ({ trigger, children, align = 'left', placement = 'bottom', panelClassName }) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState(null)
   const rootRef = useRef(null)
@@ -69,12 +69,27 @@ export default function Dropdown ({ trigger, children, align = 'left', panelClas
       const vw = window.innerWidth
       const vh = window.innerHeight
 
-      let top = triggerRect.bottom + TRIGGER_GAP
-      if (top + panelRect.height > vh - VIEWPORT_MARGIN) {
-        const flippedTop = triggerRect.top - panelRect.height - TRIGGER_GAP
-        top = flippedTop >= VIEWPORT_MARGIN
-          ? flippedTop
-          : clamp(top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, vh - panelRect.height - VIEWPORT_MARGIN))
+      let top
+      if (placement === 'top') {
+        // Preferred side is above the trigger (e.g. a card's bottom-corner
+        // "more actions" button, where opening downward would spill past
+        // the card into the grid below) -- flip to below only if there's
+        // not enough room above.
+        top = triggerRect.top - panelRect.height - TRIGGER_GAP
+        if (top < VIEWPORT_MARGIN) {
+          const flippedTop = triggerRect.bottom + TRIGGER_GAP
+          top = flippedTop + panelRect.height <= vh - VIEWPORT_MARGIN
+            ? flippedTop
+            : clamp(top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, vh - panelRect.height - VIEWPORT_MARGIN))
+        }
+      } else {
+        top = triggerRect.bottom + TRIGGER_GAP
+        if (top + panelRect.height > vh - VIEWPORT_MARGIN) {
+          const flippedTop = triggerRect.top - panelRect.height - TRIGGER_GAP
+          top = flippedTop >= VIEWPORT_MARGIN
+            ? flippedTop
+            : clamp(top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, vh - panelRect.height - VIEWPORT_MARGIN))
+        }
       }
 
       let left = align === 'right' ? triggerRect.right - panelRect.width : triggerRect.left
@@ -90,7 +105,7 @@ export default function Dropdown ({ trigger, children, align = 'left', panelClas
       window.removeEventListener('scroll', reposition, true)
       window.removeEventListener('resize', reposition)
     }
-  }, [open, align])
+  }, [open, align, placement])
 
   function close () {
     setOpen(false)

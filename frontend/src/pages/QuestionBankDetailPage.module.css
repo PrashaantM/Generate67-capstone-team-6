@@ -1,47 +1,115 @@
 .page {
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 1.75rem 1.5rem 3rem;
+  padding: 2rem;
 }
 
-/* Question create/edit uses a 3-column form (prompt, meta, preview) that
-   needs the full formWide width — expand the page shell while the form is open. */
 .pageFormOpen {
   max-width: 1440px;
 }
 
-.header {
+.questionIdentity {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.25rem;
-  margin-bottom: 1.25rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--border);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  min-width: 0;
 }
 
-.header h1 {
-  margin: 0.4rem 0 0;
-  font-size: 1.65rem;
+.typeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.bankOnlyHint {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: var(--amber-light);
+  color: var(--amber-h);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.acceptedAnswers {
+  margin: 0 0 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.answerHeading {
+  margin: 0 0 0.45rem;
+  color: var(--text-2);
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  color: var(--text);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.acceptedList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.blankKey {
+  display: inline-flex;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+
+.header,
+.questionHeader,
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.header,
+.questionHeader {
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
 }
 
 .headerActions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.75rem 1rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.actionGroup {
+.csvPreviewSection {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0.75rem;
+}
+
+.header h1 {
+  margin: 0.35rem 0 0;
 }
 
 .breadcrumb {
@@ -49,7 +117,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 0.8rem;
+  font-size: 13px;
 }
 
 .breadcrumbLink {
@@ -155,43 +223,29 @@
 }
 
 .danger {
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--red);
   background: var(--surface);
   color: var(--red);
 }
 
 .danger:hover {
   background: var(--red-light);
-  border-color: var(--red);
+  box-shadow: var(--shadow-sm);
 }
 
 .actions {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-shrink: 0;
+  gap: 0.5rem;
 }
 
-.success,
 .error,
 .saving,
 .message {
   margin: 0 0 1rem;
 }
 
-.success,
 .error {
   border-radius: var(--radius-sm);
   padding: 0.75rem 1rem;
-}
-
-.success {
-  border: 1px solid var(--green-light);
-  background: var(--green-light);
-  color: var(--green);
-}
-
-.error {
   border: 1px solid var(--red-light);
   background: var(--red-light);
   color: var(--red);
@@ -212,7 +266,7 @@
 }
 
 .formSection {
-  max-width: 100%;
+  max-width: 76rem;
 }
 
 .modalBody {
@@ -260,15 +314,6 @@
   margin-top: 0.25rem;
 }
 
-.csvPreviewSection {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  min-width: 0;
-  max-width: 100%;
-  margin-top: 0.75rem;
-}
-
 .importError {
   margin: 0 0 1rem;
   border-radius: var(--radius-sm);
@@ -283,317 +328,277 @@
   padding: 0;
 }
 
-.importHint {
-  color: var(--text-3);
-  font-size: 0.75rem;
-  font-weight: 500;
+.selectToggleActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
 }
 
-.listToolbar {
+/* Selection toolbar: keeps "which questions are selected" and "what to do
+   with them" in one place, directly above the list, instead of a small
+   checkbox on each card and a separate action bar far above it. */
+.selectionToolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   margin-bottom: 1rem;
-}
-
-.statusTabs {
-  display: inline-flex;
-  gap: 0;
-  padding: 0.2rem;
-  border: 1px solid var(--border);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--primary);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--primary-light);
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
-.statusTab {
-  border: none;
-  background: transparent;
-  color: var(--text-2);
-  border-radius: 4px;
-  padding: 0.4rem 0.85rem;
+.selectionToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.selectAllChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.85rem;
   font-weight: 600;
+  color: var(--primary-h);
   cursor: pointer;
 }
 
-.statusTab:hover {
-  color: var(--text);
-  background: var(--surface);
+.selectAllChip input {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
 }
 
-.statusTabActive {
-  background: var(--surface);
+.selectionCount {
   color: var(--primary-h);
-  box-shadow: var(--shadow-sm);
-}
-
-.listCount {
-  margin: 0;
-  color: var(--text-3);
   font-size: 0.85rem;
-  font-weight: 500;
-  white-space: nowrap;
 }
 
-.questionList {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.question {
+/* Dense, table-based question list: a collapsed row per question (so
+   hundreds/thousands scan quickly and use the page's full width instead of
+   one mostly-empty wide card each), expanding inline on click to reveal
+   options, the learning outcome, and the label editor. Mirrors the same
+   table language used on the Question Banks overview for consistency. */
+.questionTableWrap {
+  overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  padding: 1.15rem 1.25rem 1.1rem;
-  box-shadow: none;
 }
 
-.question:hover {
-  border-color: var(--border-strong);
+.questionTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.questionTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.qActionsHeader {
+  text-align: right;
+}
+
+.questionTable tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.questionTable tbody tr {
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.questionTable tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.questionDetailRow,
+.questionDetailRow:hover {
+  cursor: default;
+  background: var(--surface);
+}
+
+.questionRowSelected,
+.questionRowSelected:hover {
+  background: var(--primary-light);
+}
+
+.qCheckboxCell {
+  width: 2.25rem;
+  cursor: default;
+}
+
+.selectCheckbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  /* The row itself owns click/drag selection; the checkbox is a purely
+     visual indicator so clicks land on the row underneath it instead of
+     toggling twice. */
+  pointer-events: none;
+}
+
+.qNumHeader {
+  width: 3.5rem;
+}
+
+.qNumCell {
+  white-space: nowrap;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.expandCaret {
+  display: inline-block;
+  width: 0.9rem;
+  color: var(--text-3);
+}
+
+.qTextCell {
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.qMuted {
+  color: var(--text-3);
+}
+
+.coverageHint {
+  margin-top: 0.25rem;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qActionsCell {
+  cursor: default;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.qActionsCell .secondary,
+.qActionsCell .danger {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+  margin-left: 0.35rem;
+}
+
+.questionDetail {
+  padding: 0.25rem 0.5rem 0.75rem 2.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .questionHighlighted {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
   animation: questionHighlightFade 2.5s ease-out 1;
 }
 
 @keyframes questionHighlightFade {
-  0% { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+  0% { background: color-mix(in srgb, var(--accent) 15%, transparent); }
   100% { background: var(--surface); }
 }
 
-.questionHeader {
+.statusTabs {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
 }
 
-.questionIdentity {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.5rem;
-  min-width: 0;
-}
-
-.questionNumber {
+.statusTab {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
   color: var(--text-2);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.typeBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.5rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-2);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
 }
 
-.bankOnlyHint {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-sm);
-  background: var(--amber-light);
-  color: var(--amber-h);
-  font-size: 0.72rem;
-  font-weight: 600;
+.statusTab:hover {
+  background: var(--surface-hover);
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-sm);
-  background: var(--green-light);
-  color: var(--green);
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.statusArchived {
-  background: var(--status-archived-bg);
-  color: var(--status-archived-text);
-}
-
-.questionText {
-  margin: 0 0 0.9rem;
-  font-size: 1.05rem;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--text);
+.statusTabActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
 }
 
 .options {
-  margin: 0 0 0.85rem;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.6rem;
 }
 
 .options li {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
-  gap: 0.55rem;
-  align-items: start;
-  margin: 0;
-  padding: 0.45rem 0.65rem;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.4;
-}
-
-.options li::before {
-  content: counter(list-item, upper-alpha);
-  color: var(--text-3);
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1.4;
+  margin: 0.35rem 0;
 }
 
 .correct {
-  background: var(--green-light);
-  font-weight: 600;
   color: var(--green);
-}
-
-.correct::before {
-  color: var(--green);
-}
-
-.acceptedAnswers {
-  margin: 0 0 0.85rem;
-  padding: 0.75rem 0.85rem;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  border: 1px solid var(--border);
-}
-
-.answerHeading {
-  margin: 0 0 0.45rem;
-  color: var(--text-2);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.acceptedList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.acceptedList li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem 0.6rem;
-  color: var(--text);
-  line-height: 1.4;
-}
-
-.blankKey {
-  display: inline-flex;
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.metaRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem 1.25rem;
-  margin: 0 0 0.85rem;
-  padding: 0.7rem 0 0;
-  border-top: 1px solid var(--border);
-}
-
-.metaItem {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.metaItem dt {
-  margin: 0;
-  color: var(--text-3);
-  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
-.metaItem dd {
+.outcome {
   margin: 0;
   color: var(--text-2);
-  font-size: 0.88rem;
-  line-height: 1.35;
-}
-
-.metaOutcome {
-  flex: 1 1 12rem;
 }
 
 .empty {
   border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 2.5rem 1.5rem;
+  border-radius: var(--radius-sm);
+  padding: 2rem;
   text-align: center;
 }
 
-.empty h2 {
-  margin: 0 0 0.35rem;
-  font-size: 1.1rem;
-}
-
+.empty h2,
 .empty p {
-  margin: 0;
-  color: var(--text-2);
+  margin: 0.25rem 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .page {
-    padding: 1rem 1rem 2rem;
+    padding: 1rem;
   }
 
   .header,
-  .questionHeader,
-  .listToolbar {
+  .questionHeader {
     align-items: flex-start;
     flex-direction: column;
   }
 
   .headerActions {
     width: 100%;
-    justify-content: flex-start;
   }
+}
 
-  .actionGroup {
-    width: 100%;
-  }
+.importHint {
+  color: var(--text-2);
+  font-size: 0.85rem;
 }
