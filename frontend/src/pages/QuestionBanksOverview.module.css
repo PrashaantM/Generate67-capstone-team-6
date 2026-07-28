@@ -519,7 +519,7 @@
 
 .cardTopRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
@@ -527,7 +527,6 @@
 .cardSelectCheckbox {
   width: 15px;
   height: 15px;
-  margin-top: 0.2rem;
   accent-color: var(--primary);
   flex-shrink: 0;
   /* Purely visual — the card itself owns click/drag selection. */
@@ -541,6 +540,16 @@
   color: var(--text);
   line-height: 1.3;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardTitleActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
 }
 
 .cardMetaRow {

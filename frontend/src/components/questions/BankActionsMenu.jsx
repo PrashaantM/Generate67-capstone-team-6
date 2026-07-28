@@ -27,6 +27,7 @@ export default function BankActionsMenu ({
   return (
     <Dropdown
       align="right"
+      placement="top"
       trigger={({ toggle, open }) => (
         <button
           type="button"

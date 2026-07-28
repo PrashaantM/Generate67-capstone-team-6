@@ -169,6 +169,7 @@ function BankCard ({
   bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
   onToggleStatus, onOpenAssignModal, onUnassign, onExport,
   index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
+  onStartEdit, onOpenShareModal, onOpenCopyModal,
 }) {
   const {
     archived, mode, assignedOffering, isBusy, inlineError,
@@ -206,29 +207,31 @@ function BankCard ({
             tabIndex={-1}
           />
         )}
-        <div className={ws.cardTitle}>{bank.bank_name}</div>
-        {bank.can_edit && (
+        <div className={ws.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+        <div className={ws.cardTitleActions}>
+          {bank.can_edit && (
+            <IconButton
+              icon="edit"
+              label="Rename this question bank"
+              tooltipPosition="bottom"
+              onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
+            />
+          )}
+          {bank.can_manage_shares && (
+            <IconButton
+              icon="share"
+              label="Share this question bank"
+              tooltipPosition="bottom"
+              onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
+            />
+          )}
           <IconButton
-            icon="edit"
-            label="Rename this question bank"
+            icon="export"
+            label="Export Question Bank"
             tooltipPosition="bottom"
-            onClick={(e) => { e.stopPropagation(); onStartEdit(bank) }}
+            onClick={(e) => { e.stopPropagation(); onExport(course, bank) }}
           />
-        )}
-        {bank.can_manage_shares && (
-          <IconButton
-            icon="share"
-            label="Share this question bank"
-            tooltipPosition="bottom"
-            onClick={(e) => { e.stopPropagation(); onOpenShareModal(bank) }}
-          />
-        )}
-        <IconButton
-          icon="export"
-          label="Export Question Bank"
-          tooltipPosition="bottom"
-          onClick={(e) => { e.stopPropagation(); onExport(course, bank) }}
-        />
+        </div>
       </div>
 
       <div className={ws.cardMetaRow}>
