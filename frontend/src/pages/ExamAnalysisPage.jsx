@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import {
+  getCoursePerformance,
   getExamSimilarity,
   getExamSummary,
 } from "../api/analysis";
@@ -9,6 +10,7 @@ import { fetchExam } from "../api/exams";
 import { formatVariantDisplayLabel } from "../api/variants";
 import {
   AnalysisInsights,
+  CoursePerformanceTrend,
   DifficultyDiscriminationScatter,
   ScoreHistogram,
   SimilarityOverview,
@@ -230,6 +232,11 @@ export default function ExamAnalysisPage() {
   const [exam, setExam] = useState(null);
   const [similarity, setSimilarity] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [coursePerformance, setCoursePerformance] = useState(null);
+  const [
+    coursePerformanceErrorMessage,
+    setCoursePerformanceErrorMessage,
+  ] = useState("");
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [variantOptions, setVariantOptions] = useState([]);
   const [activeSection, setActiveSection] = useState("overview");
@@ -273,6 +280,7 @@ export default function ExamAnalysisPage() {
 
         setErrorMessage("");
         setFilterErrorMessage("");
+        setCoursePerformanceErrorMessage("");
 
         const numericExamId = Number(examId);
 
@@ -292,6 +300,27 @@ export default function ExamAnalysisPage() {
         setSummary(summaryData);
         setVariantOptions(summaryData.variants ?? []);
         setSelectedVariantId("");
+
+        try {
+          const coursePerformanceData =
+            await getCoursePerformance(examData.course_id, {
+              examTitle: examData.exam_title,
+            });
+
+          if (!ignore) {
+            setCoursePerformance(coursePerformanceData);
+          }
+        } catch (error) {
+          if (!ignore) {
+            setCoursePerformance(null);
+            setCoursePerformanceErrorMessage(
+              getBackendErrorMessage(
+                error,
+                "Unable to load course performance."
+              )
+            );
+          }
+        }
       } catch (error) {
         if (!ignore) {
           setErrorMessage(
@@ -350,7 +379,6 @@ export default function ExamAnalysisPage() {
   async function handleVariantChange(event) {
     const nextVariantId = event.target.value;
 
-    setSelectedVariantId(nextVariantId);
     setFilterErrorMessage("");
     setIsFiltering(true);
 
@@ -361,6 +389,7 @@ export default function ExamAnalysisPage() {
       );
 
       setSummary(summaryData);
+      setSelectedVariantId(nextVariantId);
     } catch {
       setFilterErrorMessage(
         "Unable to update the analysis for the selected variant."
@@ -852,6 +881,22 @@ export default function ExamAnalysisPage() {
                       </div>
                     </article>
                   </section>
+
+                  <DashboardCard
+                    title="Course Performance Trend"
+                    subtitle="Compare this exam across course offerings and years"
+                    tone="Blue"
+                  >
+                    {coursePerformanceErrorMessage ? (
+                      <p className={styles.sectionEmpty}>
+                        {coursePerformanceErrorMessage}
+                      </p>
+                    ) : (
+                      <CoursePerformanceTrend
+                        exams={coursePerformance?.exams ?? []}
+                      />
+                    )}
+                  </DashboardCard>
                 </div>
               )}
 

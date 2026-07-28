@@ -20,6 +20,7 @@ import {
 } from "vitest";
 
 import {
+  getCoursePerformance,
   getExamSimilarity,
   getExamSummary,
 } from "../api/analysis";
@@ -28,6 +29,7 @@ import { fetchExam } from "../api/exams";
 import ExamAnalysisPage from "../pages/ExamAnalysisPage";
 
 vi.mock("../api/analysis", () => ({
+  getCoursePerformance: vi.fn(),
   getExamSimilarity: vi.fn(),
   getExamSummary: vi.fn(),
 }));
@@ -61,6 +63,12 @@ vi.mock("../components/analysis/AnalysisCharts", () => ({
     <div data-testid="analysis-insights">
       Insights: {questions.length} questions,{" "}
       {similarityQuestions.length} similarity questions
+    </div>
+  ),
+
+  CoursePerformanceTrend: ({ exams }) => (
+    <div data-testid="course-performance-trend">
+      Course performance exams: {exams.length}
     </div>
   ),
 
@@ -233,6 +241,39 @@ const summaryFixture = {
   ],
 };
 
+const coursePerformanceFixture = {
+  exams: [
+    {
+      exam_id: 31,
+      exam_title: "Midterm Exam",
+      exam_date: "2025-10-15",
+      section: "001",
+      term: "Fall",
+      year: 2025,
+      student_count: 18,
+      average_percentage: 72.5,
+      median_percentage: 74,
+      standard_deviation: 9.1,
+      min_percentage: 45,
+      max_percentage: 92,
+    },
+    {
+      exam_id: 42,
+      exam_title: "Midterm Exam",
+      exam_date: "2026-10-14",
+      section: "001",
+      term: "Fall",
+      year: 2026,
+      student_count: 20,
+      average_percentage: 75.25,
+      median_percentage: 77.5,
+      standard_deviation: 8.4,
+      min_percentage: 50,
+      max_percentage: 95,
+    },
+  ],
+};
+
 const emptySummaryFixture = {
   student_count: 0,
   average_percentage: null,
@@ -282,10 +323,12 @@ function mockSuccessfulAnalysis({
   exam = examFixture,
   similarity = similarityFixture,
   summary = summaryFixture,
+  coursePerformance = coursePerformanceFixture,
 } = {}) {
   fetchExam.mockResolvedValue(exam);
   getExamSimilarity.mockResolvedValue(similarity);
   getExamSummary.mockResolvedValue(summary);
+  getCoursePerformance.mockResolvedValue(coursePerformance);
 }
 
 async function waitForAnalysisToLoad() {
@@ -307,6 +350,7 @@ describe("ExamAnalysisPage", () => {
     fetchExam.mockReset();
     getExamSimilarity.mockReset();
     getExamSummary.mockReset();
+    getCoursePerformance.mockReset();
     getBackendErrorMessage.mockReset();
 
     getBackendErrorMessage.mockImplementation(
@@ -330,7 +374,7 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("loads the exam, similarity, and summary for all variants", async () => {
+  it("loads the exam, similarity, summary, and course performance", async () => {
     mockSuccessfulAnalysis();
 
     renderPage();
@@ -340,6 +384,15 @@ describe("ExamAnalysisPage", () => {
     expect(fetchExam).toHaveBeenCalledWith("42");
     expect(getExamSimilarity).toHaveBeenCalledWith(42);
     expect(getExamSummary).toHaveBeenCalledWith(42);
+
+    await waitFor(() => {
+      expect(getCoursePerformance).toHaveBeenCalledWith(
+        7,
+        {
+          examTitle: "Midterm Exam",
+        }
+      );
+    });
   });
 
   it("renders the exam header and breadcrumb links", async () => {
@@ -471,6 +524,78 @@ describe("ExamAnalysisPage", () => {
     expect(
       screen.getByTestId("similarity-overview")
     ).toHaveTextContent("Similarity questions: 2");
+  });
+
+  it("renders the course performance trend", async () => {
+    mockSuccessfulAnalysis();
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Course Performance Trend",
+      })
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("course-performance-trend")
+      ).toHaveTextContent("Course performance exams: 2");
+    });
+  });
+
+  it("keeps the exam dashboard available when course performance loading fails", async () => {
+    mockSuccessfulAnalysis();
+
+    const coursePerformanceError = new Error(
+      "Course performance request failed"
+    );
+
+    getCoursePerformance.mockRejectedValue(
+      coursePerformanceError
+    );
+
+    getBackendErrorMessage.mockImplementation(
+      (error, fallbackMessage) =>
+        error === coursePerformanceError
+          ? "Course performance is unavailable."
+          : fallbackMessage
+    );
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    expect(
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(
+        "Course performance is unavailable."
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      getBackendErrorMessage
+    ).toHaveBeenCalledWith(
+      coursePerformanceError,
+      "Unable to load course performance."
+    );
+
+    expect(
+      screen.queryByText(
+        "Analysis could not be loaded"
+      )
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByTestId("course-performance-trend")
+    ).not.toBeInTheDocument();
   });
 
   it("passes item statistics to the difficulty and discrimination scatter plot", async () => {
@@ -744,6 +869,9 @@ describe("ExamAnalysisPage", () => {
     getExamSummary
       .mockResolvedValueOnce(summaryFixture)
       .mockResolvedValueOnce(filteredSummary);
+    getCoursePerformance.mockResolvedValue(
+      coursePerformanceFixture
+    );
 
     renderPage();
 
@@ -777,7 +905,9 @@ describe("ExamAnalysisPage", () => {
       );
     });
 
-    expect(variantFilter).toHaveValue("202");
+    await waitFor(() => {
+      expect(variantFilter).toHaveValue("202");
+    });
 
     await waitFor(() => {
       expect(
@@ -792,10 +922,83 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the previous variant and summary when a new variant request fails", async () => {
+    const variantASummary = {
+      ...summaryFixture,
+      student_count: 10,
+      average_percentage: 81,
+    };
+
+    fetchExam.mockResolvedValue(examFixture);
+    getExamSimilarity.mockResolvedValue(
+      similarityFixture
+    );
+    getExamSummary
+      .mockResolvedValueOnce(summaryFixture)
+      .mockResolvedValueOnce(variantASummary)
+      .mockRejectedValueOnce(
+        new Error("Variant B request failed")
+      );
+    getCoursePerformance.mockResolvedValue(
+      coursePerformanceFixture
+    );
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    const variantFilter =
+      screen.getByLabelText("Variant");
+
+    fireEvent.change(variantFilter, {
+      target: {
+        value: "201",
+      },
+    });
+
+    await waitFor(() => {
+      expect(variantFilter).toHaveValue("201");
+    });
+
+    expect(
+      screen.getByText("81.0%")
+    ).toBeInTheDocument();
+
+    fireEvent.change(variantFilter, {
+      target: {
+        value: "202",
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        "Unable to update the analysis for the selected variant."
+      )
+    ).toBeInTheDocument();
+
+    expect(variantFilter).toHaveValue("201");
+
+    expect(
+      screen.getByText("81.0%")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Selected variant")
+    ).toBeInTheDocument();
+
+    expect(getExamSummary).toHaveBeenLastCalledWith(
+      42,
+      "202"
+    );
+  });
+
   it("shows the no-results state and disables variant filtering", async () => {
     mockSuccessfulAnalysis({
       similarity: emptySimilarityFixture,
       summary: emptySummaryFixture,
+      coursePerformance: {
+        exams: [],
+      },
     });
 
     renderPage();
@@ -841,6 +1044,9 @@ describe("ExamAnalysisPage", () => {
         variants: [],
         questions: [],
       },
+      coursePerformance: {
+        exams: [],
+      },
     });
 
     renderPage();
@@ -850,6 +1056,10 @@ describe("ExamAnalysisPage", () => {
     expect(
       screen.getAllByText("N/A").length
     ).toBeGreaterThanOrEqual(2);
+
+    expect(
+      screen.getByTestId("course-performance-trend")
+    ).toHaveTextContent("Course performance exams: 0");
 
     selectAnalysisSection(
       /Scores Score distribution/i
@@ -951,6 +1161,10 @@ describe("ExamAnalysisPage", () => {
     expect(
       screen.queryByLabelText("Analysis filters")
     ).not.toBeInTheDocument();
+
+    expect(
+      getCoursePerformance
+    ).not.toHaveBeenCalled();
   });
 
   it("retries all analysis requests after a loading error", async () => {
@@ -965,6 +1179,9 @@ describe("ExamAnalysisPage", () => {
     );
     getExamSummary.mockResolvedValue(
       summaryFixture
+    );
+    getCoursePerformance.mockResolvedValue(
+      coursePerformanceFixture
     );
 
     getBackendErrorMessage.mockReturnValue(
@@ -992,5 +1209,11 @@ describe("ExamAnalysisPage", () => {
     expect(
       getExamSummary
     ).toHaveBeenCalledTimes(2);
+
+    await waitFor(() => {
+      expect(
+        getCoursePerformance
+      ).toHaveBeenCalledTimes(1);
+    });
   });
 });
