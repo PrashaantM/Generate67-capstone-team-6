@@ -195,12 +195,71 @@
   resize: vertical;
 }
 
-.formColor {
-  width: 3rem;
-  height: 2rem;
+.colorSwatchGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 1.75rem);
+  gap: 0.4rem;
+  margin-left: 0.75rem;
+}
+
+.colorSwatch {
+  position: relative;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  outline-offset: 2px;
+  transition: transform 100ms ease, border-color 100ms ease;
+}
+
+.colorSwatch:hover {
+  transform: scale(1.08);
+}
+
+.colorSwatchSelected {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+}
+
+.colorSwatchCount {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.colorSwatchLegend {
+  margin: 0.4rem 0 0;
+  color: var(--text-3);
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.formLabelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.formLabelHint {
+  color: var(--text-3);
+  font-size: 0.72rem;
+  font-weight: 400;
 }
 
 .formActions {
