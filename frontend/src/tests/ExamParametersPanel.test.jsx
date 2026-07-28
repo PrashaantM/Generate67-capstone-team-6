@@ -336,35 +336,46 @@ describe('ExamParametersPanel presets', () => {
 })
 
 describe('ExamParametersPanel History', () => {
-  it('opens the parameter history as a modal with an Export History as CSV button', async () => {
+  it('opens the parameter history as an inline scrollable panel with an Export History as CSV button', async () => {
     fetchExamParameterHistory.mockResolvedValue({
       data: [{ change_id: 1, changed_at: '2026-01-01T00:00:00Z', parameter_name: 'questions_per_exam', old_value: '5', new_value: '10' }],
     })
     renderPanel()
     fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
 
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Parameter History' })).toBeInTheDocument()
-    expect(within(dialog).getByText(/questions_per_exam/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Export History as CSV' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Parameter History' })).toBeInTheDocument()
+    expect(screen.getByText(/questions_per_exam/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export History as CSV' })).toBeInTheDocument()
+    // It's an inline panel, not a modal popup.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('disables Export History as CSV when there is no history yet', async () => {
     renderPanel()
     fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
 
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('button', { name: 'Export History as CSV' })).toBeDisabled()
+    await screen.findByRole('heading', { name: 'Parameter History' })
+    expect(screen.getByRole('button', { name: 'Export History as CSV' })).toBeDisabled()
   })
 
-  it('closes the history modal', async () => {
+  it('toggles the history panel closed via the View History / Hide History button', async () => {
     renderPanel()
     fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
-    await screen.findByRole('dialog')
+    await screen.findByRole('heading', { name: 'Parameter History' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide History' }))
+
+    expect(screen.queryByRole('heading', { name: 'Parameter History' })).not.toBeInTheDocument()
+  })
+
+  it('closes the history panel via its own Close button', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
+    await screen.findByRole('heading', { name: 'Parameter History' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Parameter History' })).not.toBeInTheDocument()
   })
 })
 

@@ -24,15 +24,14 @@ import {
 import InfoTooltip from '../common/InfoTooltip'
 import Tooltip from '../common/Tooltip'
 import PopoverCard from '../common/PopoverCard'
-import Modal from '../common/Modal'
 import ReincludeQuestionsModal from './ReincludeQuestionsModal'
 import ConfirmNewQuestionsModal from './ConfirmNewQuestionsModal'
 import styles from './ExamParametersPanel.module.css'
 
 const PARAM_EXPLANATIONS = {
-  questions: 'The total number of questions each generated version will contain.',
-  difficulty: 'How many questions of each difficulty level are pulled into every version. The easy + medium + hard counts must add up to Questions per exam.',
-  shuffle: 'Whether question order, answer order, or both are randomized independently for each generated version.',
+  questions: 'Total number of questions included in each generated exam version.',
+  difficulty: 'Number of easy, medium, and hard questions per version — must add up to Questions per exam.',
+  shuffle: 'Whether questions, answers, or both are shuffled independently for each generated version.',
 }
 
 // Used before the real config/capacity has loaded, and as the fallback when
@@ -1086,21 +1085,21 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
             {!finalized && (
               <>
                 <span className={styles.actionWithInfo}>
-                  <button type="button" className={styles.presetBtnPrimary} onClick={openBlankEditing}>Edit Parameters</button>
-                  <InfoTooltip text="Open the editable fields." />
+                  <button type="button" className={`${styles.tintButton} ${styles.tintPrimary}`} onClick={openBlankEditing}>Edit Parameters</button>
+                  <InfoTooltip text="Open the form below to edit questions per exam, shuffle strategy, and difficulty distribution." />
                 </span>
                 <span className={styles.actionWithInfo}>
                   <button
                     ref={loadPresetButtonRef}
                     type="button"
-                    className={styles.presetBtnNeutral}
+                    className={`${styles.tintButton} ${styles.tintNeutral}`}
                     aria-haspopup="listbox"
                     aria-expanded={loadPresetOpen}
                     onClick={() => (loadPresetOpen ? closeLoadPreset() : setLoadPresetOpen(true))}
                   >
                     Load Parameters
                   </button>
-                  <InfoTooltip text="Open the editable fields starting from a saved parameter template." />
+                  <InfoTooltip text="Load a previously saved preset's values into the edit form below." />
                 </span>
               </>
             )}
@@ -1108,20 +1107,26 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
               <button
                 ref={configMenuButtonRef}
                 type="button"
-                className={styles.presetBtnNeutral}
+                className={`${styles.tintButton} ${styles.tintNeutral}`}
                 aria-haspopup="menu"
                 aria-expanded={configMenuOpen}
                 onClick={() => setConfigMenuOpen((current) => !current)}
               >
                 Import/Export Configuration
               </button>
-              <InfoTooltip text="Import parameter values from a JSON file, or export the current values (including the randomization seed) to one." />
+              <InfoTooltip text="Import parameter values from a JSON file, or export the current values (including the randomization seed) to a JSON file." />
             </span>
             <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
           </div>
         </div>
         <Tooltip content="Show a log of who changed each parameter and when.">
-          <button type="button" onClick={() => setShowHistory(true)}>View History</button>
+          <button
+            type="button"
+            className={`${styles.tintButton} ${styles.tintNeutral}`}
+            onClick={() => setShowHistory((current) => !current)}
+          >
+            {showHistory ? 'Hide History' : 'View History'}
+          </button>
         </Tooltip>
       </div>
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
@@ -1175,7 +1180,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
               <label className={styles.paramLine}>
                 <span>Shuffle Strategy:</span>
                 <select
-                  className={styles.compactInput}
+                  className={`${styles.compactInput} ${styles.strategyInput}`}
                   aria-label="Shuffle strategy"
                   value={draft.shuffle_strategy}
                   onChange={(e) => update('shuffle_strategy', e.target.value)}
@@ -1200,8 +1205,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                 const previewCount = percentageMode ? percentagePreviewCount(level) : null
                 return (
                   <label key={level} className={styles.paramLine}>
-                    <span>{level}</span>
-                    {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
+                    <span className={styles.levelLabel}>{level}</span>
                     {percentageMode ? (
                       <span className={styles.percentageInputRow}>
                         <input
@@ -1229,6 +1233,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                         onChange={(e) => updateDifficulty(level, e.target.value)}
                       />
                     )}
+                    {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
                   </label>
                 )
               })}
@@ -1237,33 +1242,68 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
 
           {validationError && <p className={styles.error}>{validationError}</p>}
           <div className={`${styles.actions} ${styles.paramButtonsRow}`}>
-            <button type="button" onClick={saveAndPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Save Changes'}</button>
-            <button type="button" onClick={applyPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Applying...' : 'Apply Changes'}</button>
-            <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
+            <button
+              type="button"
+              className={`${styles.tintButton} ${styles.tintPrimary}`}
+              onClick={saveAndPreset}
+              disabled={saving || Boolean(validationError)}
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+            <button
+              type="button"
+              className={`${styles.tintButton} ${styles.tintPrimary}`}
+              onClick={applyPreset}
+              disabled={saving || Boolean(validationError)}
+            >
+              {saving ? 'Applying...' : 'Apply Changes'}
+            </button>
+            <button
+              type="button"
+              className={`${styles.tintButton} ${styles.tintDanger}`}
+              onClick={() => { applyDraft(config); setEditing(false) }}
+            >
+              Cancel
+            </button>
           </div>
         </div>
 
-      <Modal
-        open={showHistory}
-        onClose={() => setShowHistory(false)}
-        title="Parameter History"
-        wide
-        footer={
-          <button type="button" onClick={exportHistory} disabled={!history.length}>
-            Export History as CSV
-          </button>
-        }
-      >
-        {history.length === 0 ? (
-          <p className={styles.muted}>No parameter changes yet.</p>
-        ) : (
-          <ol className={styles.history}>
-            {history.map((entry) => (
-              <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>
-            ))}
-          </ol>
-        )}
-      </Modal>
+      {showHistory && (
+        <div className={styles.historyPanel}>
+          <div className={styles.historyPanelHeader}>
+            <h3>Parameter History</h3>
+            <button
+              type="button"
+              className={styles.historyPanelClose}
+              aria-label="Close"
+              onClick={() => setShowHistory(false)}
+            >
+              ×
+            </button>
+          </div>
+          <div className={styles.historyPanelBody}>
+            {history.length === 0 ? (
+              <p className={styles.muted}>No parameter changes yet.</p>
+            ) : (
+              <ol className={styles.history}>
+                {history.map((entry) => (
+                  <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>
+                ))}
+              </ol>
+            )}
+          </div>
+          <div className={styles.historyPanelFooter}>
+            <button
+              type="button"
+              className={`${styles.tintButton} ${styles.tintPrimary}`}
+              onClick={exportHistory}
+              disabled={!history.length}
+            >
+              Export History as CSV
+            </button>
+          </div>
+        </div>
+      )}
 
       <PopoverCard
         open={loadPresetOpen}
@@ -1348,7 +1388,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                         <span className={styles.actionWithInfo}>
                           <button
                             type="button"
-                            className={styles.presetPreviewLoad}
+                            className={`${styles.tintButton} ${styles.tintPrimary} ${styles.presetPreviewLoad}`}
                             onClick={() => (compatible ? applyPresetDirectly(preset) : selectPreset(preset))}
                           >
                             Load Preset
