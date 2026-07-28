@@ -98,7 +98,7 @@ class UpcomingExamsResponse(BaseModel):
 
 class ExamUpdate(BaseModel):
     offering_id: Optional[int] = Field(default=None, gt=0)
-    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=24)
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
@@ -116,9 +116,7 @@ class ExamUpdate(BaseModel):
     @field_validator("exam_title")
     @classmethod
     def not_blank(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None and not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip() if value is not None else value
+        return validate_display_name(value, "Exam title") if value is not None else value
 
     @field_validator("instructions")
     @classmethod

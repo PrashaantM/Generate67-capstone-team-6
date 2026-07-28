@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
+from app.name_validation import MAX_DISPLAY_NAME_LENGTH, validate_display_name
 from app.routers.questions import _persist_question, _recalculate_bank_stats
 from app.services.bank_access import (
     can_copy_bank,
@@ -50,7 +51,7 @@ MAX_IMPORT_QUESTION_BLOCKS = 500
 
 # Mirrors question_bank.bank_name VARCHAR(200) in
 # infrastructure/database/init/04_question_bank.sql.
-QUESTION_BANK_NAME_MAX_LENGTH = 200
+QUESTION_BANK_NAME_MAX_LENGTH = MAX_DISPLAY_NAME_LENGTH
 
 
 async def verify_course_owner(
@@ -875,13 +876,10 @@ async def import_question_bank(
 ):
     user_id = int(current_user["sub"])
 
-    trimmed_name = bank_name.strip()
-    if not trimmed_name:
-        raise HTTPException(status_code=400, detail="Bank name must not be blank")
-    if len(trimmed_name) > 200:
-        raise HTTPException(
-            status_code=400, detail="Bank name must be 200 characters or fewer"
-        )
+    try:
+        trimmed_name = validate_display_name(bank_name, "Bank name")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     parsed_difficulties = _parse_difficulties_field(difficulties)
 
