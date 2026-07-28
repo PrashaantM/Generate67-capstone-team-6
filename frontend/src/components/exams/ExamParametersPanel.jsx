@@ -916,9 +916,10 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   // a separate user-facing action.
   async function saveAndPreset() {
     const seed = await generateSeed()
+    if (seed === null) return
     const payload = {
       ...draft,
-      randomization_seed: seed ?? draft.randomization_seed,
+      randomization_seed: seed,
       difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution),
     }
     await commitParameters(payload)
@@ -930,9 +931,10 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   // preset) without creating a duplicate. Also generates a fresh seed.
   async function applyPreset() {
     const seed = await generateSeed()
+    if (seed === null) return
     const payload = {
       ...draft,
-      randomization_seed: seed ?? draft.randomization_seed,
+      randomization_seed: seed,
       difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution),
     }
     await commitParameters(payload, { skipPresetPrompt: true, requireConfirm: false })
@@ -1129,11 +1131,14 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
           </button>
         </Tooltip>
       </div>
+
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
       {finalized && <p className={styles.warning}>Finalized exams cannot edit parameters or generate seeds.</p>}
 
+      <div className={styles.panelBody}>
+      <div className={styles.panelMain}>
       {/* Both views stay mounted and are toggled with CSS rather than an
           unmount/remount JSX conditional — applying a preset (which flips
           `editing` from false to true) would otherwise tear down and
@@ -1267,43 +1272,47 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
             </button>
           </div>
         </div>
+      </div>
 
       {showHistory && (
-        <div className={styles.historyPanel}>
-          <div className={styles.historyPanelHeader}>
-            <h3>Parameter History</h3>
-            <button
-              type="button"
-              className={styles.historyPanelClose}
-              aria-label="Close"
-              onClick={() => setShowHistory(false)}
-            >
-              ×
-            </button>
-          </div>
-          <div className={styles.historyPanelBody}>
-            {history.length === 0 ? (
-              <p className={styles.muted}>No parameter changes yet.</p>
-            ) : (
-              <ol className={styles.history}>
-                {history.map((entry) => (
-                  <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>
-                ))}
-              </ol>
-            )}
-          </div>
-          <div className={styles.historyPanelFooter}>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintPrimary}`}
-              onClick={exportHistory}
-              disabled={!history.length}
-            >
-              Export History as CSV
-            </button>
+        <div className={styles.historySidebar}>
+          <div className={styles.historyPanel}>
+            <div className={styles.historyPanelHeader}>
+              <h3>Parameter History</h3>
+              <button
+                type="button"
+                className={styles.historyPanelClose}
+                aria-label="Close"
+                onClick={() => setShowHistory(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className={styles.historyPanelBody}>
+              {history.length === 0 ? (
+                <p className={styles.muted}>No parameter changes yet.</p>
+              ) : (
+                <ol className={styles.history}>
+                  {history.map((entry) => (
+                    <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>
+                  ))}
+                </ol>
+              )}
+            </div>
+            <div className={styles.historyPanelFooter}>
+              <button
+                type="button"
+                className={`${styles.tintButton} ${styles.tintPrimary}`}
+                onClick={exportHistory}
+                disabled={!history.length}
+              >
+                Export History as CSV
+              </button>
+            </div>
           </div>
         </div>
       )}
+      </div>
 
       <PopoverCard
         open={loadPresetOpen}

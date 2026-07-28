@@ -246,6 +246,29 @@
 .success { color: var(--green); }
 .warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
 
+/* Houses the edit-parameters content (stat grid / form) side by side with
+   the history panel when it's open -- the history rectangle should read as
+   sitting next to this content, not stacked above or below it. */
+.panelBody {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+}
+.panelMain {
+  flex: 2 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Half the width of .panelMain (flex-grow ratio 1:2) and stretched by
+   .panelBody's align-items to match its height. */
+.historySidebar {
+  flex: 1 1 0;
+  min-width: 220px;
+}
+
 .compatBadge {
   display: inline-block;
   margin-left: 8px;
@@ -260,9 +283,10 @@
 .history { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .history time { margin-right: 6px; }
 
-/* History is an inline scrollable rectangle under the panel (not a modal
-   popup) — a fixed-height box so a long change log scrolls internally
-   instead of pushing the rest of the page down indefinitely. */
+/* History is an inline scrollable rectangle next to the edit-parameters
+   content (not a modal popup) -- it fills its sidebar's full height (which
+   .panelBody stretches to match the parameters content), so a long change
+   log scrolls internally instead of growing past that height. */
 .historyPanel {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -270,7 +294,7 @@
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  max-height: 340px;
+  height: 100%;
 }
 
 .historyPanelHeader {
