@@ -260,6 +260,7 @@ async def _fetch_exam_question_rows(
                 SELECT ao.option_text
                 FROM answer_option ao
                 WHERE ao.question_id = q.question_id
+                  AND COALESCE(ao.is_displayed, TRUE) = TRUE
                 ORDER BY ao.answer_option_id
             ) AS answer_options
         FROM exam_question eq
@@ -362,6 +363,7 @@ async def list_available_questions(
           AND user_can_access_course(qb.course_id, $2)
           AND qb.status = 'active'
           AND q.status = 'active'
+          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND ({label_filter})
         GROUP BY
             q.question_id,
@@ -1188,6 +1190,7 @@ async def bulk_add_exam_questions(
         WHERE e.exam_id = $1
           AND qb.status = 'active'
           AND q.status = 'active'
+          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND q.question_id = ANY($2::int[])
         """,
         exam_id,

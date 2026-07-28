@@ -31,3 +31,7 @@ JOIN question q
   ON q.question_id = qbq.question_id
 WHERE q.status = 'active'
   AND q.difficulty IS NOT NULL;
+-- Note: MC/MA/TF-only filtering for FR3.5 is applied in
+-- 22_question_short_answer_cloze.sql after that script adds the type column.
+-- Do not reference the type column here — fresh Docker init runs this file
+-- before that column is added.

@@ -8,6 +8,8 @@ Design notes:
 - Variant-specific labels belong in variant_answer_option.option_label.
 - Correctness is stored on answer_option.is_correct so answer keys/results can map
   back through answer_option_id even when variant labels are shuffled.
+- FR3.5: short_answer / cloze store accepted answers as answer_option rows with
+  is_displayed=false (never printed as MC choices). cloze may set blank_key.
 """
 
 from datetime import datetime
@@ -19,7 +21,11 @@ from app.schemas.question_labels import QuestionLabelBadge
 
 
 QuestionStatus = Literal["draft", "active", "archived"]
+QuestionType = Literal["mc", "ma", "tf", "short_answer", "cloze"]
 TagAction = Literal["added", "removed"]
+
+EXAM_ELIGIBLE_QUESTION_TYPES = ("mc", "ma", "tf")
+_TF_OPTION_TEXTS = ("true", "false")
 
 
 class AnswerOptionCreate(BaseModel):
@@ -34,25 +40,110 @@ class AnswerOptionCreate(BaseModel):
         return value
 
 
+class AcceptedAnswerCreate(BaseModel):
+    """Hidden accepted answer for short_answer / cloze (FR3.5)."""
+
+    answer_text: str = Field(..., min_length=1, max_length=2000)
+    blank_key: str | None = Field(default=None, max_length=20)
+
+    @field_validator("answer_text")
+    @classmethod
+    def answer_text_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("answer_text must not be blank")
+        return value
+
+    @field_validator("blank_key")
+    @classmethod
+    def blank_key_strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+def validate_cloze_accepted_answers(accepted_answers: list["AcceptedAnswerCreate"]) -> None:
+    """All-or-nothing blank_key rule for cloze accepted answers."""
+    if len(accepted_answers) < 1:
+        raise ValueError("accepted_answers must contain at least 1 entry")
+    keys = {entry.blank_key for entry in accepted_answers}
+    if None in keys and len(keys) > 1:
+        raise ValueError(
+            "cloze blank_key must be set on all accepted answers "
+            "when any blank_key is provided"
+        )
+
+
+def validate_option_based_answers(
+    question_type: QuestionType,
+    answer_options: list["AnswerOptionCreate"],
+    correct_option_indices: list[int],
+) -> None:
+    """Type-specific invariants for MC / MA / TF displayed options."""
+    if question_type not in ("mc", "ma", "tf"):
+        raise ValueError(f"{question_type} is not an option-based question type")
+
+    option_count = len(answer_options)
+    if option_count < 2:
+        raise ValueError("MC/MA/TF questions require at least 2 answer_options")
+    if len(correct_option_indices) < 1:
+        raise ValueError("MC/MA/TF questions require correct_option_indices")
+
+    invalid_indices = [
+        index
+        for index in correct_option_indices
+        if index < 0 or index >= option_count
+    ]
+    if invalid_indices:
+        raise ValueError("correct_option_indices contains invalid option index")
+    if len(set(correct_option_indices)) != len(correct_option_indices):
+        raise ValueError("correct_option_indices must not contain duplicates")
+
+    seen: set[str] = set()
+    for option in answer_options:
+        key = option.option_text.lower()
+        if key in seen:
+            raise ValueError("Answer options must not contain duplicate text")
+        seen.add(key)
+
+    if question_type == "mc":
+        if len(correct_option_indices) != 1:
+            raise ValueError("MC questions require exactly one correct answer")
+    elif question_type == "ma":
+        if len(correct_option_indices) < 2:
+            raise ValueError("MA questions require at least two correct answers")
+    elif question_type == "tf":
+        if option_count != 2:
+            raise ValueError("TF questions require exactly two options")
+        normalized = [option.option_text.strip().lower() for option in answer_options]
+        if set(normalized) != set(_TF_OPTION_TEXTS):
+            raise ValueError("TF options must be exactly True and False")
+        if len(correct_option_indices) != 1:
+            raise ValueError("TF questions require exactly one correct answer")
+
+
 class QuestionCreate(BaseModel):
     question_text: str = Field(..., min_length=1, max_length=5000)
     difficulty: Literal["easy", "medium", "hard"]
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus = "active"
+    question_type: QuestionType = "mc"
 
     # Reusable question_label rows to attach on creation, alongside the
     # legacy free-text topic above. Both are accepted and written
     # independently until the frontend cuts over to labels.
     label_ids: list[int] = Field(default_factory=list)
 
-    # Minimum 2 options for an MCQ. Max 26 keeps default labels within A-Z.
-    answer_options: list[AnswerOptionCreate] = Field(..., min_length=2, max_length=26)
+    # MC / MA / TF: displayed choices. Optional / empty for short_answer / cloze.
+    answer_options: list[AnswerOptionCreate] = Field(default_factory=list, max_length=26)
 
-    # Indices are based on answer_options order.
-    # Example: [0] means option A is correct.
-    # Example: [1, 3] means B and D are correct.
-    correct_option_indices: list[int] = Field(..., min_length=1)
+    # MC / MA / TF: indices into answer_options. Empty for short_answer / cloze.
+    correct_option_indices: list[int] = Field(default_factory=list)
+
+    # FR3.5: accepted strings stored as hidden answer_option rows.
+    accepted_answers: list[AcceptedAnswerCreate] = Field(default_factory=list, max_length=50)
 
     @field_validator("question_text")
     @classmethod
@@ -72,32 +163,34 @@ class QuestionCreate(BaseModel):
         return value or None
 
     @model_validator(mode="after")
-    def correct_indices_must_match_options(self):
-        option_count = len(self.answer_options)
+    def validate_by_question_type(self):
+        qtype = self.question_type
 
-        invalid_indices = [
-            index
-            for index in self.correct_option_indices
-            if index < 0 or index >= option_count
-        ]
+        if qtype in ("short_answer", "cloze"):
+            if len(self.accepted_answers) < 1:
+                raise ValueError(
+                    f"{qtype} requires at least one accepted_answers entry"
+                )
+            if self.answer_options:
+                raise ValueError(
+                    f"{qtype} must not include displayed answer_options"
+                )
+            if self.correct_option_indices:
+                raise ValueError(
+                    f"{qtype} must not include correct_option_indices"
+                )
+            if qtype == "cloze":
+                validate_cloze_accepted_answers(self.accepted_answers)
+            return self
 
-        if invalid_indices:
-            raise ValueError("correct_option_indices contains invalid option index")
-
-        if len(set(self.correct_option_indices)) != len(self.correct_option_indices):
-            raise ValueError("correct_option_indices must not contain duplicates")
-
-        return self
-
-    @model_validator(mode="after")
-    def answer_options_must_not_duplicate_text(self):
-        seen = set()
-        for option in self.answer_options:
-            key = option.option_text.lower()
-            if key in seen:
-                raise ValueError("Answer options must not contain duplicate text")
-            seen.add(key)
-
+        # MC / MA / TF
+        if self.accepted_answers:
+            raise ValueError("MC/MA/TF questions must not include accepted_answers")
+        validate_option_based_answers(
+            qtype,
+            self.answer_options,
+            self.correct_option_indices,
+        )
         return self
 
 
@@ -109,16 +202,20 @@ class QuestionUpdate(BaseModel):
     topic: Optional[str] = Field(default=None, max_length=100)
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus | None = None
+    question_type: Optional[QuestionType] = None
 
     # When supplied, replaces the question's full set of assigned labels,
     # independently of the legacy topic field above.
     label_ids: Optional[list[int]] = None
     answer_options: Optional[list[AnswerOptionCreate]] = Field(
         default=None,
-        min_length=2,
         max_length=26,
     )
-    correct_option_indices: Optional[list[int]] = Field(default=None, min_length=1)
+    correct_option_indices: Optional[list[int]] = Field(default=None)
+    accepted_answers: Optional[list[AcceptedAnswerCreate]] = Field(
+        default=None,
+        max_length=50,
+    )
 
     @field_validator("question_text")
     @classmethod
@@ -148,40 +245,95 @@ class QuestionUpdate(BaseModel):
         if "difficulty" in self.model_fields_set and self.difficulty is None:
             raise ValueError("difficulty must not be null")
 
-        # Options and their correct answers form one atomic replacement.
+        accepted_supplied = "accepted_answers" in self.model_fields_set
         options_supplied = "answer_options" in self.model_fields_set
         indices_supplied = "correct_option_indices" in self.model_fields_set
+        type_supplied = "question_type" in self.model_fields_set
+
+        # Explicit null would violate question.question_type NOT NULL; reject
+        # here with a controlled 422 instead of a raw database error.
+        if type_supplied and self.question_type is None:
+            raise ValueError("question_type must not be null")
+
+        # Never accept both representations in one request.
+        if accepted_supplied and (options_supplied or indices_supplied):
+            raise ValueError(
+                "accepted_answers cannot be combined with answer_options "
+                "or correct_option_indices"
+            )
 
         if options_supplied != indices_supplied:
             raise ValueError(
                 "answer_options and correct_option_indices must be updated together"
             )
 
-        if options_supplied:
+        def _validate_accepted_answers(effective_type: QuestionType | None) -> None:
+            if self.accepted_answers is None or len(self.accepted_answers) < 1:
+                raise ValueError("accepted_answers must contain at least 1 entry")
+            # Schema only knows the payload type. Router validates against the
+            # existing/effective type for PATCH payloads that omit question_type.
+            if effective_type == "cloze" or self.question_type == "cloze":
+                validate_cloze_accepted_answers(self.accepted_answers)
+
+        def _validate_mc_options(effective_type: QuestionType) -> None:
             if self.answer_options is None or self.correct_option_indices is None:
                 raise ValueError(
                     "answer_options and correct_option_indices must not be null"
                 )
+            validate_option_based_answers(
+                effective_type,
+                self.answer_options,
+                self.correct_option_indices,
+            )
 
-            option_count = len(self.answer_options)
-            indices = self.correct_option_indices
+        # Type changes require a full replacement payload for the new type.
+        if type_supplied:
+            if self.question_type in ("short_answer", "cloze"):
+                if not accepted_supplied:
+                    raise ValueError(
+                        f"Changing question_type to {self.question_type} requires "
+                        "accepted_answers"
+                    )
+                _validate_accepted_answers(self.question_type)
+            else:
+                if not options_supplied:
+                    raise ValueError(
+                        f"Changing question_type to {self.question_type} requires "
+                        "answer_options and correct_option_indices"
+                    )
+                _validate_mc_options(self.question_type)
+            return self
 
-            if any(index < 0 or index >= option_count for index in indices):
-                raise ValueError(
-                    "correct_option_indices contains invalid option index"
-                )
+        if accepted_supplied:
+            _validate_accepted_answers(self.question_type)
 
-            if len(set(indices)) != len(indices):
-                raise ValueError(
-                    "correct_option_indices must not contain duplicates"
-                )
-
-            seen = set()
-            for option in self.answer_options:
-                key = option.option_text.lower()
-                if key in seen:
-                    raise ValueError("Answer options must not contain duplicate text")
-                seen.add(key)
+        if options_supplied:
+            # Without an explicit type in the PATCH, only shared shape checks
+            # run here; type-specific MC/MA/TF rules are enforced in the router
+            # against the effective stored type.
+            if self.question_type in ("mc", "ma", "tf"):
+                _validate_mc_options(self.question_type)
+            else:
+                if self.answer_options is None or self.correct_option_indices is None:
+                    raise ValueError(
+                        "answer_options and correct_option_indices must not be null"
+                    )
+                option_count = len(self.answer_options)
+                if option_count < 2:
+                    raise ValueError("answer_options must contain at least 2 entries")
+                indices = self.correct_option_indices
+                if len(indices) < 1:
+                    raise ValueError(
+                        "correct_option_indices must contain at least 1 entry"
+                    )
+                if any(index < 0 or index >= option_count for index in indices):
+                    raise ValueError(
+                        "correct_option_indices contains invalid option index"
+                    )
+                if len(set(indices)) != len(indices):
+                    raise ValueError(
+                        "correct_option_indices must not contain duplicates"
+                    )
 
         return self
 
@@ -191,6 +343,8 @@ class AnswerOptionResponse(BaseModel):
     option_text: str
     default_label: str
     is_correct: bool
+    is_displayed: bool = True
+    blank_key: str | None = None
 
 
 class QuestionResponse(BaseModel):
@@ -201,9 +355,11 @@ class QuestionResponse(BaseModel):
     topic: Optional[str] = None
     learning_outcome: Optional[str] = None
     status: QuestionStatus
+    question_type: QuestionType = "mc"
     answer_options: list[AnswerOptionResponse]
     tags: list[str] = []
     labels: list[QuestionLabelBadge] = []
+    exam_eligible: bool = True
     exam_coverage_count: int = 0
 
 

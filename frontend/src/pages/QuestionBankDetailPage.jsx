@@ -90,34 +90,95 @@ function collectCsvLabelNames (headers, rows) {
 }
 
 function toApiPayload (formData) {
-  return {
+  const questionType = formData.questionType || 'mc'
+  const base = {
     question_text: formData.prompt,
     difficulty: formData.difficulty || null,
+    topic: formData.topic || null,
     learning_outcome: formData.outcome || null,
     status: formData.status,
+    question_type: questionType,
+    label_ids: (formData.labels || []).map(label => label.label_id),
+  }
+
+  if (questionType === 'short_answer' || questionType === 'cloze') {
+    return {
+      ...base,
+      accepted_answers: (formData.acceptedAnswers || [])
+        .map((entry) => ({
+          answer_text: typeof entry === 'string' ? entry : entry.text,
+          blank_key:
+            questionType === 'cloze'
+              ? (typeof entry === 'string' ? null : entry.blankKey || null)
+              : null,
+        }))
+        .filter((entry) => entry.answer_text && entry.answer_text.trim()),
+    }
+  }
+
+  return {
+    ...base,
     answer_options: formData.options.map(option => ({
       option_text: option,
     })),
     correct_option_indices: formData.correct,
-    label_ids: (formData.labels || []).map(label => label.label_id),
   }
 }
 
 function toFormValues (question) {
+  const questionType = question.question_type || 'mc'
+  const isFillIn = questionType === 'short_answer' || questionType === 'cloze'
+  const options = question.answer_options || []
+
   return {
     questionId: question.question_id,
+    questionType,
     prompt: question.question_text,
-    options: question.answer_options.map(option => option.option_text),
-    correct: question.answer_options.reduce(
-      (indices, option, index) =>
-        option.is_correct ? [...indices, index] : indices,
-      []
-    ),
+    options: isFillIn
+      ? ['', '', '', '']
+      : options.filter((o) => o.is_displayed !== false).map((option) => option.option_text),
+    correct: isFillIn
+      ? []
+      : options.reduce(
+          (indices, option, index) =>
+            option.is_correct ? [...indices, index] : indices,
+          []
+        ),
+    acceptedAnswers: isFillIn
+      ? options
+          .filter((o) => o.is_displayed === false || o.is_correct)
+          .map((o) => ({
+            text: o.option_text,
+            blankKey: o.blank_key || '',
+          }))
+      : [{ text: '', blankKey: '' }],
     difficulty: question.difficulty || '',
+    topic: question.topic || '',
     labels: question.labels || [],
     outcome: question.learning_outcome || '',
     status: question.status,
   }
+}
+
+function questionTypeLabel (questionType) {
+  switch (questionType) {
+    case 'ma':
+      return 'Multi-select'
+    case 'tf':
+      return 'True / False'
+    case 'short_answer':
+      return 'Short answer'
+    case 'cloze':
+      return 'Cloze'
+    case 'mc':
+    default:
+      return 'Multiple choice'
+  }
+}
+
+function formatDifficulty (value) {
+  if (!value) return null
+  return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
 export default function QuestionBankDetailPage () {
@@ -593,7 +654,7 @@ export default function QuestionBankDetailPage () {
   }, [csvPreview, courseLabelsForImport])
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page}${formOpen ? ` ${styles.pageFormOpen}` : ''}`}>
       <div className={styles.header}>
         <div>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
@@ -654,7 +715,7 @@ export default function QuestionBankDetailPage () {
                   data-tooltip={
                     bankArchived
                       ? 'Archived question banks are read-only'
-                      : 'Import questions in bulk from a CSV file'
+                      : 'Import multiple-choice questions in bulk from a CSV file (short-answer/cloze: use Blackboard/Respondus import from the banks overview)'
                   }
                 >
                   <button
@@ -667,7 +728,7 @@ export default function QuestionBankDetailPage () {
                   </button>
                 </span>
                 <span className={styles.importHint}>
-                  Supports CSV
+                  MC CSV
                 </span>
                 <span
                   className={styles.tooltipWrap}
@@ -1089,7 +1150,18 @@ export default function QuestionBankDetailPage () {
                           <span className={styles.expandCaret}>{isExpanded ? '▾' : '▸'}</span>
                           Q{index + 1}
                         </td>
-                        <td className={styles.qTextCell}>{question.question_text}</td>
+                        <td className={styles.qTextCell}>
+                          <div className={styles.questionIdentity}>
+                            <span className={styles.typeBadge}>
+                              {questionTypeLabel(question.question_type || 'mc')}
+                            </span>
+                            {(question.question_type === 'short_answer'
+                              || question.question_type === 'cloze') && (
+                              <span className={styles.bankOnlyHint}>Bank only</span>
+                            )}
+                          </div>
+                          <div>{question.question_text}</div>
+                        </td>
                         <td>{question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : <span className={styles.qMuted}>—</span>}</td>
                         <td>
                           <StatusBadge status={question.status} />
@@ -1161,17 +1233,46 @@ export default function QuestionBankDetailPage () {
                         <tr className={styles.questionDetailRow}>
                           <td colSpan={100}>
                             <div className={styles.questionDetail} data-row-selection-ignore>
-                              <ol className={styles.options} type="A">
-                                {question.answer_options.map(option => (
-                                  <li
-                                    key={option.answer_option_id}
-                                    className={option.is_correct ? styles.correct : undefined}
-                                  >
-                                    {option.option_text}
-                                    {option.is_correct && ' (correct)'}
-                                  </li>
-                                ))}
-                              </ol>
+                              {(() => {
+                                const questionType = question.question_type || 'mc'
+                                const isFillIn = questionType === 'short_answer' || questionType === 'cloze'
+                                const displayedOptions = (question.answer_options || []).filter(
+                                  (option) => option.is_displayed !== false
+                                )
+                                const acceptedOptions = (question.answer_options || []).filter(
+                                  (option) => option.is_displayed === false || option.is_correct
+                                )
+                                if (isFillIn) {
+                                  return (
+                                    <div className={styles.acceptedAnswers}>
+                                      <p className={styles.answerHeading}>Accepted answers</p>
+                                      <ul className={styles.acceptedList}>
+                                        {acceptedOptions.map((option) => (
+                                          <li key={option.answer_option_id}>
+                                            {option.blank_key ? (
+                                              <span className={styles.blankKey}>{option.blank_key}: </span>
+                                            ) : null}
+                                            {option.option_text}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )
+                                }
+                                return (
+                                  <ol className={styles.options} type="A">
+                                    {displayedOptions.map(option => (
+                                      <li
+                                        key={option.answer_option_id}
+                                        className={option.is_correct ? styles.correct : undefined}
+                                      >
+                                        {option.option_text}
+                                        {option.is_correct && ' (correct)'}
+                                      </li>
+                                    ))}
+                                  </ol>
+                                )
+                              })()}
 
                               {question.learning_outcome && (
                                 <p className={styles.outcome}>

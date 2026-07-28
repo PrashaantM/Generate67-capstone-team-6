@@ -36,11 +36,17 @@ export default function QuestionForm ({
   const [saveAttempted, setSaveAttempted] = useState(false)
 
   /* Form state */
+  const [questionType, setQuestionType] = useState(
+    initial?.questionType ?? 'mc'
+  )
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
   const [options, setOptions] = useState(
     initial?.options ?? ['', '', '', '']
   )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
+  const [acceptedAnswers, setAcceptedAnswers] = useState(
+    initial?.acceptedAnswers ?? [{ text: '', blankKey: '' }]
+  )
   const [difficulty, setDifficulty] = useState(
     initial?.difficulty ?? ''
   )
@@ -48,12 +54,19 @@ export default function QuestionForm ({
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
 
+  const isFillIn =
+    questionType === 'short_answer' || questionType === 'cloze'
+
   /* Validation */
   const normalizedPrompt = prompt.trim()
   const trimmedOptions = options.map(option => option.trim())
   const normalizedOptions = trimmedOptions.map(option =>
     option.toLowerCase()
   )
+  const trimmedAccepted = acceptedAnswers.map((entry) => ({
+    text: (entry.text || '').trim(),
+    blankKey: (entry.blankKey || '').trim(),
+  }))
 
   const promptMissing = normalizedPrompt.length === 0
   const promptTooLong = prompt.length > 5000
@@ -70,16 +83,45 @@ export default function QuestionForm ({
     optionsUnique
 
   const correctOK =
-    correct.length > 0 &&
-    correct.every(index =>
-      index >= 0 &&
-      index < trimmedOptions.length &&
-      Boolean(trimmedOptions[index])
-    )
+    questionType === 'ma'
+      ? correct.length >= 2 &&
+        correct.every(index =>
+          index >= 0 &&
+          index < trimmedOptions.length &&
+          Boolean(trimmedOptions[index])
+        )
+      : correct.length === 1 &&
+        correct.every(index =>
+          index >= 0 &&
+          index < trimmedOptions.length &&
+          Boolean(trimmedOptions[index])
+        )
+
+  const filledAccepted = trimmedAccepted.filter((entry) => entry.text)
+  const clozeBlankKeysConsistent =
+    questionType !== 'cloze' ||
+    filledAccepted.every((entry) => entry.blankKey) ||
+    filledAccepted.every((entry) => !entry.blankKey)
+  const acceptedOK = filledAccepted.length > 0 && clozeBlankKeysConsistent
 
   const difficultyOK = difficulty !== ''
 
-  const canSave = promptOK && optionsOK && correctOK && difficultyOK
+  const canSave = isFillIn
+    ? promptOK && acceptedOK && difficultyOK
+    : promptOK && optionsOK && correctOK && difficultyOK
+
+  const acceptedAnswersError = (() => {
+    if (!saveAttempted || !isFillIn || acceptedOK) return null
+    if (filledAccepted.length < 1) {
+      return questionType === 'cloze'
+        ? 'Add at least one accepted answer in the Answer field.'
+        : 'Add at least one accepted answer.'
+    }
+    if (!clozeBlankKeysConsistent) {
+      return 'Cloze blank keys must be set on all accepted answers, or on none of them.'
+    }
+    return 'Add at least one accepted answer.'
+  })()
 
   /* Option helpers */
   function addOption () {
@@ -120,6 +162,12 @@ export default function QuestionForm ({
   function toggleCorrect (index) {
     if (!trimmedOptions[index]) return
 
+    // MC and TF are single-correct; MA keeps multi-select checkboxes.
+    if (questionType === 'mc' || questionType === 'tf') {
+      setCorrect([index])
+      return
+    }
+
     setCorrect(current =>
       current.includes(index)
         ? current.filter(correctIndex => correctIndex !== index)
@@ -139,8 +187,10 @@ export default function QuestionForm ({
 
     onSave({
       prompt: normalizedPrompt,
+      questionType,
       options: trimmedOptions,
       correct,
+      acceptedAnswers: filledAccepted,
       difficulty,
       labels,
       outcome: outcome.trim(),
@@ -172,6 +222,63 @@ export default function QuestionForm ({
       <div className={styles.formGrid}>
         <div className={styles.formMain}>
           <div className={styles.questionColumn}>
+            <div className={styles.section}>
+              <label className={styles.label} htmlFor="question-type">
+                QUESTION TYPE
+              </label>
+              <select
+                id="question-type"
+                className={styles.select}
+                value={
+                  questionType === 'ma' || questionType === 'tf'
+                    ? questionType
+                    : questionType === 'short_answer' || questionType === 'cloze'
+                      ? questionType
+                      : 'mc'
+                }
+                onChange={(event) => {
+                  const nextType = event.target.value
+                  const wasFillIn =
+                    questionType === 'short_answer' || questionType === 'cloze'
+                  const nextIsFillIn =
+                    nextType === 'short_answer' || nextType === 'cloze'
+                  setQuestionType(nextType)
+                  setSaveAttempted(false)
+                  // Only reset accepted answers when entering fill-in from MC/MA/TF.
+                  // Switching SA↔cloze (or staying in fill-in) keeps what the user typed.
+                  if (nextIsFillIn && !wasFillIn) {
+                    setAcceptedAnswers([{ text: '', blankKey: '' }])
+                  }
+                  if (nextType === 'tf') {
+                    setOptions(['True', 'False'])
+                    setCorrect([0])
+                  }
+                }}
+              >
+                <option value="mc">Multiple choice</option>
+                <option value="ma">Multi-select</option>
+                <option value="tf">True / False</option>
+                <option value="short_answer">Short answer</option>
+                <option value="cloze">Cloze / fill-in-the-blank</option>
+              </select>
+              {isFillIn && (
+                <p className={styles.helpText}>
+                  Stored in the question bank now. Paper/OMR exam construction
+                  stays MC-only until typed grading ships.
+                </p>
+              )}
+              {questionType === 'tf' && (
+                <p className={styles.helpText}>
+                  True/False options are fixed. Mark the correct statement below.
+                </p>
+              )}
+              {questionType === 'ma' && (
+                <p className={styles.helpText}>
+                  Select every option that should be marked correct.
+                </p>
+              )}
+            </div>
+
             {/* Question */}
             <div className={styles.section}>
               <label className={styles.label} htmlFor="prompt">
@@ -206,7 +313,100 @@ export default function QuestionForm ({
               </div>
             </div>
 
-            {/* Answer options */}
+            {/* Answer options (MC) or accepted answers (short_answer / cloze) */}
+            {isFillIn ? (
+              <div className={`${styles.section} ${styles.fillInAnswers}`}>
+                <label className={styles.label}>
+                  ACCEPTED ANSWERS
+                </label>
+                <p className={styles.helpText}>
+                  {questionType === 'cloze'
+                    ? 'Type the answer text in the wide field. Leave Blank key empty for a single blank; use a, b, … only for multi-blank cloze.'
+                    : 'Add each accepted synonym (e.g. Paris, paris).'}
+                </p>
+                {questionType === 'cloze' && (
+                  <div className={styles.acceptedHeader} aria-hidden="true">
+                    <span>Answer</span>
+                    <span>Blank</span>
+                    <span />
+                  </div>
+                )}
+                {acceptedAnswers.map((entry, index) => (
+                  <div
+                    key={index}
+                    className={
+                      questionType === 'cloze'
+                        ? `${styles.acceptedRow} ${styles.acceptedRowCloze}`
+                        : styles.acceptedRow
+                    }
+                  >
+                    <input
+                      className={styles.input}
+                      placeholder="Accepted answer text"
+                      value={entry.text}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setAcceptedAnswers((current) =>
+                          current.map((row, i) =>
+                            i === index ? { ...row, text: value } : row
+                          )
+                        )
+                      }}
+                      aria-label={`Accepted answer ${index + 1}`}
+                    />
+                    {questionType === 'cloze' && (
+                      <input
+                        className={`${styles.input} ${styles.blankKeyInput}`}
+                        placeholder="a"
+                        maxLength={8}
+                        value={entry.blankKey}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          setAcceptedAnswers((current) =>
+                            current.map((row, i) =>
+                              i === index ? { ...row, blankKey: value } : row
+                            )
+                          )
+                        }}
+                        aria-label={`Blank key ${index + 1}`}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className={styles.trashButton}
+                      onClick={() =>
+                        setAcceptedAnswers((current) =>
+                          current.length <= 1
+                            ? current
+                            : current.filter((_, i) => i !== index)
+                        )
+                      }
+                      aria-label={`Remove accepted answer ${index + 1}`}
+                      disabled={acceptedAnswers.length <= 1}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className={styles.addButton}
+                  onClick={() =>
+                    setAcceptedAnswers((current) => [
+                      ...current,
+                      { text: '', blankKey: '' },
+                    ])
+                  }
+                >
+                  + Add accepted answer
+                </button>
+                {acceptedAnswersError && (
+                  <p className={styles.error} role="alert">
+                    {acceptedAnswersError}
+                  </p>
+                )}
+              </div>
+            ) : (
             <div className={styles.section}>
               <label className={styles.label}>
                 ANSWER OPTIONS
@@ -244,6 +444,7 @@ export default function QuestionForm ({
                       aria-invalid={
                         saveAttempted && !trimmedOptions[index]
                       }
+                      readOnly={questionType === 'tf'}
                       onChange={event =>
                         updateOption(index, event.target.value)
                       }
@@ -251,7 +452,12 @@ export default function QuestionForm ({
 
                     <div className={styles.correctControls}>
                       <input
-                        type="checkbox"
+                        type={questionType === 'ma' ? 'checkbox' : 'radio'}
+                        name={
+                          questionType === 'ma'
+                            ? undefined
+                            : 'question-correct-option'
+                        }
                         checked={correct.includes(index)}
                         disabled={!trimmedOptions[index]}
                         onChange={() => toggleCorrect(index)}
@@ -259,6 +465,7 @@ export default function QuestionForm ({
                       />
                     </div>
 
+                    {questionType !== 'tf' && (
                     <Tooltip
                       content={
                         cannotDelete
@@ -276,11 +483,13 @@ export default function QuestionForm ({
                         <TrashIcon />
                       </button>
                     </Tooltip>
+                    )}
+                    {questionType === 'tf' && <span />}
                   </div>
                 )
               })}
 
-              {options.length < 26 && (
+              {questionType !== 'tf' && options.length < 26 && (
                 <button
                   type="button"
                   className={styles.addButton}
@@ -320,10 +529,13 @@ export default function QuestionForm ({
 
               {saveAttempted && !correctOK && (
                 <p className={styles.error} role="alert">
-                  Select at least one non-empty correct answer.
+                  {questionType === 'ma'
+                    ? 'Select at least two non-empty correct answers.'
+                    : 'Select exactly one non-empty correct answer.'}
                 </p>
               )}
             </div>
+            )}
           </div>
 
           <div className={styles.metaColumn}>
@@ -421,6 +633,20 @@ export default function QuestionForm ({
 
             <div className={styles.previewRecap}>
               <span>
+                Type:{' '}
+                <strong>
+                  {questionType === 'short_answer'
+                    ? 'SHORT ANSWER'
+                    : questionType === 'cloze'
+                      ? 'CLOZE'
+                      : questionType === 'tf'
+                        ? 'TRUE / FALSE'
+                        : questionType === 'ma'
+                          ? 'MULTI-SELECT'
+                          : 'MULTIPLE CHOICE'}
+                </strong>
+              </span>
+              <span>
                 Labels:{' '}
                 <strong>
                   {labels.length > 0 ? labels.map(label => label.name).join(', ') : 'NONE'}
@@ -433,6 +659,19 @@ export default function QuestionForm ({
                 {normalizedPrompt}
               </p>
 
+              {isFillIn ? (
+                <div className={styles.previewOptions}>
+                  {filledAccepted.map((entry, index) => (
+                    <div key={index} className={styles.previewOption}>
+                      <span className={styles.previewLetter}>
+                        {entry.blankKey ? `${entry.blankKey}:` : '•'}
+                      </span>
+                      <span>{entry.text}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
               <p
                 className={`${styles.correctAnswerLabel} ${styles.previewCorrectAnswerLabel}${
                   hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
@@ -466,6 +705,8 @@ export default function QuestionForm ({
                   </div>
                 ))}
               </div>
+                </>
+              )}
             </div>
           </div>
         </div>

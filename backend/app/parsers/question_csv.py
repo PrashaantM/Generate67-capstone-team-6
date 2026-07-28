@@ -185,6 +185,8 @@ def _row_to_question_create(
         "topic": row.get("topic", "").strip() or None,
         "learning_outcome": row.get("learning_outcome", "").strip() or None,
         "status": status,
+        # Generic CSV has no type column: multi-correct rows are multi-select.
+        "question_type": "ma" if len(correct_indices) > 1 else "mc",
         "answer_options": [AnswerOptionCreate(option_text=text) for text in options],
         "correct_option_indices": correct_indices,
     }

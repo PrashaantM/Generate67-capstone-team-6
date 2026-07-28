@@ -11,8 +11,9 @@ field is the question type code.
     TF   True/False
          TF <TAB> question text <TAB> true/false
 
-Any other type code (ESS, SR, FIB, FIB_PLUS, MAT, ORD, NUM, OP, or an
+Any other type code (ESS, MAT, ORD, NUM, OP, or an
 unrecognized code) is skipped and reported as unsupported.
+FIB / FIB_PLUS / SR are supported as cloze / short_answer (FR3.5).
 
 Unlike AIKEN, Blackboard has no blank-line block separator — one line is
 always one question. A blank line between records is not valid Blackboard
@@ -35,7 +36,8 @@ from app.schemas.questions import (
     QuestionImportRowError,
 )
 
-_SUPPORTED_TYPES = ("MC", "MA", "TF")
+_SUPPORTED_TYPES = ("MC", "MA", "TF", "FIB", "FIB_PLUS", "SR")
+
 _MALFORMED_LINE = "Malformed line: fewer fields than the type requires"
 
 
@@ -80,8 +82,8 @@ def _finalize_mc_ma(
     correct_count = sum(1 for _, is_correct in options if is_correct)
     if type_code == "MC" and correct_count != 1:
         issues.append("MC must have exactly one option marked correct")
-    if type_code == "MA" and correct_count < 1:
-        issues.append("MA must have at least one option marked correct")
+    if type_code == "MA" and correct_count < 2:
+        issues.append("MA must have at least two options marked correct")
 
     if issues:
         return ParsedQuestionBlock(row=row, payload=None, source_meta=None, issues=issues)
@@ -92,6 +94,7 @@ def _finalize_mc_ma(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": "ma" if type_code == "MA" else "mc",
         "answer_options": [AnswerOptionCreate(option_text=text) for text, _ in options],
         "correct_option_indices": [
             index for index, (_, is_correct) in enumerate(options) if is_correct
@@ -127,6 +130,7 @@ def _finalize_tf(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": "tf",
         "answer_options": [
             AnswerOptionCreate(option_text="True"),
             AnswerOptionCreate(option_text="False"),
@@ -155,6 +159,67 @@ def _build_block(payload_data: dict[str, object], row: int) -> ParsedQuestionBlo
     return ParsedQuestionBlock(row=row, payload=payload, source_meta=source_meta, issues=[])
 
 
+def _finalize_fill_in(
+    type_code: str,
+    fields: list[str],
+    row: int,
+    difficulty: Literal["easy", "medium", "hard"],
+) -> ParsedQuestionBlock:
+    """Blackboard FIB / FIB_PLUS / SR → short_answer or cloze (FR3.5)."""
+    from app.schemas.questions import AcceptedAnswerCreate
+
+    issues: list[str] = []
+    question_text = fields[1].strip() if len(fields) > 1 else ""
+    if not question_text:
+        issues.append("Missing question text")
+
+    accepted: list[AcceptedAnswerCreate] = []
+
+    if type_code == "FIB_PLUS":
+        i = 2
+        current_key: str | None = None
+        while i < len(fields):
+            cell = fields[i].strip()
+            if cell == "":
+                current_key = None
+                i += 1
+                continue
+            if current_key is None:
+                current_key = cell
+                i += 1
+                continue
+            accepted.append(
+                AcceptedAnswerCreate(answer_text=cell, blank_key=current_key)
+            )
+            i += 1
+        if not accepted:
+            issues.append("FIB_PLUS requires at least one accepted answer")
+        qtype = "cloze"
+    else:
+        answers = [f.strip() for f in fields[2:] if f.strip()]
+        if not answers:
+            issues.append(f"{type_code} requires at least one accepted answer")
+        for text in answers:
+            accepted.append(AcceptedAnswerCreate(answer_text=text, blank_key=None))
+        qtype = "cloze" if type_code == "FIB" else "short_answer"
+
+    if issues:
+        return ParsedQuestionBlock(row=row, payload=None, source_meta=None, issues=issues)
+
+    payload_data = {
+        "question_text": question_text,
+        "difficulty": difficulty,
+        "topic": None,
+        "learning_outcome": None,
+        "status": "active",
+        "question_type": qtype,
+        "answer_options": [],
+        "correct_option_indices": [],
+        "accepted_answers": [a.model_dump() for a in accepted],
+    }
+    return _build_block(payload_data, row)
+
+
 def _finalize_line(
     line: str,
     row: int,
@@ -173,6 +238,9 @@ def _finalize_line(
 
     if type_code == "TF":
         return _finalize_tf(fields, row, difficulty)
+
+    if type_code in ("FIB", "FIB_PLUS", "SR"):
+        return _finalize_fill_in(type_code, fields, row, difficulty)
 
     return _finalize_mc_ma(type_code, fields, row, difficulty)
 

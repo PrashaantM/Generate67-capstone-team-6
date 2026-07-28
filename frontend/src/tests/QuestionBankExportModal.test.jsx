@@ -46,6 +46,32 @@ describe('QuestionBankExportModal', () => {
       await screen.findByText(/1 of 2 questions will be exported in AIKEN format/)
     ).toBeInTheDocument()
     expect(screen.getByText(/1 skipped/)).toBeInTheDocument()
+    expect(screen.getByText(/multiple correct answers/)).toBeInTheDocument()
+  })
+
+  it('skips short_answer and cloze questions for every lettered export format', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        mcQuestion(1),
+        { question_id: 2, question_type: 'short_answer', answer_options: [] },
+        { question_id: 3, question_type: 'cloze', answer_options: [] },
+      ],
+    })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
+
+    expect(
+      await screen.findByText(/1 of 3 questions will be exported in AIKEN format/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/2 skipped/)).toBeInTheDocument()
+    expect(screen.getByText(/short-answer\/cloze/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'blackboard' } })
+
+    expect(
+      await screen.findByText(/1 of 3 questions will be exported in Blackboard format/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/short-answer\/cloze \(not supported by Blackboard/)).toBeInTheDocument()
   })
 
   it('does not warn about multi-answer questions for Blackboard', async () => {
@@ -77,6 +103,22 @@ describe('QuestionBankExportModal', () => {
     fireEvent.change(screen.getByLabelText('Questions'), { target: { value: 'archived' } })
 
     await waitFor(() => expect(fetchQuestions).toHaveBeenCalledWith('7', 'archived'))
+  })
+
+  it('disables Confirm & Export when every question would be skipped', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        { question_id: 1, question_type: 'short_answer', answer_options: [] },
+        { question_id: 2, question_type: 'cloze', answer_options: [] },
+      ],
+    })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
+
+    expect(
+      await screen.findByText(/0 of 2 questions will be exported/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm & Export' })).toBeDisabled()
   })
 
   it('disables Confirm & Export when there are no matching questions', async () => {

@@ -129,30 +129,35 @@ class TestBuildAiken:
 
 class TestBuildBlackboard:
     def test_builds_an_mc_line(self):
-        line = build_blackboard([_mc_question()])
+        line, skipped = build_blackboard([_mc_question()])
 
+        assert skipped == 0
         assert line == "MC\tWhat is 2+2?\t3\tincorrect\t4\tcorrect"
 
     def test_builds_an_ma_line(self):
-        line = build_blackboard([_ma_question()])
+        line, skipped = build_blackboard([_ma_question()])
 
+        assert skipped == 0
         assert line == "MA\tWhich are primes?\t2\tcorrect\t4\tincorrect\t5\tcorrect"
 
     def test_builds_a_tf_line(self):
-        line = build_blackboard([_tf_question(correct_is_true=False)])
+        line, skipped = build_blackboard([_tf_question(correct_is_true=False)])
 
+        assert skipped == 0
         assert line == "TF\tThe sky is blue.\tfalse"
 
     def test_joins_multiple_questions_with_newlines(self):
-        text = build_blackboard([_mc_question(), _tf_question()])
+        text, skipped = build_blackboard([_mc_question(), _tf_question()])
 
+        assert skipped == 0
         assert text.count("\n") == 1
         assert len(text.split("\n")) == 2
 
     def test_round_trips_through_the_blackboard_import_parser(self):
         questions = [_mc_question(), _ma_question(), _tf_question(correct_is_true=False)]
-        text = build_blackboard(questions)
+        text, skipped = build_blackboard(questions)
 
+        assert skipped == 0
         blocks, file_errors = parse_question_blackboard(
             text.encode("utf-8"), difficulties={1: "easy", 2: "medium", 3: "easy"}
         )
@@ -169,29 +174,33 @@ class TestBuildBlackboard:
 
 class TestBuildRespondusTxt:
     def test_builds_a_numbered_mc_block(self):
-        text = build_respondus_txt([_mc_question()])
+        text, skipped = build_respondus_txt([_mc_question()])
 
+        assert skipped == 0
         assert text == "1. What is 2+2?\nA. 3\n*B. 4"
 
     def test_marks_every_correct_option_and_declares_mr_for_multi_answer(self):
-        text = build_respondus_txt([_ma_question()])
+        text, skipped = build_respondus_txt([_ma_question()])
 
+        assert skipped == 0
         assert text.startswith("Type: MR\n1. Which are primes?")
         assert "*A. 2" in text
         assert "B. 4" in text and "*B. 4" not in text
         assert "*C. 5" in text
 
     def test_numbers_questions_sequentially(self):
-        text = build_respondus_txt([_mc_question(), _tf_question(), _ma_question()])
+        text, skipped = build_respondus_txt([_mc_question(), _tf_question(), _ma_question()])
 
+        assert skipped == 0
         assert "1. What is 2+2?" in text
         assert "2. The sky is blue." in text
         assert "3. Which are primes?" in text
 
     def test_round_trips_through_the_respondus_txt_import_parser(self):
         questions = [_mc_question(), _tf_question(correct_is_true=False), _ma_question()]
-        text = build_respondus_txt(questions)
+        text, skipped = build_respondus_txt(questions)
 
+        assert skipped == 0
         blocks, file_errors, file_warnings = parse_question_respondus(
             text.encode("utf-8"), difficulties={1: "easy", 2: "easy", 3: "medium"}
         )
@@ -210,8 +219,9 @@ class TestBuildRespondusTxt:
 class TestBuildRespondusRtf:
     def test_round_trips_through_rtf_extraction_and_the_respondus_parser(self):
         questions = [_mc_question(), _ma_question()]
-        rtf_bytes = build_respondus_rtf(questions)
+        rtf_bytes, skipped = build_respondus_rtf(questions)
 
+        assert skipped == 0
         extracted = extract_rtf_text(rtf_bytes)
         blocks, file_errors, file_warnings = parse_question_respondus(
             extracted.encode("utf-8"), difficulties={1: "easy", 2: "medium"}
@@ -226,14 +236,16 @@ class TestBuildRespondusRtf:
 
     def test_escapes_rtf_special_characters(self):
         question = _mc_question(text="What is {2+2}\\3?")
-        rtf_bytes = build_respondus_rtf([question])
+        rtf_bytes, skipped = build_respondus_rtf([question])
 
+        assert skipped == 0
         assert b"\\{2+2\\}\\\\3" in rtf_bytes
 
     def test_round_trips_smart_quotes_and_accented_text(self):
         question = _mc_question(text="Café's “special” naïve résumé?")
-        rtf_bytes = build_respondus_rtf([question])
+        rtf_bytes, skipped = build_respondus_rtf([question])
 
+        assert skipped == 0
         # The output must stay pure ASCII: RTF \uN escapes, not raw UTF-8/Python escapes.
         rtf_bytes.decode("ascii")
         assert "é".encode("utf-8") not in rtf_bytes
@@ -259,8 +271,9 @@ class TestBuildRespondusRtf:
         # single code point, so this checks the emitted bytes directly
         # rather than round-tripping through extract_rtf_text/the parser.)
         question = _mc_question(text="Emoji check: \U0001f600 works?")
-        rtf_bytes = build_respondus_rtf([question])
+        rtf_bytes, skipped = build_respondus_rtf([question])
 
+        assert skipped == 0
         rtf_bytes.decode("ascii")
         assert b"\\u-10179?\\u-8704?" in rtf_bytes
 
@@ -268,8 +281,9 @@ class TestBuildRespondusRtf:
 class TestBuildRespondusDocx:
     def test_round_trips_through_docx_extraction_and_the_respondus_parser(self):
         questions = [_mc_question(), _ma_question()]
-        docx_bytes = build_respondus_docx(questions)
+        docx_bytes, skipped = build_respondus_docx(questions)
 
+        assert skipped == 0
         extracted = extract_docx_text(docx_bytes)
         blocks, file_errors, file_warnings = parse_question_respondus(
             extracted.encode("utf-8"), difficulties={1: "easy", 2: "medium"}
@@ -285,7 +299,8 @@ class TestBuildRespondusDocx:
 
 class TestBuildRespondusCsv:
     def test_writes_type_and_correct_answer_columns(self):
-        csv_bytes = build_respondus_csv([_mc_question()])
+        csv_bytes, skipped = build_respondus_csv([_mc_question()])
+        assert skipped == 0
         row = csv_bytes.decode("utf-8").strip().split(",")
 
         assert row[0] == "MC"
@@ -296,8 +311,9 @@ class TestBuildRespondusCsv:
         question = _mc_question()
         question["topic"] = "arithmetic"
         question["difficulty"] = "easy"
-        csv_bytes = build_respondus_csv([question])
+        csv_bytes, skipped = build_respondus_csv([question])
 
+        assert skipped == 0
         fields = csv_bytes.decode("utf-8").strip().split(",")
         # Type,Title,Points,Wording,Correct,Choice1-10(10),Feedback1-10(10),Topic,Difficulty,Meta1-4
         assert fields[-6] == "arithmetic"
@@ -305,8 +321,9 @@ class TestBuildRespondusCsv:
 
     def test_round_trips_through_the_respondus_csv_import_parser(self):
         questions = [_mc_question(), _tf_question(correct_is_true=False), _ma_question()]
-        csv_bytes = build_respondus_csv(questions)
+        csv_bytes, skipped = build_respondus_csv(questions)
 
+        assert skipped == 0
         blocks, file_errors = parse_question_respondus_csv(
             csv_bytes, difficulties={1: "easy", 2: "easy", 3: "medium"}
         )
@@ -328,8 +345,9 @@ class TestBuildRespondusCsv:
             {"option_text": "@SUM(A1:A9)", "is_correct": False},
             {"option_text": "4", "is_correct": True},
         ]
-        csv_bytes = build_respondus_csv([question])
+        csv_bytes, skipped = build_respondus_csv([question])
 
+        assert skipped == 0
         fields = next(csv.reader(io.StringIO(csv_bytes.decode("utf-8"))))
 
         assert fields[3] == "'=cmd|'/c calc'!A0"
@@ -367,3 +385,74 @@ class TestRenderExport:
         assert csv_count == 1
         assert txt_content.startswith(b"1. What is 2+2?")
         assert csv_content.startswith(b"MC,")
+
+
+def _short_answer_question():
+    return {
+        "question_text": "Capital of France?",
+        "question_type": "short_answer",
+        "difficulty": "easy",
+        "topic": None,
+        "learning_outcome": None,
+        "answer_options": [
+            {
+                "option_text": "Paris",
+                "is_correct": True,
+                "is_displayed": False,
+            },
+            {
+                "option_text": "paris",
+                "is_correct": True,
+                "is_displayed": False,
+            },
+        ],
+    }
+
+
+class TestSkipShortAnswerClozeExports:
+    def test_aiken_skips_short_answer(self):
+        text, skipped = build_aiken([_mc_question(), _short_answer_question()])
+
+        assert skipped == 1
+        assert "Capital of France?" not in text
+        assert "Paris" not in text
+
+    def test_blackboard_skips_short_answer(self):
+        text, skipped = build_blackboard([_mc_question(), _short_answer_question()])
+
+        assert skipped == 1
+        assert "Capital of France?" not in text
+        assert "Paris" not in text
+
+    def test_respondus_skips_short_answer(self):
+        text, skipped = build_respondus_txt([_mc_question(), _short_answer_question()])
+
+        assert skipped == 1
+        assert "Capital of France?" not in text
+        assert "Paris" not in text
+
+    def test_hidden_accepted_answers_are_not_exported_as_mc_choices(self):
+        # Even if question_type were missing, is_displayed=false rows must not
+        # appear as lettered choices on an otherwise MC question.
+        question = _mc_question()
+        question["answer_options"].append(
+            {
+                "option_text": "secret-accepted",
+                "is_correct": True,
+                "is_displayed": False,
+            }
+        )
+        text, skipped = build_blackboard([question])
+
+        assert skipped == 0
+        assert "secret-accepted" not in text
+
+    def test_render_export_included_count_excludes_short_answer(self):
+        content, included_count = render_export(
+            "blackboard",
+            "txt",
+            [_mc_question(), _short_answer_question()],
+        )
+
+        assert included_count == 1
+        assert b"Capital of France?" not in content

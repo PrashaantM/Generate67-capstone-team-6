@@ -62,7 +62,7 @@
 // Types that may be validly declared with a "Type: X" line. MC and TF are
 // never declared -- they are always inferred -- so they are deliberately
 // not included here.
-const SUPPORTED_DECLARED_TYPES = new Set(['MR'])
+const SUPPORTED_DECLARED_TYPES = new Set(['MR', 'F'])
 
 const QUESTION_START_RE = /^(\d+)[.)]\s+(.*)$/
 const OPTION_RE = /^(\*)?([A-Za-z])[.)]\s+(.*)$/
@@ -205,9 +205,15 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
   return { correctLabels: ['A'], issue: null, warning: MISSING_ANSWER_WARNING }
 }
 
-function finalizeBlock (block, answerEntry) {
+function finalizeBlock (block, answerEntries) {
   const { questionNumber, firstRow, declaredTypeRaw, wording, restLines, warnings: blockWarnings } = block
   const issues = []
+  const entries = Array.isArray(answerEntries)
+    ? answerEntries
+    : answerEntries
+      ? [answerEntries]
+      : []
+  const answerEntry = entries.length > 0 ? entries[entries.length - 1] : null
 
   if (questionNumber === null) issues.push('Missing question number')
 
@@ -218,6 +224,8 @@ function finalizeBlock (block, answerEntry) {
       return {
         row: firstRow,
         questionText: '',
+        questionType: null,
+        acceptedAnswers: [],
         options: [],
         correctLabels: [],
         issues: [`Unsupported question type (${declaredTypeRaw})`],
@@ -259,6 +267,44 @@ function finalizeBlock (block, answerEntry) {
   const questionText = questionTextParts.filter(Boolean).join(' ').trim()
   if (!questionText) issues.push('Missing question text')
 
+  // FR3.5: Type F = fill-in / short answer. Letter lines are accepted answer
+  // strings, not displayed MC options. When inline answers are missing, fall
+  // back to Answers: — all synonym lines for this question number, plus
+  // comma/semicolon splits within each line.
+  if (declaredType === 'F') {
+    let acceptedAnswers = options
+      .map((option) => ({ text: option.text, blankKey: null }))
+      .filter((entry) => entry.text)
+
+    if (acceptedAnswers.length < 1 && entries.length > 0) {
+      acceptedAnswers = []
+      for (const entry of entries) {
+        for (const part of entry.split(/[,;]+/)) {
+          const text = part.trim()
+          if (text) acceptedAnswers.push({ text, blankKey: null })
+        }
+      }
+    }
+
+    if (acceptedAnswers.length < 1) {
+      issues.push('Type: F requires at least one accepted answer')
+    }
+    for (const option of options) {
+      if (!option.text) issues.push('Empty accepted answer text')
+    }
+
+    return {
+      row: firstRow,
+      questionText,
+      questionType: 'short_answer',
+      acceptedAnswers,
+      options: [],
+      correctLabels: acceptedAnswers.map((entry) => entry.text),
+      issues,
+      warnings: [...blockWarnings],
+    }
+  }
+
   if (options.length < 2) issues.push('At least two answer options are required')
 
   const labels = options.map((option) => option.label)
@@ -290,15 +336,32 @@ function finalizeBlock (block, answerEntry) {
   }))
 
   if (issues.length > 0) {
-    return { row: firstRow, questionText, options: displayOptions, correctLabels: [], issues, warnings: [] }
+    return {
+      row: firstRow,
+      questionText,
+      questionType: qType === 'MR' ? 'ma' : qType === 'TF' ? 'tf' : 'mc',
+      acceptedAnswers: [],
+      options: displayOptions,
+      correctLabels: [],
+      issues,
+      warnings: [],
+    }
   }
 
   const { correctLabels: sourceCorrectLabels, issue, warning } = resolveCorrectLabels(
     qType, labels, starredLabels, answerEntry, questionNumber
   )
+  const mappedType = qType === 'MR' ? 'ma' : qType === 'TF' ? 'tf' : 'mc'
   if (issue) {
     return {
-      row: firstRow, questionText, options: displayOptions, correctLabels: [], issues: [issue], warnings: [],
+      row: firstRow,
+      questionText,
+      questionType: mappedType,
+      acceptedAnswers: [],
+      options: displayOptions,
+      correctLabels: [],
+      issues: [issue],
+      warnings: [],
     }
   }
 
@@ -311,6 +374,8 @@ function finalizeBlock (block, answerEntry) {
   return {
     row: firstRow,
     questionText,
+    questionType: mappedType,
+    acceptedAnswers: [],
     options: displayOptions,
     correctLabels,
     issues: [],
@@ -318,8 +383,8 @@ function finalizeBlock (block, answerEntry) {
   }
 }
 
-// Returns { answersMap, warning }. `warning` is a { row, message } file-level
-// notice, non-null only when a blank line ended the list early.
+// Returns { answersMap, warning }. answersMap values are arrays of strings
+// so Type F can keep multiple synonym lines for the same question number.
 function parseAnswersSection (numberedAnswerLines) {
   const answersMap = {}
   for (const [row, rawLine] of numberedAnswerLines) {
@@ -334,7 +399,9 @@ function parseAnswersSection (numberedAnswerLines) {
     }
     const match = rawLine.trim().match(ANSWERS_ENTRY_RE)
     if (!match) break
-    answersMap[Number(match[1])] = match[2].trim()
+    const questionNumber = Number(match[1])
+    if (!answersMap[questionNumber]) answersMap[questionNumber] = []
+    answersMap[questionNumber].push(match[2].trim())
   }
   return { answersMap, warning: null }
 }

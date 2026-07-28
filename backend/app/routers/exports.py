@@ -71,6 +71,7 @@ _VARIANT_QUESTIONS_SQL = """
     JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
     JOIN answer_option ao    ON ao.answer_option_id  = vao.answer_option_id
     WHERE vq.variant_id = $1
+      AND COALESCE(ao.is_displayed, TRUE) = TRUE
     ORDER BY vq.question_number, vao.option_label
 """
 

@@ -19,6 +19,7 @@ import {
   fetchSharedWithMe,
   duplicateQuestionBank,
   fetchBankShares,
+  removeBankShare,
 } from '../api/question_bank'
 import {
   fetchQuestions,
@@ -48,7 +49,6 @@ vi.mock('../api/question_bank', () => ({
   updateBankShare: vi.fn(),
   removeBankShare: vi.fn(),
 }))
-
 vi.mock('../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }))
@@ -979,5 +979,113 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'create a course' }))
     expect(await screen.findByRole('heading', { name: 'Courses (create open)' })).toBeInTheDocument()
+  })
+})
+
+describe('QuestionBanksOverview "Manage Shares" tab (UR2.27)', () => {
+  it('lists owned banks that have share recipients and opens manage access', async () => {
+    fetchQuestionBanks.mockImplementation((courseId) => {
+      if (Number(courseId) === 1) {
+        return Promise.resolve({
+          data: [
+            { ...BANKS_1[0], share_count: 2 },
+            { ...BANKS_1[1], share_count: 0 },
+          ],
+        })
+      }
+      return Promise.resolve({ data: BANKS_2 })
+    })
+    fetchBankShares.mockResolvedValue({
+      data: [{
+        user_id: 2,
+        email: 'instructor2@example.com',
+        first_name: 'Two',
+        last_name: 'Instructor',
+        permission: 'view',
+      }],
+    })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Manage Shares' }))
+
+    expect(await screen.findByText(/2 with access/)).toBeInTheDocument()
+    expect(screen.queryByText('Final Bank')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage access' }))
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'People with access' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Remove' })).toBeInTheDocument()
+    expect(screen.getByText('instructor2@example.com')).toBeInTheDocument()
+  })
+
+  it('opens manage access from the card without navigating to questions', async () => {
+    fetchQuestionBanks.mockImplementation((courseId) => {
+      if (Number(courseId) === 1) {
+        return Promise.resolve({
+          data: [{ ...BANKS_1[0], share_count: 1 }],
+        })
+      }
+      return Promise.resolve({ data: BANKS_2 })
+    })
+    fetchBankShares.mockResolvedValue({ data: [] })
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Manage Shares' }))
+    await screen.findByText(/1 with access/)
+
+    fireEvent.click(screen.getByRole('button', { name: /Manage access for Midterm Bank/i }))
+
+    expect(await screen.findByText('Share "Midterm Bank"')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Bank Detail' })).not.toBeInTheDocument()
+  })
+
+  it('revokes access from Manage Shares and refreshes the share list', async () => {
+    const shareRow = {
+      user_id: 2,
+      email: 'instructor2@example.com',
+      first_name: 'Two',
+      last_name: 'Instructor',
+      permission: 'view',
+    }
+    fetchQuestionBanks.mockImplementation((courseId) => {
+      if (Number(courseId) === 1) {
+        return Promise.resolve({
+          data: [{ ...BANKS_1[0], share_count: 1 }],
+        })
+      }
+      return Promise.resolve({ data: BANKS_2 })
+    })
+    fetchBankShares
+      .mockResolvedValueOnce({ data: [shareRow] })
+      .mockResolvedValueOnce({ data: [] })
+    removeBankShare.mockResolvedValue({})
+
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Manage Shares' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Manage access' }))
+
+    await screen.findByText('Share "Midterm Bank"')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => {
+      expect(removeBankShare).toHaveBeenCalledWith(10, 2)
+    })
+    expect(await screen.findByText('Not shared yet')).toBeInTheDocument()
+    expect(fetchBankShares).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows an empty state when nothing has been shared out yet', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Manage Shares' }))
+
+    expect(await screen.findByText('No shared banks yet')).toBeInTheDocument()
   })
 })

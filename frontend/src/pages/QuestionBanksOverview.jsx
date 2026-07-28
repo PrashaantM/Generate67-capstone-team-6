@@ -325,6 +325,54 @@ function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
   )
 }
 
+function ManageSharesBankCard({ bank, course, onOpenShareModal }) {
+  const shareCount = bank.share_count ?? 0
+
+  function openManage(event) {
+    event.stopPropagation()
+    onOpenShareModal(bank)
+  }
+
+  return (
+    <div
+      className={`${styles.bankCard} ${styles.manageShareCard}`}
+      onClick={openManage}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openManage(event)
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={`Manage access for ${bank.bank_name}`}
+    >
+      <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+      <div className={styles.cardMeta}>
+        {course.course_code} · {bank.question_count ?? 0} question{(bank.question_count ?? 0) === 1 ? '' : 's'}
+      </div>
+      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
+        <span
+          className={styles.shareBadge}
+          title={`Shared with ${shareCount} instructor${shareCount === 1 ? '' : 's'}`}
+        >
+          👥 {shareCount} with access
+        </span>
+        <div className={styles.cardFooterActions}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={openManage}
+          >
+            Manage access
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+
 function BankTableRow ({
   bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
   onToggleStatus, onOpenAssignModal, onUnassign, onExport,
@@ -1116,6 +1164,12 @@ export default function QuestionBanksOverview () {
     setSearch('')
   }
 
+  const managedSharedBanks = courseGroups.flatMap(({ course, banks }) =>
+    banks
+      .filter((bank) => bank.can_manage_shares && (bank.share_count ?? 0) > 0)
+      .map((bank) => ({ bank, course }))
+  )
+
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
   if (error) return <p style={{ padding: '2rem', color: 'var(--red)' }}>{error}</p>
 
@@ -1180,6 +1234,15 @@ export default function QuestionBanksOverview () {
         >
           Shared With Me
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'manage'}
+          className={activeTab === 'manage' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          onClick={() => setActiveTab('manage')}
+        >
+          Manage Shares
+        </button>
       </div>
 
       {activeTab === 'shared' ? (
@@ -1236,6 +1299,30 @@ export default function QuestionBanksOverview () {
             </div>
           )}
 
+        </>
+      ) : activeTab === 'manage' ? (
+        <>
+          <p className={styles.message}>
+            Question banks you have shared with other instructors. Open{' '}
+            <strong>Manage access</strong> to change permissions or remove someone.
+          </p>
+          {managedSharedBanks.length === 0 ? (
+            <EmptyState
+              title="No shared banks yet"
+              description="Share a bank from My Question Banks (share icon). Once someone has access, it appears here so you can revoke or change it."
+            />
+          ) : (
+            <div className={styles.grid}>
+              {managedSharedBanks.map(({ bank, course }) => (
+                <ManageSharesBankCard
+                  key={bank.bank_id}
+                  bank={bank}
+                  course={course}
+                  onOpenShareModal={setShareBank}
+                />
+              ))}
+            </div>
+          )}
         </>
       ) : (
       <>
@@ -1594,6 +1681,9 @@ export default function QuestionBanksOverview () {
         />
       )}
 
+      </>
+      )}
+
       <QuestionBankShareModal
         open={shareBank != null}
         bankId={shareBank?.bank_id}
@@ -1608,8 +1698,8 @@ export default function QuestionBanksOverview () {
           }
         }}
       />
-      </>
-      )}
+
+
 
       <Modal open={editingBankId != null} onClose={handleCancelEdit} title="Rename Question Bank">
         <form className={styles.modalBody} onSubmit={(e) => handleEditSubmit(e, editingBank)}>

@@ -148,11 +148,11 @@ describe('QuestionForm', () => {
     attemptSave()
 
     expect(
-      screen.getByText('Select at least one non-empty correct answer.')
+      screen.getByText('Select exactly one non-empty correct answer.')
     ).toBeInTheDocument()
   })
 
-  it('labels the correct-answer checkbox column so it is not mistaken for decoration', () => {
+  it('labels the correct-answer column so it is not mistaken for decoration', () => {
     renderForm()
     enterQuestion()
 
@@ -182,6 +182,9 @@ describe('QuestionForm', () => {
 
   it('shows Correct answers labels for multi-correct selections', () => {
     renderForm()
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
 
@@ -203,8 +206,31 @@ describe('QuestionForm', () => {
     )
   })
 
-  it('supports selecting multiple correct answers', () => {
+  it('uses radio inputs for MC and checkboxes for MA', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: [] })
+
+    expect(screen.getByLabelText('Mark option A as correct')).toHaveAttribute(
+      'type',
+      'radio'
+    )
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
+
+    expect(screen.getByLabelText('Mark option A as correct')).toHaveAttribute(
+      'type',
+      'checkbox'
+    )
+  })
+
+  it('supports selecting multiple correct answers only for MA', () => {
     const { onSave } = renderForm()
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
@@ -212,7 +238,7 @@ describe('QuestionForm', () => {
     attemptSave()
 
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ correct: [0, 2] })
+      expect.objectContaining({ questionType: 'ma', correct: [0, 2] })
     )
   })
 
@@ -282,6 +308,7 @@ describe('QuestionForm', () => {
     const { onSave } = renderForm({
       initial: {
         prompt: 'Choose the even numbers.',
+        questionType: 'ma',
         options: ['One', 'Two', 'Three', 'Four'],
         correct: [1, 3],
       },
@@ -293,6 +320,7 @@ describe('QuestionForm', () => {
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
+        questionType: 'ma',
         options: ['Two', 'Three', 'Four'],
         correct: [0, 2],
       })
@@ -357,6 +385,8 @@ describe('QuestionForm', () => {
       labels: [{ label_id: 1, name: 'Arithmetic', color: null }],
       outcome: 'Add whole numbers.',
       status: 'draft',
+      questionType: 'mc',
+      acceptedAnswers: [],
     })
   })
 
@@ -430,5 +460,168 @@ describe('QuestionForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  it('saves a short_answer payload with accepted answers and no MC options', () => {
+    const { onSave } = renderForm({ courseId: '5' })
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'short_answer' },
+    })
+    enterQuestion('  Capital of France?  ')
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: '  Paris  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add accepted answer' }))
+    fireEvent.change(screen.getByLabelText('Accepted answer 2'), {
+      target: { value: 'paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).toHaveBeenCalledWith({
+      prompt: 'Capital of France?',
+      questionType: 'short_answer',
+      options: ['', '', '', ''],
+      correct: [],
+      acceptedAnswers: [
+        { text: 'Paris', blankKey: '' },
+        { text: 'paris', blankKey: '' },
+      ],
+      difficulty: 'easy',
+      labels: [],
+      outcome: '',
+      status: 'active',
+    })
+    expect(screen.queryByLabelText('Option A')).not.toBeInTheDocument()
+  })
+
+  it('saves a cloze payload with blank keys on every accepted answer', () => {
+    const { onSave } = renderForm({ courseId: '5' })
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+    enterQuestion('[a] is the capital of [b].')
+    fireEvent.change(screen.getByLabelText('Blank key 1'), {
+      target: { value: 'a' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: 'Paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add accepted answer' }))
+    fireEvent.change(screen.getByLabelText('Blank key 2'), {
+      target: { value: 'b' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 2'), {
+      target: { value: 'France' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
+
+    attemptSave()
+
+    expect(onSave).toHaveBeenCalledWith({
+      prompt: '[a] is the capital of [b].',
+      questionType: 'cloze',
+      options: ['', '', '', ''],
+      correct: [],
+      acceptedAnswers: [
+        { text: 'Paris', blankKey: 'a' },
+        { text: 'France', blankKey: 'b' },
+      ],
+      difficulty: 'medium',
+      labels: [],
+      outcome: '',
+      status: 'active',
+    })
+  })
+
+  it('rejects cloze when blank keys are mixed (some set, some blank)', () => {
+    const { onSave } = renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+    enterQuestion('[a] capital')
+    fireEvent.change(screen.getByLabelText('Blank key 1'), {
+      target: { value: 'a' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: 'Paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add accepted answer' }))
+    fireEvent.change(screen.getByLabelText('Accepted answer 2'), {
+      target: { value: 'paris' },
+    })
+    // Blank key 2 intentionally left empty → mixed keys.
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(
+        'Cloze blank keys must be set on all accepted answers, or on none of them.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('requires at least one accepted answer for short_answer', () => {
+    const { onSave } = renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'short_answer' },
+    })
+    enterQuestion('Name H2O.')
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(
+      screen.getByText('Add at least one accepted answer.')
+    ).toBeInTheDocument()
+  })
+
+  it('keeps accepted answers when switching between short_answer and cloze', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'short_answer' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: 'Paris' },
+    })
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+
+    expect(screen.getByLabelText('Accepted answer 1')).toHaveValue('Paris')
+  })
+
+  it('keeps true/false options fixed and labels the preview as TRUE / FALSE', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'tf' },
+    })
+
+    expect(screen.getByLabelText('Option A')).toHaveValue('True')
+    expect(screen.getByLabelText('Option B')).toHaveValue('False')
+    expect(screen.getByLabelText('Option A')).toHaveAttribute('readonly')
+    expect(screen.queryByRole('button', { name: '+ Add option' })).not.toBeInTheDocument()
+    expect(screen.getByText('TRUE / FALSE')).toBeInTheDocument()
+  })
+
+  it('labels multi-select preview as MULTI-SELECT', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'ma' },
+    })
+
+    expect(screen.getByText('MULTI-SELECT')).toBeInTheDocument()
   })
 })

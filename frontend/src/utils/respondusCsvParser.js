@@ -9,9 +9,9 @@
 // feedback columns, Topic, Difficulty Level, and Meta 1 through Meta 4.
 // Only the first 15 columns (Type through Choice 10) are ever read.
 //
-// Type codes differ from the text format: MC, TF, MR, FB, ES. Only MC, TF,
-// and MR are supported; FB and ES, and any other/unrecognized code, are
-// skipped and reported as unsupported.
+// Type codes differ from the text format: MC, TF, MR, FB, ES. MC, TF, MR,
+// and FB (fill in the blank → short_answer) are supported; ES and any
+// other/unrecognized code are skipped and reported as unsupported.
 //
 // Blank lines between records are ignored entirely -- they produce no row
 // at all. Line numbers are not meaningful for a CSV file, so `row` on each
@@ -20,7 +20,7 @@
 
 import Papa from 'papaparse'
 
-const SUPPORTED_TYPES = new Set(['MC', 'TF', 'MR'])
+const SUPPORTED_TYPES = new Set(['MC', 'TF', 'MR', 'FB'])
 const CHOICE_COUNT = 10
 
 function letterOrNumberToIndex (token, optionCount) {
@@ -117,6 +117,48 @@ function finalizeRecord (position, fields) {
 
   const issues = []
   if (!questionText) issues.push('Missing required field: Question Wording')
+
+  if (typeCode === 'FB') {
+    if (issues.length > 0) {
+      return {
+        row: position,
+        questionText,
+        questionType: 'short_answer',
+        acceptedAnswers: [],
+        options: [],
+        correctLabels: [],
+        issues,
+      }
+    }
+
+    const acceptedAnswers = correctRaw
+      .split(/[,;]+/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((text) => ({ text, blankKey: null }))
+
+    if (acceptedAnswers.length < 1) {
+      return {
+        row: position,
+        questionText,
+        questionType: 'short_answer',
+        acceptedAnswers: [],
+        options: [],
+        correctLabels: [],
+        issues: ['FB requires at least one accepted answer in Correct Answer'],
+      }
+    }
+
+    return {
+      row: position,
+      questionText,
+      questionType: 'short_answer',
+      acceptedAnswers,
+      options: [],
+      correctLabels: acceptedAnswers.map((entry) => entry.text),
+      issues: [],
+    }
+  }
 
   let optionTexts
   if (typeCode === 'TF') {

@@ -322,7 +322,12 @@ export default function ExamQuestionSelectionPanel ({
   }, [bankAttachedQuestions, flaggedOnTop])
 
   const allBankAvailableQuestions = useMemo(
-    () => availableQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
+    () => availableQuestions.filter((question) => {
+      if (String(question.bank_id) !== String(selectedBankId)) return false
+      if (question.exam_eligible === false) return false
+      const type = question.question_type || 'mc'
+      return type !== 'short_answer' && type !== 'cloze'
+    }),
     [availableQuestions, selectedBankId]
   )
 

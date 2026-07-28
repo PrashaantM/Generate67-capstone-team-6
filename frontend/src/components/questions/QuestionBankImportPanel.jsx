@@ -34,6 +34,23 @@ const MANUAL_FORMAT_OPTIONS = [
   { value: 'respondus', label: 'Respondus' },
 ]
 
+function importQuestionTypeLabel (questionType) {
+  switch (questionType) {
+    case 'ma':
+      return 'Multi-select'
+    case 'tf':
+      return 'True / False'
+    case 'short_answer':
+      return 'Short answer'
+    case 'cloze':
+      return 'Cloze'
+    case 'mc':
+      return 'Multiple choice'
+    default:
+      return '—'
+  }
+}
+
 // Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
 //
@@ -375,7 +392,8 @@ export default function QuestionBankImportPanel ({
             <Tooltip
               content={'Plain text, tab-delimited. One question per line, starting with a type ' +
                 'code: MC or MA followed by the question text and option/correct-incorrect ' +
-                'pairs, or TF followed by the question text and true/false. The format is ' +
+                'pairs; TF followed by the question text and true/false; or FIB / Type: F / FB ' +
+                'for short-answer and fill-in-the-blank with accepted answers. The format is ' +
                 'detected automatically — no need to choose it.'}
             >
               <span className={styles.glossaryTerm} tabIndex={0}>
@@ -387,7 +405,8 @@ export default function QuestionBankImportPanel ({
               content={'Plain text (.txt), CSV (.csv), or Word (.rtf/.docx). Each question starts ' +
                 'with a number ("1.") followed by the question text, and options labelled ' +
                 '"A.", "B.", … A correct option is marked with a "*" directly before its ' +
-                'letter (e.g. "*B."), or listed in a trailing "Answers:" section. The ' +
+                'letter (e.g. "*B."), or listed in a trailing "Answers:" section. Type F / ' +
+                'fill-in-the-blank lines are also accepted for short-answer/cloze. The ' +
                 'format is detected automatically — no need to choose it.'}
             >
               <span className={styles.glossaryTerm} tabIndex={0}>
@@ -540,6 +559,7 @@ export default function QuestionBankImportPanel ({
                   <table className={styles.table}>
                     <colgroup>
                       <col className={styles.colQuestionNumber} />
+                      <col className={styles.colType} />
                       <col className={styles.colQuestion} />
                       <col className={styles.colOptions} />
                       <col className={styles.colAnswer} />
@@ -549,6 +569,7 @@ export default function QuestionBankImportPanel ({
                     <thead>
                       <tr>
                         <th><div className={styles.thResizer}>Q#</div></th>
+                        <th><div className={styles.thResizer}>Type</div></th>
                         <th><div className={styles.thResizer}>Question</div></th>
                         <th><div className={styles.thResizer}>Options</div></th>
                         <th><div className={styles.thResizer}>Answer</div></th>
@@ -561,6 +582,9 @@ export default function QuestionBankImportPanel ({
                         const isInvalid = question.issues.length > 0
                         const hasWarning = !isInvalid && question.warnings?.length > 0
                         const questionNumber = questionIndex + 1
+                        const isFillIn = (question.acceptedAnswers?.length > 0)
+                          || question.questionType === 'short_answer'
+                          || question.questionType === 'cloze'
                         return (
                           <tr
                             key={question.row}
@@ -573,26 +597,48 @@ export default function QuestionBankImportPanel ({
                             }
                           >
                             <td>{questionNumber}</td>
+                            <td className={styles.typeCell}>
+                              {importQuestionTypeLabel(question.questionType)}
+                            </td>
                             <td className={styles.questionCell}>{question.questionText || '—'}</td>
                             <td className={styles.optionsCell}>
-                              {question.options.length === 0
+                              {isFillIn
                                 ? '—'
-                                : question.options.map((option, index) => (
-                                  <React.Fragment key={`${index}-${option.label}`}>
-                                    {index > 0 && ' / '}
-                                    <span
-                                      className={
-                                        question.correctLabels.includes(option.label)
-                                          ? styles.correctOption
-                                          : undefined
-                                      }
-                                    >
-                                      {option.label}. {option.text}
-                                    </span>
-                                  </React.Fragment>
-                                ))}
+                                : question.options.length === 0
+                                  ? '—'
+                                  : question.options.map((option, index) => (
+                                    <React.Fragment key={`${index}-${option.label}`}>
+                                      {index > 0 && ' / '}
+                                      <span
+                                        className={
+                                          question.correctLabels.includes(option.label)
+                                            ? styles.correctOption
+                                            : undefined
+                                        }
+                                      >
+                                        {option.label}. {option.text}
+                                      </span>
+                                    </React.Fragment>
+                                  ))}
                             </td>
-                            <td>{question.correctLabels.length > 0 ? question.correctLabels.join(', ') : '—'}</td>
+                            <td>
+                              {isFillIn
+                                ? (question.acceptedAnswers?.length > 0
+                                  ? question.acceptedAnswers.map((entry, index) => (
+                                    <React.Fragment key={`${index}-${entry.text}`}>
+                                      {index > 0 && ' / '}
+                                      <span className={styles.correctOption}>
+                                        {entry.blankKey
+                                          ? `${entry.blankKey}: ${entry.text}`
+                                          : entry.text}
+                                      </span>
+                                    </React.Fragment>
+                                  ))
+                                  : '—')
+                                : question.correctLabels.length > 0
+                                  ? question.correctLabels.join(', ')
+                                  : '—'}
+                            </td>
                             <td>
                               <DifficultySelector
                                 value={difficultyForRow(questionNumber)}

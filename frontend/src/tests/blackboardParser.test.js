@@ -118,7 +118,7 @@ describe('parseBlackboardText', () => {
     expect(questions[0].issues).toEqual(['Unsupported question type (XYZ)'])
   })
 
-  it.each(['ESS', 'FIB', 'MAT', 'ORD', 'NUM', 'OP'])(
+  it.each(['ESS', 'MAT', 'ORD', 'NUM', 'OP'])(
     'reports %s as an unsupported question type',
     (typeCode) => {
       const { questions } = parseBlackboardText(`${typeCode}\tSome content\n`)
@@ -126,6 +126,51 @@ describe('parseBlackboardText', () => {
       expect(questions[0].issues).toEqual([`Unsupported question type (${typeCode})`])
     }
   )
+
+  it('parses FIB as cloze with accepted answers', () => {
+    const { questions } = parseBlackboardText(
+      'FIB\tThe capital of France is _____.\tParis\tparis\tPARIS\n'
+    )
+
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionType).toBe('cloze')
+    expect(questions[0].acceptedAnswers).toEqual([
+      { text: 'Paris', blankKey: null },
+      { text: 'paris', blankKey: null },
+      { text: 'PARIS', blankKey: null },
+    ])
+    expect(questions[0].options).toEqual([])
+  })
+
+  it('parses FIB_PLUS as cloze with blank keys', () => {
+    const { questions } = parseBlackboardText(
+      'FIB_PLUS\t[a] is the capital of [b].\ta\tParis\tparis\t\tb\tFrance\tfrance\t\n'
+    )
+
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionType).toBe('cloze')
+    expect(questions[0].acceptedAnswers).toEqual([
+      { text: 'Paris', blankKey: 'a' },
+      { text: 'paris', blankKey: 'a' },
+      { text: 'France', blankKey: 'b' },
+      { text: 'france', blankKey: 'b' },
+    ])
+  })
+
+  it('parses SR as short_answer', () => {
+    const { questions } = parseBlackboardText('SR\tName H2O.\twater\tH2O\n')
+
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionType).toBe('short_answer')
+    expect(questions[0].acceptedAnswers.map((entry) => entry.text)).toEqual(['water', 'H2O'])
+  })
+
+  it('reports FIB with no accepted answers', () => {
+    const { questions } = parseBlackboardText('FIB\tBlank only\n')
+
+    expect(questions[0].issues).toContain('FIB requires at least one accepted answer')
+  })
+
 
   it('flags a type code with no other fields as malformed', () => {
     const { questions } = parseBlackboardText('MC\n')

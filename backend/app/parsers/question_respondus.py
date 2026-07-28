@@ -75,7 +75,7 @@ from app.schemas.questions import (
 # Types that may be validly declared with a "Type: X" line. MC and TF are
 # never declared -- they are always inferred -- so they are deliberately not
 # included here.
-_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset({"MR"})
+_SUPPORTED_DECLARED_TYPES: frozenset[str] = frozenset({"MR", "F"})
 
 _QUESTION_START_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
 _OPTION_RE = re.compile(r"^(\*)?([A-Za-z])[\.\)]\s+(.*)$")
@@ -232,7 +232,11 @@ def _resolve_correct_indices(
     return [0], None, _MISSING_ANSWER_WARNING
 
 
-def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "hard"], answer_entry: Optional[str]) -> ParsedQuestionBlock:
+def _finalize_block(
+    block: _RawBlock,
+    difficulty: Literal["easy", "medium", "hard"],
+    answer_entries: Optional[list[str]],
+) -> ParsedQuestionBlock:
     issues: list[str] = []
 
     if block.question_number is None:
@@ -284,6 +288,72 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
     if not question_text:
         issues.append("Missing question text")
 
+    # FR3.5: Type F = fill-in-the-blank / short answer. Letter lines are
+    # accepted answer strings, not displayed MC options. When inline answers
+    # are missing, fall back to the Answers: section — which may list multiple
+    # synonym lines for the same question number, and/or comma-separated
+    # synonyms on a single line.
+    if declared_type == "F":
+        accepted_texts = [text for _, text, _ in options if text.strip()]
+        if not accepted_texts and answer_entries:
+            accepted_texts = []
+            for entry in answer_entries:
+                accepted_texts.extend(
+                    part.strip()
+                    for part in re.split(r"[,;]+", entry)
+                    if part.strip()
+                )
+        if len(accepted_texts) < 1:
+            issues.append("Type: F requires at least one accepted answer")
+        for _, text, _ in options:
+            if not text:
+                issues.append("Empty accepted answer text")
+        if issues:
+            return ParsedQuestionBlock(
+                row=block.first_row, payload=None, source_meta=None, issues=issues
+            )
+        from app.schemas.questions import AcceptedAnswerCreate
+
+        payload_data = {
+            "question_text": question_text,
+            "difficulty": difficulty,
+            "topic": None,
+            "learning_outcome": None,
+            "status": "active",
+            "question_type": "short_answer",
+            "answer_options": [],
+            "correct_option_indices": [],
+            "accepted_answers": [
+                AcceptedAnswerCreate(answer_text=text).model_dump()
+                for text in accepted_texts
+            ],
+        }
+        try:
+            payload = QuestionCreate.model_validate(payload_data)
+        except ValidationError as exc:
+            return ParsedQuestionBlock(
+                row=block.first_row,
+                payload=None,
+                source_meta=None,
+                issues=[exc.errors()[0]["msg"]],
+            )
+        source_meta = {
+            "source_label": "Respondus",
+            "source_exam_name": None,
+            "source_year": None,
+            "notes": (
+                f"Imported from Respondus file (Type: F). "
+                f"Question starts on line {block.first_row}."
+            ),
+        }
+        return ParsedQuestionBlock(
+            row=block.first_row,
+            payload=payload,
+            source_meta=source_meta,
+            issues=[],
+            warnings=list(block.warnings),
+        )
+
     if len(options) < 2:
         issues.append("At least two answer options are required")
 
@@ -312,6 +382,17 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
     if issues:
         return ParsedQuestionBlock(row=block.first_row, payload=None, source_meta=None, issues=issues)
 
+    # MC / TF / MR only ever consume one Answers: entry. If the list repeated
+    # the same question number (valid for Type F synonyms), keep the last one
+    # and surface a warning so the drop is visible.
+    answer_entry = answer_entries[-1] if answer_entries else None
+    extra_answer_warnings: list[str] = []
+    if answer_entries and len(answer_entries) > 1:
+        extra_answer_warnings.append(
+            f"Multiple Answers: entries for question {block.question_number}; "
+            "only the last one was used"
+        )
+
     correct_indices, resolve_issue, resolve_warning = _resolve_correct_indices(
         q_type, labels, star_indices, answer_entry, block.question_number
     )
@@ -320,13 +401,33 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
             row=block.first_row, payload=None, source_meta=None, issues=[resolve_issue]
         )
 
+    if q_type == "MR" and len(correct_indices) < 2:
+        return ParsedQuestionBlock(
+            row=block.first_row,
+            payload=None,
+            source_meta=None,
+            issues=["Type: MR requires at least two correct answers"],
+        )
+
+    stored_type = {"MC": "mc", "TF": "tf", "MR": "ma"}[q_type]
+    if q_type == "TF":
+        # Canonicalize T/F / True/False spellings for schema + bank storage.
+        answer_options = [
+            AnswerOptionCreate(option_text="True"),
+            AnswerOptionCreate(option_text="False"),
+        ]
+    else:
+        answer_options = [
+            AnswerOptionCreate(option_text=text) for _, text, _ in options
+        ]
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
         "topic": None,
         "learning_outcome": None,
         "status": "active",
-        "answer_options": [AnswerOptionCreate(option_text=text) for _, text, _ in options],
+        "question_type": stored_type,
+        "answer_options": answer_options,
         "correct_option_indices": correct_indices,
     }
 
@@ -345,6 +446,7 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
     }
 
     warnings = list(block.warnings)
+    warnings.extend(extra_answer_warnings)
     if resolve_warning:
         warnings.append(resolve_warning)
 
@@ -359,12 +461,15 @@ def _finalize_block(block: _RawBlock, difficulty: Literal["easy", "medium", "har
 
 def _parse_answers_section(
     numbered_answer_lines: list[tuple[int, str]],
-) -> tuple[dict[int, str], dict[int, int], list[QuestionImportRowError]]:
+) -> tuple[dict[int, list[str]], dict[int, int], list[QuestionImportRowError]]:
     """Returns (answers_map, entry_rows, warnings).
 
-    entry_rows mirrors answers_map's keys, holding the row each entry was
-    read from -- used only to point a later orphan-entry warning (see
-    parse_question_respondus) at the right line.
+    answers_map maps each question number to a *list* of answer strings so
+    Type F can keep multiple synonym lines for the same number. MC/TF/MR
+    consumers take the last entry only.
+
+    entry_rows mirrors answers_map's keys, holding the row of the *last*
+    entry for that number -- used to point orphan-entry warnings at a line.
 
     A non-blank line that isn't a numbered entry ends the list. If nothing
     after it would have been a valid entry anyway (e.g. a trailing notes
@@ -373,12 +478,8 @@ def _parse_answers_section(
     rather than closing it -- silently dropping it would be indistinguishable
     from the answer simply being missing, so that case is warned same as a
     blank line.
-
-    A question number repeated in the list is also warned about (last entry
-    wins, same as it always has) rather than silently overwriting the
-    earlier one with no indication anything was discarded.
     """
-    answers_map: dict[int, str] = {}
+    answers_map: dict[int, list[str]] = {}
     entry_rows: dict[int, int] = {}
     warnings: list[QuestionImportRowError] = []
     for index, (row, raw_line) in enumerate(numbered_answer_lines):
@@ -412,17 +513,7 @@ def _parse_answers_section(
                 return answers_map, entry_rows, warnings
             break
         question_number = int(match.group(1))
-        if question_number in answers_map:
-            warnings.append(
-                QuestionImportRowError(
-                    row=row,
-                    message=(
-                        f"Duplicate Answers: entry for question {question_number}; "
-                        "only the last one was used"
-                    ),
-                )
-            )
-        answers_map[question_number] = match.group(2).strip()
+        answers_map.setdefault(question_number, []).append(match.group(2).strip())
         entry_rows[question_number] = row
     return answers_map, entry_rows, warnings
 

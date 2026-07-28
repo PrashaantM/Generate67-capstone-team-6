@@ -134,6 +134,7 @@ async def _get_owned_question(
             q.topic,
             q.learning_outcome,
             q.status,
+            q.question_type,
             qb.status AS bank_status,
             c.status AS course_status,
             c.course_id AS course_id
@@ -276,8 +277,11 @@ async def _persist_question(
     caller to have gotten wrong, only a name to resolve or create.
     """
 
+    from app.schemas.questions import EXAM_ELIGIBLE_QUESTION_TYPES
+
     correct_indices = set(payload.correct_option_indices)
     source_meta = source_meta or {}
+    question_type = payload.question_type
 
     resolved_selected_labels = await question_labels.resolve_labels_in_scope(
         db, payload.label_ids, course_id
@@ -295,22 +299,25 @@ async def _persist_question(
             difficulty,
             topic,
             learning_outcome,
-            status
+            status,
+            question_type
         )
-        VALUES ($1, $2, $3, $4, $5)
+        VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING
             question_id,
             question_text,
             difficulty,
             topic,
             learning_outcome,
-            status
+            status,
+            question_type
         """,
         payload.question_text,
         payload.difficulty,
         payload.topic,
         payload.learning_outcome,
         payload.status,
+        question_type,
     )
 
     question_id = question_row["question_id"]
@@ -337,29 +344,60 @@ async def _persist_question(
 
     answer_option_rows = []
 
-    for index, answer_option in enumerate(payload.answer_options):
-        answer_option_row = await db.fetchrow(
-            """
-            INSERT INTO answer_option (
+    if question_type in ("short_answer", "cloze"):
+        for index, accepted in enumerate(payload.accepted_answers):
+            answer_option_row = await db.fetchrow(
+                """
+                INSERT INTO answer_option (
+                    question_id,
+                    option_text,
+                    default_label,
+                    is_correct,
+                    is_displayed,
+                    blank_key
+                )
+                VALUES ($1, $2, $3, TRUE, FALSE, $4)
+                RETURNING
+                    answer_option_id,
+                    option_text,
+                    default_label,
+                    is_correct,
+                    is_displayed,
+                    blank_key
+                """,
                 question_id,
-                option_text,
-                default_label,
-                is_correct
+                accepted.answer_text,
+                _default_label(index),
+                accepted.blank_key,
             )
-            VALUES ($1, $2, $3, $4)
-            RETURNING
-                answer_option_id,
-                option_text,
-                default_label,
-                is_correct
-            """,
-            question_id,
-            answer_option.option_text,
-            _default_label(index),
-            index in correct_indices,
-        )
-
-        answer_option_rows.append(dict(answer_option_row))
+            answer_option_rows.append(dict(answer_option_row))
+    else:
+        for index, answer_option in enumerate(payload.answer_options):
+            answer_option_row = await db.fetchrow(
+                """
+                INSERT INTO answer_option (
+                    question_id,
+                    option_text,
+                    default_label,
+                    is_correct,
+                    is_displayed,
+                    blank_key
+                )
+                VALUES ($1, $2, $3, $4, TRUE, NULL)
+                RETURNING
+                    answer_option_id,
+                    option_text,
+                    default_label,
+                    is_correct,
+                    is_displayed,
+                    blank_key
+                """,
+                question_id,
+                answer_option.option_text,
+                _default_label(index),
+                index in correct_indices,
+            )
+            answer_option_rows.append(dict(answer_option_row))
 
     # Assign the already-validated selected labels (manual creation) and/or
     # reuse-or-create labels by name (CSV import, still best-effort -- a
@@ -400,6 +438,7 @@ async def _persist_question(
         "answer_options": answer_option_rows,
         "tags": [],
         "labels": assigned_labels,
+        "exam_eligible": question_type in EXAM_ELIGIBLE_QUESTION_TYPES,
     }
 
 
@@ -462,6 +501,7 @@ async def list_questions(
             q.topic,
             q.learning_outcome,
             q.status,
+            q.question_type,
             COUNT(DISTINCT eq.exam_id) FILTER (
                 WHERE e.exam_id IS NOT NULL
                   AND e.status <> 'archived'
@@ -494,7 +534,8 @@ async def list_questions(
             q.difficulty,
             q.topic,
             q.learning_outcome,
-            q.status
+            q.status,
+            q.question_type
         ORDER BY q.question_id
         """,
         *args,
@@ -505,6 +546,8 @@ async def list_questions(
         db, question_ids, course_id=bank["course_id"]
     )
 
+    from app.schemas.questions import EXAM_ELIGIBLE_QUESTION_TYPES
+
     questions = []
 
     for question_row in question_rows:
@@ -514,7 +557,9 @@ async def list_questions(
                 answer_option_id,
                 option_text,
                 default_label,
-                is_correct
+                is_correct,
+                COALESCE(is_displayed, TRUE) AS is_displayed,
+                blank_key
             FROM answer_option
             WHERE question_id = $1
             ORDER BY answer_option_id
@@ -522,16 +567,19 @@ async def list_questions(
             question_row["question_id"],
         )
         tags = await _get_question_tags(db, question_row["question_id"])
+        qtype = question_row["question_type"] or "mc"
 
         questions.append(
             {
                 **dict(question_row),
+                "question_type": qtype,
                 "bank_id": bank_id,
                 "answer_options": [
                     dict(row) for row in answer_option_rows
                 ],
                 "tags": tags,
                 "labels": labels_by_question.get(question_row["question_id"], []),
+                "exam_eligible": qtype in EXAM_ELIGIBLE_QUESTION_TYPES,
             }
         )
 
@@ -674,12 +722,21 @@ async def update_question(
 ):
     """Update an instructor-owned question and safely replace its options."""
 
+    from app.schemas.questions import EXAM_ELIGIBLE_QUESTION_TYPES
+
     instructor_id = int(current_user["sub"])
     updates = payload.model_dump(
         exclude_unset=True,
-        exclude={"answer_options", "correct_option_indices", "label_ids"},
+        exclude={
+            "answer_options",
+            "correct_option_indices",
+            "accepted_answers",
+            "label_ids",
+        },
     )
-    replace_options = "answer_options" in payload.model_fields_set
+    replace_mc_options = "answer_options" in payload.model_fields_set
+    replace_accepted = "accepted_answers" in payload.model_fields_set
+    replace_options = replace_mc_options or replace_accepted
     replace_labels = "label_ids" in payload.model_fields_set
 
     if not updates and not replace_options and not replace_labels:
@@ -711,7 +768,87 @@ async def update_question(
 
         _ensure_question_course_is_active(question_row)
 
-        changes_exam_content = replace_options or "question_text" in updates
+        from app.schemas.questions import (
+            validate_cloze_accepted_answers,
+            validate_option_based_answers,
+        )
+
+        current_type = question_row.get("question_type") or "mc"
+        effective_type = updates.get("question_type") or current_type
+        type_changing = (
+            "question_type" in updates and updates["question_type"] != current_type
+        )
+
+        if type_changing and not replace_options:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Changing question_type requires a complete matching answer "
+                    "payload for the new type"
+                ),
+            )
+
+        if replace_accepted and effective_type not in ("short_answer", "cloze"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "accepted_answers are only valid for short_answer/cloze; "
+                    "set question_type when converting"
+                ),
+            )
+
+        if replace_mc_options and effective_type in ("short_answer", "cloze"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "answer_options are only valid for MC/MA/TF; "
+                    "set question_type when converting"
+                ),
+            )
+
+        if replace_options and effective_type in ("short_answer", "cloze"):
+            if not payload.accepted_answers:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="short_answer/cloze updates require accepted_answers",
+                )
+            # Validate against the effective stored type even when PATCH omits
+            # question_type (schema only sees None and would skip cloze rules).
+            try:
+                if effective_type == "cloze":
+                    validate_cloze_accepted_answers(payload.accepted_answers)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                ) from exc
+
+        if replace_options and effective_type not in ("short_answer", "cloze"):
+            if not payload.answer_options or payload.correct_option_indices is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "MC/MA/TF updates require answer_options and "
+                        "correct_option_indices"
+                    ),
+                )
+            try:
+                validate_option_based_answers(
+                    effective_type,
+                    payload.answer_options,
+                    payload.correct_option_indices,
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                ) from exc
+
+        changes_exam_content = (
+            replace_options
+            or "question_text" in updates
+            or "question_type" in updates
+        )
 
         if changes_exam_content:
             is_used = await db.fetchval(
@@ -740,24 +877,46 @@ async def update_question(
                 question_id,
             )
 
-            correct_indices = set(payload.correct_option_indices or [])
-
-            for index, answer_option in enumerate(payload.answer_options or []):
-                await db.execute(
-                    """
-                    INSERT INTO answer_option (
+            if effective_type in ("short_answer", "cloze"):
+                for index, accepted in enumerate(payload.accepted_answers or []):
+                    await db.execute(
+                        """
+                        INSERT INTO answer_option (
+                            question_id,
+                            option_text,
+                            default_label,
+                            is_correct,
+                            is_displayed,
+                            blank_key
+                        )
+                        VALUES ($1, $2, $3, TRUE, FALSE, $4)
+                        """,
                         question_id,
-                        option_text,
-                        default_label,
-                        is_correct
+                        accepted.answer_text,
+                        _default_label(index),
+                        accepted.blank_key,
                     )
-                    VALUES ($1, $2, $3, $4)
-                    """,
-                    question_id,
-                    answer_option.option_text,
-                    _default_label(index),
-                    index in correct_indices,
-                )
+            else:
+                correct_indices = set(payload.correct_option_indices or [])
+
+                for index, answer_option in enumerate(payload.answer_options or []):
+                    await db.execute(
+                        """
+                        INSERT INTO answer_option (
+                            question_id,
+                            option_text,
+                            default_label,
+                            is_correct,
+                            is_displayed,
+                            blank_key
+                        )
+                        VALUES ($1, $2, $3, $4, TRUE, NULL)
+                        """,
+                        question_id,
+                        answer_option.option_text,
+                        _default_label(index),
+                        index in correct_indices,
+                    )
 
         if updates:
             set_parts = [
@@ -775,7 +934,8 @@ async def update_question(
                     difficulty,
                     topic,
                     learning_outcome,
-                    status
+                    status,
+                    question_type
                 """,
                 question_id,
                 *updates.values(),
@@ -792,7 +952,9 @@ async def update_question(
                 answer_option_id,
                 option_text,
                 default_label,
-                is_correct
+                is_correct,
+                COALESCE(is_displayed, TRUE) AS is_displayed,
+                blank_key
             FROM answer_option
             WHERE question_id = $1
             ORDER BY answer_option_id
@@ -845,7 +1007,14 @@ async def update_question(
                 )
 
     if replace_options or replace_labels or (
-        updates and {"difficulty", "topic", "learning_outcome", "status"}.intersection(updates)
+        updates
+        and {
+            "difficulty",
+            "topic",
+            "learning_outcome",
+            "status",
+            "question_type",
+        }.intersection(updates)
     ):
         await _recalculate_bank_stats(db, bank_id)
 
@@ -875,12 +1044,15 @@ async def update_question(
         target_label=f"bank:{bank_id}",
     )
 
+    qtype = question_row.get("question_type") or "mc"
     return {
         **dict(question_row),
+        "question_type": qtype,
         "bank_id": bank_id,
         "answer_options": [dict(row) for row in answer_option_rows],
         "labels": labels,
         "tags": tags,
+        "exam_eligible": qtype in EXAM_ELIGIBLE_QUESTION_TYPES,
     }
 
 

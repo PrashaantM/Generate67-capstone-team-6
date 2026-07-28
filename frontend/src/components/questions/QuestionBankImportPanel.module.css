@@ -317,9 +317,17 @@
    instead of squeezing any column further. Still user-resizable via the
    drag handle on each header. */
 .colQuestionNumber { width: 3rem; }
-.colQuestion { width: 24%; }
-.colOptions { width: 24%; }
-.colAnswer { width: 5.5rem; }
+.colType { width: 7rem; }
+.colQuestion { width: 22%; }
+.colOptions { width: 22%; }
+.colAnswer { width: 7rem; }
+
+.typeCell {
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
 .colDifficulty { width: 13rem; }
 .colIssues { width: auto; }
 

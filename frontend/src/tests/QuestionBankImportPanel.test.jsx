@@ -448,15 +448,16 @@ describe('QuestionBankImportPanel', () => {
     expect(screen.getByText(/Blank line in Answers: list/)).toBeInTheDocument()
   })
 
-  it('dispatches a .csv file to the Respondus CSV parser by extension, and omits the line prefix for its issues', async () => {
+  it('dispatches a .csv file to the Respondus CSV parser by extension, including FB fill-in rows', async () => {
     render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
 
     await selectFile('MC,,,"What is 2+2?",B,3,4\nFB,,,"Fill in the blank",blank\n', 'bank.csv')
 
     expect(screen.getByText('What is 2+2?')).toBeInTheDocument()
-    expect(screen.getByText('2 questions detected · 1 invalid')).toBeInTheDocument()
-    // No "Line X:" prefix -- CSV positions are question numbers, not lines.
-    expect(screen.getByText('Unsupported question type (FB)')).toBeInTheDocument()
+    expect(screen.getByText('Fill in the blank')).toBeInTheDocument()
+    expect(screen.getByText('2 questions detected · 0 invalid')).toBeInTheDocument()
+    expect(screen.getByText('Short answer')).toBeInTheDocument()
+    expect(screen.getByText('blank')).toBeInTheDocument()
   })
 
   it('dispatches a .rtf file to the Respondus text parser after stripping RTF markup', async () => {
@@ -593,5 +594,22 @@ describe('QuestionBankImportPanel', () => {
     expect(
       screen.getByText(/Blank line in Answers: list; entries after this line were not read/)
     ).toBeInTheDocument()
+  })
+
+  it('shows type and accepted answers for Blackboard FIB preview rows', async () => {
+    const fib = [
+      'FIB\tCapital of France?\tParis\tparis',
+    ].join('\n')
+
+    render(<QuestionBankImportPanel courseId={1} offeringId={null} />)
+    await selectFile(fib, 'fib.txt')
+
+    expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument()
+    // Blackboard FIB maps to cloze in the shared fill-in path.
+    expect(screen.getByText('Cloze')).toBeInTheDocument()
+    expect(screen.getByText('Capital of France?')).toBeInTheDocument()
+    const row = screen.getByText('Capital of France?').closest('tr')
+    expect(within(row).getByText('Paris')).toBeInTheDocument()
+    expect(within(row).getByText('paris')).toBeInTheDocument()
   })
 })

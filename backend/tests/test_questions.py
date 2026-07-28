@@ -77,6 +77,7 @@ class FakeQuestionDB:
                 "topic": args[2],
                 "learning_outcome": args[3],
                 "status": args[4],
+                "question_type": args[5] if len(args) > 5 else "mc",
             }
 
         if "INSERT INTO answer_option" in query:
@@ -85,6 +86,8 @@ class FakeQuestionDB:
                 "option_text": args[1],
                 "default_label": args[2],
                 "is_correct": args[3],
+                "is_displayed": args[4] if len(args) > 4 else True,
+                "blank_key": args[5] if len(args) > 5 else None,
             }
             self.created_options.append(option_row)
             return option_row
@@ -124,6 +127,7 @@ class FakeQuestionEditDB:
             "topic": "Arithmetic",
             "learning_outcome": "Basic addition",
             "status": "active",
+            "question_type": "mc",
             "course_status": "archived" if course_archived else "active",
             "course_id": 1,
         }
@@ -133,12 +137,16 @@ class FakeQuestionEditDB:
                 "option_text": "3",
                 "default_label": "A",
                 "is_correct": False,
+                "is_displayed": True,
+                "blank_key": None,
             },
             {
                 "answer_option_id": 2,
                 "option_text": "4",
                 "default_label": "B",
                 "is_correct": True,
+                "is_displayed": True,
+                "blank_key": None,
             },
         ]
 
@@ -192,6 +200,8 @@ class FakeQuestionEditDB:
                     "option_text": args[1],
                     "default_label": args[2],
                     "is_correct": args[3],
+                    "is_displayed": args[4] if len(args) > 4 else True,
+                    "blank_key": args[5] if len(args) > 5 else None,
                 }
             )
             return "INSERT 0 1"
@@ -221,6 +231,7 @@ class FakeQuestionListDB:
                 "topic": "Arithmetic",
                 "learning_outcome": "Basic addition",
                 "status": "active",
+                "question_type": "mc",
             },
             {
                 "question_id": 11,
@@ -229,6 +240,7 @@ class FakeQuestionListDB:
                 "topic": "Arithmetic",
                 "learning_outcome": None,
                 "status": "archived",
+                "question_type": "mc",
             },
         ]
         self.options = {
@@ -238,12 +250,16 @@ class FakeQuestionListDB:
                     "option_text": "3",
                     "default_label": "A",
                     "is_correct": False,
+                    "is_displayed": True,
+                    "blank_key": None,
                 },
                 {
                     "answer_option_id": 2,
                     "option_text": "4",
                     "default_label": "B",
                     "is_correct": True,
+                    "is_displayed": True,
+                    "blank_key": None,
                 },
             ],
         }
@@ -340,10 +356,11 @@ def test_create_question_returns_created_question_with_answer_options():
     assert body["answer_options"][0]["is_correct"] is False
 
 
-def test_create_question_allows_multiple_correct_answers():
+def test_create_question_allows_multiple_correct_answers_for_ma():
     client = build_test_client(FakeQuestionDB())
     payload = {
         **VALID_PAYLOAD,
+        "question_type": "ma",
         "correct_option_indices": [1, 2],
     }
 
@@ -356,8 +373,26 @@ def test_create_question_allows_multiple_correct_answers():
     assert response.status_code == 201
 
     body = response.json()
+    assert body["question_type"] == "ma"
     assert body["answer_options"][1]["is_correct"] is True
     assert body["answer_options"][2]["is_correct"] is True
+
+
+def test_create_question_rejects_multiple_correct_answers_for_mc():
+    client = build_test_client(FakeQuestionDB())
+    payload = {
+        **VALID_PAYLOAD,
+        "question_type": "mc",
+        "correct_option_indices": [1, 2],
+    }
+
+    response = client.post(
+        "/api/v1/banks/1/questions",
+        headers=auth_headers(),
+        json=payload,
+    )
+
+    assert response.status_code == 422
 
 
 def test_create_question_rejects_missing_question_text():

@@ -132,6 +132,11 @@ class TestParseQuestionRespondusTF:
         blocks, _, _ = parse_question_respondus(content, {})
 
         assert blocks[0].payload is not None
+        assert [o.option_text for o in blocks[0].payload.answer_options] == [
+            "True",
+            "False",
+        ]
+        assert blocks[0].payload.question_type == "tf"
         assert blocks[0].payload.correct_option_indices == [0]
 
 
@@ -166,7 +171,7 @@ class TestParseQuestionRespondusMR:
         assert blocks[0].payload is not None
         assert blocks[0].payload.correct_option_indices == [0, 1]
 
-    def test_mr_with_a_single_starred_choice_is_valid(self):
+    def test_mr_with_a_single_starred_choice_is_invalid(self):
         content = _rd(
             "Type: MR",
             "1. Select the prime.",
@@ -175,10 +180,10 @@ class TestParseQuestionRespondusMR:
         )
         blocks, _, _ = parse_question_respondus(content, {})
 
-        assert blocks[0].payload is not None
-        assert blocks[0].payload.correct_option_indices == [0]
+        assert blocks[0].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[0].issues
 
-    def test_mr_with_no_stars_and_no_answers_list_defaults_to_choice_a(self):
+    def test_mr_with_no_stars_and_no_answers_list_is_invalid(self):
         content = _rd(
             "Type: MR",
             "1. Select all primes.",
@@ -187,9 +192,8 @@ class TestParseQuestionRespondusMR:
         )
         blocks, _, _ = parse_question_respondus(content, {})
 
-        assert blocks[0].payload is not None
-        assert blocks[0].payload.correct_option_indices == [0]
-        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[0].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[0].issues
 
     def test_mr_answers_list_accepts_space_separated_letters(self):
         content = _rd(
@@ -403,7 +407,7 @@ class TestParseQuestionRespondusAnswersList:
         assert blocks[1].payload.correct_option_indices == [0]
         assert blocks[1].warnings == ["No correct answer indicated; defaulted to A"]
 
-    def test_mr_answers_list_entry_with_only_commas_defaults_to_a_with_a_warning(self):
+    def test_mr_answers_list_entry_with_only_commas_is_invalid(self):
         content = _rd(
             "Type: MR",
             "1. Which are primes?", "A. 2", "B. 4", "C. 5",
@@ -414,9 +418,8 @@ class TestParseQuestionRespondusAnswersList:
 
         assert file_errors == []
         assert file_warnings == []
-        assert blocks[0].payload is not None
-        assert blocks[0].payload.correct_option_indices == [0]
-        assert blocks[0].warnings == ["No correct answer indicated; defaulted to A"]
+        assert blocks[0].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[0].issues
 
     def test_type_mr_takes_priority_over_true_false_inference(self):
         content = _rd(
@@ -912,12 +915,14 @@ class TestParseQuestionRespondusAnswersListDuplicateAndOrphanEntries:
         blocks, file_errors, file_warnings = parse_question_respondus(content, {})
 
         assert file_errors == []
-        assert len(file_warnings) == 1
-        assert file_warnings[0].row == 6
-        assert "Duplicate Answers: entry for question 1" in file_warnings[0].message
-
-        # Last entry ("1. B") wins.
+        # Repeated Answers: lines are collected for Type F synonyms. MC/TF/MR
+        # still keep only the last entry, with a per-question warning.
+        assert file_warnings == []
         assert blocks[0].payload.correct_option_indices == [1]
+        assert any(
+            "only the last one was used" in warning
+            for warning in blocks[0].warnings
+        )
 
     def test_answers_entry_for_a_question_number_that_does_not_exist_is_warned_and_ignored(self):
         content = _rd(
@@ -1041,7 +1046,7 @@ class TestParseQuestionRespondusSampleBankFixtures:
         assert len(blocks) == 11
 
         valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
-        assert valid_indices == [0, 3, 8, 10]
+        assert valid_indices == [0, 3, 5, 8]
 
         # Q1: normal MC, correct B.
         assert blocks[0].issues == []
@@ -1050,7 +1055,8 @@ class TestParseQuestionRespondusSampleBankFixtures:
         # Q2: two "*" stars with no Type: MR declaration.
         assert blocks[1].payload is None
         assert blocks[1].issues == [
-            "Multiple correct answers marked with * for a question not declared Type: MR"
+            "Multiple correct answers marked with * for a question not "
+            "declared Type: MR"
         ]
 
         # Q3: zero answer options.
@@ -1062,8 +1068,20 @@ class TestParseQuestionRespondusSampleBankFixtures:
         assert blocks[3].payload.correct_option_indices == [0]
         assert blocks[3].warnings == ["No correct answer indicated; defaulted to A"]
 
-        # Q5-Q8: each declares an unsupported Type:.
-        for index, type_code in ((4, "MT"), (5, "F"), (6, "E"), (7, "ZZ")):
+        # Q5: unsupported Type: MT.
+        assert blocks[4].payload is None
+        assert blocks[4].issues == ["Unsupported question type (MT)"]
+
+        # Q6: Type: F → short_answer with inline accepted answers.
+        assert blocks[5].payload is not None
+        assert blocks[5].payload.question_type == "short_answer"
+        assert [a.answer_text for a in blocks[5].payload.accepted_answers] == [
+            "LIFO",
+            "lifo",
+        ]
+
+        # Q7-Q8: unsupported Type: E / ZZ.
+        for index, type_code in ((6, "E"), (7, "ZZ")):
             assert blocks[index].payload is None
             assert blocks[index].issues == [f"Unsupported question type ({type_code})"]
 
@@ -1080,10 +1098,9 @@ class TestParseQuestionRespondusSampleBankFixtures:
 
         # Q11: Type: MR declared, no "*" star, and not covered by the
         # Answers: list (which only has an entry for question 1) --
-        # defaults to A, valid with a warning.
-        assert blocks[10].payload is not None
-        assert blocks[10].payload.correct_option_indices == [0]
-        assert blocks[10].warnings == ["No correct answer indicated; defaulted to A"]
+        # defaults to a single A, which is invalid for MR (needs ≥2).
+        assert blocks[10].payload is None
+        assert "Type: MR requires at least two correct answers" in blocks[10].issues
 
         # A blank line inside the Answers: list ends it early (after "1. B"),
         # so "2. A C" is never read -- reported as a file-level warning.

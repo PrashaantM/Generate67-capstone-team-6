@@ -7,15 +7,17 @@ columns, Topic, Difficulty Level, and Meta 1 through Meta 4. Only the first
 15 columns (Type through Choice 10) are ever read; everything after that is
 discarded without validation, same as Title/ID and Points.
 
-Type codes differ from the text format: MC, TF, MR, FB, ES. Only MC, TF,
-and MR are supported here -- FB (fill in the blank) and ES (essay), and any
-other/unrecognized code, are skipped and reported as unsupported.
+Type codes differ from the text format: MC, TF, MR, FB, ES. MC, TF, MR,
+and FB (fill in the blank → short_answer) are supported here. ES (essay),
+and any other/unrecognized code, are skipped and reported as unsupported.
 
 Correct Answer format depends on the type:
     MC   a single number 1-10 or letter A-J (case-insensitive)
     TF   1/A for true, 2/B for false; the words true/false are also accepted
     MR   a list of numbers or letters, comma- or space-separated, with an
          acceptable trailing separator
+    FB   free-text accepted answer(s); Choice columns are ignored. Multiple
+         synonyms may be separated by commas or semicolons.
 
 Blank lines between records are ignored entirely -- they produce no row at
 all, unlike Blackboard's line-per-record format.
@@ -42,7 +44,7 @@ from app.schemas.questions import (
     QuestionImportRowError,
 )
 
-_SUPPORTED_TYPES = ("MC", "TF", "MR")
+_SUPPORTED_TYPES = ("MC", "TF", "MR", "FB")
 _CHOICE_COUNT = 10
 
 
@@ -137,6 +139,61 @@ def _finalize_record(
     if not question_text:
         issues.append("Missing required field: Question Wording")
 
+    if type_code == "FB":
+        if issues:
+            return ParsedQuestionBlock(
+                row=position, payload=None, source_meta=None, issues=issues
+            )
+        accepted_texts = [
+            part.strip()
+            for part in re.split(r"[,;]+", correct_raw)
+            if part.strip()
+        ]
+        if not accepted_texts:
+            return ParsedQuestionBlock(
+                row=position,
+                payload=None,
+                source_meta=None,
+                issues=["FB requires at least one accepted answer in Correct Answer"],
+            )
+        from app.schemas.questions import AcceptedAnswerCreate
+
+        payload_data = {
+            "question_text": question_text,
+            "difficulty": difficulty,
+            "topic": None,
+            "learning_outcome": None,
+            "status": "active",
+            "question_type": "short_answer",
+            "answer_options": [],
+            "correct_option_indices": [],
+            "accepted_answers": [
+                AcceptedAnswerCreate(answer_text=text).model_dump()
+                for text in accepted_texts
+            ],
+        }
+        try:
+            payload = QuestionCreate.model_validate(payload_data)
+        except ValidationError as exc:
+            return ParsedQuestionBlock(
+                row=position,
+                payload=None,
+                source_meta=None,
+                issues=[exc.errors()[0]["msg"]],
+            )
+        source_meta = {
+            "source_label": "Respondus",
+            "source_exam_name": None,
+            "source_year": None,
+            "notes": (
+                f"Imported from Respondus CSV file (FB). "
+                f"This is question {position}."
+            ),
+        }
+        return ParsedQuestionBlock(
+            row=position, payload=payload, source_meta=source_meta, issues=[]
+        )
+
     if type_code == "TF":
         options = ["True", "False"]
     else:
@@ -151,13 +208,24 @@ def _finalize_record(
 
     if type_code == "MC":
         correct_indices, answer_error = _resolve_mc_answer(correct_raw, len(options))
+        stored_type = "mc"
     elif type_code == "TF":
         correct_indices, answer_error = _resolve_tf_answer(correct_raw)
+        stored_type = "tf"
     else:
         correct_indices, answer_error = _resolve_mr_answer(correct_raw, len(options))
+        stored_type = "ma"
 
     if answer_error:
         return ParsedQuestionBlock(row=position, payload=None, source_meta=None, issues=[answer_error])
+
+    if stored_type == "ma" and len(correct_indices) < 2:
+        return ParsedQuestionBlock(
+            row=position,
+            payload=None,
+            source_meta=None,
+            issues=["MR requires at least two correct answers"],
+        )
 
     payload_data = {
         "question_text": question_text,
@@ -165,6 +233,7 @@ def _finalize_record(
         "topic": None,
         "learning_outcome": None,
         "status": "active",
+        "question_type": stored_type,
         "answer_options": [AnswerOptionCreate(option_text=text) for text in options],
         "correct_option_indices": correct_indices,
     }

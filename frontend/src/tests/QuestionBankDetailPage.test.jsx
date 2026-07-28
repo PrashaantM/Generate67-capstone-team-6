@@ -91,6 +91,8 @@ vi.mock('../components/questions/QuestionForm', async () => {
         labels: [{ label_id: 1, name: 'Testing', color: null }],
         outcome: 'Test integrations',
         status: 'active',
+        questionType: 'mc',
+        acceptedAnswers: [],
       }
 
       return React.createElement(
@@ -108,6 +110,50 @@ vi.mock('../components/questions/QuestionForm', async () => {
             onClick: () => onSave(initial || values),
           },
           'Submit mock form'
+        ),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              onSave({
+                prompt: 'Capital of France?',
+                questionType: 'short_answer',
+                options: [],
+                correct: [],
+                acceptedAnswers: [
+                  { text: 'Paris', blankKey: '' },
+                  { text: 'paris', blankKey: '' },
+                ],
+                difficulty: 'easy',
+                labels: [],
+                outcome: '',
+                status: 'active',
+              }),
+          },
+          'Submit short answer mock form'
+        ),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              onSave({
+                prompt: '[a] capital of [b]',
+                questionType: 'cloze',
+                options: [],
+                correct: [],
+                acceptedAnswers: [
+                  { text: 'Paris', blankKey: 'a' },
+                  { text: 'France', blankKey: 'b' },
+                ],
+                difficulty: 'medium',
+                labels: [],
+                outcome: '',
+                status: 'active',
+              }),
+          },
+          'Submit cloze mock form'
         ),
         React.createElement(
           'button',
@@ -393,8 +439,10 @@ describe('QuestionBankDetailPage', () => {
       expect(createQuestion).toHaveBeenCalledWith('7', {
         question_text: 'Created question',
         difficulty: 'medium',
+        topic: null,
         learning_outcome: 'Test integrations',
         status: 'active',
+        question_type: 'mc',
         answer_options: [
           { option_text: 'Wrong' },
           { option_text: 'Correct' },
@@ -408,6 +456,111 @@ describe('QuestionBankDetailPage', () => {
     expect(
       await screen.findByText('Question created successfully.')
     ).toBeInTheDocument()
+  })
+
+  it('posts short_answer accepted_answers without MC options', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Question' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit short answer mock form' })
+    )
+
+    await waitFor(() => {
+      expect(createQuestion).toHaveBeenCalledWith('7', {
+        question_text: 'Capital of France?',
+        difficulty: 'easy',
+        topic: null,
+        learning_outcome: null,
+        status: 'active',
+        question_type: 'short_answer',
+        label_ids: [],
+        accepted_answers: [
+          { answer_text: 'Paris', blank_key: null },
+          { answer_text: 'paris', blank_key: null },
+        ],
+      })
+    })
+  })
+
+  it('posts cloze accepted_answers with blank_key values', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Question' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit cloze mock form' })
+    )
+
+    await waitFor(() => {
+      expect(createQuestion).toHaveBeenCalledWith('7', {
+        question_text: '[a] capital of [b]',
+        difficulty: 'medium',
+        topic: null,
+        learning_outcome: null,
+        status: 'active',
+        question_type: 'cloze',
+        label_ids: [],
+        accepted_answers: [
+          { answer_text: 'Paris', blank_key: 'a' },
+          { answer_text: 'France', blank_key: 'b' },
+        ],
+      })
+    })
+  })
+
+  it('shows type badges, Bank only hint, and accepted answers when expanded', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        {
+          ...QUESTION,
+          question_id: 11,
+          question_text: 'Capital of France?',
+          question_type: 'short_answer',
+          exam_eligible: false,
+          answer_options: [
+            {
+              answer_option_id: 9,
+              option_text: 'Paris',
+              default_label: null,
+              is_correct: true,
+              is_displayed: false,
+            },
+          ],
+        },
+        {
+          ...QUESTION,
+          question_id: 12,
+          question_text: 'Water freezes at 0C',
+          question_type: 'tf',
+          exam_eligible: true,
+          answer_options: [
+            {
+              answer_option_id: 10,
+              option_text: 'True',
+              default_label: 'A',
+              is_correct: true,
+            },
+            {
+              answer_option_id: 11,
+              option_text: 'False',
+              default_label: 'B',
+              is_correct: false,
+            },
+          ],
+        },
+      ],
+    })
+
+    renderPage()
+    expect(await screen.findByText('Short answer')).toBeInTheDocument()
+    expect(screen.getByText('Bank only')).toBeInTheDocument()
+    expect(screen.getByText('True / False')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Capital of France?'))
+    expect(await screen.findByText(/Accepted answers/i)).toBeInTheDocument()
+    expect(screen.getByText('Paris')).toBeInTheDocument()
   })
 
   it('loads initial values and updates an existing question', async () => {
@@ -654,7 +807,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share / Manage' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeInTheDocument()
   })
 
@@ -679,7 +832,7 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share / Manage' })).not.toBeInTheDocument()
     expect(screen.getByText(/view-only access/i)).toBeInTheDocument()
     // Viewing is still allowed -- the bank's questions render read-only.
     expect(screen.getByText('Existing question')).toBeInTheDocument()
@@ -1011,7 +1164,7 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByText('Supports CSV')).toBeInTheDocument()
+    expect(screen.getByText('MC CSV')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
     expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
   })

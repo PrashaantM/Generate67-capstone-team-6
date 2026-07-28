@@ -165,6 +165,7 @@ class TestParseQuestionCsv:
         rows, errors = parse_question_csv(csv_content)
 
         assert errors == []
+        assert rows[0][1].question_type == "ma"
         assert rows[0][1].correct_option_indices == [0, 2]
 
     def test_parses_source_metadata_columns(self):
