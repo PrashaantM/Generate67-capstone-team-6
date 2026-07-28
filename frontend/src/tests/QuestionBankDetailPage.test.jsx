@@ -7,14 +7,19 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { NotificationProvider } from '../context/NotificationContext'
+import NotificationViewport from '../components/common/NotificationViewport'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   archiveQuestion,
+  assignQuestionLabels,
   createQuestion,
   fetchCourseLabels,
+  fetchQuestionLabelHistory,
   fetchQuestions,
   importQuestionsCsv,
+  removeQuestionLabel,
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
@@ -29,10 +34,15 @@ vi.mock('../api/client', () => ({
   importQuestionsCsv: vi.fn(),
   updateQuestion: vi.fn(),
   fetchCourseLabels: vi.fn(),
+  createQuestionLabel: vi.fn(),
+  fetchQuestionLabels: vi.fn(),
   assignQuestionLabel: vi.fn(),
+  assignQuestionLabels: vi.fn(),
   removeQuestionLabel: vi.fn(),
   fetchQuestionLabelHistory: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => fallback),
   downloadQuestionBankExport: vi.fn(),
+  downloadQuestionBankExportBulk: vi.fn(),
 }))
 
 vi.mock('../api/question_bank', () => ({
@@ -78,7 +88,7 @@ vi.mock('../components/questions/QuestionForm', async () => {
         options: ['Wrong', 'Correct'],
         correct: [1],
         difficulty: 'medium',
-        topic: 'Testing',
+        labels: [{ label_id: 1, name: 'Testing', color: null }],
         outcome: 'Test integrations',
         status: 'active',
       }
@@ -114,7 +124,7 @@ const QUESTION = {
   bank_id: 7,
   question_text: 'Existing question',
   difficulty: 'easy',
-  topic: 'Arithmetic',
+  labels: [],
   learning_outcome: 'Add numbers',
   status: 'active',
   answer_options: [
@@ -139,14 +149,17 @@ function NavLinkToBank () {
 
 function renderPage (path = '/banks/7') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route
-          path="/banks/:bankId"
-          element={<QuestionBankDetailPage />}
-        />
-      </Routes>
-    </MemoryRouter>
+    <NotificationProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/banks/:bankId"
+            element={<QuestionBankDetailPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+      <NotificationViewport />
+    </NotificationProvider>
   )
 }
 
@@ -161,9 +174,10 @@ beforeEach(() => {
     data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, ...FULL_ACCESS },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
+  fetchCourseLabels.mockResolvedValue([])
+  fetchQuestionLabelHistory.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
-  fetchCourseLabels.mockResolvedValue([])
   useAuth.mockReturnValue({ user: { user_id: 1 } })
   mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
@@ -235,19 +249,21 @@ describe('QuestionBankDetailPage', () => {
     )
 
     render(
-      <MemoryRouter initialEntries={['/banks/7?offering=132']}>
-        <Routes>
-          <Route
-            path="/banks/:bankId"
-            element={(
-              <>
-                <NavLinkToBank />
-                <QuestionBankDetailPage />
-              </>
-            )}
-          />
-        </Routes>
-      </MemoryRouter>
+      <NotificationProvider>
+        <MemoryRouter initialEntries={['/banks/7?offering=132']}>
+          <Routes>
+            <Route
+              path="/banks/:bankId"
+              element={(
+                <>
+                  <NavLinkToBank />
+                  <QuestionBankDetailPage />
+                </>
+              )}
+            />
+          </Routes>
+        </MemoryRouter>
+      </NotificationProvider>
     )
 
     await screen.findByText('Midterm Bank', { selector: 'span' })
@@ -299,7 +315,12 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledWith('7', 'active')
     expect(screen.getByText('Q1')).toBeInTheDocument()
-    expect(screen.getByText('Four (correct)')).toBeInTheDocument()
+
+    // Options are collapsed until the row is expanded, so the page scales
+    // to many questions instead of showing every option for all of them.
+    expect(screen.queryByText('Four (correct)')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Existing question'))
+    expect(await screen.findByText('Four (correct)')).toBeInTheDocument()
   })
 
   it('shows FR3.1 exam coverage badge when a question is used in exams', async () => {
@@ -372,7 +393,7 @@ describe('QuestionBankDetailPage', () => {
           { option_text: 'Correct' },
         ],
         correct_option_indices: [1],
-        label_ids: [],
+        label_ids: [1],
       })
     })
 
@@ -406,10 +427,10 @@ describe('QuestionBankDetailPage', () => {
         expect.objectContaining({
           question_text: 'Existing question',
           difficulty: 'easy',
+          label_ids: [],
           learning_outcome: 'Add numbers',
           status: 'active',
           correct_option_indices: [1],
-          label_ids: [],
         })
       )
     })
@@ -655,6 +676,78 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByText(/view-only access/i)).toBeInTheDocument()
     // Viewing is still allowed -- the bank's questions render read-only.
     expect(screen.getByText('Existing question')).toBeInTheDocument()
+  })
+
+  it('disables label editing for a view-only share recipient', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        created_by_user_id: 2,
+        can_edit: false,
+        can_copy: false,
+        can_manage_shares: false,
+      },
+    })
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, labels: [{ label_id: 1, name: 'Chapter 1', color: '#3e5590' }] }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByText('Existing question').closest('tr'))
+
+    const addLabelInput = await screen.findByLabelText('Add label')
+    expect(addLabelInput).toBeDisabled()
+    expect(screen.getAllByText('Chapter 1').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Remove label Chapter 1' })).not.toBeInTheDocument()
+  })
+
+  it('applies bulk labels with the bank id, not just the question id', async () => {
+    fetchCourseLabels.mockResolvedValue([{ label_id: 5, name: 'Chapter 1', color: '#3e5590' }])
+    assignQuestionLabels.mockResolvedValue({})
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add Labels' }))
+
+    const addLabelInput = await screen.findByLabelText('Add label')
+    fireEvent.change(addLabelInput, { target: { value: 'Chapter 1' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Chapter 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+
+    await waitFor(() => {
+      expect(assignQuestionLabels).toHaveBeenCalledWith('7', 10, [5])
+    })
+  })
+
+  it('removes bulk labels with the bank id, not just the question id', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, labels: [{ label_id: 5, name: 'Chapter 1', color: '#3e5590' }] }],
+    })
+    fetchCourseLabels.mockResolvedValue([{ label_id: 5, name: 'Chapter 1', color: '#3e5590' }])
+    removeQuestionLabel.mockResolvedValue({})
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Labels' }))
+
+    const addLabelInput = await screen.findByLabelText('Add label')
+    fireEvent.change(addLabelInput, { target: { value: 'Chapter 1' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Chapter 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+
+    await waitFor(() => {
+      expect(removeQuestionLabel).toHaveBeenCalledWith('7', 10, 5)
+    })
   })
 
   it('submits a copy and navigates to the newly created bank', async () => {
@@ -914,5 +1007,22 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByText('Supports CSV')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
     expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+  })
+
+  it('shows which CSV labels already exist and which will be created', async () => {
+    fetchCourseLabels.mockResolvedValue([{ label_id: 1, name: 'Arithmetic', color: null }])
+
+    renderPage()
+    await screen.findByText('Existing question')
+    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    await waitFor(() => expect(fetchCourseLabels).toHaveBeenCalledWith(3))
+
+    selectQuestionFile(
+      'prompt,option_a,option_b,correct,difficulty,labels\n' +
+      'What is 2+2?,3,4,B,easy,Arithmetic;Geometry\n'
+    )
+
+    expect(await screen.findByText(/Existing labels:/)).toHaveTextContent('✓ Arithmetic')
+    expect(screen.getByText(/New labels/)).toHaveTextContent('+ Geometry')
   })
 })

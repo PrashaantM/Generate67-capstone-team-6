@@ -1,0 +1,825 @@
+/* Workspace-specific styles for the cross-course Question Banks overview.
+   Layered on top of QuestionBanks.module.css (shared with the course-scoped
+   page) rather than editing it, so nothing here can affect that page. */
+
+.headerActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+/* ── compact stats bar (low emphasis — a sentence, not a dashboard) ── */
+
+.statsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: -0.5rem 0 1rem;
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+
+.statsBar strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.statsDot {
+  color: var(--text-3);
+}
+
+/* ── quick-add area (compressed create + import accordions; secondary) ── */
+
+.quickAddArea {
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* ── unified filter toolbar ── */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.searchBox {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 200px;
+  max-width: 420px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+  font-size: 0.9rem;
+}
+
+.searchInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem 0.5rem 2.1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.searchInput:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--shadow-focus);
+}
+
+/* Filter dropdown chips — Status ▾ / Difficulty ▾ / Course ▾ / Labels ▾ all
+   share this one compact, neutral trigger style so they read as one group
+   and never compete visually with search or the primary action. */
+
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filterChip:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.filterChipActive {
+  border-color: var(--primary);
+  color: var(--primary-h);
+  background: var(--surface-selected);
+}
+
+.filterChipCaret {
+  font-size: 0.65rem;
+  color: var(--text-3);
+}
+
+.filterMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 170px;
+}
+
+.filterMenuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.filterMenuItem:hover {
+  background: var(--surface-hover);
+}
+
+.filterMenuItemActive {
+  background: var(--surface-selected);
+  color: var(--primary-h);
+  font-weight: 600;
+}
+
+.labelsPanel {
+  min-width: 240px;
+  max-width: 280px;
+}
+
+.labelsPanelSearch {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  margin-bottom: 0.35rem;
+}
+
+.labelsPanelList {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.labelsPanelItem {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.labelsPanelItem:hover {
+  background: var(--surface-hover);
+}
+
+.labelsPanelEmpty {
+  padding: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text-3);
+}
+
+.labelsPanelMatchMode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.4rem 0.2rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+
+.labelsPanelMatchMode label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.labelsPanelClear {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 0.4rem;
+  cursor: pointer;
+}
+
+.labelsPanelClear:hover {
+  text-decoration: underline;
+}
+
+.toolbarSpacer {
+  flex: 1 1 auto;
+}
+
+.clearFiltersBtn {
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+  padding: 0.45rem 0.5rem;
+  white-space: nowrap;
+}
+
+.clearFiltersBtn:hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.clearFiltersBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── view toggle (Table / Cards) ── */
+
+.viewToggleGroup {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.viewToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.viewToggleBtn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.viewToggleBtnActive {
+  background: var(--surface-selected);
+  color: var(--primary-h);
+}
+
+.viewToggleBtnActive:hover {
+  background: var(--surface-selected);
+}
+
+/* ── bulk selection bar — a thin contextual strip, not another bordered box ── */
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  background: var(--surface-selected);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.bulkBarSelectAllChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary-h);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bulkBarSelectAllChip input {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.bulkBarCount {
+  font-size: 0.82rem;
+  color: var(--primary-h);
+  margin-right: 0.25rem;
+}
+
+.bulkBarSpacer {
+  flex: 1 1 auto;
+}
+
+.bulkBarClearBtn {
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0.3rem 0.5rem;
+}
+
+.bulkBarClearBtn:hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.bulkBarClearBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.selectToggleActive {
+  border-color: var(--primary) !important;
+  background: var(--surface-selected) !important;
+  color: var(--primary-h) !important;
+}
+
+/* ── table view (default workspace) ── */
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+
+.table tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.table tbody tr {
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.table tbody tr:hover .tableNameText {
+  color: var(--primary-h);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tableRowSelected,
+.tableRowSelected:hover {
+  background: var(--surface-selected);
+}
+
+.tableCheckboxCell {
+  width: 2.25rem;
+  cursor: default;
+}
+
+.tableCheckbox {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+/* Per-row checkboxes are purely visual — the row itself owns click/drag
+   selection (like the question list), so the checkbox must not intercept
+   the click or it would double-toggle. The header "select all" checkbox
+   keeps its own real onChange and stays interactive. */
+.tableCheckboxVisual {
+  pointer-events: none;
+}
+
+.tableNameCell {
+  min-width: 180px;
+  max-width: 280px;
+}
+
+.tableNameText {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.25rem;
+}
+
+.tableCourseCell {
+  white-space: nowrap;
+}
+
+.tableCourseName {
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.tableOfferingName {
+  font-size: 0.76rem;
+  color: var(--text-3);
+  margin-top: 0.1rem;
+}
+
+.tableActionsCell {
+  cursor: default;
+}
+
+.tableActionsCellInner {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.tableActionBtn {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.tableInlineError {
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--red);
+}
+
+/* ── card view (browse mode) ── */
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  transition: box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.cardSelected {
+  border-color: var(--primary);
+  background: var(--surface-selected);
+}
+
+.cardTopRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.cardSelectCheckbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  /* Purely visual — the card itself owns click/drag selection. */
+  pointer-events: none;
+}
+
+.cardTitle {
+  flex: 1;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardTitleActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.cardMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.countChip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  white-space: nowrap;
+}
+
+.cardLabelsSlot {
+  margin-bottom: 0.55rem;
+  min-height: 1.3rem;
+}
+
+.cardOfferingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.cardCourseName {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offeringBadge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  display: inline-flex;
+  width: fit-content;
+  flex-shrink: 0;
+}
+
+.offeringBadgeAssigned {
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.offeringBadgeUnassigned {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.openBtn {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.cardInlineErrorSlot {
+  min-height: 1rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1rem;
+  color: var(--red);
+}
+
+/* ── course index sidebar: collapsible, searchable, sticky ── */
+
+.indexPanel {
+  flex-shrink: 0;
+  width: 220px;
+  border-left: 1px solid var(--border);
+  padding-left: 1rem;
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.indexPanelCollapsed {
+  width: auto;
+  border-left: none;
+  padding-left: 0;
+}
+
+.indexToggle {
+  width: 100%;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0.3rem 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.indexToggle:hover {
+  color: var(--text);
+}
+
+.indexSearchInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  margin: 0.5rem 0 0.65rem;
+}
+
+.indexBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.indexCourse {
+  display: flex;
+  flex-direction: column;
+}
+
+.indexCourseRow {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.indexCourseToggle {
+  border: none;
+  background: none;
+  padding: 0.2rem;
+  cursor: pointer;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.indexCaret {
+  font-size: 0.65rem;
+  display: inline-block;
+  width: 0.8rem;
+}
+
+.indexCourseName {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 0.3rem 0.35rem;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.indexCourseName:hover {
+  background: var(--surface-hover);
+}
+
+.indexCourseActive {
+  background: var(--surface-selected);
+  color: var(--primary-h);
+  font-weight: 600;
+}
+
+.indexCountBadge {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 0.1rem 0.3rem;
+}
+
+.indexBankList {
+  list-style: none;
+  margin: 0 0 0.3rem;
+  padding: 0 0 0 1.4rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.indexBankLink {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 0.2rem 0.35rem;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: 0.8rem;
+  color: var(--text-2);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.indexBankLink:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .indexPanel {
+    width: 100%;
+    position: static;
+    max-height: none;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+    padding-top: 1rem;
+  }
+}
+
+/* ── empty states ── */
+
+.emptyState {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.emptyStateTitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 0.35rem;
+}
+
+.emptyStateActions {
+  margin-top: 1rem;
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .searchBox {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+
+  .headerActions {
+    align-items: stretch;
+    width: 100%;
+  }
+}

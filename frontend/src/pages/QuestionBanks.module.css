@@ -437,21 +437,9 @@
   min-width: 0;
 }
 
-@media (max-width: 1200px) {
-  .bankGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .bankGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .bankGrid {
-    grid-template-columns: 1fr;
+@media (min-width: 768px) {
+  .bankGrid > .bankCard {
+    flex: 0 1 320px;
   }
 }
 
@@ -496,7 +484,8 @@
   min-width: 0;
 }
 
-.cardFooterActions .secondary {
+.cardFooterActions .secondary,
+.cardFooterActions .danger {
   padding: 0.35rem 0.45rem;
   font-size: 0.72rem;
   white-space: nowrap;

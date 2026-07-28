@@ -164,26 +164,15 @@
   gap: 0.5rem;
 }
 
-.success,
 .error,
 .saving,
 .message {
   margin: 0 0 1rem;
 }
 
-.success,
 .error {
   border-radius: var(--radius-sm);
   padding: 0.75rem 1rem;
-}
-
-.success {
-  border: 1px solid var(--green-light);
-  background: var(--green-light);
-  color: var(--green);
-}
-
-.error {
   border: 1px solid var(--red-light);
   background: var(--red-light);
   color: var(--red);
@@ -266,54 +255,201 @@
   padding: 0;
 }
 
-.questionList {
-  display: grid;
-  gap: 1rem;
+.selectToggleActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
 }
 
-.question {
-  border: 1px solid var(--border);
+/* Selection toolbar: keeps "which questions are selected" and "what to do
+   with them" in one place, directly above the list, instead of a small
+   checkbox on each card and a separate action bar far above it. */
+.selectionToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--primary);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  padding: 1.25rem;
-  box-shadow: var(--shadow-sm);
-  transition: box-shadow 140ms ease, transform 140ms ease;
+  background: var(--primary-light);
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
-.question:hover {
-  box-shadow: var(--shadow);
-  transform: translateY(-1px);
+.selectionToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.selectAllChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary-h);
+  cursor: pointer;
+}
+
+.selectAllChip input {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.selectionCount {
+  color: var(--primary-h);
+  font-size: 0.85rem;
+}
+
+/* Dense, table-based question list: a collapsed row per question (so
+   hundreds/thousands scan quickly and use the page's full width instead of
+   one mostly-empty wide card each), expanding inline on click to reveal
+   options, the learning outcome, and the label editor. Mirrors the same
+   table language used on the Question Banks overview for consistency. */
+.questionTableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.questionTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.questionTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.qActionsHeader {
+  text-align: right;
+}
+
+.questionTable tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.questionTable tbody tr {
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.questionTable tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.questionDetailRow,
+.questionDetailRow:hover {
+  cursor: default;
+  background: var(--surface);
+}
+
+.questionRowSelected,
+.questionRowSelected:hover {
+  background: var(--primary-light);
+}
+
+.qCheckboxCell {
+  width: 2.25rem;
+  cursor: default;
+}
+
+.selectCheckbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  /* The row itself owns click/drag selection; the checkbox is a purely
+     visual indicator so clicks land on the row underneath it instead of
+     toggling twice. */
+  pointer-events: none;
+}
+
+.qNumHeader {
+  width: 3.5rem;
+}
+
+.qNumCell {
+  white-space: nowrap;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.expandCaret {
+  display: inline-block;
+  width: 0.9rem;
+  color: var(--text-3);
+}
+
+.qTextCell {
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.qMuted {
+  color: var(--text-3);
+}
+
+.coverageHint {
+  margin-top: 0.25rem;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qActionsCell {
+  cursor: default;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.qActionsCell .secondary,
+.qActionsCell .danger {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+  margin-left: 0.35rem;
+}
+
+.questionDetail {
+  padding: 0.25rem 0.5rem 0.75rem 2.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .questionHighlighted {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
   animation: questionHighlightFade 2.5s ease-out 1;
 }
 
 @keyframes questionHighlightFade {
   0% { background: color-mix(in srgb, var(--accent) 15%, transparent); }
   100% { background: var(--surface); }
-}
-
-.status,
-.metadata {
-  display: inline-block;
-  margin-right: 0.5rem;
-  border-radius: var(--radius-sm);
-  padding: 0.2rem 0.45rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-}
-
-.status {
-  background: var(--primary-light);
-  color: var(--primary-h);
-}
-
-.statusArchived {
-  background: var(--surface-2);
-  color: var(--text-2);
 }
 
 .statusTabs {
@@ -342,26 +478,8 @@
   color: var(--primary-h);
 }
 
-.metadata {
-  background: var(--surface-2);
-  color: var(--text-2);
-}
-
-.questionText {
-  display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr);
-  gap: 0.75rem;
-  margin: 1rem 0;
-  font-size: 1.1rem;
-}
-
-.questionNumber {
-  color: var(--primary-h);
-  font-weight: 700;
-}
-
 .options {
-  margin: 0 0 0 4.25rem;
+  margin: 0;
   padding-left: 1.6rem;
 }
 
@@ -375,7 +493,7 @@
 }
 
 .outcome {
-  margin: 1rem 0 0;
+  margin: 0;
   color: var(--text-2);
 }
 
