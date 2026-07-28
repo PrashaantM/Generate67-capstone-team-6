@@ -159,6 +159,14 @@ def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
         instructor_user,
         offering_id,
     )
+    _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "100001",
+        "Asha",
+        "Patel",
+        "asha@example.com",
+    )
 
     _generate_variants(api_client, headers, exam_id)
     _generate_variants(api_client, headers, exam_id)
@@ -176,10 +184,6 @@ def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
     assert any(
         issue["code"] == "variant_mismatch"
         and "matches 2 generations" in issue["message"]
-        for issue in issues
-    )
-    assert any(
-        issue["code"] == "unrecognized_student"
         for issue in issues
     )
 
