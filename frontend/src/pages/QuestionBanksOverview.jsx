@@ -374,17 +374,7 @@ function BankTableRow ({
         </div>
         {inlineError && <div className={ws.tableInlineError} role="alert">{inlineError}</div>}
       </td>
-      <td>
-        {bank.question_count ?? 0}
-        {bank.share_count > 0 && (
-          <span
-            className={styles.shareBadge}
-            title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
-          >
-            👥 {bank.share_count}
-          </span>
-        )}
-      </td>
+      <td>{bank.question_count ?? 0}</td>
       <td><StatusBadge status={bank.status} /></td>
       <td className={ws.tableCourseCell}>
         <div className={ws.tableCourseName}>{course.course_code || course.course_name}</div>

@@ -323,7 +323,24 @@ describe('QuestionBanksOverview', () => {
     expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument()
   })
 
-  it('shows a share-count badge only when a bank has been shared', async () => {
+  it('shows a share-count badge only when a bank has been shared, in card view', async () => {
+    fetchQuestionBanks.mockImplementation((courseId) =>
+      Promise.resolve({
+        data: courseId === 1
+          ? [{ ...BANKS_1[0], share_count: 3 }, BANKS_1[1]]
+          : BANKS_2,
+      })
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Midterm Bank')
+    await user.click(screen.getByRole('button', { name: '⊞ Cards' }))
+
+    expect(await screen.findByTitle('Shared with 3 instructors')).toHaveTextContent('3')
+    expect(screen.getAllByTitle(/Shared with/)).toHaveLength(1)
+  })
+
+  it('does not show a share-count badge in table view', async () => {
     fetchQuestionBanks.mockImplementation((courseId) =>
       Promise.resolve({
         data: courseId === 1
@@ -334,8 +351,7 @@ describe('QuestionBanksOverview', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    expect(await screen.findByTitle('Shared with 3 instructors')).toHaveTextContent('3')
-    expect(screen.getAllByTitle(/Shared with/)).toHaveLength(1)
+    expect(screen.queryByTitle(/Shared with/)).not.toBeInTheDocument()
   })
 
   it('shows an archived bank when the Archived filter is applied, and it can be reactivated', async () => {
