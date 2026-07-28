@@ -159,6 +159,14 @@ def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
         instructor_user,
         offering_id,
     )
+    _upsert_and_enroll_student(
+        db_connection,
+        offering_id,
+        "100001",
+        "Asha",
+        "Patel",
+        "asha@example.com",
+    )
 
     _generate_variants(api_client, headers, exam_id)
     _generate_variants(api_client, headers, exam_id)
@@ -172,8 +180,12 @@ def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
 
     assert response.status_code == 400
     detail = response.json()["detail"]
-    detail_text = detail["message"] if isinstance(detail, dict) else detail
-    assert "matches 2 generations" in detail_text
+    issues = detail["validation_summary"]["issues"]
+    assert any(
+        issue["code"] == "variant_mismatch"
+        and "matches 2 generations" in issue["message"]
+        for issue in issues
+    )
 
 
 def test_result_import_resolves_older_generation_via_generation_id(
