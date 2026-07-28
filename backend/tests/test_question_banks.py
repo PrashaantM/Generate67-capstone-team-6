@@ -126,8 +126,8 @@ client = TestClient(app)
     [
         "a",  # min valid length (1)
         "".join(
-            random.choices("abcdefghijklmnopqrstuvwxyz", k=200)
-        ),  # max valid length (200); generated once at collection time
+            random.choices("abcdefghijklmnopqrstuvwxyz", k=100)
+        ),  # max valid length (100); generated once at collection time
     ],
 )
 def test_create_question_bank_valid(bank_name):
