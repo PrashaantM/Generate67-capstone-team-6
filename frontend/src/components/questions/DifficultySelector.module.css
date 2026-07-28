@@ -61,6 +61,42 @@
   gap: 0.4rem;
 }
 
+/* Preview-table usage (compact): tint each unselected button with its own
+   difficulty color so the row reads at a glance, without the full commitment
+   of the solid .active state. */
+.compact .easy:not(.active) {
+  border-color: var(--green-light);
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.compact .easy:not(.active):hover:not(:disabled) {
+  background: var(--green-light);
+  filter: brightness(0.96);
+}
+
+.compact .medium:not(.active) {
+  border-color: var(--amber-light);
+  background: var(--amber-light);
+  color: var(--amber);
+}
+
+.compact .medium:not(.active):hover:not(:disabled) {
+  background: var(--amber-light);
+  filter: brightness(0.96);
+}
+
+.compact .hard:not(.active) {
+  border-color: var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.compact .hard:not(.active):hover:not(:disabled) {
+  background: var(--red-light);
+  filter: brightness(0.96);
+}
+
 @media (max-width: 640px) {
   .group:not(.compact) {
     flex-wrap: wrap;
