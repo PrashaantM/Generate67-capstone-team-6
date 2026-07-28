@@ -225,9 +225,15 @@ export default function QuestionForm ({
                 }
                 onChange={(event) => {
                   const nextType = event.target.value
+                  const wasFillIn =
+                    questionType === 'short_answer' || questionType === 'cloze'
+                  const nextIsFillIn =
+                    nextType === 'short_answer' || nextType === 'cloze'
                   setQuestionType(nextType)
                   setSaveAttempted(false)
-                  if (nextType === 'short_answer' || nextType === 'cloze') {
+                  // Only reset accepted answers when entering fill-in from MC/MA/TF.
+                  // Switching SA↔cloze (or staying in fill-in) keeps what the user typed.
+                  if (nextIsFillIn && !wasFillIn) {
                     setAcceptedAnswers([{ text: '', blankKey: '' }])
                   }
                   if (nextType === 'tf') {

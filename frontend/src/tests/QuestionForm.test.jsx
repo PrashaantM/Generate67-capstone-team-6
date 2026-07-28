@@ -556,6 +556,23 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps accepted answers when switching between short_answer and cloze', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'short_answer' },
+    })
+    fireEvent.change(screen.getByLabelText('Accepted answer 1'), {
+      target: { value: 'Paris' },
+    })
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+
+    expect(screen.getByLabelText('Accepted answer 1')).toHaveValue('Paris')
+  })
+
   it('keeps true/false options fixed and labels the preview as TRUE / FALSE', () => {
     renderForm()
 
