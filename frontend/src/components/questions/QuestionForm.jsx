@@ -169,235 +169,239 @@ export default function QuestionForm ({
           : 'Create Question'}
       </h2>
 
-      <div className={styles.layoutGrid}>
-        <div className={styles.layoutLeft}>
-          {/* Question */}
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="prompt">
-              QUESTION TEXT
-            </label>
+      <div className={styles.formGrid}>
+        <div className={styles.formMain}>
+          <div className={styles.questionColumn}>
+            {/* Question */}
+            <div className={styles.section}>
+              <label className={styles.label} htmlFor="prompt">
+                QUESTION TEXT
+              </label>
 
-            <textarea
-              id="prompt"
-              rows={5}
-              className={styles.textarea}
-              maxLength={5000}
-              value={prompt}
-              onChange={event => setPrompt(event.target.value)}
-              aria-invalid={saveAttempted && !promptOK}
-              autoFocus
-            />
+              <textarea
+                id="prompt"
+                rows={5}
+                className={styles.textarea}
+                maxLength={5000}
+                value={prompt}
+                onChange={event => setPrompt(event.target.value)}
+                aria-invalid={saveAttempted && !promptOK}
+                autoFocus
+              />
 
-            {saveAttempted && promptMissing && (
-              <p className={styles.error} role="alert">
-                Question text is required.
-              </p>
-            )}
-
-            {saveAttempted && promptTooLong && (
-              <p className={styles.error} role="alert">
-                Question text cannot exceed 5,000 characters.
-              </p>
-            )}
-
-            <div className={styles.counter}>
-              {prompt.length} / 5000 characters
-            </div>
-          </div>
-
-          {/* Answer options */}
-          <div className={styles.section}>
-            <label className={styles.label}>
-              ANSWER OPTIONS
-            </label>
-
-            <div className={styles.optionsHeader}>
-              <span />
-              <span />
-              <span className={styles.correctColumnLabel}>Correct</span>
-              <span />
-            </div>
-
-            {options.map((option, index) => {
-              const label = String.fromCharCode(65 + index)
-              const cannotDelete = options.length <= 2
-
-              return (
-                <div
-                  key={index}
-                  className={`${styles.optionRow}${
-                    correct.includes(index)
-                      ? ` ${styles.selectedOption}`
-                      : ''
-                  }`}
-                >
-                  <span className={styles.optionLabel}>
-                    {label}
-                  </span>
-
-                  <input
-                    className={styles.input}
-                    placeholder="Option text"
-                    value={option}
-                    aria-label={`Option ${label}`}
-                    aria-invalid={
-                      saveAttempted && !trimmedOptions[index]
-                    }
-                    onChange={event =>
-                      updateOption(index, event.target.value)
-                    }
-                  />
-
-                  <div className={styles.correctControls}>
-                    <input
-                      type="checkbox"
-                      checked={correct.includes(index)}
-                      disabled={!trimmedOptions[index]}
-                      onChange={() => toggleCorrect(index)}
-                      aria-label={`Mark option ${label} as correct`}
-                    />
-                  </div>
-
-                  <Tooltip
-                    content={
-                      cannotDelete
-                        ? 'A question must have at least two options'
-                        : `Delete option ${label}`
-                    }
-                  >
-                    <button
-                      type="button"
-                      className={styles.trashButton}
-                      disabled={cannotDelete}
-                      onClick={() => removeOption(index)}
-                      aria-label={`Delete option ${label}`}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </Tooltip>
-                </div>
-              )
-            })}
-
-            {options.length < 26 && (
-              <button
-                type="button"
-                className={styles.addButton}
-                onClick={addOption}
-              >
-                + Add option
-              </button>
-            )}
-
-            {options.length === 26 && (
-              <p className={styles.helpText}>
-                Maximum of 26 answer options reached.
-              </p>
-            )}
-
-            <p
-              className={`${styles.correctAnswerLabel}${
-                hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
-              }`}
-              role="status"
-              aria-live="polite"
-            >
-              {correctAnswerLabel}
-            </p>
-
-            {saveAttempted && !allOptionsFilled && (
-              <p className={styles.error} role="alert">
-                Every answer option must contain text.
-              </p>
-            )}
-
-            {saveAttempted && !optionsUnique && (
-              <p className={styles.error} role="alert">
-                Answer options must be unique.
-              </p>
-            )}
-
-            {saveAttempted && !correctOK && (
-              <p className={styles.error} role="alert">
-                Select at least one non-empty correct answer.
-              </p>
-            )}
-          </div>
-
-          {/* Metadata */}
-          <div className={styles.card}>
-            <label className={styles.label}>
-              DIFFICULTY
-            </label>
-
-            <DifficultySelector
-              value={difficulty}
-              onChange={toggleDifficulty}
-              ariaLabel="Difficulty"
-            />
-
-            <div className={styles.errorSlot}>
-              {saveAttempted && !difficultyOK && (
+              {saveAttempted && promptMissing && (
                 <p className={styles.error} role="alert">
-                  Select a difficulty.
+                  Question text is required.
+                </p>
+              )}
+
+              {saveAttempted && promptTooLong && (
+                <p className={styles.error} role="alert">
+                  Question text cannot exceed 5,000 characters.
+                </p>
+              )}
+
+              <div className={styles.counter}>
+                {prompt.length} / 5000 characters
+              </div>
+            </div>
+
+            {/* Answer options */}
+            <div className={styles.section}>
+              <label className={styles.label}>
+                ANSWER OPTIONS
+              </label>
+
+              <div className={styles.optionsHeader}>
+                <span />
+                <span />
+                <span className={styles.correctColumnLabel}>Correct</span>
+                <span />
+              </div>
+
+              {options.map((option, index) => {
+                const label = String.fromCharCode(65 + index)
+                const cannotDelete = options.length <= 2
+
+                return (
+                  <div
+                    key={index}
+                    className={`${styles.optionRow}${
+                      correct.includes(index)
+                        ? ` ${styles.selectedOption}`
+                        : ''
+                    }`}
+                  >
+                    <span className={styles.optionLabel}>
+                      {label}
+                    </span>
+
+                    <input
+                      className={styles.input}
+                      placeholder="Option text"
+                      value={option}
+                      aria-label={`Option ${label}`}
+                      aria-invalid={
+                        saveAttempted && !trimmedOptions[index]
+                      }
+                      onChange={event =>
+                        updateOption(index, event.target.value)
+                      }
+                    />
+
+                    <div className={styles.correctControls}>
+                      <input
+                        type="checkbox"
+                        checked={correct.includes(index)}
+                        disabled={!trimmedOptions[index]}
+                        onChange={() => toggleCorrect(index)}
+                        aria-label={`Mark option ${label} as correct`}
+                      />
+                    </div>
+
+                    <Tooltip
+                      content={
+                        cannotDelete
+                          ? 'A question must have at least two options'
+                          : `Delete option ${label}`
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.trashButton}
+                        disabled={cannotDelete}
+                        onClick={() => removeOption(index)}
+                        aria-label={`Delete option ${label}`}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </Tooltip>
+                  </div>
+                )
+              })}
+
+              {options.length < 26 && (
+                <button
+                  type="button"
+                  className={styles.addButton}
+                  onClick={addOption}
+                >
+                  + Add option
+                </button>
+              )}
+
+              {options.length === 26 && (
+                <p className={styles.helpText}>
+                  Maximum of 26 answer options reached.
+                </p>
+              )}
+
+              <p
+                className={`${styles.correctAnswerLabel}${
+                  hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
+                }`}
+                role="status"
+                aria-live="polite"
+              >
+                {correctAnswerLabel}
+              </p>
+
+              {saveAttempted && !allOptionsFilled && (
+                <p className={styles.error} role="alert">
+                  Every answer option must contain text.
+                </p>
+              )}
+
+              {saveAttempted && !optionsUnique && (
+                <p className={styles.error} role="alert">
+                  Answer options must be unique.
+                </p>
+              )}
+
+              {saveAttempted && !correctOK && (
+                <p className={styles.error} role="alert">
+                  Select at least one non-empty correct answer.
                 </p>
               )}
             </div>
           </div>
 
-          <div className={styles.card}>
-            <label className={styles.label}>
-              LABELS
-            </label>
+          <div className={styles.metaColumn}>
+            {/* Metadata */}
+            <div className={styles.card}>
+              <label className={styles.label}>
+                DIFFICULTY
+              </label>
 
-            <QuestionLabelPicker
-              courseId={courseId}
-              value={labels}
-              onChange={setLabels}
-            />
+              <DifficultySelector
+                value={difficulty}
+                onChange={toggleDifficulty}
+                ariaLabel="Difficulty"
+              />
 
-            <div className={styles.errorSlot} />
-          </div>
+              <div className={styles.errorSlot}>
+                {saveAttempted && !difficultyOK && (
+                  <p className={styles.error} role="alert">
+                    Select a difficulty.
+                  </p>
+                )}
+              </div>
+            </div>
 
-          <div className={styles.card}>
-            <label className={styles.label} htmlFor="status">
-              STATUS
-            </label>
+            <div className={styles.card}>
+              <label className={styles.label}>
+                LABELS
+              </label>
 
-            <select
-              id="status"
-              className={styles.select}
-              value={status}
-              onChange={event => setStatus(event.target.value)}
-            >
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
-            </select>
+              <QuestionLabelPicker
+                courseId={courseId}
+                value={labels}
+                onChange={setLabels}
+              />
 
-            <div className={styles.errorSlot} />
-          </div>
+              <div className={styles.errorSlot} />
+            </div>
 
-          <div className={styles.card}>
-            <label className={styles.label} htmlFor="outcome">
-              LEARNING OUTCOME (OPTIONAL)
-            </label>
+            <div className={styles.card}>
+              <label className={styles.label} htmlFor="status">
+                STATUS
+              </label>
 
-            <textarea
-              id="outcome"
-              rows={5}
-              maxLength={255}
-              className={styles.textarea}
-              value={outcome}
-              onChange={event =>
-                setOutcome(event.target.value)
-              }
-            />
+              <select
+                id="status"
+                className={styles.select}
+                value={status}
+                onChange={event => setStatus(event.target.value)}
+              >
+                <option value="active">Active</option>
+                <option value="draft">Draft</option>
+              </select>
 
-            <div className={styles.errorSlot} />
+              <div className={styles.errorSlot} />
+            </div>
+
+            <div className={styles.card}>
+              <label className={styles.label} htmlFor="outcome">
+                LEARNING OUTCOME (OPTIONAL)
+              </label>
+
+              <textarea
+                id="outcome"
+                rows={5}
+                maxLength={255}
+                className={styles.textarea}
+                value={outcome}
+                onChange={event =>
+                  setOutcome(event.target.value)
+                }
+              />
+
+              <div className={styles.errorSlot} />
+            </div>
           </div>
         </div>
 
-        <div className={styles.layoutRight}>
+        <div className={styles.previewColumn}>
           <div className={`${styles.card} ${styles.previewCard}`}>
             <h3 className={styles.previewCardTitle}>
               PREVIEW

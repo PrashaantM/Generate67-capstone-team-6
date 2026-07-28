@@ -163,37 +163,40 @@ export function deleteQuestionLabel (labelId) {
     .then((res) => res.data)
 }
 
-export function fetchQuestionLabels (questionId) {
+// bankId is required: a question can be linked to more than one bank (in
+// different courses), so the backend resolves course context/access from
+// the specific bank_id the request came through, not an arbitrary one.
+export function fetchQuestionLabels (bankId, questionId) {
   return client
-    .get(`/questions/${questionId}/labels`)
+    .get(`/banks/${bankId}/questions/${questionId}/labels`)
     .then((res) => res.data)
 }
 
-export function assignQuestionLabel (questionId, labelId) {
+export function assignQuestionLabel (bankId, questionId, labelId) {
   return client
-    .post(`/questions/${questionId}/labels`, { label_id: labelId })
+    .post(`/banks/${bankId}/questions/${questionId}/labels`, { label_id: labelId })
     .then((res) => res.data)
 }
 
 // Assigns multiple labels to one question. There is no bulk-assign backend
 // endpoint yet, so this issues one request per label; a partial failure
 // still leaves the labels that succeeded assigned.
-export function assignQuestionLabels (questionId, labelIds) {
+export function assignQuestionLabels (bankId, questionId, labelIds) {
   return labelIds.reduce(
-    (chain, labelId) => chain.then(() => assignQuestionLabel(questionId, labelId)),
+    (chain, labelId) => chain.then(() => assignQuestionLabel(bankId, questionId, labelId)),
     Promise.resolve()
   )
 }
 
-export function removeQuestionLabel (questionId, labelId) {
+export function removeQuestionLabel (bankId, questionId, labelId) {
   return client
-    .delete(`/questions/${questionId}/labels/${labelId}`)
+    .delete(`/banks/${bankId}/questions/${questionId}/labels/${labelId}`)
     .then((res) => res.data)
 }
 
-export function fetchQuestionLabelHistory (questionId) {
+export function fetchQuestionLabelHistory (bankId, questionId) {
   return client
-    .get(`/questions/${questionId}/labels/history`)
+    .get(`/banks/${bankId}/questions/${questionId}/labels/history`)
     .then((res) => res.data)
 }
 

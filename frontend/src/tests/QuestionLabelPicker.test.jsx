@@ -80,7 +80,10 @@ describe('QuestionLabelPicker', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create "Dynamic Programming"' }))
 
     await waitFor(() => {
-      expect(createQuestionLabel).toHaveBeenCalledWith('5', { name: 'Dynamic Programming' })
+      expect(createQuestionLabel).toHaveBeenCalledWith('5', {
+        name: 'Dynamic Programming',
+        color: expect.stringMatching(/^#[0-9a-f]{6}$/i),
+      })
     })
     expect(await screen.findByText('Dynamic Programming')).toBeInTheDocument()
   })

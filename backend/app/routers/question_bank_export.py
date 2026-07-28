@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.routers.questions import list_questions
+from app.services.bank_access import can_view_bank
 from app.services.question_export_builders import render_export
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -73,16 +74,12 @@ async def export_question_bank(
     instructor_id = int(current_user["sub"])
 
     bank_row = await db.fetchrow(
-        """
-        SELECT bank_name
-        FROM question_bank
-        WHERE bank_id = $1
-          AND user_can_access_course(course_id, $2)
-        """,
+        "SELECT bank_name, course_id FROM question_bank WHERE bank_id = $1",
         bank_id,
-        instructor_id,
     )
-    if bank_row is None:
+    if bank_row is None or not await can_view_bank(
+        db, bank_id, instructor_id, course_id=bank_row["course_id"]
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Question bank not found",
@@ -177,17 +174,20 @@ async def export_question_banks_bulk(
             course_name,
         )
     else:
-        bank_rows = await db.fetch(
+        candidate_rows = await db.fetch(
             """
-            SELECT qb.bank_id, qb.bank_name, c.course_name
+            SELECT qb.bank_id, qb.bank_name, qb.course_id, c.course_name
             FROM question_bank qb
             JOIN course c ON c.course_id = qb.course_id
             WHERE qb.bank_id = ANY($1::int[])
-              AND user_can_access_course(qb.course_id, $2)
             """,
             parsed_bank_ids,
-            instructor_id,
         )
+        bank_rows = [
+            row for row in candidate_rows
+            if await can_view_bank(db, row["bank_id"], instructor_id, course_id=row["course_id"])
+        ]
+
 
     bank_rows_by_id = {row["bank_id"]: row for row in bank_rows}
 

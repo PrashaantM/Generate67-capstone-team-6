@@ -16,7 +16,14 @@ export default function BankActionsMenu ({
   onAssignClick,
   onUnassignClick,
   onToggleStatusClick,
+  canEdit,
+  canManageShares,
+  canCopy,
+  onRenameClick,
+  onShareClick,
+  onCopyClick,
 }) {
+  const hasIdentityActions = canEdit || canManageShares || canCopy
   return (
     <Dropdown
       align="right"
@@ -38,6 +45,49 @@ export default function BankActionsMenu ({
     >
       {({ close }) => (
         <div role="menu" className={styles.menu}>
+          {canEdit && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              disabled={isBusy}
+              onClick={() => {
+                onRenameClick()
+                close()
+              }}
+            >
+              Rename
+            </button>
+          )}
+          {canManageShares && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              disabled={isBusy}
+              onClick={() => {
+                onShareClick()
+                close()
+              }}
+            >
+              Share
+            </button>
+          )}
+          {canCopy && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              disabled={isBusy}
+              onClick={() => {
+                onCopyClick()
+                close()
+              }}
+            >
+              Copy to Another Course
+            </button>
+          )}
+          {hasIdentityActions && <div className={styles.menuDivider} />}
           <button
             type="button"
             role="menuitem"

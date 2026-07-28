@@ -231,6 +231,42 @@ async def update_label(
     return row, False
 
 
+async def _write_label_history(
+    db,
+    *,
+    question_id: int,
+    label_id: int,
+    label: dict | None,
+    action: str,
+    changed_by_user_id: int | None,
+) -> None:
+    """Insert a question_label_history row, snapshotting the label's name AND
+    scope/course_id as they are right now.
+
+    The scope/course_id snapshot (not just a live join through label_id) is
+    what lets get_label_history() filter a shared question's history by
+    viewing course even after the label is later renamed or deleted --
+    label_id is ON DELETE SET NULL, so post-deletion that join would
+    otherwise lose the course context entirely.
+    """
+    await db.execute(
+        """
+        INSERT INTO question_label_history (
+            question_id, label_id, label_name_snapshot, label_scope_snapshot,
+            course_id_snapshot, action, changed_by_user_id
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        """,
+        question_id,
+        label_id,
+        label["name"] if label else "",
+        label["scope_type"] if label else None,
+        label["course_id"] if label else None,
+        action,
+        changed_by_user_id,
+    )
+
+
 async def delete_label(
     db, label_id: int, *, changed_by_user_id: int | None = None
 ) -> bool:
@@ -252,17 +288,13 @@ async def delete_label(
     )
 
     for row in assigned_rows:
-        await db.execute(
-            """
-            INSERT INTO question_label_history (
-                question_id, label_id, label_name_snapshot, action, changed_by_user_id
-            )
-            VALUES ($1, $2, $3, 'removed', $4)
-            """,
-            row["question_id"],
-            label_id,
-            label["name"],
-            changed_by_user_id,
+        await _write_label_history(
+            db,
+            question_id=row["question_id"],
+            label_id=label_id,
+            label=label,
+            action="removed",
+            changed_by_user_id=changed_by_user_id,
         )
 
     deleted = await db.fetchrow(
@@ -310,19 +342,13 @@ async def assign_label(
     await _recalculate_usage_count(db, label_id)
 
     label = await get_label_by_id(db, label_id)
-    label_name = label["name"] if label else ""
-
-    await db.execute(
-        """
-        INSERT INTO question_label_history (
-            question_id, label_id, label_name_snapshot, action, changed_by_user_id
-        )
-        VALUES ($1, $2, $3, 'added', $4)
-        """,
-        question_id,
-        label_id,
-        label_name,
-        changed_by_user_id,
+    await _write_label_history(
+        db,
+        question_id=question_id,
+        label_id=label_id,
+        label=label,
+        action="added",
+        changed_by_user_id=changed_by_user_id,
     )
 
     return True
@@ -353,17 +379,13 @@ async def remove_label(
 
     await _recalculate_usage_count(db, label_id)
 
-    await db.execute(
-        """
-        INSERT INTO question_label_history (
-            question_id, label_id, label_name_snapshot, action, changed_by_user_id
-        )
-        VALUES ($1, $2, $3, 'removed', $4)
-        """,
-        question_id,
-        label_id,
-        label["name"] if label else "",
-        changed_by_user_id,
+    await _write_label_history(
+        db,
+        question_id=question_id,
+        label_id=label_id,
+        label=label,
+        action="removed",
+        changed_by_user_id=changed_by_user_id,
     )
 
     return True
@@ -500,14 +522,31 @@ async def list_labels_for_questions(
     return by_question
 
 
-async def get_label_history(db, question_id: int) -> list[dict]:
+async def get_label_history(db, question_id: int, *, course_id: int | None) -> list[dict]:
+    """Return `question_id`'s label history, visible from `course_id`.
+
+    A question can be linked to banks in more than one course. Without this
+    filter, a viewer would see every course's label history for the
+    question, including another course's label names/ids/actor/timestamps.
+    Rows snapshot the label's scope/course_id at write time (see
+    _write_label_history), so this filters the same way list_question_labels
+    does -- global-scope rows are always visible, course-scope rows only to
+    their own course. Legacy rows predating that snapshot (both columns
+    NULL) match neither branch and are excluded from every viewer, the safe
+    default for data whose original scope can no longer be verified.
+    """
     rows = await db.fetch(
         """
         SELECT label_id, label_name_snapshot, action, changed_by_user_id, changed_at
         FROM question_label_history
         WHERE question_id = $1
+          AND (
+                label_scope_snapshot = 'global'
+             OR (label_scope_snapshot = 'course' AND course_id_snapshot = $2)
+          )
         ORDER BY changed_at DESC, question_label_history_id DESC
         """,
         question_id,
+        course_id,
     )
     return [dict(row) for row in rows]

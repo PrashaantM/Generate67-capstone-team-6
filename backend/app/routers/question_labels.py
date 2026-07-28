@@ -3,10 +3,13 @@ Reusable QuestionLabel management and assignment routes.
 
 Label management (GET/POST /courses/{course_id}/labels, PATCH/DELETE
 /labels/{label_id}) is scoped to a course the instructor owns. Question
-label assignment (GET/POST/DELETE /questions/{question_id}/labels...)
-resolves ownership from the question's bank/course chain directly, since
-these routes intentionally don't take a bank_id in the path (unlike the
-older per-bank tag endpoints they replace).
+label assignment (GET/POST/DELETE /banks/{bank_id}/questions/{question_id}/labels...)
+takes an explicit bank_id, like the rest of questions.py's routes, and
+resolves ownership/course-context through that specific bank via
+_get_owned_question -- a question can be linked to more than one bank (in
+different courses), so the bank_id the request came through is what
+determines which course's access rules and label scope apply, not an
+arbitrarily chosen bank the question happens to also be linked to.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -15,7 +18,7 @@ from pydantic import BaseModel, Field
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.routers.question_banks import verify_course_owner
-from app.routers.questions import _recalculate_bank_stats
+from app.routers.questions import _get_owned_question, _recalculate_bank_stats
 from app.schemas.question_labels import (
     LabelSummary,
     QuestionLabelBadge,
@@ -73,44 +76,6 @@ async def _get_owned_label(db, label_id: int, instructor_id: int) -> dict:
         )
 
     return result
-
-
-async def _get_owned_question_context(db, question_id: int, instructor_id: int) -> dict:
-    """Resolve a question's owning bank/course without a bank_id in the path.
-
-    A question can be linked to more than one bank (question_bank_question is
-    only unique on (bank_id, question_id)), so DISTINCT ON needs an explicit
-    ORDER BY -- without one, Postgres may return an arbitrary matching
-    bank/course row instead of a consistent one. Lowest bank_id wins.
-    """
-    row = await db.fetchrow(
-        """
-        SELECT DISTINCT ON (q.question_id)
-            q.question_id,
-            q.status,
-            qb.bank_id,
-            qb.status AS bank_status,
-            c.course_id,
-            c.status AS course_status
-        FROM question q
-        JOIN question_bank_question qbq ON qbq.question_id = q.question_id
-        JOIN question_bank qb ON qb.bank_id = qbq.bank_id
-        JOIN course c ON c.course_id = qb.course_id
-        WHERE q.question_id = $1
-          AND user_can_access_course(c.course_id, $2)
-        ORDER BY q.question_id, qb.bank_id
-        """,
-        question_id,
-        instructor_id,
-    )
-
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Question not found",
-        )
-
-    return dict(row)
 
 
 def _require_mutable_question(question: dict) -> None:
@@ -279,17 +244,20 @@ async def delete_label(
 
 
 @router.get(
-    "/questions/{question_id}/labels",
+    "/banks/{bank_id}/questions/{question_id}/labels",
     response_model=list[QuestionLabelBadge],
 )
 async def list_question_labels(
+    bank_id: int,
     question_id: int,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """List labels assigned to a question."""
+    """List labels assigned to a question, in the context of bank_id."""
     instructor_id = int(current_user["sub"])
-    question = await _get_owned_question_context(db, question_id, instructor_id)
+    question = await _get_owned_question(
+        db, bank_id, question_id, instructor_id, require_edit=False
+    )
 
     return await question_labels.list_question_labels(
         db, question_id, course_id=question["course_id"]
@@ -297,11 +265,12 @@ async def list_question_labels(
 
 
 @router.post(
-    "/questions/{question_id}/labels",
+    "/banks/{bank_id}/questions/{question_id}/labels",
     response_model=list[QuestionLabelBadge],
     status_code=status.HTTP_201_CREATED,
 )
 async def assign_question_label(
+    bank_id: int,
     question_id: int,
     payload: QuestionLabelAssignmentCreate,
     current_user: dict = Depends(require_instructor),
@@ -309,7 +278,7 @@ async def assign_question_label(
 ):
     """Assign an existing label to a question, recording the change in history."""
     instructor_id = int(current_user["sub"])
-    question = await _get_owned_question_context(db, question_id, instructor_id)
+    question = await _get_owned_question(db, bank_id, question_id, instructor_id)
     _require_mutable_question(question)
 
     label = await question_labels.get_label_by_id(db, payload.label_id)
@@ -325,7 +294,7 @@ async def assign_question_label(
         label_id=payload.label_id,
         changed_by_user_id=instructor_id,
     )
-    await _recalculate_bank_stats(db, question["bank_id"])
+    await _recalculate_bank_stats(db, bank_id)
 
     # Only log a real state change -- assign_label returns False when the
     # label was already assigned (a no-op), and logging an "assign" action
@@ -347,10 +316,11 @@ async def assign_question_label(
 
 
 @router.delete(
-    "/questions/{question_id}/labels/{label_id}",
+    "/banks/{bank_id}/questions/{question_id}/labels/{label_id}",
     response_model=list[QuestionLabelBadge],
 )
 async def remove_question_label(
+    bank_id: int,
     question_id: int,
     label_id: int,
     current_user: dict = Depends(require_instructor),
@@ -358,7 +328,7 @@ async def remove_question_label(
 ):
     """Remove a label from a question, recording the change in history."""
     instructor_id = int(current_user["sub"])
-    question = await _get_owned_question_context(db, question_id, instructor_id)
+    question = await _get_owned_question(db, bank_id, question_id, instructor_id)
     _require_mutable_question(question)
 
     label = await question_labels.get_label_by_id(db, label_id)
@@ -388,7 +358,7 @@ async def remove_question_label(
             detail="Label not assigned to this question",
         )
 
-    await _recalculate_bank_stats(db, question["bank_id"])
+    await _recalculate_bank_stats(db, bank_id)
 
     await write_audit_log(
         db,
@@ -406,16 +376,21 @@ async def remove_question_label(
 
 
 @router.get(
-    "/questions/{question_id}/labels/history",
+    "/banks/{bank_id}/questions/{question_id}/labels/history",
     response_model=list[QuestionLabelHistoryEntry],
 )
 async def get_question_label_history(
+    bank_id: int,
     question_id: int,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """Return the full add/remove history for a question's labels, newest first."""
     instructor_id = int(current_user["sub"])
-    await _get_owned_question_context(db, question_id, instructor_id)
+    question = await _get_owned_question(
+        db, bank_id, question_id, instructor_id, require_edit=False
+    )
 
-    return await question_labels.get_label_history(db, question_id)
+    return await question_labels.get_label_history(
+        db, question_id, course_id=question["course_id"]
+    )

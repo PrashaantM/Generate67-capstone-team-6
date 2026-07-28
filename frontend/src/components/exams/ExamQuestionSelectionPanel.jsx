@@ -879,9 +879,13 @@ export default function ExamQuestionSelectionPanel ({
                         </td>
                         <td style={columnStyle('labels')}>
                           {question.labels?.length > 0
-                            ? question.labels.map(label => (
-                                <QuestionLabelBadge key={label.label_id} label={label} />
-                              ))
+                            ? (
+                              <div className={styles.labelChipRow}>
+                                {question.labels.map(label => (
+                                  <QuestionLabelBadge key={label.label_id} label={label} />
+                                ))}
+                              </div>
+                              )
                             : '—'}
                         </td>
                         <td style={columnStyle('options')}>
@@ -976,9 +980,13 @@ export default function ExamQuestionSelectionPanel ({
                         </td>
                         <td style={columnStyle('labels')}>
                           {question.labels?.length > 0
-                            ? question.labels.map(label => (
-                                <QuestionLabelBadge key={label.label_id} label={label} />
-                              ))
+                            ? (
+                              <div className={styles.labelChipRow}>
+                                {question.labels.map(label => (
+                                  <QuestionLabelBadge key={label.label_id} label={label} />
+                                ))}
+                              </div>
+                              )
                             : '—'}
                         </td>
                         <td style={columnStyle('options')}>

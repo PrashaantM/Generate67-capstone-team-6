@@ -3,6 +3,23 @@ import { createQuestionLabel, fetchCourseLabels, getBackendErrorMessage } from '
 import QuestionLabelBadge from './QuestionLabelBadge'
 import styles from './QuestionLabelPicker.module.css'
 
+// Distinct, WCAG-AA-checked hues already used for status tags elsewhere in
+// the app (see index.css) -- reused here so a quick-created label isn't left
+// colorless. --primary is deliberately excluded: it's reserved for primary
+// actions/selection, not spent on incidental label colors.
+const QUICK_CREATE_PALETTE = [
+  '#3e5590',
+  '#1c6b3b',
+  '#92620e',
+  '#b3261e',
+  '#0e6e71',
+  '#5b3a94',
+]
+
+function randomPaletteColor () {
+  return QUICK_CREATE_PALETTE[Math.floor(Math.random() * QUICK_CREATE_PALETTE.length)]
+}
+
 // Reusable multi-select label picker: loads a course's reusable labels,
 // lets the user search/select existing ones or create a missing one on the
 // fly, and reports the full selected-label list back to the parent.
@@ -70,7 +87,7 @@ export default function QuestionLabelPicker ({ courseId, value, onChange, disabl
     setCreating(true)
     setError('')
     try {
-      const label = await createQuestionLabel(courseId, { name: trimmedQuery })
+      const label = await createQuestionLabel(courseId, { name: trimmedQuery, color: randomPaletteColor() })
       setAvailableLabels((current) => [...current, label])
       selectLabel(label)
     } catch (requestError) {

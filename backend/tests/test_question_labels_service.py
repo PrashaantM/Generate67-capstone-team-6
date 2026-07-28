@@ -111,8 +111,19 @@ class FakeLabelDB:
             ]
 
         if "FROM question_label_history" in query:
-            (question_id,) = args
-            matching = [h for h in self.history if h["question_id"] == question_id]
+            question_id, course_id = args
+            matching = [
+                h
+                for h in self.history
+                if h["question_id"] == question_id
+                and (
+                    h["label_scope_snapshot"] == "global"
+                    or (
+                        h["label_scope_snapshot"] == "course"
+                        and h["course_id_snapshot"] == course_id
+                    )
+                )
+            ]
             return list(reversed(matching))
 
         return []
@@ -127,13 +138,22 @@ class FakeLabelDB:
             return "UPDATE 1"
 
         if query.strip().startswith("INSERT INTO question_label_history"):
-            question_id, label_id, label_name_snapshot, changed_by_user_id = args
-            action = "added" if "'added'" in query else "removed"
+            (
+                question_id,
+                label_id,
+                label_name_snapshot,
+                label_scope_snapshot,
+                course_id_snapshot,
+                action,
+                changed_by_user_id,
+            ) = args
             self.history.append(
                 {
                     "question_id": question_id,
                     "label_id": label_id,
                     "label_name_snapshot": label_name_snapshot,
+                    "label_scope_snapshot": label_scope_snapshot,
+                    "course_id_snapshot": course_id_snapshot,
                     "action": action,
                     "changed_by_user_id": changed_by_user_id,
                 }
@@ -190,6 +210,8 @@ async def test_assign_label_writes_history_and_usage_count():
             "question_id": 10,
             "label_id": label["label_id"],
             "label_name_snapshot": "Algebra",
+            "label_scope_snapshot": "course",
+            "course_id_snapshot": 1,
             "action": "added",
             "changed_by_user_id": 5,
         }
@@ -353,6 +375,47 @@ async def test_get_label_history_orders_newest_first():
     await labels_service.assign_label(db, question_id=10, label_id=label["label_id"])
     await labels_service.remove_label(db, question_id=10, label_id=label["label_id"])
 
-    history = await labels_service.get_label_history(db, 10)
+    history = await labels_service.get_label_history(db, 10, course_id=1)
 
     assert [entry["action"] for entry in history] == ["removed", "added"]
+
+
+@pytest.mark.asyncio
+async def test_get_label_history_excludes_foreign_course_but_keeps_global():
+    db = FakeLabelDB()
+    course_label = await labels_service.get_or_create_label(db, course_id=1, name="Algebra")
+    global_label = await labels_service.get_or_create_label(db, course_id=None, name="Reused")
+
+    await labels_service.assign_label(db, question_id=10, label_id=course_label["label_id"])
+    await labels_service.assign_label(db, question_id=10, label_id=global_label["label_id"])
+
+    own_course_view = await labels_service.get_label_history(db, 10, course_id=1)
+    assert {e["label_id"] for e in own_course_view} == {
+        course_label["label_id"],
+        global_label["label_id"],
+    }
+
+    foreign_course_view = await labels_service.get_label_history(db, 10, course_id=2)
+    assert {e["label_id"] for e in foreign_course_view} == {global_label["label_id"]}
+
+
+@pytest.mark.asyncio
+async def test_get_label_history_hides_legacy_rows_with_no_scope_snapshot():
+    """Rows written before the scope/course_id snapshot existed (both fields
+    NULL) must not leak to any viewer -- the safe default for data whose
+    original course can no longer be verified."""
+    db = FakeLabelDB()
+    db.history.append(
+        {
+            "question_id": 10,
+            "label_id": None,
+            "label_name_snapshot": "Legacy",
+            "label_scope_snapshot": None,
+            "course_id_snapshot": None,
+            "action": "added",
+            "changed_by_user_id": 1,
+        }
+    )
+
+    assert await labels_service.get_label_history(db, 10, course_id=1) == []
+    assert await labels_service.get_label_history(db, 10, course_id=None) == []

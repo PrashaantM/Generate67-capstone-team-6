@@ -16,7 +16,7 @@ function formatTimestamp (value) {
 // instead of typed as arbitrary text, and every add/remove is applied
 // immediately against the backend (unlike QuestionForm, which batches
 // selection into its save payload).
-export default function QuestionLabels ({ courseId, questionId, labels, onLabelsChange }) {
+export default function QuestionLabels ({ courseId, bankId, questionId, labels, onLabelsChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -34,10 +34,10 @@ export default function QuestionLabels ({ courseId, questionId, labels, onLabels
     setError('')
     try {
       if (added) {
-        const updated = await assignQuestionLabel(questionId, added.label_id)
+        const updated = await assignQuestionLabel(bankId, questionId, added.label_id)
         onLabelsChange(updated)
       } else if (removedId != null) {
-        const updated = await removeQuestionLabel(questionId, removedId)
+        const updated = await removeQuestionLabel(bankId, questionId, removedId)
         onLabelsChange(updated)
       }
     } catch {
@@ -56,7 +56,7 @@ export default function QuestionLabels ({ courseId, questionId, labels, onLabels
     setHistoryOpen(true)
     setHistoryLoading(true)
     try {
-      const entries = await fetchQuestionLabelHistory(questionId)
+      const entries = await fetchQuestionLabelHistory(bankId, questionId)
       setHistory(entries)
     } catch {
       setError('Failed to load label history.')
