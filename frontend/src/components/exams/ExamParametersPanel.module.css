@@ -2,6 +2,7 @@
 .hidden { display: none; }
 .header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
 .header h2 { margin: 0; color: var(--text); }
+.headerLeft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .muted { color: var(--text-2); font-size: 13px; }
 .summary { display: flex; flex-wrap: wrap; gap: 12px; color: var(--text-2); font-size: 13px; }
 .summary span { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -43,8 +44,39 @@
 .form legend { display: flex; align-items: center; }
 .form input[type='number'], .form input:not([type]) { max-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .form fieldset { flex-wrap: wrap; border: 1px solid var(--border); padding: 10px; }
-.form fieldset label { min-width: 130px; }
 .form fieldset legend { gap: 8px; }
+
+/* A line's label and its input box, side by side ("Questions Per Exam:
+   [box]") — shared by the two top-level fields and each difficulty row. */
+.paramLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.paramCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Sized to fit 7 digits — used for every numeric/strategy box in the
+   editable form so they all read as one consistent size. */
+.compactInput {
+  width: 7ch;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.paramButtonsRow {
+  margin-top: 20px;
+}
 
 .percentageToggle {
   padding: 4px 8px;
@@ -54,12 +86,6 @@
   color: var(--text);
   font-size: 12px;
   cursor: pointer;
-}
-
-.form fieldset .difficultyField {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
 }
 
 .percentageInputRow {
@@ -80,46 +106,13 @@
   font-weight: 700;
 }
 
-/* Four consistently-styled boxes: Versions/Questions, Difficulty
-   distribution, Shuffle/Seed, and the save/cancel actions, so the editable
-   form reads as one balanced 2x2 layout instead of a long vertical stack. */
+/* Left column: Questions Per Exam / Shuffle Strategy lines. Right column:
+   the easy/medium/hard difficulty fieldset, stacked vertically next to it. */
 .paramGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-
-.quadrant {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 12px 14px;
-  height: 100%;
-}
-
-.quadrantTitle {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.quadrant label {
-  flex-direction: column;
+  gap: 48px;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 4px;
-}
-
-.form .paramGrid .quadrant input,
-.form .paramGrid .quadrant select {
-  width: 100%;
-  max-width: none;
 }
 
 .form .quadrantFieldset {
@@ -141,42 +134,8 @@
   letter-spacing: 0.03em;
 }
 
-.quadrantActions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.quadrantActions .actionWithInfo {
-  display: flex;
-  width: 100%;
-}
-
-.quadrantActions .actionWithInfo > button {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.quadrantActions .actionWithInfo > span {
-  flex: 0 0 auto;
-}
-
-.quadrantActions .actionWithInfo > button.btnWarning {
-  border-color: var(--amber);
-  background: var(--amber-light);
-  color: var(--amber);
-  font-weight: 700;
-}
-
 @media (max-width: 720px) {
-  .paramGrid { grid-template-columns: 1fr; }
+  .paramGrid { flex-direction: column; gap: 20px; }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -200,17 +159,33 @@
   font-weight: 700;
 }
 
-.presetToolbar .presetBtnWarning {
-  border: 1px solid var(--amber);
-  background: var(--amber-light);
-  color: var(--amber);
-  font-weight: 700;
-}
-
 .presetToolbar .presetBtnNeutral {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-2);
+}
+
+/* Import/Export Configuration dropdown menu. */
+.configMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
+}
+
+.configMenu button {
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.configMenu button:hover {
+  background: var(--surface-hover);
 }
 
 /* Editable parameter form — a soft accent so it's visually distinct from

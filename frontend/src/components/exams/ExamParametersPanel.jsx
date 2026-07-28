@@ -24,39 +24,30 @@ import {
 import InfoTooltip from '../common/InfoTooltip'
 import Tooltip from '../common/Tooltip'
 import PopoverCard from '../common/PopoverCard'
+import Modal from '../common/Modal'
 import ReincludeQuestionsModal from './ReincludeQuestionsModal'
 import ConfirmNewQuestionsModal from './ConfirmNewQuestionsModal'
 import styles from './ExamParametersPanel.module.css'
 
 const PARAM_EXPLANATIONS = {
-  versions: 'How many distinct shuffled versions of this exam (Version A, B, C…) will be generated to reduce copying between students.',
   questions: 'The total number of questions each generated version will contain.',
   difficulty: 'How many questions of each difficulty level are pulled into every version. The easy + medium + hard counts must add up to Questions per exam.',
   shuffle: 'Whether question order, answer order, or both are randomized independently for each generated version.',
-  seed: 'A fixed value that makes the shuffle reproducible — generating with the same seed again produces identical versions. Leave unset for a fresh random shuffle.',
 }
 
 // Used before the real config/capacity has loaded, and as the fallback when
 // no pools are linked yet — all-zero rather than a hardcoded guess, since a
 // nonzero placeholder here would misrepresent what the linked banks can
 // actually supply.
+// number_of_versions is no longer instructor-editable here — it will reflect
+// how many times an instructor has duplicated this exam, wired up in a
+// future PR — so it's fixed at 1 rather than surfaced as a form field.
 const DEFAULTS = {
   number_of_versions: 1,
   questions_per_exam: 0,
   shuffle_strategy: 'both',
   randomization_seed: null,
   difficulty_distribution: { easy: 0, medium: 0, hard: 0 },
-}
-
-// Used for "Clear All" — every field starts blank so the instructor fills
-// in their own numbers, rather than silently inheriting values they didn't
-// choose.
-const BLANK_DRAFT = {
-  number_of_versions: '',
-  questions_per_exam: '',
-  shuffle_strategy: 'both',
-  randomization_seed: null,
-  difficulty_distribution: { easy: '', medium: '', hard: '' },
 }
 
 const STRATEGIES = {
@@ -219,7 +210,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   const [rebalanceError, setRebalanceError] = useState(null)
   const [percentageMode, setPercentageMode] = useState(false)
   const [percentageText, setPercentageText] = useState({ easy: '', medium: '', hard: '' })
-  const [presetsPopoverOpen, setPresetsPopoverOpen] = useState(false)
+  const [configMenuOpen, setConfigMenuOpen] = useState(false)
   const [loadPresetOpen, setLoadPresetOpen] = useState(false)
   const [previewPresetId, setPreviewPresetId] = useState(null)
   // Bank-aware cap: mandatory questions already on the exam plus whatever
@@ -249,7 +240,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   const [freshQuestionsDefaults, setFreshQuestionsDefaults] = useState({ easy: 0, medium: 0, hard: 0 })
   const [freshQuestionsAvailable, setFreshQuestionsAvailable] = useState({ easy: 0, medium: 0, hard: 0 })
   const fileRef = useRef(null)
-  const viewPresetsButtonRef = useRef(null)
+  const configMenuButtonRef = useRef(null)
   const loadPresetButtonRef = useRef(null)
   // The difficulty counts as last explicitly chosen by the user (or loaded
   // from a saved config/preset) — distinct from `draft.difficulty_distribution`,
@@ -448,7 +439,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       })
   }, [examId, busy, poolsVersion, attachedStats.total, attachedStats.breakdown.easy, attachedStats.breakdown.medium, attachedStats.breakdown.hard])
 
-  const requiredFieldsBlank = isBlank(draft.number_of_versions) || isBlank(draft.questions_per_exam)
+  const requiredFieldsBlank = isBlank(draft.questions_per_exam)
   const hasAttachedQuestions = (attachedQuestions || []).length > 0
   // rebalanceError takes priority over the generic mismatch/cap checks
   // below: it's set only when a Questions-per-exam decrease couldn't be
@@ -465,7 +456,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   // which offers to cover the gap by re-including excluded questions and/or
   // confirming a split of brand-new ones.
   const validationError = requiredFieldsBlank
-    ? 'Versions and Questions per exam are required.'
+    ? 'Questions per exam is required.'
     : rebalanceError || computeParameterValidationError(draft.difficulty_distribution, draft.questions_per_exam, {
         capacity,
         mandatoryCounts: attachedStats.mandatoryByDifficulty,
@@ -920,19 +911,31 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     if (!skipPresetPrompt) await maybeCreatePreset(payload)
   }
 
-  // "Save Preset" commits the draft to the exam and, if the instructor
-  // names one, also saves those same values as a reusable preset.
+  // "Save Changes" commits the draft to the exam and, if the instructor
+  // names one, also saves those same values as a reusable preset. A fresh
+  // randomization seed is generated as part of this commit rather than via
+  // a separate user-facing action.
   async function saveAndPreset() {
-    const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+    const seed = await generateSeed()
+    const payload = {
+      ...draft,
+      randomization_seed: seed ?? draft.randomization_seed,
+      difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution),
+    }
     await commitParameters(payload)
   }
 
-  // "Apply Preset" is the same commit path without the trailing "also save
+  // "Apply Changes" is the same commit path without the trailing "also save
   // as a new preset?" prompt or the "save changes?" confirm dialog — for
   // applying the currently-edited values (often loaded from an existing
-  // preset) without creating a duplicate.
+  // preset) without creating a duplicate. Also generates a fresh seed.
   async function applyPreset() {
-    const payload = { ...draft, difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution) }
+    const seed = await generateSeed()
+    const payload = {
+      ...draft,
+      randomization_seed: seed ?? draft.randomization_seed,
+      difficulty_distribution: sanitizeDistribution(draft.difficulty_distribution),
+    }
     await commitParameters(payload, { skipPresetPrompt: true, requireConfirm: false })
   }
 
@@ -967,16 +970,22 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     }) === null
   }
 
+  // The randomization seed is no longer a visible/editable field — it's
+  // generated fresh behind the scenes whenever Save Changes or Apply Changes
+  // commits a new configuration, and is only ever surfaced again via
+  // Export Configuration. Returns the new seed (or null on failure) so
+  // callers can fold it directly into the payload they're about to commit.
   async function generateSeed() {
-    if (finalized) return
+    if (finalized) return null
     try {
       const response = await generateExamRandomizationSeed(examId)
-      setConfig((current) => ({ ...current, randomization_seed: response.data.randomization_seed }))
-      setDraft((current) => ({ ...current, randomization_seed: response.data.randomization_seed }))
-      setMessage('New reproducible seed generated.')
-      await loadHistory()
+      const seed = response.data.randomization_seed
+      setConfig((current) => ({ ...current, randomization_seed: seed }))
+      setDraft((current) => ({ ...current, randomization_seed: seed }))
+      return seed
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to generate a randomization seed.'))
+      return null
     }
   }
 
@@ -1014,13 +1023,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     setEditing(true)
     setLoadPresetOpen(false)
     setPreviewPresetId(null)
-  }
-
-  function clearAll() {
-    if (window.confirm('Reset the draft configuration to blank?')) {
-      applyDraft({ ...BLANK_DRAFT, difficulty_distribution: { ...BLANK_DRAFT.difficulty_distribution } })
-      setEditing(true)
-    }
   }
 
   function exportHistory() {
@@ -1078,47 +1080,49 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   return (
     <section className={styles.panel} aria-labelledby="parameter-controls-heading">
       <div className={styles.header}>
-        <div><h2 id="parameter-controls-heading">Exam Parameters</h2></div>
-        <div className={styles.actions}>
-          {!finalized && (
-            <div className={styles.presetToolbar}>
-              <span className={styles.actionWithInfo}>
-                <button type="button" className={styles.presetBtnPrimary} onClick={openBlankEditing}>Edit Parameters</button>
-                <InfoTooltip text="Open the editable fields." />
-              </span>
-              <span className={styles.actionWithInfo}>
-                <button
-                  ref={loadPresetButtonRef}
-                  type="button"
-                  className={styles.presetBtnNeutral}
-                  aria-haspopup="listbox"
-                  aria-expanded={loadPresetOpen}
-                  onClick={() => (loadPresetOpen ? closeLoadPreset() : setLoadPresetOpen(true))}
-                >
-                  Load Preset
-                </button>
-                <InfoTooltip text="Open the editable fields starting from a saved parameter template." />
-              </span>
-              <span className={styles.actionWithInfo}>
-                <button type="button" className={styles.presetBtnNeutral} onClick={() => fileRef.current?.click()}>Import Config</button>
-                <InfoTooltip text="Load parameter values from a previously exported JSON file." />
-              </span>
-              <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
-            </div>
-          )}
-          <span className={styles.actionWithInfo}>
-            <button type="button" className={styles.presetBtnNeutral} onClick={exportConfig}>Export Config</button>
-            <InfoTooltip text="Download the current parameter values as a JSON file." />
-          </span>
-          <Tooltip content="Show a log of who changed each parameter and when.">
-            <button
-              type="button"
-              onClick={() => setShowHistory(!showHistory)}
-            >
-              {showHistory ? 'Hide History' : 'View History'}
-            </button>
-          </Tooltip>
+        <div className={styles.headerLeft}>
+          <h2 id="parameter-controls-heading">Exam Parameters</h2>
+          <div className={styles.presetToolbar}>
+            {!finalized && (
+              <>
+                <span className={styles.actionWithInfo}>
+                  <button type="button" className={styles.presetBtnPrimary} onClick={openBlankEditing}>Edit Parameters</button>
+                  <InfoTooltip text="Open the editable fields." />
+                </span>
+                <span className={styles.actionWithInfo}>
+                  <button
+                    ref={loadPresetButtonRef}
+                    type="button"
+                    className={styles.presetBtnNeutral}
+                    aria-haspopup="listbox"
+                    aria-expanded={loadPresetOpen}
+                    onClick={() => (loadPresetOpen ? closeLoadPreset() : setLoadPresetOpen(true))}
+                  >
+                    Load Parameters
+                  </button>
+                  <InfoTooltip text="Open the editable fields starting from a saved parameter template." />
+                </span>
+              </>
+            )}
+            <span className={styles.actionWithInfo}>
+              <button
+                ref={configMenuButtonRef}
+                type="button"
+                className={styles.presetBtnNeutral}
+                aria-haspopup="menu"
+                aria-expanded={configMenuOpen}
+                onClick={() => setConfigMenuOpen((current) => !current)}
+              >
+                Import/Export Configuration
+              </button>
+              <InfoTooltip text="Import parameter values from a JSON file, or export the current values (including the randomization seed) to one." />
+            </span>
+            <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
+          </div>
         </div>
+        <Tooltip content="Show a log of who changed each parameter and when.">
+          <button type="button" onClick={() => setShowHistory(true)}>View History</button>
+        </Tooltip>
       </div>
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
@@ -1131,10 +1135,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
           rebuild this entire section, reading as the whole panel reloading
           instead of just its values updating. */}
       <div className={editing ? styles.hidden : styles.statGrid} hidden={editing}>
-          <div className={styles.statCard}>
-            <span className={styles.statLabel}>Versions<InfoTooltip text={PARAM_EXPLANATIONS.versions} /></span>
-            <strong className={styles.statValue}>{config.number_of_versions}</strong>
-          </div>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} /></span>
             <strong className={styles.statValue}>{displayQuestionsPerExam}</strong>
@@ -1149,10 +1149,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
               {Object.entries(displayDistribution || {}).map(([key, value]) => `${key} ${value}`).join(' · ')}
             </strong>
           </div>
-          <div className={styles.statCard}>
-            <span className={styles.statLabel}>Randomization seed<InfoTooltip text={PARAM_EXPLANATIONS.seed} /></span>
-            <strong className={styles.statValue}>{config.randomization_seed || 'Not set'}</strong>
-          </div>
         </div>
 
       <div className={editing ? `${styles.form} ${styles.formAccent}` : styles.hidden} hidden={!editing}>
@@ -1163,131 +1159,111 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
             </p>
           )}
           <div className={styles.paramGrid}>
-            <div className={styles.quadrant}>
-              <h3 className={styles.quadrantTitle}>Versions &amp; Questions</h3>
-              <label>
-                Versions<InfoTooltip text={PARAM_EXPLANATIONS.versions} />
-                <input aria-label="Versions" type="number" min="1" max="100" value={draft.number_of_versions} onChange={(e) => updateNumberField('number_of_versions', e.target.value)} />
+            <div className={styles.paramCol}>
+              <label className={styles.paramLine}>
+                <span>Questions Per Exam:</span>
+                <input
+                  className={styles.compactInput}
+                  aria-label="Questions per exam"
+                  type="number"
+                  min="1"
+                  value={draft.questions_per_exam}
+                  onChange={(e) => updateNumberField('questions_per_exam', e.target.value)}
+                />
+                <InfoTooltip text={PARAM_EXPLANATIONS.questions} />
               </label>
-              <label>
-                Questions per exam<InfoTooltip text={PARAM_EXPLANATIONS.questions} />
-                <input aria-label="Questions per exam" type="number" min="1" value={draft.questions_per_exam} onChange={(e) => updateNumberField('questions_per_exam', e.target.value)} />
-              </label>
-            </div>
-
-            <div className={styles.quadrant}>
-              <fieldset className={styles.quadrantFieldset} onBlur={percentageMode ? handleDifficultyPercentageBlur : handleDifficultyBlur}>
-                <legend>
-                  Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
-                  <button type="button" className={styles.percentageToggle} onClick={togglePercentageMode}>
-                    {percentageMode ? 'Enter Count' : 'Enter Percentage'}
-                  </button>
-                </legend>
-                {DIFFICULTY_LEVELS.map((level) => {
-                  const previewCount = percentageMode ? percentagePreviewCount(level) : null
-                  return (
-                    <label key={level} className={styles.difficultyField}>
-                      <span>{level}</span>
-                      {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
-                      {percentageMode ? (
-                        <span className={styles.percentageInputRow}>
-                          <input
-                            aria-label={level}
-                            type="text"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            value={percentageText[level]}
-                            onChange={(e) => updateDifficultyPercentageText(level, e.target.value.replace(/[^0-9]/g, ''))}
-                            onBlur={() => commitDifficultyPercentage(level)}
-                          />
-                          {previewCount !== null && (
-                            <span className={styles.percentagePreview} aria-hidden="true">
-                              ({previewCount} question{previewCount === 1 ? '' : 's'})
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <input
-                          type="number"
-                          min="0"
-                          value={draft.difficulty_distribution[level] ?? ''}
-                          onChange={(e) => updateDifficulty(level, e.target.value)}
-                        />
-                      )}
-                    </label>
-                  )
-                })}
-              </fieldset>
-            </div>
-
-            <div className={styles.quadrant}>
-              <h3 className={styles.quadrantTitle}>Shuffle &amp; Seed</h3>
-              <label>
-                Shuffle strategy<InfoTooltip text={PARAM_EXPLANATIONS.shuffle} />
-                <select value={draft.shuffle_strategy} onChange={(e) => update('shuffle_strategy', e.target.value)}>
+              <label className={styles.paramLine}>
+                <span>Shuffle Strategy:</span>
+                <select
+                  className={styles.compactInput}
+                  aria-label="Shuffle strategy"
+                  value={draft.shuffle_strategy}
+                  onChange={(e) => update('shuffle_strategy', e.target.value)}
+                >
                   {Object.entries(STRATEGIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
-              </label>
-              <label>
-                Randomization seed<InfoTooltip text={PARAM_EXPLANATIONS.seed} />
-                <input value={draft.randomization_seed || ''} placeholder="Generate a seed or enter hex" onChange={(e) => update('randomization_seed', e.target.value || null)} />
+                <InfoTooltip text={PARAM_EXPLANATIONS.shuffle} />
               </label>
             </div>
 
-            <div className={styles.quadrant}>
-              <h3 className={styles.quadrantTitle}>Actions</h3>
-              {validationError && <p className={styles.error}>{validationError}</p>}
-              <div className={styles.quadrantActions}>
-                <span className={styles.actionWithInfo}>
-                  <button type="button" onClick={generateSeed}>Generate Random Seed</button>
-                  <InfoTooltip text="Generate a new random seed used to reproduce this exact shuffle again later." />
-                </span>
-                <span className={styles.actionWithInfo}>
-                  <button type="button" onClick={saveAndPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Save Preset'}</button>
-                  <InfoTooltip text="Save these parameter changes to the exam, optionally also saving them as a reusable preset." />
-                </span>
-                <span className={styles.actionWithInfo}>
-                  <button type="button" onClick={applyPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Applying...' : 'Apply Preset'}</button>
-                  <InfoTooltip text="Validate and apply these parameter changes to the exam, without saving them as a new preset." />
-                </span>
-                <span className={styles.actionWithInfo}>
-                  <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
-                  <InfoTooltip text="Discard changes and go back to the saved values." />
-                </span>
-                <span className={styles.actionWithInfo}>
-                  <button type="button" className={styles.btnWarning} onClick={clearAll}>Clear All</button>
-                  <InfoTooltip text="Clear the fields above back to blank." />
-                </span>
-              </div>
-            </div>
+            <fieldset
+              className={`${styles.paramCol} ${styles.quadrantFieldset}`}
+              onBlur={percentageMode ? handleDifficultyPercentageBlur : handleDifficultyBlur}
+            >
+              <legend>
+                Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
+                <button type="button" className={styles.percentageToggle} onClick={togglePercentageMode}>
+                  {percentageMode ? 'Enter Count' : 'Enter Percentage'}
+                </button>
+              </legend>
+              {DIFFICULTY_LEVELS.map((level) => {
+                const previewCount = percentageMode ? percentagePreviewCount(level) : null
+                return (
+                  <label key={level} className={styles.paramLine}>
+                    <span>{level}</span>
+                    {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
+                    {percentageMode ? (
+                      <span className={styles.percentageInputRow}>
+                        <input
+                          className={styles.compactInput}
+                          aria-label={level}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={percentageText[level]}
+                          onChange={(e) => updateDifficultyPercentageText(level, e.target.value.replace(/[^0-9]/g, ''))}
+                          onBlur={() => commitDifficultyPercentage(level)}
+                        />
+                        {previewCount !== null && (
+                          <span className={styles.percentagePreview} aria-hidden="true">
+                            ({previewCount} question{previewCount === 1 ? '' : 's'})
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <input
+                        className={styles.compactInput}
+                        type="number"
+                        min="0"
+                        value={draft.difficulty_distribution[level] ?? ''}
+                        onChange={(e) => updateDifficulty(level, e.target.value)}
+                      />
+                    )}
+                  </label>
+                )
+              })}
+            </fieldset>
+          </div>
+
+          {validationError && <p className={styles.error}>{validationError}</p>}
+          <div className={`${styles.actions} ${styles.paramButtonsRow}`}>
+            <button type="button" onClick={saveAndPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Saving...' : 'Save Changes'}</button>
+            <button type="button" onClick={applyPreset} disabled={saving || Boolean(validationError)}>{saving ? 'Applying...' : 'Apply Changes'}</button>
+            <button type="button" onClick={() => { applyDraft(config); setEditing(false) }}>Cancel</button>
           </div>
         </div>
 
-      {showHistory && (
-        <>
-          <div className={styles.actions}>
-            <span className={styles.actionWithInfo}>
-              <button type="button" onClick={exportHistory} disabled={!history.length}>Export History CSV</button>
-              <InfoTooltip text="Download the parameter change history as a CSV file." />
-            </span>
-            <span className={styles.actionWithInfo}>
-              <button
-                ref={viewPresetsButtonRef}
-                type="button"
-                onClick={() => setPresetsPopoverOpen((current) => !current)}
-              >
-                View Presets
-              </button>
-              <InfoTooltip text="See every saved preset in one list." />
-            </span>
-          </div>
+      <Modal
+        open={showHistory}
+        onClose={() => setShowHistory(false)}
+        title="Parameter History"
+        wide
+        footer={
+          <button type="button" onClick={exportHistory} disabled={!history.length}>
+            Export History as CSV
+          </button>
+        }
+      >
+        {history.length === 0 ? (
+          <p className={styles.muted}>No parameter changes yet.</p>
+        ) : (
           <ol className={styles.history}>
             {history.map((entry) => (
               <li key={entry.change_id}><time>{new Date(entry.changed_at).toLocaleString()}</time> <strong>{entry.parameter_name}</strong>: {entry.old_value || 'unset'} → {entry.new_value || 'unset'}</li>
             ))}
           </ol>
-        </>
-      )}
+        )}
+      </Modal>
 
       <PopoverCard
         open={loadPresetOpen}
@@ -1352,10 +1328,6 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                       <div className={styles.presetPreview}>
                         <dl className={styles.presetPreviewList}>
                           <div>
-                            <dt>Versions</dt>
-                            <dd>{isBlank(preset.configuration.number_of_versions) ? '—' : preset.configuration.number_of_versions}</dd>
-                          </div>
-                          <div>
                             <dt>Questions per exam</dt>
                             <dd>{isBlank(preset.configuration.questions_per_exam) ? '—' : preset.configuration.questions_per_exam}</dd>
                           </div>
@@ -1398,34 +1370,27 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
       </PopoverCard>
 
       <PopoverCard
-        open={presetsPopoverOpen}
-        onClose={() => setPresetsPopoverOpen(false)}
-        anchorEl={viewPresetsButtonRef.current}
+        open={configMenuOpen}
+        onClose={() => setConfigMenuOpen(false)}
+        anchorEl={configMenuButtonRef.current}
       >
-        <div className={styles.presetsPopover}>
-          <div className={styles.presetsPopoverHeader}>
-            <h3>All Presets</h3>
+        <div className={styles.configMenu} role="menu">
+          {!finalized && (
             <button
               type="button"
-              className={styles.presetsPopoverClose}
-              aria-label="Close"
-              onClick={() => setPresetsPopoverOpen(false)}
+              role="menuitem"
+              onClick={() => { setConfigMenuOpen(false); fileRef.current?.click() }}
             >
-              ×
+              Import Configuration
             </button>
-          </div>
-          {presets.length === 0 ? (
-            <p className={styles.muted}>No presets yet.</p>
-          ) : (
-            <ol className={styles.presetsPopoverList}>
-              {presets.map((preset) => (
-                <li key={preset.preset_id}>
-                  <span className={styles.presetsPopoverName}>{preset.name}</span>
-                  <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
-                </li>
-              ))}
-            </ol>
           )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { setConfigMenuOpen(false); exportConfig() }}
+          >
+            Export Configuration
+          </button>
         </div>
       </PopoverCard>
 
