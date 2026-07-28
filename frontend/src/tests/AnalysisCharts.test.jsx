@@ -531,7 +531,7 @@ describe("AnalysisCharts", () => {
         term: "Fall",
         year: 2026,
         student_count: 31,
-        mean_percentage: 84.25,
+        average_percentage: 84.25,
       },
       {
         exam_id: 1,
@@ -541,7 +541,7 @@ describe("AnalysisCharts", () => {
         term: "Fall",
         year: 2024,
         student_count: 28,
-        mean_percentage: 72.5,
+        average_percentage: 72.5,
       },
       {
         exam_id: 2,
@@ -551,7 +551,7 @@ describe("AnalysisCharts", () => {
         term: "Fall",
         year: 2025,
         student_count: 29,
-        mean_percentage: 78.75,
+        average_percentage: 78.75,
       },
     ];
 
@@ -584,7 +584,8 @@ describe("AnalysisCharts", () => {
               exam_id: 4,
               exam_title: "Exam Without Results",
               exam_date: "2027-12-15",
-              mean_percentage: null,
+              student_count: 0,
+              average_percentage: null,
             },
           ]}
         />
@@ -659,7 +660,7 @@ describe("AnalysisCharts", () => {
       expect(rows[3]).toHaveTextContent("84.3%");
     });
 
-    it("supports average_percentage when mean_percentage is unavailable", () => {
+    it("supports average_percentage values", () => {
       render(
         <CoursePerformanceTrend
           exams={[
@@ -710,7 +711,8 @@ describe("AnalysisCharts", () => {
               exam_id: 4,
               exam_title: "Invalid Exam",
               exam_date: "2027-12-15",
-              mean_percentage: "not-a-number",
+              student_count: 20,
+              average_percentage: "not-a-number",
             },
           ]}
         />
@@ -725,6 +727,45 @@ describe("AnalysisCharts", () => {
       ).not.toBeInTheDocument();
     });
 
+    it("filters exams with zero students from the trend", () => {
+      render(
+        <CoursePerformanceTrend
+          exams={[
+            exams[0],
+            exams[1],
+            {
+              exam_id: 4,
+              exam_title: "Exam Without Results",
+              exam_date: "2025-06-15",
+              section: "C",
+              term: "Summer",
+              year: 2025,
+              student_count: 0,
+              average_percentage: 0,
+            },
+          ]}
+        />
+      );
+
+      expect(
+        screen.getByTestId("course-performance-trend")
+      ).toBeInTheDocument();
+
+      expect(
+        screen.queryByTestId("trend-point-4")
+      ).not.toBeInTheDocument();
+
+      expect(
+        screen.queryByText("Exam Without Results")
+      ).not.toBeInTheDocument();
+
+      const table = screen.getByRole("table", {
+        name: "Accessible course exam performance values",
+      });
+
+      expect(within(table).getAllByRole("row")).toHaveLength(3);
+    });
+
     it("clamps trend averages to the supported percentage range", () => {
       render(
         <CoursePerformanceTrend
@@ -733,14 +774,14 @@ describe("AnalysisCharts", () => {
               exam_id: 1,
               exam_title: "Low Exam",
               exam_date: "2025-01-01",
-              mean_percentage: -10,
+              average_percentage: -10,
               student_count: 1,
             },
             {
               exam_id: 2,
               exam_title: "High Exam",
               exam_date: "2026-01-01",
-              mean_percentage: 120,
+              average_percentage: 120,
               student_count: 1,
             },
           ]}

@@ -632,11 +632,14 @@ export function AnalysisInsights({
 export function CoursePerformanceTrend({ exams }) {
   const values = (exams ?? [])
     .filter((exam) => {
-      const average = Number(
-        exam.mean_percentage ?? exam.average_percentage
-      );
+      const average = Number(exam.average_percentage);
+      const studentCount = Number(exam.student_count);
 
-      return Number.isFinite(average);
+      return (
+        Number.isFinite(average) &&
+        Number.isFinite(studentCount) &&
+        studentCount > 0
+      );
     })
     .sort((first, second) => {
       const firstDate = new Date(
