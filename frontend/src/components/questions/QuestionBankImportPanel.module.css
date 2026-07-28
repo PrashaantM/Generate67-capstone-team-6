@@ -305,6 +305,24 @@
   gap: 1rem;
 }
 
+/* Submit sits directly beside the difficulty dropdown, in the same row, on
+   pages with no course/offering selectors (see the !selectorsSlot branch).
+   The button is a sibling of the label (not nested inside it -- nesting a
+   button inside a <label> pollutes its accessible name with the label's
+   text). flex-end lines the button's bottom edge up with the select's
+   bottom edge, since the label column (text + select) is the taller of the
+   two items in this row. */
+.difficultyAndSubmitRow {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.difficultyAndSubmitRow .submitButton {
+  margin-left: 0;
+}
+
 .bankNameField {
   display: flex;
   flex-direction: column;

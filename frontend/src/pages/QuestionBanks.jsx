@@ -44,6 +44,7 @@ export default function QuestionBanks() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
+  const [createMode, setCreateMode] = useState('manual')
   const [filter, setFilter] = useState('all')
   const [difficultyFilter, setDifficultyFilter] = useState('all')
   const [labelFilter, setLabelFilter] = useState([])
@@ -99,7 +100,17 @@ export default function QuestionBanks() {
     if (offeringId) {
       setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
     }
+    setShowForm(false)
+    setCreateMode('manual')
     loadBanks()
+  }
+
+  function toggleCreateForm () {
+    setShowForm(prev => {
+      const next = !prev
+      if (next) setCreateMode('manual')
+      return next
+    })
   }
 
   useEffect(() => {
@@ -239,6 +250,7 @@ export default function QuestionBanks() {
   function handleBankCreated(bank) {
     setBanks(prev => [...prev, bank])
     setShowForm(false)
+    setCreateMode('manual')
     if (offeringId) {
       setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
     }
@@ -372,7 +384,7 @@ export default function QuestionBanks() {
             </NavLink>
             <button
               className={styles.primary}
-              onClick={() => setShowForm(prev => !prev)}
+              onClick={toggleCreateForm}
               disabled={courseArchived}
             >
               + New Question Bank
@@ -394,21 +406,54 @@ export default function QuestionBanks() {
       )}
 
       {!loading && showForm && (
-        <QuestionBankCreateForm
-          courseId={courseId}
-          offeringId={offeringId}
-          onCreated={handleBankCreated}
-          onCancel={() => setShowForm(false)}
-        />
-      )}
+        <div className={styles.createPanel}>
+          <div className={styles.createPanelHeader}>
+            <div className={styles.pageTabs} role="tablist" aria-label="Create question bank">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={createMode === 'manual'}
+                className={createMode === 'manual' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+                onClick={() => setCreateMode('manual')}
+              >
+                Create manually
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={createMode === 'import'}
+                className={createMode === 'import' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+                onClick={() => setCreateMode('import')}
+              >
+                Import from file
+              </button>
+            </div>
+            <button
+              type="button"
+              className={styles.createPanelCloseBtn}
+              aria-label="Close create question bank panel"
+              onClick={() => setShowForm(false)}
+            >
+              ×
+            </button>
+          </div>
 
-      {!courseArchived && (
-        <div className={styles.importWrapper}>
-          <QuestionBankImportPanel
-            courseId={Number(courseId)}
-            offeringId={offeringId ? Number(offeringId) : null}
-            onImported={handleBankImported}
-          />
+          {createMode === 'manual' ? (
+            <QuestionBankCreateForm
+              courseId={courseId}
+              offeringId={offeringId}
+              onCreated={handleBankCreated}
+              onCancel={() => setShowForm(false)}
+            />
+          ) : (
+            <QuestionBankImportPanel
+              courseId={Number(courseId)}
+              offeringId={offeringId ? Number(offeringId) : null}
+              bare
+              alwaysHighlightSubmit
+              onImported={handleBankImported}
+            />
+          )}
         </div>
       )}
 

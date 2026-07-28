@@ -84,6 +84,11 @@ export default function QuestionBankImportPanel ({
   // for embedding inside a container (e.g. a tab panel) that already
   // supplies both. Content is always shown in this mode.
   bare = false,
+  // Keeps the submit button continuously pulsing instead of just once when
+  // courseId first gets picked -- for pages where courseId is fixed from
+  // the start (e.g. a course-scoped route) and that pick-moment pulse would
+  // otherwise never fire.
+  alwaysHighlightSubmit = false,
   onImported,
 }) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
@@ -115,20 +120,27 @@ export default function QuestionBankImportPanel ({
   // file can recognize it's stale and skip applying its result.
   const readGenerationRef = useRef(0)
 
-  // Briefly pulses the submit button the moment courseId first becomes set
-  // (i.e. the user just picked a course), to draw the eye to what's now
-  // unblocked -- not a persistent state, so it clears itself on a timer.
-  const [justPickedCourse, setJustPickedCourse] = useState(false)
-  const prevCourseIdRef = useRef(courseId)
+  // Briefly pulses the submit button to draw the eye to what's now
+  // unblocked -- not a persistent state, so it clears itself on a timer
+  // after the same few seconds either way. Normally that's the moment
+  // courseId first becomes set (the user just picked a course); on pages
+  // with no course picker (alwaysHighlightSubmit, courseId fixed from the
+  // start), there's no such transition, so it fires once the file finishes
+  // parsing into a preview instead.
+  const highlightTrigger = alwaysHighlightSubmit
+    ? Boolean(preview) && !preview?.noQuestionsFound
+    : Boolean(courseId)
+  const [highlightPulse, setHighlightPulse] = useState(false)
+  const prevHighlightTriggerRef = useRef(highlightTrigger)
   useEffect(() => {
-    const hadCourse = Boolean(prevCourseIdRef.current)
-    prevCourseIdRef.current = courseId
-    if (!hadCourse && courseId) {
-      setJustPickedCourse(true)
-      const timer = setTimeout(() => setJustPickedCourse(false), 2500)
+    const had = prevHighlightTriggerRef.current
+    prevHighlightTriggerRef.current = highlightTrigger
+    if (!had && highlightTrigger) {
+      setHighlightPulse(true)
+      const timer = setTimeout(() => setHighlightPulse(false), 2500)
       return () => clearTimeout(timer)
     }
-  }, [courseId])
+  }, [highlightTrigger])
 
   function resetImportState () {
     readGenerationRef.current += 1
@@ -369,6 +381,10 @@ export default function QuestionBankImportPanel ({
     ? `Import ${validQuestions.length} of ${totalCount} Questions`
     : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
 
+  const submitButtonClassName = highlightPulse
+    ? `${styles.submitButton} ${styles.submitButtonHighlight}`
+    : styles.submitButton
+
   return (
     <div className={bare ? styles.panelBare : styles.panel}>
       {!bare && (
@@ -557,18 +573,30 @@ export default function QuestionBankImportPanel ({
                     )}
                   </div>
                 </label>
-                <label className={styles.bankNameField}>
-                  Difficulty (bulk — overridable per question below)
-                  <select
-                    value={bulkDifficulty}
-                    onChange={handleBulkDifficultyChange}
-                    disabled={submitting}
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </label>
+                <div className={styles.difficultyAndSubmitRow}>
+                  <label className={styles.bankNameField}>
+                    Difficulty (bulk — overridable per question below)
+                    <select
+                      value={bulkDifficulty}
+                      onChange={handleBulkDifficultyChange}
+                      disabled={submitting}
+                    >
+                      <option value="easy">Easy</option>
+                      <option value="medium">Medium</option>
+                      <option value="hard">Hard</option>
+                    </select>
+                  </label>
+
+                  {!selectorsSlot && (
+                    <button
+                      type="submit"
+                      className={submitButtonClassName}
+                      disabled={submitting || !canSubmit}
+                    >
+                      {submitting ? 'Importing…' : submitLabel}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className={styles.tableWrapper}>
@@ -691,21 +719,19 @@ export default function QuestionBankImportPanel ({
                 </p>
               </div>
 
+              {selectorsSlot && (
               <div className={styles.importFooter}>
                 {selectorsSlot}
 
                 <button
                   type="submit"
-                  className={
-                    justPickedCourse
-                      ? `${styles.submitButton} ${styles.submitButtonHighlight}`
-                      : styles.submitButton
-                  }
+                  className={submitButtonClassName}
                   disabled={submitting || !canSubmit}
                 >
                   {submitting ? 'Importing…' : submitLabel}
                 </button>
               </div>
+              )}
             </div>
           )}
         </form>
