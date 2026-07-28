@@ -10,7 +10,7 @@ import {
   MemoryRouter,
   Route,
   Routes,
-  useNavigate
+  useNavigate,
 } from "react-router-dom";
 import {
   beforeEach,
@@ -41,6 +41,48 @@ vi.mock("../api/client", () => ({
 
 vi.mock("../api/exams", () => ({
   fetchExam: vi.fn(),
+}));
+
+vi.mock("html2canvas", () => ({
+  default: vi.fn().mockResolvedValue({
+    width: 1200,
+    height: 800,
+    toDataURL: vi.fn(
+      () => "data:image/png;base64,test-image"
+    ),
+  }),
+}));
+
+vi.mock("jspdf", () => ({
+  jsPDF: vi.fn(function MockJsPDF() {
+    return {
+      internal: {
+        pageSize: {
+          getWidth: vi.fn(() => 210),
+          getHeight: vi.fn(() => 297),
+        },
+      },
+      setFont: vi.fn(),
+      setFontSize: vi.fn(),
+      setTextColor: vi.fn(),
+      setFillColor: vi.fn(),
+      setDrawColor: vi.fn(),
+      setLineWidth: vi.fn(),
+      roundedRect: vi.fn(),
+      rect: vi.fn(),
+      line: vi.fn(),
+      text: vi.fn(),
+      splitTextToSize: vi.fn((text) => [text]),
+      addImage: vi.fn(),
+      addPage: vi.fn(),
+      output: vi.fn(
+        () =>
+          new Blob(["test-pdf"], {
+            type: "application/pdf",
+          })
+      ),
+    };
+  }),
 }));
 
 vi.mock("../api/variants", () => ({
@@ -360,6 +402,18 @@ function selectAnalysisSection(name) {
     })
   );
 }
+
+Object.defineProperty(URL, "createObjectURL", {
+  configurable: true,
+  writable: true,
+  value: vi.fn(() => "about:blank"),
+});
+
+Object.defineProperty(URL, "revokeObjectURL", {
+  configurable: true,
+  writable: true,
+  value: vi.fn(),
+});
 
 describe("ExamAnalysisPage", () => {
   beforeEach(() => {
@@ -1302,4 +1356,36 @@ describe("ExamAnalysisPage", () => {
     expect(getExamSimilarity).toHaveBeenLastCalledWith(99);
     expect(getExamSummary).toHaveBeenLastCalledWith(99);
     });
+
+  it("gives the PDF preview an accessible dialog name", async () => {
+    mockSuccessfulAnalysis();
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Export",
+      })
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Analysis PDF Preview",
+    });
+
+    expect(dialog).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByTitle(
+        "Midterm Exam analysis PDF preview"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+    within(dialog).getByText("Close", {
+        selector: "button",
+    })
+    ).toBeInTheDocument();
+  });
 });

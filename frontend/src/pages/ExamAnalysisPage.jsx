@@ -20,6 +20,7 @@ import { useSetPageMeta } from "../components/Layout";
 import styles from "./ExamAnalysisPage.module.css";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
+import Modal from "../components/common/Modal";
 
 const ANALYSIS_SECTIONS = [
   {
@@ -1424,69 +1425,44 @@ async function handleExport() {
         </div>
       )}
 
-      {isPdfPreviewOpen && (
-        <div
-          className={styles.modalBackdrop}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              handleClosePdfPreview();
-            }
-          }}
-        >
-          <section
-            className={styles.pdfModal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="analysis-pdf-title"
-          >
-            <header className={styles.pdfModalHeader}>
-              <div>
-                <h2 id="analysis-pdf-title">
-                  Analysis PDF Preview
-                </h2>
-                <p>
-                  Review all five dashboards before downloading.
-                </p>
-              </div>
+      <Modal
+        open={isPdfPreviewOpen}
+        onClose={handleClosePdfPreview}
+        title="Analysis PDF Preview"
+        wide
+        footer={
+          <>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={handleClosePdfPreview}
+            >
+              Close
+            </button>
 
-              <button
-                type="button"
-                className={styles.modalCloseButton}
-                onClick={handleClosePdfPreview}
-                aria-label="Close PDF preview"
-              >
-                ×
-              </button>
-            </header>
+            <button
+              type="button"
+              className={styles.downloadButton}
+              onClick={handleDownloadPdf}
+            >
+              Download
+            </button>
+          </>
+        }
+      >
+        <div className={styles.pdfModalContent}>
+          <p className={styles.pdfPreviewDescription}>
+            Review all five dashboards before downloading.
+          </p>
 
-            <div className={styles.pdfPreview}>
-              <iframe
-                src={pdfPreviewUrl}
-                title={`${examTitle} analysis PDF preview`}
-              />
-            </div>
-
-            <footer className={styles.pdfModalActions}>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={handleClosePdfPreview}
-              >
-                Close
-              </button>
-
-              <button
-                type="button"
-                className={styles.downloadButton}
-                onClick={handleDownloadPdf}
-              >
-                Download
-              </button>
-            </footer>
-          </section>
+          <div className={styles.pdfPreview}>
+            <iframe
+              src={pdfPreviewUrl}
+              title={`${examTitle} analysis PDF preview`}
+            />
+          </div>
         </div>
-      )}
+      </Modal>
     </main>
   );
 }
