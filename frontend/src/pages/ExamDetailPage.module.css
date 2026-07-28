@@ -139,13 +139,6 @@
   background: var(--surface);
 }
 
-.inputHint {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--muted-text, #667085);
-  font-size: 0.75rem;
-}
-
 .input:disabled {
   color: var(--text-2);
   background: var(--surface-2);
@@ -206,8 +199,15 @@
   min-width: 160px;
 }
 
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .instructionsField {
-  flex-basis: 100%;
+  flex: none;
+  margin-top: 1rem;
 }
 
 .instructionsField textarea {
