@@ -15,9 +15,11 @@ import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import StatusBadge from '../components/common/StatusBadge'
 import Tooltip from '../components/common/Tooltip'
+import Dropdown from '../components/common/Dropdown'
 import DifficultyBadge from '../components/questions/DifficultyBadge'
 import Modal from '../components/common/Modal'
 import IconButton from '../components/common/IconButton'
+import menuStyles from '../components/questions/BankActionsMenu.module.css'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
 import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
@@ -628,52 +630,94 @@ export default function QuestionBanks() {
                         ? 'Assigned to this offering'
                         : 'Not assigned'}
                     </span>
-                    <Tooltip
-                      content={
-                        !assignedBankIds.has(bank.bank_id) && bank.status === 'archived'
-                          ? 'Archived banks cannot be assigned'
-                          : ''
-                      }
-                    >
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      disabled={
-                        assigningBankId === bank.bank_id ||
-                        (!assignedBankIds.has(bank.bank_id) && bank.status === 'archived')
-                      }
-                      onClick={() => handleAssignToggle(bank)}
-                    >
-                      {assigningBankId === bank.bank_id
-                        ? 'Updating...'
-                        : assignedBankIds.has(bank.bank_id)
-                          ? 'Unassign'
-                          : 'Assign to this offering'}
-                    </button>
-                    </Tooltip>
+                    {!assignedBankIds.has(bank.bank_id) && (
+                      <Tooltip
+                        content={bank.status === 'archived' ? 'Archived banks cannot be assigned' : ''}
+                      >
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          disabled={assigningBankId === bank.bank_id || bank.status === 'archived'}
+                          onClick={() => handleAssignToggle(bank)}
+                        >
+                          {assigningBankId === bank.bank_id ? 'Updating...' : 'Assign to this offering'}
+                        </button>
+                      </Tooltip>
+                    )}
                   </div>
                 )}
-                <div className={styles.cardFooter}>
+                <div className={styles.cardFooter} onClick={e => e.stopPropagation()}>
                   <StatusBadge status={bank.status || 'active'} />
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    {bank.can_copy && (
-                      <button
-                        className={styles.secondary}
-                        disabled={busyBankId === bank.bank_id}
-                        onClick={e => { e.stopPropagation(); openCopyModal(bank) }}
-                      >
-                        Copy to Another Course
-                      </button>
-                    )}
-                    {bank.can_delete_bank && (
-                      <>
-                        <button className={styles.secondary} disabled={busyBankId === bank.bank_id} onClick={e => handleStatusToggle(e, bank)}>
-                          {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
+                  {(bank.can_copy || bank.can_delete_bank || (offeringId && assignedBankIds.has(bank.bank_id))) && (
+                    <Dropdown
+                      align="right"
+                      placement="top"
+                      trigger={({ toggle, open }) => (
+                        <button
+                          type="button"
+                          className={menuStyles.trigger}
+                          aria-haspopup="menu"
+                          aria-expanded={open}
+                          aria-label="More actions"
+                          onClick={e => { e.stopPropagation(); toggle() }}
+                        >
+                          ⋮
                         </button>
-                        <button className={styles.danger} disabled={busyBankId === bank.bank_id} onClick={e => handleDelete(e, bank)}>Delete</button>
-                      </>
-                    )}
-                  </div>
+                      )}
+                    >
+                      {({ close }) => (
+                        <div role="menu" className={menuStyles.menu}>
+                          {bank.can_copy && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={menuStyles.menuItem}
+                              disabled={busyBankId === bank.bank_id}
+                              onClick={() => { openCopyModal(bank); close() }}
+                            >
+                              Copy to Another Course
+                            </button>
+                          )}
+                          {offeringId && assignedBankIds.has(bank.bank_id) && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={menuStyles.menuItem}
+                              disabled={assigningBankId === bank.bank_id}
+                              onClick={() => { handleAssignToggle(bank); close() }}
+                            >
+                              {assigningBankId === bank.bank_id ? 'Updating...' : 'Unassign from Course Offering'}
+                            </button>
+                          )}
+                          {bank.can_delete_bank && (
+                            <>
+                              {(bank.can_copy || (offeringId && assignedBankIds.has(bank.bank_id))) && (
+                                <div className={menuStyles.menuDivider} />
+                              )}
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={menuStyles.menuItem}
+                                disabled={busyBankId === bank.bank_id}
+                                onClick={e => { handleStatusToggle(e, bank); close() }}
+                              >
+                                {busyBankId === bank.bank_id ? 'Updating...' : (bank.status === 'active' ? 'Archive' : 'Activate')}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={`${menuStyles.menuItem} ${menuStyles.menuItemDanger}`}
+                                disabled={busyBankId === bank.bank_id}
+                                onClick={e => { handleDelete(e, bank); close() }}
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </Dropdown>
+                  )}
                 </div>
               </>
             )}

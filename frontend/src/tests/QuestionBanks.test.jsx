@@ -58,6 +58,13 @@ const BANK = {
   can_delete_bank: true,
 }
 
+// Copy/Archive/Delete live behind a card's "More actions" (⋮) menu -- open
+// it before asserting on or clicking any of those items. Assumes there's
+// only one such trigger on screen (true for these single-bank tests).
+function openBankMenu () {
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+}
+
 function renderPage(initialEntry = '/courses/1/banks') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -330,9 +337,10 @@ describe('QuestionBanks page', () => {
     await screen.findByText('Midterm Bank')
 
     expect(screen.queryByRole('button', { name: 'Share this question bank' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    openBankMenu()
+    expect(screen.getByRole('menuitem', { name: 'Copy to Another Course' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Archive' })).not.toBeInTheDocument()
   })
 
   it('shows a share-count badge only when the bank has been shared', async () => {
@@ -406,13 +414,15 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
 
     await waitFor(() => {
       expect(updateBankStatus).toHaveBeenCalledWith(1, '1', 'archived')
     })
 
-    expect(await screen.findByRole('button', { name: 'Activate' })).toBeInTheDocument()
+    openBankMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Activate' })).toBeInTheDocument()
   })
 
   it('shows a backend error message when status update fails', async () => {
@@ -423,7 +433,8 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
 
     expect(await screen.findByText('Status update rejected')).toBeInTheDocument()
   })
@@ -434,10 +445,10 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     await screen.findByText('Delete Question Bank')
-    const dialogDeleteButton = screen.getAllByRole('button', { name: 'Delete' }).at(-1)
-    fireEvent.click(dialogDeleteButton)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => {
       expect(deleteQuestionBank).toHaveBeenCalledWith(1, '1')
@@ -456,10 +467,10 @@ describe('QuestionBanks page', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     await screen.findByText('Delete Question Bank')
-    const dialogDeleteButton = screen.getAllByRole('button', { name: 'Delete' }).at(-1)
-    fireEvent.click(dialogDeleteButton)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
     expect(await screen.findByText('Cannot delete bank with questions')).toBeInTheDocument()
   })
@@ -560,7 +571,8 @@ describe('QuestionBanks offering assignment', () => {
     await screen.findByText('Midterm Bank')
     expect(fetchOfferingBanks).toHaveBeenCalledWith('10')
     expect(screen.getByText('Assigned to this offering')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Unassign' })).toBeInTheDocument()
+    openBankMenu()
+    expect(screen.getByRole('menuitem', { name: 'Unassign from Course Offering' })).toBeInTheDocument()
   })
 
   it('shows a not-assigned badge and assign button for unassigned banks', async () => {
@@ -595,7 +607,8 @@ describe('QuestionBanks offering assignment', () => {
     renderPage('/courses/1/banks?offeringId=10')
 
     await screen.findByText('Midterm Bank')
-    fireEvent.click(screen.getByRole('button', { name: 'Unassign' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unassign from Course Offering' }))
 
     await waitFor(() => {
       expect(removeBankFromOffering).toHaveBeenCalledWith('10', 1)
@@ -695,8 +708,11 @@ describe('QuestionBanks copy to another course', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    const copyButtons = screen.getAllByRole('button', { name: 'Copy to Another Course' })
-    expect(copyButtons).toHaveLength(1)
+    // Only one bank qualifies for a "More actions" trigger at all (the
+    // other has neither can_copy nor can_delete_bank).
+    expect(screen.getAllByRole('button', { name: 'More actions' })).toHaveLength(1)
+    openBankMenu()
+    expect(screen.getAllByRole('menuitem', { name: 'Copy to Another Course' })).toHaveLength(1)
   })
 
   it('opens the copy modal filtered to other active courses the user can access', async () => {
@@ -712,7 +728,8 @@ describe('QuestionBanks copy to another course', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to Another Course' }))
 
     expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
     const options = screen.getAllByRole('option').map((option) => option.textContent)
@@ -733,7 +750,8 @@ describe('QuestionBanks copy to another course', () => {
     renderPage()
     await screen.findByText('Midterm Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openBankMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to Another Course' }))
     await screen.findByText('Copy Question Bank')
 
     fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
