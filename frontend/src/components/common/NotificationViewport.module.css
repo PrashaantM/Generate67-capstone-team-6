@@ -1,0 +1,119 @@
+.viewport {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 2rem);
+  /* Lets clicks pass through the gaps between toasts to whatever's
+     underneath; individual toasts opt back in below. */
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 2rem));
+  padding: 0.7rem 0.75rem 0.7rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.9rem;
+  animation: toastIn 180ms ease;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.success {
+  border-color: var(--green-light);
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.error {
+  border-color: var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.warning {
+  border-color: var(--amber-light);
+  background: var(--amber-light);
+  color: var(--amber);
+}
+
+.info {
+  border-color: var(--primary-light);
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
+.actionButton {
+  flex-shrink: 0;
+  border: 0;
+  background: none;
+  padding: 0.15rem 0.4rem;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.closeButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.closeButton:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+@media (max-width: 640px) {
+  .viewport {
+    top: 8px;
+    max-width: calc(100vw - 1rem);
+  }
+
+  .toast {
+    max-width: calc(100vw - 1rem);
+  }
+}

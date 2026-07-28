@@ -1,4 +1,5 @@
 import React from 'react'
+import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from './ExamAutoGenerationPanel.module.css'
 
 export default function MandatoryQuestionsSelector({
@@ -23,7 +24,12 @@ export default function MandatoryQuestionsSelector({
                 <strong>{question.question_text}</strong>
                 <div className={styles.meta}>
                   {question.bank_name}
-                  {question.difficulty ? ` · ${question.difficulty}` : ''}
+                  {question.difficulty ? (
+                    <>
+                      {' · '}
+                      <DifficultyBadge difficulty={question.difficulty} />
+                    </>
+                  ) : ''}
                 </div>
               </span>
               <input

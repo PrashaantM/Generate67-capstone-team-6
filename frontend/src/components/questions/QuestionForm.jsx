@@ -1,5 +1,9 @@
 import React, { useState } from 'react'
 import { formatCorrectAnswerLabel } from './correctAnswerLabels'
+import QuestionLabelPicker from './QuestionLabelPicker'
+import DifficultySelector from './DifficultySelector'
+import DifficultyBadge from './DifficultyBadge'
+import Tooltip from '../common/Tooltip'
 import styles from './QuestionForm.module.css'
 
 function TrashIcon () {
@@ -23,13 +27,13 @@ function TrashIcon () {
 
 export default function QuestionForm ({
   initial = null,
+  courseId,
   onSave,
   onCancel,
 }) {
-  /* Wizard state */
-  const [step, setStep] = useState(1)
-  const [stepOneAttempted, setStepOneAttempted] = useState(false)
-  const [stepTwoAttempted, setStepTwoAttempted] = useState(false)
+  /* Whether the user has attempted to save at least once — validation
+     messages stay quiet until then, then update live as fields change. */
+  const [saveAttempted, setSaveAttempted] = useState(false)
 
   /* Form state */
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
@@ -40,7 +44,7 @@ export default function QuestionForm ({
   const [difficulty, setDifficulty] = useState(
     initial?.difficulty ?? ''
   )
-  const [topic, setTopic] = useState(initial?.topic ?? '')
+  const [labels, setLabels] = useState(initial?.labels ?? [])
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
 
@@ -76,23 +80,6 @@ export default function QuestionForm ({
   const difficultyOK = difficulty !== ''
 
   const canSave = promptOK && optionsOK && correctOK && difficultyOK
-
-  /* Navigation */
-  function continueToOptions () {
-    setStepOneAttempted(true)
-
-    if (promptOK) {
-      setStep(2)
-    }
-  }
-
-  function continueToMetadata () {
-    setStepTwoAttempted(true)
-
-    if (optionsOK && correctOK) {
-      setStep(3)
-    }
-  }
 
   /* Option helpers */
   function addOption () {
@@ -140,22 +127,22 @@ export default function QuestionForm ({
     )
   }
 
-
+  function toggleDifficulty (value) {
+    setDifficulty(current => (current === value ? '' : value))
+  }
 
   /* Save */
   function handleSave () {
-    if (!canSave) {
-      setStepOneAttempted(true)
-      setStepTwoAttempted(true)
-      return
-    }
+    setSaveAttempted(true)
+
+    if (!canSave) return
 
     onSave({
       prompt: normalizedPrompt,
       options: trimmedOptions,
       correct,
       difficulty,
-      topic: topic.trim(),
+      labels,
       outcome: outcome.trim(),
       status,
     })
@@ -171,7 +158,7 @@ export default function QuestionForm ({
 
   return (
     <div
-      className={`${styles.form}${step === 3 ? ` ${styles.formWide}` : ''}`}
+      className={`${styles.form} ${styles.formWide}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="question-form-title"
@@ -182,400 +169,325 @@ export default function QuestionForm ({
           : 'Create Question'}
       </h2>
 
-      {/* Step 1: question text */}
-      {step === 1 && (
-        <>
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="prompt">
-              QUESTION TEXT
-            </label>
+      <div className={styles.formGrid}>
+        <div className={styles.formMain}>
+          <div className={styles.questionColumn}>
+            {/* Question */}
+            <div className={styles.section}>
+              <label className={styles.label} htmlFor="prompt">
+                QUESTION TEXT
+              </label>
 
-            <textarea
-              id="prompt"
-              rows={5}
-              className={styles.textarea}
-              maxLength={5000}
-              value={prompt}
-              onChange={event => setPrompt(event.target.value)}
-              aria-invalid={stepOneAttempted && !promptOK}
-              autoFocus
-            />
+              <textarea
+                id="prompt"
+                rows={5}
+                className={styles.textarea}
+                maxLength={5000}
+                value={prompt}
+                onChange={event => setPrompt(event.target.value)}
+                aria-invalid={saveAttempted && !promptOK}
+                autoFocus
+              />
 
-            {stepOneAttempted && promptMissing && (
-              <p className={styles.error} role="alert">
-                Question text is required.
-              </p>
-            )}
+              {saveAttempted && promptMissing && (
+                <p className={styles.error} role="alert">
+                  Question text is required.
+                </p>
+              )}
 
-            {stepOneAttempted && promptTooLong && (
-              <p className={styles.error} role="alert">
-                Question text cannot exceed 5,000 characters.
-              </p>
-            )}
+              {saveAttempted && promptTooLong && (
+                <p className={styles.error} role="alert">
+                  Question text cannot exceed 5,000 characters.
+                </p>
+              )}
 
-            <div className={styles.counter}>
-              {prompt.length} / 5000 characters
-            </div>
-          </div>
-
-          <div className={styles.footer}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={onCancel}
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={continueToOptions}
-            >
-              Done
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Step 2: answer options */}
-      {step === 2 && (
-        <>
-          <div className={styles.collapsedQuestion}>
-            <div>
-              <span className={styles.collapsedTitle}>
-                Question Text
-              </span>
-              <span className={styles.collapsedText}>
-                {normalizedPrompt.replace(/\s+/g, ' ')}
-              </span>
+              <div className={styles.counter}>
+                {prompt.length} / 5000 characters
+              </div>
             </div>
 
-            <button
-              type="button"
-              className={styles.editButton}
-              onClick={() => setStep(1)}
-              aria-label="Edit question text"
-            >
-              Edit
-            </button>
-          </div>
+            {/* Answer options */}
+            <div className={styles.section}>
+              <label className={styles.label}>
+                ANSWER OPTIONS
+              </label>
 
-          <div className={styles.section}>
-            <label className={styles.label}>
-              ANSWER OPTIONS
-            </label>
+              <div className={styles.optionsHeader}>
+                <span />
+                <span />
+                <span className={styles.correctColumnLabel}>Correct</span>
+                <span />
+              </div>
 
-            <div className={styles.optionsHeader}>
-              <span />
-              <span />
-              <span className={styles.correctColumnLabel}>Correct</span>
-              <span />
-            </div>
+              {options.map((option, index) => {
+                const label = String.fromCharCode(65 + index)
+                const cannotDelete = options.length <= 2
 
-            {options.map((option, index) => {
-              const label = String.fromCharCode(65 + index)
-              const cannotDelete = options.length <= 2
-
-              return (
-                <div
-                  key={index}
-                  className={`${styles.optionRow}${
-                    correct.includes(index)
-                      ? ` ${styles.selectedOption}`
-                      : ''
-                  }`}
-                >
-                  <span className={styles.optionLabel}>
-                    {label}
-                  </span>
-
-                  <input
-                    className={styles.input}
-                    placeholder="Option text"
-                    value={option}
-                    aria-label={`Option ${label}`}
-                    aria-invalid={
-                      stepTwoAttempted && !trimmedOptions[index]
-                    }
-                    onChange={event =>
-                      updateOption(index, event.target.value)
-                    }
-                  />
-
-                  <div className={styles.correctControls}>
-                    <input
-                      type="checkbox"
-                      checked={correct.includes(index)}
-                      disabled={!trimmedOptions[index]}
-                      onChange={() => toggleCorrect(index)}
-                      aria-label={`Mark option ${label} as correct`}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    className={styles.trashButton}
-                    disabled={cannotDelete}
-                    title={
-                      cannotDelete
-                        ? 'A question must have at least two options'
-                        : `Delete option ${label}`
-                    }
-                    onClick={() => removeOption(index)}
-                    aria-label={`Delete option ${label}`}
+                return (
+                  <div
+                    key={index}
+                    className={`${styles.optionRow}${
+                      correct.includes(index)
+                        ? ` ${styles.selectedOption}`
+                        : ''
+                    }`}
                   >
-                    <TrashIcon />
-                  </button>
-                </div>
-              )
-            })}
+                    <span className={styles.optionLabel}>
+                      {label}
+                    </span>
 
-            {options.length < 26 && (
-              <button
-                type="button"
-                className={styles.addButton}
-                onClick={addOption}
-              >
-                + Add option
-              </button>
-            )}
+                    <input
+                      className={styles.input}
+                      placeholder="Option text"
+                      value={option}
+                      aria-label={`Option ${label}`}
+                      aria-invalid={
+                        saveAttempted && !trimmedOptions[index]
+                      }
+                      onChange={event =>
+                        updateOption(index, event.target.value)
+                      }
+                    />
 
-            {options.length === 26 && (
-              <p className={styles.helpText}>
-                Maximum of 26 answer options reached.
-              </p>
-            )}
+                    <div className={styles.correctControls}>
+                      <input
+                        type="checkbox"
+                        checked={correct.includes(index)}
+                        disabled={!trimmedOptions[index]}
+                        onChange={() => toggleCorrect(index)}
+                        aria-label={`Mark option ${label} as correct`}
+                      />
+                    </div>
 
-            <p
-              className={`${styles.correctAnswerLabel}${
-                hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
-              }`}
-              role="status"
-              aria-live="polite"
-            >
-              {correctAnswerLabel}
-            </p>
-
-            {stepTwoAttempted && !allOptionsFilled && (
-              <p className={styles.error} role="alert">
-                Every answer option must contain text.
-              </p>
-            )}
-
-            {stepTwoAttempted && !optionsUnique && (
-              <p className={styles.error} role="alert">
-                Answer options must be unique.
-              </p>
-            )}
-
-            {stepTwoAttempted && !correctOK && (
-              <p className={styles.error} role="alert">
-                Select at least one non-empty correct answer.
-              </p>
-            )}
-          </div>
-
-          <div className={styles.footer}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setStep(1)}
-            >
-              Back
-            </button>
-
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={continueToMetadata}
-            >
-              Next
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Step 3: metadata and preview */}
-      {step === 3 && (
-        <>
-          <div className={styles.stepThreeGrid}>
-            <div className={styles.stepThreeLeft}>
-              <div className={styles.card}>
-                <label className={styles.label}>
-                  DIFFICULTY
-                </label>
-
-                <div className={styles.difficultySegments}>
-                  {['easy', 'medium', 'hard'].map(value => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={`${styles.difficultySegment}${
-                        difficulty === value
-                          ? ` ${styles.difficultySegmentActive}`
-                          : ''
-                      }`}
-                      onClick={() =>
-                        setDifficulty(current =>
-                          current === value ? '' : value
-                        )
+                    <Tooltip
+                      content={
+                        cannotDelete
+                          ? 'A question must have at least two options'
+                          : `Delete option ${label}`
                       }
                     >
-                      {value[0].toUpperCase() + value.slice(1)}
-                    </button>
-                  ))}
-                </div>
-
-                <div className={styles.errorSlot}>
-                  {!difficultyOK && (
-                    <p className={styles.error} role="alert">
-                      Select a difficulty.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className={styles.cardRow}>
-                <div className={styles.card}>
-                  <label className={styles.label} htmlFor="topic">
-                    TOPIC (OPTIONAL)
-                  </label>
-
-                  <input
-                    id="topic"
-                    className={styles.input}
-                    value={topic}
-                    maxLength={100}
-                    onChange={event => setTopic(event.target.value)}
-                  />
-
-                  <div className={styles.errorSlot} />
-                </div>
-
-                <div className={styles.card}>
-                  <label className={styles.label} htmlFor="status">
-                    STATUS
-                  </label>
-
-                  <select
-                    id="status"
-                    className={styles.select}
-                    value={status}
-                    onChange={event => setStatus(event.target.value)}
-                  >
-                    <option value="active">Active</option>
-                    <option value="draft">Draft</option>
-                  </select>
-
-                  <div className={styles.errorSlot} />
-                </div>
-              </div>
-
-              <div className={styles.card}>
-                <label className={styles.label} htmlFor="outcome">
-                  LEARNING OUTCOME (OPTIONAL)
-                </label>
-
-                <textarea
-                  id="outcome"
-                  rows={5}
-                  maxLength={255}
-                  className={styles.textarea}
-                  value={outcome}
-                  onChange={event =>
-                    setOutcome(event.target.value)
-                  }
-                />
-
-                <div className={styles.errorSlot} />
-              </div>
-            </div>
-
-            <div className={styles.stepThreeRight}>
-              <div className={`${styles.card} ${styles.previewCard}`}>
-                <h3 className={styles.previewCardTitle}>
-                  PREVIEW
-                </h3>
-
-                <div className={styles.previewRecap}>
-                  <span>
-                    Difficulty: <strong>{difficulty ? difficulty.toUpperCase() : 'NONE'}</strong>
-                  </span>
-                  <span>
-                    Status: <strong>{status.toUpperCase()}</strong>
-                  </span>
-                </div>
-
-                <div className={styles.previewRecap}>
-                  <span>
-                    Topic: <strong>{topic.trim() || 'NONE'}</strong>
-                  </span>
-                </div>
-
-                <div className={styles.previewBody}>
-                  <p className={styles.previewQuestion}>
-                    {normalizedPrompt}
-                  </p>
-
-                  <p
-                    className={`${styles.correctAnswerLabel} ${styles.previewCorrectAnswerLabel}${
-                      hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
-                    }`}
-                    role="status"
-                  >
-                    {correctAnswerLabel}
-                  </p>
-
-                  <div className={styles.previewOptions}>
-                    {previewOptions.map(({ text, index }) => (
-                      <div
-                        key={index}
-                        className={`${styles.previewOption}${
-                          correct.includes(index)
-                            ? ` ${styles.correctOption}`
-                            : ''
-                        }`}
+                      <button
+                        type="button"
+                        className={styles.trashButton}
+                        disabled={cannotDelete}
+                        onClick={() => removeOption(index)}
+                        aria-label={`Delete option ${label}`}
                       >
-                        <span className={styles.previewLetter}>
-                          {String.fromCharCode(65 + index)}.
-                        </span>
-
-                        <span>{text}</span>
-
-                        {correct.includes(index) && (
-                          <span className={styles.correctMark}>
-                            ✓
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                        <TrashIcon />
+                      </button>
+                    </Tooltip>
                   </div>
-                </div>
-              </div>
+                )
+              })}
+
+              {options.length < 26 && (
+                <button
+                  type="button"
+                  className={styles.addButton}
+                  onClick={addOption}
+                >
+                  + Add option
+                </button>
+              )}
+
+              {options.length === 26 && (
+                <p className={styles.helpText}>
+                  Maximum of 26 answer options reached.
+                </p>
+              )}
+
+              <p
+                className={`${styles.correctAnswerLabel}${
+                  hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
+                }`}
+                role="status"
+                aria-live="polite"
+              >
+                {correctAnswerLabel}
+              </p>
+
+              {saveAttempted && !allOptionsFilled && (
+                <p className={styles.error} role="alert">
+                  Every answer option must contain text.
+                </p>
+              )}
+
+              {saveAttempted && !optionsUnique && (
+                <p className={styles.error} role="alert">
+                  Answer options must be unique.
+                </p>
+              )}
+
+              {saveAttempted && !correctOK && (
+                <p className={styles.error} role="alert">
+                  Select at least one non-empty correct answer.
+                </p>
+              )}
             </div>
           </div>
 
-          <div className={styles.footer}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setStep(2)}
-            >
-              Back
-            </button>
+          <div className={styles.metaColumn}>
+            {/* Metadata */}
+            <div className={styles.card}>
+              <label className={styles.label}>
+                DIFFICULTY
+              </label>
 
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={!canSave}
-              onClick={handleSave}
-            >
-              Save to Bank
-            </button>
+              <DifficultySelector
+                value={difficulty}
+                onChange={toggleDifficulty}
+                ariaLabel="Difficulty"
+              />
+
+              <div className={styles.errorSlot}>
+                {saveAttempted && !difficultyOK && (
+                  <p className={styles.error} role="alert">
+                    Select a difficulty.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className={styles.card}>
+              <label className={styles.label}>
+                LABELS
+              </label>
+
+              <QuestionLabelPicker
+                courseId={courseId}
+                value={labels}
+                onChange={setLabels}
+              />
+
+              <div className={styles.errorSlot} />
+            </div>
+
+            <div className={styles.card}>
+              <label className={styles.label} htmlFor="status">
+                STATUS
+              </label>
+
+              <select
+                id="status"
+                className={styles.select}
+                value={status}
+                onChange={event => setStatus(event.target.value)}
+              >
+                <option value="active">Active</option>
+                <option value="draft">Draft</option>
+              </select>
+
+              <div className={styles.errorSlot} />
+            </div>
+
+            <div className={styles.card}>
+              <label className={styles.label} htmlFor="outcome">
+                LEARNING OUTCOME (OPTIONAL)
+              </label>
+
+              <textarea
+                id="outcome"
+                rows={5}
+                maxLength={255}
+                className={styles.textarea}
+                value={outcome}
+                onChange={event =>
+                  setOutcome(event.target.value)
+                }
+              />
+
+              <div className={styles.errorSlot} />
+            </div>
           </div>
-        </>
-      )}
+        </div>
+
+        <div className={styles.previewColumn}>
+          <div className={`${styles.card} ${styles.previewCard}`}>
+            <h3 className={styles.previewCardTitle}>
+              PREVIEW
+            </h3>
+
+            <div className={styles.previewRecap}>
+              <span>
+                Difficulty:{' '}
+                <DifficultyBadge difficulty={difficulty}>
+                  {difficulty ? difficulty.toUpperCase() : 'NONE'}
+                </DifficultyBadge>
+              </span>
+              <span>
+                Status: <strong>{status.toUpperCase()}</strong>
+              </span>
+            </div>
+
+            <div className={styles.previewRecap}>
+              <span>
+                Labels:{' '}
+                <strong>
+                  {labels.length > 0 ? labels.map(label => label.name).join(', ') : 'NONE'}
+                </strong>
+              </span>
+            </div>
+
+            <div className={styles.previewBody}>
+              <p className={styles.previewQuestion}>
+                {normalizedPrompt}
+              </p>
+
+              <p
+                className={`${styles.correctAnswerLabel} ${styles.previewCorrectAnswerLabel}${
+                  hasCorrectSelection ? ` ${styles.correctAnswerLabelActive}` : ''
+                }`}
+                role="status"
+              >
+                {correctAnswerLabel}
+              </p>
+
+              <div className={styles.previewOptions}>
+                {previewOptions.map(({ text, index }) => (
+                  <div
+                    key={index}
+                    className={`${styles.previewOption}${
+                      correct.includes(index)
+                        ? ` ${styles.correctOption}`
+                        : ''
+                    }`}
+                  >
+                    <span className={styles.previewLetter}>
+                      {String.fromCharCode(65 + index)}.
+                    </span>
+
+                    <span>{text}</span>
+
+                    {correct.includes(index) && (
+                      <span className={styles.correctMark}>
+                        ✓
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.footer}>
+        <button
+          type="button"
+          className={styles.secondary}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={handleSave}
+        >
+          Save to Bank
+        </button>
+      </div>
     </div>
   )
 }

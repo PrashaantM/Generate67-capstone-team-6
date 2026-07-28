@@ -741,6 +741,11 @@ export default function CourseDetail() {
               <div className={styles.panelHeader}>
                 <h2>Question Banks</h2>
                 <div className={styles.panelHeaderActions}>
+                  {isCourseOwner && (
+                    <NavLink to={`/courses/${courseId}/labels`} className={styles.exportAllButton}>
+                      Manage Labels
+                    </NavLink>
+                  )}
                   {banks.length > 0 && (
                     <button
                       type="button"

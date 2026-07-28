@@ -1,4 +1,5 @@
 import React from 'react'
+import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from './ExamAutoGenerationPanel.module.css'
 
 export default function GenerationPreviewModal({
@@ -73,7 +74,7 @@ export default function GenerationPreviewModal({
                     <li key={question.question_id}>
                       {question.question_text || `Question #${question.question_id}`}
                       {' · '}
-                      {question.difficulty}
+                      <DifficultyBadge difficulty={question.difficulty} />
                       {' · '}
                       {question.marks} marks
                       {question.is_mandatory ? ' · mandatory' : ''}

@@ -8,8 +8,8 @@ import {
   formatVariantStatusLabel,
   formatVariantStrategyLabel,
 } from '../../api/variants'
-import { getBackendErrorMessage } from '../../api/client'
-import { duplicateExam } from '../../api/client'
+import { getBackendErrorMessage, duplicateExam } from '../../api/client'
+import Tooltip from '../common/Tooltip'
 import styles from './ExamVariantPanel.module.css'
 
 const MAX_VARIANTS = 100
@@ -337,15 +337,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         </div>
         <div className={styles.actions}>
           {isFinalized && (
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnPrimary}`}
-              onClick={openGenerateModal}
-              disabled={submitting}
-              title="Generate new exam variants"
-            >
-              Generate Variants
-            </button>
+            <Tooltip content="Generate new exam variants">
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={openGenerateModal}
+                disabled={submitting}
+              >
+                Generate Variants
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -399,14 +400,16 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                   </td>
                   <td>{formatVariantStatusLabel(variant.status)}</td>
                   <td>
-                    <span title={variant.generation_id ? `Generation #${variant.generation_id}` : undefined}>
-                      {formatVariantStrategyLabel(variant.strategy)}
-                      {variant.generation_count != null ? (
-                        <span className={styles.hint}>
-                          {` · batch of ${variant.generation_count}`}
-                        </span>
-                      ) : null}
-                    </span>
+                    <Tooltip content={variant.generation_id ? `Generation #${variant.generation_id}` : ''}>
+                      <span>
+                        {formatVariantStrategyLabel(variant.strategy)}
+                        {variant.generation_count != null ? (
+                          <span className={styles.hint}>
+                            {` · batch of ${variant.generation_count}`}
+                          </span>
+                        ) : null}
+                      </span>
+                    </Tooltip>
                   </td>
                   <td>{new Date(variant.generated_at).toLocaleString()}</td>
                   <td>

@@ -1,9 +1,7 @@
 .form {
   width: 700px;
   max-width: calc(100vw - 3rem);
-  max-height: 90vh;
-  padding: 2rem;
-  overflow-y: auto;
+  padding: 1.5rem;
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
@@ -11,19 +9,19 @@
 
 .formWide {
   width: 100%;
-  max-width: 1200px;
+  max-width: 1440px;
   margin: 0 auto;
 }
 
 .title {
-  margin: 0 0 1.5rem;
+  margin: 0 0 1rem;
   color: var(--text);
   font-size: 1.5rem;
   font-weight: 600;
 }
 
 .section {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1rem;
 }
 
 .label {
@@ -84,41 +82,6 @@
   font-size: 0.8rem;
 }
 
-/* Step 2 */
-
-.collapsedQuestion {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  padding: 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-
-.collapsedQuestion > div {
-  min-width: 0;
-}
-
-.collapsedTitle {
-  display: block;
-  margin-bottom: 0.2rem;
-  color: var(--text-2);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.collapsedText {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.editButton,
 .trashButton,
 .addButton,
 .topicRemove {
@@ -127,7 +90,6 @@
   cursor: pointer;
 }
 
-.editButton,
 .addButton {
   color: var(--primary);
   font-weight: 600;
@@ -222,27 +184,46 @@
   margin-top: 0.4rem;
 }
 
-/* Step 3: two-column layout — editable fields on the left, live preview on
-   the right. Each field card reserves a fixed-height error slot below it
-   (shown or not) so a validation message appearing/disappearing never
-   shifts the cards around it. */
+/* Three-column layout at desktop widths: question content, meta settings,
+   and a fixed-width live preview. Implemented as a 2-column outer grid
+   (main content + preview) with the question/meta split as a nested grid
+   inside "main", so the two narrower breakpoints only need to collapse one
+   grid level each (see media queries below) instead of juggling column
+   spans. Each field card reserves a fixed-height error slot below it (shown
+   or not) so a validation message appearing/disappearing never shifts the
+   cards around it. */
 
-.stepThreeGrid {
+.formGrid {
   display: grid;
-  grid-template-columns: 7fr 5fr;
+  grid-template-columns: 1fr 380px;
   align-items: start;
-  gap: 1.5rem;
-  margin-bottom: 1.5rem;
+  gap: 24px;
+  margin-bottom: 1rem;
 }
 
-.stepThreeLeft {
+.formMain {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 24px;
+  min-width: 0;
+}
+
+.questionColumn {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
   min-width: 0;
 }
 
-.stepThreeRight {
+.metaColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.previewColumn {
   min-width: 0;
 }
 
@@ -254,7 +235,7 @@
 
 .card {
   min-width: 0;
-  padding: 1.25rem;
+  padding: 1rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
@@ -268,38 +249,6 @@
 
 .errorSlot .error {
   margin: 0;
-}
-
-.difficultySegments {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.difficultySegment {
-  flex: 1;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.difficultySegment:hover {
-  background: var(--primary-light);
-}
-
-.difficultySegmentActive {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.difficultySegmentActive:hover {
-  background: var(--primary-h);
 }
 
 .previewCard {
@@ -410,7 +359,9 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
-  margin-top: 1.5rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-strong);
 }
 
 .secondary,
@@ -448,12 +399,22 @@
   opacity: 0.5;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1279px) {
+  .formGrid {
+    grid-template-columns: 1fr 360px;
+  }
+
+  .formMain {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1023px) {
   .formWide {
     width: 100%;
   }
 
-  .stepThreeGrid {
+  .formGrid {
     grid-template-columns: 1fr;
   }
 
@@ -473,10 +434,6 @@
     min-height: 100vh;
     padding: 1.25rem;
     border-radius: 0;
-  }
-
-  .difficultySegments {
-    flex-wrap: wrap;
   }
 
   .optionRow {

@@ -1,5 +1,6 @@
 import React from 'react'
 import InfoTooltip from '../common/InfoTooltip'
+import Tooltip from '../common/Tooltip'
 import MiniCalendar from '../common/MiniCalendar'
 import styles from '../../pages/ExamDetailPage.module.css'
 
@@ -35,7 +36,9 @@ export default function ExamMetadataForm ({
         <label className={styles.metadataField}>
           Course Offering
           <InfoTooltip text="The course, section, and term this exam belongs to. Locked after the exam is created — duplicate the exam to build one for a different offering." />
-          <input className={styles.input} value={offeringLabel} disabled readOnly title={offeringLabel} />
+          <Tooltip content={offeringLabel}>
+            <input className={styles.input} value={offeringLabel} disabled readOnly />
+          </Tooltip>
         </label>
 
         <label className={styles.metadataField}>
@@ -55,14 +58,15 @@ export default function ExamMetadataForm ({
           <label>
             Total Marks
             <div className={styles.totalMarksDisplay}>
-              <input
-                className={styles.input}
-                type="number"
-                value={targetTotalMarks}
-                disabled
-                readOnly
-                title="Auto-calculated from the marks of attached questions. Adjust individual question marks below to change this."
-              />
+              <Tooltip content="Auto-calculated from the marks of attached questions. Adjust individual question marks below to change this.">
+                <input
+                  className={styles.input}
+                  type="number"
+                  value={targetTotalMarks}
+                  disabled
+                  readOnly
+                />
+              </Tooltip>
               {totalMarksJustSynced && <span className={styles.autoSavedTag}>Auto-saved</span>}
             </div>
           </label>
