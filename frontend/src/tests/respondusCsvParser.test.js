@@ -64,10 +64,26 @@ describe('parseRespondusCsvText', () => {
     expect(questions[0].correctLabels).toEqual(['A', 'B'])
   })
 
-  it('reports FB as an unsupported question type', () => {
-    const { questions } = parseRespondusCsvText('FB,,,"The answer is ___.",blank\n')
+  it('parses FB as short_answer with accepted answers', () => {
+    const { questions } = parseRespondusCsvText(
+      'FB,,,"The chemical symbol for water is.",H2O; water\n'
+    )
 
-    expect(questions[0].issues).toEqual(['Unsupported question type (FB)'])
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].questionType).toBe('short_answer')
+    expect(questions[0].acceptedAnswers.map((entry) => entry.text)).toEqual([
+      'H2O',
+      'water',
+    ])
+    expect(questions[0].options).toEqual([])
+  })
+
+  it('reports FB with an empty Correct Answer', () => {
+    const { questions } = parseRespondusCsvText('FB,,,"The answer is ___.",\n')
+
+    expect(questions[0].issues).toEqual([
+      'FB requires at least one accepted answer in Correct Answer',
+    ])
   })
 
   it('reports ES as an unsupported question type', () => {

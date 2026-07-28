@@ -137,21 +137,66 @@ export function importQuestionsCsv (bankId, file) {
     .then((res) => res.data)
 }
 
-export function addQuestionTag (bankId, questionId, tag) {
+// --- QUESTION LABEL API ---
+
+export function fetchCourseLabels (courseId) {
   return client
-    .post(`/banks/${bankId}/questions/${questionId}/tags`, { tag })
+    .get(`/courses/${courseId}/labels`)
     .then((res) => res.data)
 }
 
-export function removeQuestionTag (bankId, questionId, tag) {
+export function createQuestionLabel (courseId, payload) {
   return client
-    .delete(`/banks/${bankId}/questions/${questionId}/tags/${encodeURIComponent(tag)}`)
+    .post(`/courses/${courseId}/labels`, payload)
     .then((res) => res.data)
 }
 
-export function fetchQuestionTagHistory (bankId, questionId) {
+export function updateQuestionLabel (labelId, payload) {
   return client
-    .get(`/banks/${bankId}/questions/${questionId}/tags/history`)
+    .patch(`/labels/${labelId}`, payload)
+    .then((res) => res.data)
+}
+
+export function deleteQuestionLabel (labelId) {
+  return client
+    .delete(`/labels/${labelId}`)
+    .then((res) => res.data)
+}
+
+// bankId is required: a question can be linked to more than one bank (in
+// different courses), so the backend resolves course context/access from
+// the specific bank_id the request came through, not an arbitrary one.
+export function fetchQuestionLabels (bankId, questionId) {
+  return client
+    .get(`/banks/${bankId}/questions/${questionId}/labels`)
+    .then((res) => res.data)
+}
+
+export function assignQuestionLabel (bankId, questionId, labelId) {
+  return client
+    .post(`/banks/${bankId}/questions/${questionId}/labels`, { label_id: labelId })
+    .then((res) => res.data)
+}
+
+// Assigns multiple labels to one question. There is no bulk-assign backend
+// endpoint yet, so this issues one request per label; a partial failure
+// still leaves the labels that succeeded assigned.
+export function assignQuestionLabels (bankId, questionId, labelIds) {
+  return labelIds.reduce(
+    (chain, labelId) => chain.then(() => assignQuestionLabel(bankId, questionId, labelId)),
+    Promise.resolve()
+  )
+}
+
+export function removeQuestionLabel (bankId, questionId, labelId) {
+  return client
+    .delete(`/banks/${bankId}/questions/${questionId}/labels/${labelId}`)
+    .then((res) => res.data)
+}
+
+export function fetchQuestionLabelHistory (bankId, questionId) {
+  return client
+    .get(`/banks/${bankId}/questions/${questionId}/labels/history`)
     .then((res) => res.data)
 }
 

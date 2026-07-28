@@ -16,7 +16,7 @@ This PR also includes the cleaned question-bank UI and the UR2.27 share / Manage
 | **UR2.27** | Share banks with other instructors | Share modal + Manage Shares (aligned with #545) |
 
 **Scope notes**
-- Respondus **text** `Type: F` is supported (preview + import). Respondus **CSV** `FB` remains unsupported (same as pre-FR3.5 CSV scope).
+- Respondus **text** `Type: F` and Respondus **CSV** `FB` are supported (preview + import → `short_answer`). Multiple `Answers:` synonym lines for the same question number are kept for Type F.
 - Export **skips** short_answer/cloze rather than emitting them as MC (until typed export exists).
 
 ## Design (MVP scope)

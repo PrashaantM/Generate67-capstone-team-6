@@ -158,13 +158,28 @@ class TestParseQuestionRespondusCsvMR:
 
 
 class TestParseQuestionRespondusCsvUnsupportedTypes:
-    def test_fb_is_skipped_and_reported(self):
-        content = _row("FB", "", "", "The answer is ___.", "blank").encode("utf-8")
+    def test_fb_parses_to_short_answer(self):
+        content = _row(
+            "FB", "", "", "The chemical symbol for water is.", "H2O; water"
+        ).encode("utf-8")
         blocks, file_errors = parse_question_respondus_csv(content, {})
 
         assert file_errors == []
+        assert blocks[0].issues == []
+        assert blocks[0].payload.question_type == "short_answer"
+        assert [a.answer_text for a in blocks[0].payload.accepted_answers] == [
+            "H2O",
+            "water",
+        ]
+
+    def test_fb_requires_correct_answer(self):
+        content = _row("FB", "", "", "The answer is ___.", "").encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
         assert blocks[0].payload is None
-        assert blocks[0].issues == ["Unsupported question type (FB)"]
+        assert blocks[0].issues == [
+            "FB requires at least one accepted answer in Correct Answer"
+        ]
 
     def test_es_is_skipped_and_reported(self):
         content = _row("ES", "", "", "Write an essay.", "").encode("utf-8")
@@ -282,7 +297,7 @@ class TestParseQuestionRespondusCsvDifficulty:
 
 
 class TestParseQuestionRespondusCsvSampleBankFixture:
-    def test_sample_respondus_csv_is_six_valid_two_unsupported(self):
+    def test_sample_respondus_csv_is_seven_valid_one_unsupported(self):
         # Columns: Type, Title/ID, Points, Question Wording, Correct
         # Answer, Choice 1... Topic/Difficulty columns (not present here)
         # are ignored regardless.
@@ -293,7 +308,7 @@ class TestParseQuestionRespondusCsvSampleBankFixture:
         assert len(blocks) == 8
 
         valid_indices = [i for i, block in enumerate(blocks) if block.payload is not None]
-        assert valid_indices == [0, 1, 2, 3, 4, 5]
+        assert valid_indices == [0, 1, 2, 3, 4, 5, 7]
 
         # Record 1: MC, correct answer given by letter (B).
         assert blocks[0].issues == []
@@ -323,9 +338,13 @@ class TestParseQuestionRespondusCsvSampleBankFixture:
         assert blocks[6].payload is None
         assert blocks[6].issues == ["Unsupported question type (ES)"]
 
-        # Record 8: FB (fill in the blank) is not a supported type.
-        assert blocks[7].payload is None
-        assert blocks[7].issues == ["Unsupported question type (FB)"]
+        # Record 8: FB → short_answer with synonyms from Correct Answer.
+        assert blocks[7].issues == []
+        assert blocks[7].payload.question_type == "short_answer"
+        assert [a.answer_text for a in blocks[7].payload.accepted_answers] == [
+            "LIFO",
+            "lifo",
+        ]
 
 
 class TestParseQuestionRespondusCsvUnterminatedQuote:

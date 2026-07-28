@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import useTooltip from './useTooltip'
+import TooltipBubble from './TooltipBubble'
 import styles from './EditableText.module.css'
 
 export default function EditableText({
@@ -15,6 +17,10 @@ export default function EditableText({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const inputRef = useRef(null)
+  const tooltipText = disabled ? '' : 'Double-click to edit'
+  const { triggerRef, tooltipRef, triggerProps, visible, ready, position } = useTooltip({
+    content: tooltipText,
+  })
 
   useEffect(() => {
     if (!editing) setDraft(value)
@@ -88,20 +94,24 @@ export default function EditableText({
   }
 
   return (
-    <Tag
-      className={`${styles.display} ${disabled ? '' : styles.editable} ${className}`}
-      onDoubleClick={startEditing}
-      data-tooltip={disabled ? undefined : 'Double-click to edit'}
-      tabIndex={disabled ? undefined : 0}
-      onKeyDown={
-        disabled
-          ? undefined
-          : (e) => {
-              if (e.key === 'Enter') startEditing()
-            }
-      }
-    >
-      {value}
-    </Tag>
+    <>
+      <Tag
+        ref={triggerRef}
+        className={`${styles.display} ${disabled ? '' : styles.editable} ${className}`}
+        onDoubleClick={startEditing}
+        tabIndex={disabled ? undefined : 0}
+        onKeyDown={
+          disabled
+            ? undefined
+            : (e) => {
+                if (e.key === 'Enter') startEditing()
+              }
+        }
+        {...triggerProps}
+      >
+        {value}
+      </Tag>
+      <TooltipBubble content={tooltipText} tooltipRef={tooltipRef} visible={visible} ready={ready} position={position} />
+    </>
   )
 }

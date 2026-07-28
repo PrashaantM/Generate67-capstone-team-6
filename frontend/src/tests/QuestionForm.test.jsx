@@ -1,8 +1,20 @@
-import React, { useRef, useState } from 'react'
+import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fetchCourseLabels } from '../api/client'
 import QuestionForm from '../components/questions/QuestionForm'
+
+vi.mock('../api/client', () => ({
+  fetchCourseLabels: vi.fn(),
+  createQuestionLabel: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => fallback),
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchCourseLabels.mockResolvedValue([])
+})
 
 function renderForm (props = {}) {
   const onSave = props.onSave ?? vi.fn()
@@ -23,7 +35,6 @@ function enterQuestion (text = 'What is 2 + 2?') {
   fireEvent.change(screen.getByLabelText(/question text/i), {
     target: { value: text },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
 }
 
 function setOption (label, value) {
@@ -49,26 +60,34 @@ function completeOptions ({
   correct.forEach(markCorrect)
 }
 
-function continueToMetadata () {
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+function attemptSave () {
+  fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
 }
 
 describe('QuestionForm', () => {
-  it('requires question text before continuing', () => {
+  it('shows all three sections (question, answer options, metadata) on one page', () => {
     renderForm()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.getByLabelText(/question text/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Option A')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Easy' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/learning outcome/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^status$/i)).toBeInTheDocument()
+  })
+
+  it('requires question text before saving', () => {
+    const { onSave } = renderForm()
+
+    attemptSave()
 
     expect(
-      screen.getByRole('alert')
-    ).toHaveTextContent('Question text is required.')
+      screen.getByText('Question text is required.')
+    ).toBeInTheDocument()
     expect(screen.getByLabelText(/question text/i)).toHaveAttribute(
       'aria-invalid',
       'true'
     )
-    expect(
-      screen.queryByLabelText('Option A')
-    ).not.toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('enforces the 5,000-character question limit', () => {
@@ -80,13 +99,11 @@ describe('QuestionForm', () => {
     fireEvent.change(prompt, {
       target: { value: 'a'.repeat(5001) },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    attemptSave()
 
     expect(
-      screen.getByRole('alert')
-    ).toHaveTextContent(
-      'Question text cannot exceed 5,000 characters.'
-    )
+      screen.getByText('Question text cannot exceed 5,000 characters.')
+    ).toBeInTheDocument()
     expect(screen.getByText('5001 / 5000 characters')).toBeInTheDocument()
   })
 
@@ -97,7 +114,7 @@ describe('QuestionForm', () => {
     setOption('B', 'Four')
     markCorrect('B')
 
-    continueToMetadata()
+    attemptSave()
 
     expect(
       screen.getByText('Every answer option must contain text.')
@@ -116,7 +133,7 @@ describe('QuestionForm', () => {
       correct: ['A'],
     })
 
-    continueToMetadata()
+    attemptSave()
 
     expect(
       screen.getByText('Answer options must be unique.')
@@ -128,7 +145,7 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: [] })
 
-    continueToMetadata()
+    attemptSave()
 
     expect(
       screen.getByText('Select at least one non-empty correct answer.')
@@ -147,9 +164,9 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: [] })
 
-    expect(
-      screen.getByRole('status')
-    ).toHaveTextContent('Correct answer: none selected')
+    for (const status of screen.getAllByRole('status')) {
+      expect(status).toHaveTextContent('Correct answer: none selected')
+    }
   })
 
   it('shows an explicit Correct answer label for a single selection', () => {
@@ -157,31 +174,29 @@ describe('QuestionForm', () => {
     enterQuestion()
     completeOptions({ correct: ['B'] })
 
-    expect(
-      screen.getByRole('status')
-    ).toHaveTextContent('Correct answer: B')
+    for (const status of screen.getAllByRole('status')) {
+      expect(status).toHaveTextContent('Correct answer: B')
+    }
     expect(screen.getByText('Correct')).toBeInTheDocument()
   })
 
-  it('shows Correct answers labels for multi-correct selections in preview', () => {
+  it('shows Correct answers labels for multi-correct selections', () => {
     renderForm()
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
-    continueToMetadata()
 
-    expect(
-      screen.getByRole('status')
-    ).toHaveTextContent('Correct answers: A, C')
+    for (const status of screen.getAllByRole('status')) {
+      expect(status).toHaveTextContent('Correct answers: A, C')
+    }
   })
 
   it('supports selecting one correct answer', () => {
     const { onSave } = renderForm()
     enterQuestion()
     completeOptions({ correct: ['B'] })
-    continueToMetadata()
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
+    attemptSave()
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ correct: [1] })
@@ -192,10 +207,9 @@ describe('QuestionForm', () => {
     const { onSave } = renderForm()
     enterQuestion()
     completeOptions({ correct: ['A', 'C'] })
-    continueToMetadata()
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
+    attemptSave()
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ correct: [0, 2] })
@@ -249,8 +263,8 @@ describe('QuestionForm', () => {
     expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(2)
   })
 
-  it('does not continue when edit data contains fewer than two options', () => {
-    renderForm({
+  it('does not save when edit data contains fewer than two options', () => {
+    const { onSave } = renderForm({
       initial: {
         prompt: 'Existing question',
         options: ['Only option'],
@@ -258,12 +272,9 @@ describe('QuestionForm', () => {
       },
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    continueToMetadata()
+    attemptSave()
 
-    expect(
-      screen.queryByLabelText(/learning outcome/i)
-    ).not.toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Option A')).toBeInTheDocument()
   })
 
@@ -276,11 +287,9 @@ describe('QuestionForm', () => {
       },
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     fireEvent.click(screen.getByLabelText('Delete option A'))
-    continueToMetadata()
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
+    attemptSave()
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -291,34 +300,45 @@ describe('QuestionForm', () => {
   })
 
   it('requires a difficulty before saving', () => {
-    renderForm()
+    const { onSave } = renderForm()
     enterQuestion()
     completeOptions({ correct: ['B'] })
-    continueToMetadata()
+
+    attemptSave()
 
     expect(screen.getByText('Select a difficulty.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save to Bank' })).toBeDisabled()
+    expect(onSave).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hard' }))
 
     expect(screen.queryByText('Select a difficulty.')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save to Bank' })).not.toBeDisabled()
+
+    attemptSave()
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ difficulty: 'hard' })
+    )
   })
 
-  it('captures difficulty, topic, learning outcome, and status', () => {
-    const { onSave } = renderForm()
+  it('captures difficulty, labels, learning outcome, and status', async () => {
+    fetchCourseLabels.mockResolvedValue([
+      { label_id: 1, name: 'Arithmetic', color: null },
+    ])
+
+    const { onSave } = renderForm({ courseId: '5' })
     enterQuestion('  What is the sum?  ')
     completeOptions({
       values: ['  Three  ', 'Four', 'Five', 'Six'],
       correct: ['B'],
     })
-    continueToMetadata()
 
     fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
 
-    fireEvent.change(screen.getByLabelText(/^topic/i), {
-      target: { value: '  Arithmetic  ' },
+    fireEvent.change(screen.getByLabelText('Add label'), {
+      target: { value: 'Arithmetic' },
     })
+    fireEvent.click(await screen.findByRole('button', { name: 'Arithmetic' }))
+
     fireEvent.change(screen.getByLabelText(/learning outcome/i), {
       target: { value: '  Add whole numbers.  ' },
     })
@@ -327,14 +347,14 @@ describe('QuestionForm', () => {
     expect(status).toHaveValue('active')
     fireEvent.change(status, { target: { value: 'draft' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save to Bank' }))
+    attemptSave()
 
     expect(onSave).toHaveBeenCalledWith({
       prompt: 'What is the sum?',
       options: ['Three', 'Four', 'Five', 'Six'],
       correct: [1],
       difficulty: 'medium',
-      topic: 'Arithmetic',
+      labels: [{ label_id: 1, name: 'Arithmetic', color: null }],
       outcome: 'Add whole numbers.',
       status: 'draft',
       questionType: 'mc',
@@ -344,9 +364,6 @@ describe('QuestionForm', () => {
 
   it('limits learning outcomes to 255 characters', () => {
     renderForm()
-    enterQuestion()
-    completeOptions()
-    continueToMetadata()
 
     expect(screen.getByLabelText(/learning outcome/i)).toHaveAttribute(
       'maxlength',
@@ -360,7 +377,7 @@ describe('QuestionForm', () => {
       options: ['Alpha', 'Beta', 'Gamma'],
       correct: [0, 2],
       difficulty: 'hard',
-      topic: 'Existing topic',
+      labels: [{ label_id: 1, name: 'Existing label', color: null }],
       outcome: 'Existing learning outcome',
       status: 'draft',
     }
@@ -374,8 +391,6 @@ describe('QuestionForm', () => {
       'Existing prompt'
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-
     expect(screen.getByLabelText('Option A')).toHaveValue('Alpha')
     expect(screen.getByLabelText('Option B')).toHaveValue('Beta')
     expect(screen.getByLabelText('Option C')).toHaveValue('Gamma')
@@ -386,14 +401,10 @@ describe('QuestionForm', () => {
       screen.getByLabelText('Mark option C as correct')
     ).toBeChecked()
 
-    continueToMetadata()
-
     expect(screen.getByRole('button', { name: 'Hard' })).toHaveClass(
-      /difficultySegmentActive/
+      /active/
     )
-    expect(screen.getByLabelText(/^topic/i)).toHaveValue(
-      'Existing topic'
-    )
+    expect(screen.getAllByText('Existing label').length).toBeGreaterThan(0)
     expect(screen.getByLabelText(/learning outcome/i)).toHaveValue(
       'Existing learning outcome'
     )
@@ -415,7 +426,7 @@ describe('QuestionForm', () => {
     ).toBeDisabled()
   })
 
-  it('calls onCancel from the first step', () => {
+  it('calls onCancel', () => {
     const { onCancel } = renderForm()
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

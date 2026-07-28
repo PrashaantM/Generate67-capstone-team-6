@@ -72,3 +72,22 @@ def test_respondus_type_f_uses_answers_section_when_inline_missing():
     assert len(fill) == 1
     answers = [a.answer_text for a in fill[0].payload.accepted_answers]
     assert answers == ["Paris", "paris", "PARIS"]
+
+
+def test_respondus_type_f_keeps_multiple_answers_section_lines():
+    content = (
+        b"Type: F\n"
+        b"1. Who invented television?\n"
+        b"\n"
+        b"Answers:\n"
+        b"1. Zworykin\n"
+        b"1. Vladimir Zworykin\n"
+        b"1. Vladimir Kosma Zworykin\n"
+    )
+    blocks, errors, warnings = parse_question_respondus(content, {1: "easy"})
+    assert errors == []
+    fill = [b for b in blocks if b.payload and b.payload.question_type == "short_answer"]
+    assert len(fill) == 1
+    answers = [a.answer_text for a in fill[0].payload.accepted_answers]
+    assert answers == ["Zworykin", "Vladimir Zworykin", "Vladimir Kosma Zworykin"]
+    assert not any("only the last one was used" in (w.message if hasattr(w, "message") else str(w)) for w in warnings)

@@ -36,16 +36,33 @@ CREATE TABLE IF NOT EXISTS student_response_selected_option (
 );
 
 
-INSERT INTO student_response_selected_option (
-    student_question_response_id,
-    variant_answer_option_id
-)
-SELECT
-    student_question_response_id,
-    selected_variant_answer_option_id
-FROM student_question_response
-WHERE selected_variant_answer_option_id IS NOT NULL
-ON CONFLICT DO NOTHING;
+-- On a freshly initialized volume, infrastructure/database/init/ already
+-- created student_question_response without this legacy column (its own
+-- 19_multiple_answer_results.sql already ran the same backfill+drop as part
+-- of that single coherent build). This migration only has real work to do
+-- against an older database that still carries the column -- referencing it
+-- unconditionally would fail with "column does not exist" once it's gone.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'student_question_response'
+          AND column_name = 'selected_variant_answer_option_id'
+    ) THEN
+        INSERT INTO student_response_selected_option (
+            student_question_response_id,
+            variant_answer_option_id
+        )
+        SELECT
+            student_question_response_id,
+            selected_variant_answer_option_id
+        FROM student_question_response
+        WHERE selected_variant_answer_option_id IS NOT NULL
+        ON CONFLICT DO NOTHING;
 
-ALTER TABLE student_question_response
-    DROP COLUMN IF EXISTS selected_variant_answer_option_id;
+        ALTER TABLE student_question_response
+            DROP COLUMN selected_variant_answer_option_id;
+    END IF;
+END
+$$;

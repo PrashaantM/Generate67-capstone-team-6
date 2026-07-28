@@ -22,6 +22,7 @@ import {
   rebalanceDistributionForTotal,
 } from './autoGenerationUtils'
 import InfoTooltip from '../common/InfoTooltip'
+import Tooltip from '../common/Tooltip'
 import PopoverCard from '../common/PopoverCard'
 import ReincludeQuestionsModal from './ReincludeQuestionsModal'
 import ConfirmNewQuestionsModal from './ConfirmNewQuestionsModal'
@@ -1109,13 +1110,14 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
             <button type="button" className={styles.presetBtnNeutral} onClick={exportConfig}>Export Config</button>
             <InfoTooltip text="Download the current parameter values as a JSON file." />
           </span>
-          <button
-            type="button"
-            onClick={() => setShowHistory(!showHistory)}
-            title="Show a log of who changed each parameter and when."
-          >
-            {showHistory ? 'Hide History' : 'View History'}
-          </button>
+          <Tooltip content="Show a log of who changed each parameter and when.">
+            <button
+              type="button"
+              onClick={() => setShowHistory(!showHistory)}
+            >
+              {showHistory ? 'Hide History' : 'View History'}
+            </button>
+          </Tooltip>
         </div>
       </div>
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
@@ -1323,14 +1325,17 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
                       >
                         <span className={styles.presetsPopoverName}>
                           {preset.name}
-                          <span
-                            className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
-                            title={compatible
+                          <Tooltip
+                            content={compatible
                               ? 'Compatible with this exam’s current mandatory questions and linked banks.'
                               : 'Incompatible with this exam right now — loading it opens Edit Parameters so you can adjust it.'}
                           >
-                            {compatible ? 'Compatible' : 'Incompatible'}
-                          </span>
+                            <span
+                              className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
+                            >
+                              {compatible ? 'Compatible' : 'Incompatible'}
+                            </span>
+                          </Tooltip>
                         </span>
                         <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
                       </button>

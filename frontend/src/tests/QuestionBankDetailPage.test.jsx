@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   archiveQuestion,
   createQuestion,
+  fetchCourseLabels,
   fetchQuestions,
   importQuestionsCsv,
   updateQuestion,
@@ -27,9 +28,10 @@ vi.mock('../api/client', () => ({
   fetchQuestions: vi.fn(),
   importQuestionsCsv: vi.fn(),
   updateQuestion: vi.fn(),
-  addQuestionTag: vi.fn(),
-  removeQuestionTag: vi.fn(),
-  fetchQuestionTagHistory: vi.fn(),
+  fetchCourseLabels: vi.fn(),
+  assignQuestionLabel: vi.fn(),
+  removeQuestionLabel: vi.fn(),
+  fetchQuestionLabelHistory: vi.fn(),
   downloadQuestionBankExport: vi.fn(),
 }))
 
@@ -163,6 +165,7 @@ beforeEach(() => {
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  fetchCourseLabels.mockResolvedValue([])
   useAuth.mockReturnValue({ user: { user_id: 1 } })
   mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
@@ -373,6 +376,7 @@ describe('QuestionBankDetailPage', () => {
           { option_text: 'Correct' },
         ],
         correct_option_indices: [1],
+        label_ids: [],
       })
     })
 
@@ -406,10 +410,10 @@ describe('QuestionBankDetailPage', () => {
         expect.objectContaining({
           question_text: 'Existing question',
           difficulty: 'easy',
-          topic: 'Arithmetic',
           learning_outcome: 'Add numbers',
           status: 'active',
           correct_option_indices: [1],
+          label_ids: [],
         })
       )
     })

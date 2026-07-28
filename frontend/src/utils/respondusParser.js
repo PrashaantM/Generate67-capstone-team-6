@@ -205,9 +205,15 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
   return { correctLabels: ['A'], issue: null, warning: MISSING_ANSWER_WARNING }
 }
 
-function finalizeBlock (block, answerEntry) {
+function finalizeBlock (block, answerEntries) {
   const { questionNumber, firstRow, declaredTypeRaw, wording, restLines, warnings: blockWarnings } = block
   const issues = []
+  const entries = Array.isArray(answerEntries)
+    ? answerEntries
+    : answerEntries
+      ? [answerEntries]
+      : []
+  const answerEntry = entries.length > 0 ? entries[entries.length - 1] : null
 
   if (questionNumber === null) issues.push('Missing question number')
 
@@ -263,18 +269,21 @@ function finalizeBlock (block, answerEntry) {
 
   // FR3.5: Type F = fill-in / short answer. Letter lines are accepted answer
   // strings, not displayed MC options. When inline answers are missing, fall
-  // back to the Answers: section entry (comma/semicolon-separated synonyms).
+  // back to Answers: — all synonym lines for this question number, plus
+  // comma/semicolon splits within each line.
   if (declaredType === 'F') {
     let acceptedAnswers = options
       .map((option) => ({ text: option.text, blankKey: null }))
       .filter((entry) => entry.text)
 
-    if (acceptedAnswers.length < 1 && answerEntry) {
-      acceptedAnswers = answerEntry
-        .split(/[,;]+/)
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map((text) => ({ text, blankKey: null }))
+    if (acceptedAnswers.length < 1 && entries.length > 0) {
+      acceptedAnswers = []
+      for (const entry of entries) {
+        for (const part of entry.split(/[,;]+/)) {
+          const text = part.trim()
+          if (text) acceptedAnswers.push({ text, blankKey: null })
+        }
+      }
     }
 
     if (acceptedAnswers.length < 1) {
@@ -374,8 +383,8 @@ function finalizeBlock (block, answerEntry) {
   }
 }
 
-// Returns { answersMap, warning }. `warning` is a { row, message } file-level
-// notice, non-null only when a blank line ended the list early.
+// Returns { answersMap, warning }. answersMap values are arrays of strings
+// so Type F can keep multiple synonym lines for the same question number.
 function parseAnswersSection (numberedAnswerLines) {
   const answersMap = {}
   for (const [row, rawLine] of numberedAnswerLines) {
@@ -390,7 +399,9 @@ function parseAnswersSection (numberedAnswerLines) {
     }
     const match = rawLine.trim().match(ANSWERS_ENTRY_RE)
     if (!match) break
-    answersMap[Number(match[1])] = match[2].trim()
+    const questionNumber = Number(match[1])
+    if (!answersMap[questionNumber]) answersMap[questionNumber] = []
+    answersMap[questionNumber].push(match[2].trim())
   }
   return { answersMap, warning: null }
 }

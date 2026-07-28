@@ -2,6 +2,7 @@ from contextlib import contextmanager
 import csv
 import io
 import os
+import uuid
 from unittest.mock import AsyncMock
 
 from fastapi import FastAPI
@@ -752,6 +753,183 @@ def test_csv_export_escapes_spreadsheet_formula_prefixes():
     assert row["correct_answer"].startswith("'=")
 
 
+async def _seed_multi_answer_candidate(db) -> dict:
+    """Insert a minimal exam/variant/result chain with a two-option question
+    and one already-selected option, shaped like the `candidate` row the
+    real-database test below otherwise finds by querying ambient data.
+
+    A fully fresh database (e.g. after `docker compose down -v`) has none of
+    that ambient data -- `infrastructure/database/init/` only builds schema
+    and a small demo *exam*, never actual `result_upload`/
+    `student_question_response` rows -- so the test must be able to build
+    its own scenario. Everything here lives inside the caller's
+    already-open, later-rolled-back transaction, so it never persists.
+    """
+    suffix = uuid.uuid4().hex[:8]
+
+    user_id = await db.fetchval(
+        """
+        INSERT INTO "user" (first_name, last_name, email, password_hash, role)
+        VALUES ('Multi', 'Answer', $1, 'not-a-real-hash', 'instructor')
+        RETURNING user_id
+        """,
+        f"multi-answer-{suffix}@example.test",
+    )
+    course_id = await db.fetchval(
+        """
+        INSERT INTO course (created_by_user_id, course_name, course_code)
+        VALUES ($1, 'Multi-Answer Seed Course', $2)
+        RETURNING course_id
+        """,
+        user_id,
+        f"MAS{suffix[:6].upper()}",
+    )
+    offering_id = await db.fetchval(
+        """
+        INSERT INTO course_offering (course_id, section, term, year)
+        VALUES ($1, '001', 'Winter', 2026)
+        RETURNING offering_id
+        """,
+        course_id,
+    )
+    exam_id = await db.fetchval(
+        """
+        INSERT INTO exam (offering_id, created_by_user_id, exam_title, total_marks, status)
+        VALUES ($1, $2, 'Multi-Answer Seed Exam', 1, 'finalized')
+        RETURNING exam_id
+        """,
+        offering_id,
+        user_id,
+    )
+    question_id = await db.fetchval(
+        """
+        INSERT INTO question (question_text, difficulty, status)
+        VALUES ('Select every correct option.', 'easy', 'active')
+        RETURNING question_id
+        """
+    )
+    option_a_id = await db.fetchval(
+        """
+        INSERT INTO answer_option (question_id, option_text, default_label, is_correct)
+        VALUES ($1, 'Option A', 'A', TRUE)
+        RETURNING answer_option_id
+        """,
+        question_id,
+    )
+    option_b_id = await db.fetchval(
+        """
+        INSERT INTO answer_option (question_id, option_text, default_label, is_correct)
+        VALUES ($1, 'Option B', 'B', TRUE)
+        RETURNING answer_option_id
+        """,
+        question_id,
+    )
+    exam_question_id = await db.fetchval(
+        """
+        INSERT INTO exam_question (exam_id, question_id, question_number, marks)
+        VALUES ($1, $2, 1, 1)
+        RETURNING exam_question_id
+        """,
+        exam_id,
+        question_id,
+    )
+    variant_id = await db.fetchval(
+        """
+        INSERT INTO exam_variant (exam_id, variant_label, status)
+        VALUES ($1, '1', 'finalized')
+        RETURNING variant_id
+        """,
+        exam_id,
+    )
+    variant_question_id = await db.fetchval(
+        """
+        INSERT INTO variant_question (variant_id, exam_question_id, question_number)
+        VALUES ($1, $2, 1)
+        RETURNING variant_question_id
+        """,
+        variant_id,
+        exam_question_id,
+    )
+    existing_option_id = await db.fetchval(
+        """
+        INSERT INTO variant_answer_option (variant_question_id, answer_option_id, option_label)
+        VALUES ($1, $2, 'A')
+        RETURNING variant_answer_option_id
+        """,
+        variant_question_id,
+        option_a_id,
+    )
+    alternate_option_id = await db.fetchval(
+        """
+        INSERT INTO variant_answer_option (variant_question_id, answer_option_id, option_label)
+        VALUES ($1, $2, 'B')
+        RETURNING variant_answer_option_id
+        """,
+        variant_question_id,
+        option_b_id,
+    )
+    student_id = await db.fetchval(
+        """
+        INSERT INTO student (student_number, first_name, last_name, email)
+        VALUES ($1, 'Multi', 'Student', $2)
+        RETURNING student_id
+        """,
+        f"MAS{suffix}",
+        f"multi-answer-student-{suffix}@example.test",
+    )
+    upload_id = await db.fetchval(
+        """
+        INSERT INTO result_upload (exam_id, uploaded_by_user_id, file_name, status)
+        VALUES ($1, $2, 'seed.csv', 'processed')
+        RETURNING upload_id
+        """,
+        exam_id,
+        user_id,
+    )
+    student_exam_result_id = await db.fetchval(
+        """
+        INSERT INTO student_exam_result (upload_id, student_id, variant_id, total_score, percentage)
+        VALUES ($1, $2, $3, 1, 100)
+        RETURNING student_exam_result_id
+        """,
+        upload_id,
+        student_id,
+        variant_id,
+    )
+    student_question_response_id = await db.fetchval(
+        """
+        INSERT INTO student_question_response (student_exam_result_id, variant_question_id, is_correct, marks_awarded)
+        VALUES ($1, $2, TRUE, 1)
+        RETURNING student_question_response_id
+        """,
+        student_exam_result_id,
+        variant_question_id,
+    )
+    await db.execute(
+        """
+        INSERT INTO student_response_selected_option (
+            student_question_response_id, variant_answer_option_id
+        )
+        VALUES ($1, $2)
+        """,
+        student_question_response_id,
+        existing_option_id,
+    )
+
+    return {
+        "student_question_response_id": student_question_response_id,
+        "student_exam_result_id": student_exam_result_id,
+        "student_id": student_id,
+        "exam_id": exam_id,
+        "user_id": user_id,
+        "existing_option_id": existing_option_id,
+        "existing_option_label": "A",
+        "alternate_option_id": alternate_option_id,
+        "alternate_option_label": "B",
+        "exam_question_id": exam_question_id,
+    }
+
+
 @pytest.mark.asyncio
 async def test_real_database_report_generation_supports_multiple_answers():
     await create_db_pool()
@@ -815,10 +993,8 @@ async def test_real_database_report_generation_supports_multiple_answers():
                     """
                 )
 
-                assert candidate is not None, (
-                    "Seeded integration database has no response with an "
-                    "alternate variant answer option"
-                )
+                if candidate is None:
+                    candidate = await _seed_multi_answer_candidate(db)
 
                 await db.execute(
                     """

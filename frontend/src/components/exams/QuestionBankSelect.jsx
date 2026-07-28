@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Tooltip from '../common/Tooltip'
 import styles from './QuestionBankSelect.module.css'
 
 export default function QuestionBankSelect ({ banks, value, onChange, onPreview }) {
@@ -68,15 +69,16 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
         </button>
 
         {selectedBank && (
-          <button
-            type="button"
-            className={styles.clearButton}
-            aria-label="Clear selected question bank"
-            title="Clear selected question bank"
-            onClick={() => onChange('')}
-          >
-            ×
-          </button>
+          <Tooltip content="Clear selected question bank">
+            <button
+              type="button"
+              className={styles.clearButton}
+              aria-label="Clear selected question bank"
+              onClick={() => onChange('')}
+            >
+              ×
+            </button>
+          </Tooltip>
         )}
 
         <button
@@ -117,18 +119,19 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
               >
                 {bank.bank_name}
               </button>
-              <button
-                type="button"
-                className={styles.previewButton}
-                aria-label={`Preview ${bank.bank_name}`}
-                title="Preview this question bank"
-                onClick={event => onPreview(bank.bank_id, event.currentTarget)}
-              >
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                  <path d="M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z" />
-                  <circle cx="10" cy="10" r="2.5" />
-                </svg>
-              </button>
+              <Tooltip content="Preview this question bank">
+                <button
+                  type="button"
+                  className={styles.previewButton}
+                  aria-label={`Preview ${bank.bank_name}`}
+                  onClick={event => onPreview(bank.bank_id, event.currentTarget)}
+                >
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                    <path d="M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z" />
+                    <circle cx="10" cy="10" r="2.5" />
+                  </svg>
+                </button>
+              </Tooltip>
             </li>
           ))}
         </ul>,

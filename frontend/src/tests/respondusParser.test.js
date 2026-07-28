@@ -247,6 +247,19 @@ describe('parseRespondusText', () => {
     ])
   })
 
+  it('keeps multiple Answers: synonym lines for Type: F', () => {
+    const { questions } = parseRespondusText(
+      'Type: F\n1. Who invented television?\n\nAnswers:\n1. Zworykin\n1. Vladimir Zworykin\n1. Vladimir Kosma Zworykin\n'
+    )
+
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].acceptedAnswers.map((entry) => entry.text)).toEqual([
+      'Zworykin',
+      'Vladimir Zworykin',
+      'Vladimir Kosma Zworykin',
+    ])
+  })
+
   it('flags fewer than two options as invalid', () => {
     const { questions } = parseRespondusText('1. What is 2+2?\n*A. 4\n')
 

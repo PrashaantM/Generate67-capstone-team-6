@@ -1,4 +1,5 @@
 import React from 'react'
+import Tooltip from './Tooltip'
 import styles from './CsvImportPanel.module.css'
 
 export default function CsvImportPanel ({
@@ -63,7 +64,9 @@ export default function CsvImportPanel ({
 
   const fileStatus = file ? (
     <span className={styles.fileChip}>
-      <span className={styles.fileName} title={file.name}>{file.name}</span>
+      <Tooltip content={file.name}>
+        <span className={styles.fileName}>{file.name}</span>
+      </Tooltip>
       <button
         type="button"
         className={styles.removeButton}
