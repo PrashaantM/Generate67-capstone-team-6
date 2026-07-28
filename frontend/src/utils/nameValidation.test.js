@@ -8,7 +8,8 @@ describe('display name validation', () => {
 
   it('rejects blank, overly long, and unsupported-symbol names', () => {
     expect(validateDisplayName('   ', 'Exam title')).toMatch(/required/)
-    expect(validateDisplayName('A'.repeat(MAX_NAME_LENGTH + 1), 'Exam title')).toMatch(/24/)
+    expect(validateDisplayName('A'.repeat(MAX_NAME_LENGTH + 1), 'Exam title')).toMatch(/36/)
+    expect(validateDisplayName('CS 101/102 #2 10%', 'Exam title')).toBe('')
     expect(validateDisplayName('Exam<>Name', 'Exam title')).toMatch(/common punctuation/)
   })
 })

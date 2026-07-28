@@ -10,7 +10,7 @@ from app.name_validation import validate_display_name
 
 
 class CourseCreate(BaseModel):
-    course_name: str = Field(..., min_length=1, max_length=24)
+    course_name: str = Field(..., min_length=1, max_length=36)
     course_code: str = Field(..., min_length=1, max_length=50)
     course_description: Optional[str] = None
 
@@ -41,7 +41,7 @@ class CourseCreate(BaseModel):
 
 
 class CourseUpdate(BaseModel):
-    course_name: Optional[str] = Field(default=None, min_length=1, max_length=24)
+    course_name: Optional[str] = Field(default=None, min_length=1, max_length=36)
     course_code: Optional[str] = Field(default=None, min_length=1, max_length=50)
     course_description: Optional[str] = None
 

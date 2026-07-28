@@ -2,8 +2,8 @@
 
 import re
 
-MAX_DISPLAY_NAME_LENGTH = 24
-DISPLAY_NAME_PATTERN = re.compile(r"^[\w\d][\w\d &'().,_:-]*$", re.UNICODE)
+MAX_DISPLAY_NAME_LENGTH = 36
+DISPLAY_NAME_PATTERN = re.compile(r"^[\w\d][\w\d &'().,_:/#%\-]*$", re.UNICODE)
 
 
 def validate_display_name(value: str, label: str = "Name") -> str:

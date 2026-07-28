@@ -1,8 +1,8 @@
-export const MAX_NAME_LENGTH = 24
+export const MAX_NAME_LENGTH = 36
 
 // Names remain readable in navigation, exports, and audit messages. Unicode
 // letters/numbers are supported, together with common title punctuation.
-const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} &'().,_:-]*$/u
+const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} &'().,_:/#%\-]*$/u
 
 export function validateDisplayName(value, label = 'Name') {
   const trimmed = value.trim()
@@ -12,7 +12,7 @@ export function validateDisplayName(value, label = 'Name') {
     return `${label} must be ${MAX_NAME_LENGTH} characters or fewer.`
   }
   if (!NAME_PATTERN.test(trimmed)) {
-    return `${label} may contain letters, numbers, spaces, and common punctuation ( - _ ' & . , : ( ) ).`
+    return `${label} may contain letters, numbers, spaces, and common punctuation ( - _ / # % ' & . , : ( ) ).`
   }
 
   return ''

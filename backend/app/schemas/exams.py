@@ -7,7 +7,7 @@ from app.name_validation import validate_display_name
 
 class ExamCreate(BaseModel):
     offering_id: int = Field(..., gt=0)
-    exam_title: str = Field(..., min_length=1, max_length=24)
+    exam_title: str = Field(..., min_length=1, max_length=36)
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float = Field(default=0, ge=0)
@@ -35,7 +35,7 @@ class ExamDuplicateRequest(BaseModel):
     #: "analytics_available" — every other source status either predates
     #: variant generation or wouldn't have variants worth keeping.
     keep_variants: bool = False
-    exam_title: Optional[str] = Field(default=None, max_length=24)
+    exam_title: Optional[str] = Field(default=None, max_length=36)
 
     @field_validator("exam_title")
     @classmethod
@@ -98,7 +98,7 @@ class UpcomingExamsResponse(BaseModel):
 
 class ExamUpdate(BaseModel):
     offering_id: Optional[int] = Field(default=None, gt=0)
-    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=24)
+    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=36)
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
