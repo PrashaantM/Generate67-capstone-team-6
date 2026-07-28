@@ -2,7 +2,7 @@
 
 import re
 
-MAX_DISPLAY_NAME_LENGTH = 36
+MAX_DISPLAY_NAME_LENGTH = 100
 DISPLAY_NAME_PATTERN = re.compile(r"^[\w\d][\w\d &'().,_:/#%\-]*$", re.UNICODE)
 
 

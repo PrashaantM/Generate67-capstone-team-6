@@ -20,7 +20,7 @@ def test_display_names_allow_common_punctuation_and_limit_length():
     assert symbols.exam_title == "CS 101/102 #2 10%"
 
 
-@pytest.mark.parametrize("value", ["", "   ", "A" * 37, "Exam<>Name"])
+@pytest.mark.parametrize("value", ["", "   ", "A" * 101, "Exam<>Name"])
 def test_display_names_reject_invalid_values(value):
     with pytest.raises((ValidationError, ValueError)):
         ExamCreate(offering_id=1, exam_title=value)
