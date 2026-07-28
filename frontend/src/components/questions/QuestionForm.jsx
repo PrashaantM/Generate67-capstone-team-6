@@ -107,7 +107,7 @@ export default function QuestionForm ({
     if (!saveAttempted || !isFillIn || acceptedOK) return null
     if (filledAccepted.length < 1) {
       return questionType === 'cloze'
-        ? 'Add at least one accepted answer (use blank keys for multi-blank cloze).'
+        ? 'Add at least one accepted answer in the Answer field.'
         : 'Add at least one accepted answer.'
     }
     if (!clozeBlankKeysConsistent) {
@@ -217,7 +217,14 @@ export default function QuestionForm ({
                 id="question-type"
                 className={styles.select}
                 value={questionType}
-                onChange={(event) => setQuestionType(event.target.value)}
+                onChange={(event) => {
+                  const nextType = event.target.value
+                  setQuestionType(nextType)
+                  setSaveAttempted(false)
+                  if (nextType === 'short_answer' || nextType === 'cloze') {
+                    setAcceptedAnswers([{ text: '', blankKey: '' }])
+                  }
+                }}
               >
                 <option value="mc">Multiple choice / multi-select</option>
                 <option value="short_answer">Short answer</option>
@@ -267,28 +274,31 @@ export default function QuestionForm ({
 
             {/* Answer options (MC) or accepted answers (short_answer / cloze) */}
             {isFillIn ? (
-              <div className={styles.section}>
+              <div className={`${styles.section} ${styles.fillInAnswers}`}>
                 <label className={styles.label}>
                   ACCEPTED ANSWERS
                 </label>
+                <p className={styles.helpText}>
+                  {questionType === 'cloze'
+                    ? 'Type the answer text in the wide field. Leave Blank key empty for a single blank; use a, b, … only for multi-blank cloze.'
+                    : 'Add each accepted synonym (e.g. Paris, paris).'}
+                </p>
+                {questionType === 'cloze' && (
+                  <div className={styles.acceptedHeader} aria-hidden="true">
+                    <span>Answer</span>
+                    <span>Blank</span>
+                    <span />
+                  </div>
+                )}
                 {acceptedAnswers.map((entry, index) => (
-                  <div key={index} className={styles.acceptedRow}>
-                    {questionType === 'cloze' && (
-                      <input
-                        className={styles.input}
-                        placeholder="Blank key (e.g. a)"
-                        value={entry.blankKey}
-                        onChange={(event) => {
-                          const value = event.target.value
-                          setAcceptedAnswers((current) =>
-                            current.map((row, i) =>
-                              i === index ? { ...row, blankKey: value } : row
-                            )
-                          )
-                        }}
-                        aria-label={`Blank key ${index + 1}`}
-                      />
-                    )}
+                  <div
+                    key={index}
+                    className={
+                      questionType === 'cloze'
+                        ? `${styles.acceptedRow} ${styles.acceptedRowCloze}`
+                        : styles.acceptedRow
+                    }
+                  >
                     <input
                       className={styles.input}
                       placeholder="Accepted answer text"
@@ -303,6 +313,23 @@ export default function QuestionForm ({
                       }}
                       aria-label={`Accepted answer ${index + 1}`}
                     />
+                    {questionType === 'cloze' && (
+                      <input
+                        className={`${styles.input} ${styles.blankKeyInput}`}
+                        placeholder="a"
+                        maxLength={8}
+                        value={entry.blankKey}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          setAcceptedAnswers((current) =>
+                            current.map((row, i) =>
+                              i === index ? { ...row, blankKey: value } : row
+                            )
+                          )
+                        }}
+                        aria-label={`Blank key ${index + 1}`}
+                      />
+                    )}
                     <button
                       type="button"
                       className={styles.trashButton}
@@ -314,6 +341,7 @@ export default function QuestionForm ({
                         )
                       }
                       aria-label={`Remove accepted answer ${index + 1}`}
+                      disabled={acceptedAnswers.length <= 1}
                     >
                       <TrashIcon />
                     </button>

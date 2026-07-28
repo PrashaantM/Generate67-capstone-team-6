@@ -4,6 +4,12 @@
   padding: 1.75rem 1.5rem 3rem;
 }
 
+/* Question create/edit uses a 3-column form (prompt, meta, preview) that
+   needs the full formWide width — expand the page shell while the form is open. */
+.pageFormOpen {
+  max-width: 1440px;
+}
+
 .header {
   display: flex;
   align-items: flex-start;

@@ -507,7 +507,7 @@ export default function QuestionBankDetailPage () {
     csvRowResults.some((row) => row.errors.length > 0)
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page}${formOpen ? ` ${styles.pageFormOpen}` : ''}`}>
       <div className={styles.header}>
         <div>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
