@@ -2,6 +2,7 @@
 .hidden { display: none; }
 .header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
 .header h2 { margin: 0; color: var(--text); }
+.headerLeft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .muted { color: var(--text-2); font-size: 13px; }
 .summary { display: flex; flex-wrap: wrap; gap: 12px; color: var(--text-2); font-size: 13px; }
 .summary span { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -43,8 +44,57 @@
 .form legend { display: flex; align-items: center; }
 .form input[type='number'], .form input:not([type]) { max-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .form fieldset { flex-wrap: wrap; border: 1px solid var(--border); padding: 10px; }
-.form fieldset label { min-width: 130px; }
 .form fieldset legend { gap: 8px; }
+
+/* A line's label and its input box, side by side ("Questions Per Exam:
+   [box]") — shared by the two top-level fields and each difficulty row. */
+.paramLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.paramCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Sized to fit 7 digits — used for every numeric box in the editable form
+   so they all read as one consistent size. */
+.compactInput {
+  width: 7ch;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+/* The Shuffle Strategy select holds text ("Questions and answers"), not
+   digits, so it needs its own (wider) width rather than the 7-digit box. */
+.compactInput.strategyInput {
+  width: auto;
+  min-width: 15em;
+}
+
+/* Fixed width for the easy/medium/hard row labels so the input boxes that
+   follow them line up in a straight column regardless of word length. */
+.levelLabel {
+  display: inline-block;
+  width: 4.5em;
+}
+
+.paramButtonsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 20px;
+}
 
 .percentageToggle {
   padding: 4px 8px;
@@ -54,12 +104,6 @@
   color: var(--text);
   font-size: 12px;
   cursor: pointer;
-}
-
-.form fieldset .difficultyField {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
 }
 
 .percentageInputRow {
@@ -80,46 +124,13 @@
   font-weight: 700;
 }
 
-/* Four consistently-styled boxes: Versions/Questions, Difficulty
-   distribution, Shuffle/Seed, and the save/cancel actions, so the editable
-   form reads as one balanced 2x2 layout instead of a long vertical stack. */
+/* Left column: Questions Per Exam / Shuffle Strategy lines. Right column:
+   the easy/medium/hard difficulty fieldset, stacked vertically next to it. */
 .paramGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-
-.quadrant {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 12px 14px;
-  height: 100%;
-}
-
-.quadrantTitle {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.quadrant label {
-  flex-direction: column;
+  gap: 48px;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 4px;
-}
-
-.form .paramGrid .quadrant input,
-.form .paramGrid .quadrant select {
-  width: 100%;
-  max-width: none;
 }
 
 .form .quadrantFieldset {
@@ -141,42 +152,8 @@
   letter-spacing: 0.03em;
 }
 
-.quadrantActions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.quadrantActions .actionWithInfo {
-  display: flex;
-  width: 100%;
-}
-
-.quadrantActions .actionWithInfo > button {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.quadrantActions .actionWithInfo > span {
-  flex: 0 0 auto;
-}
-
-.quadrantActions .actionWithInfo > button.btnWarning {
-  border-color: var(--amber);
-  background: var(--amber-light);
-  color: var(--amber);
-  font-weight: 700;
-}
-
 @media (max-width: 720px) {
-  .paramGrid { grid-template-columns: 1fr; }
+  .paramGrid { flex-direction: column; gap: 20px; }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -193,42 +170,104 @@
   padding: 10px 12px;
 }
 
-.presetToolbar .presetBtnPrimary {
+/* Shared "tinted" button look — same sizing/weight/radius as the app's
+   standard .primary/.secondary/.danger buttons (see ExamDetailPage.module.css),
+   but filled with a soft tint instead of a solid color so this toolbar and
+   the Save/Apply/Cancel row read as one consistent, lighter-weight family. */
+.tintButton {
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.55rem 0.9rem;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+  white-space: nowrap;
+}
+.tintButton:disabled { cursor: not-allowed; opacity: 0.55; box-shadow: none; }
+
+.tintPrimary {
   border: 1px solid var(--primary);
   background: var(--primary-light);
   color: var(--primary-h);
-  font-weight: 700;
 }
+.tintPrimary:hover:not(:disabled) { background: var(--primary-mid); box-shadow: var(--shadow-sm); }
 
-.presetToolbar .presetBtnWarning {
-  border: 1px solid var(--amber);
-  background: var(--amber-light);
-  color: var(--amber);
-  font-weight: 700;
+.tintDanger {
+  border: 1px solid var(--red);
+  background: var(--red-light);
+  color: var(--red);
 }
+.tintDanger:hover:not(:disabled) { box-shadow: var(--shadow-sm); }
 
-.presetToolbar .presetBtnNeutral {
+.tintNeutral {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-2);
 }
+.tintNeutral:hover:not(:disabled) { background: var(--surface-hover); box-shadow: var(--shadow-sm); }
 
-/* Editable parameter form — a soft accent so it's visually distinct from
-   the read-only stat cards and from the preset toolbar below it. */
-.formAccent {
-  border-left: 3px solid var(--primary);
-  background: var(--primary-light);
-  border-radius: var(--radius-sm);
-  padding: 14px 14px 14px 12px;
+/* Import/Export Configuration dropdown menu. */
+.configMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
 }
 
-.formAccent input,
-.formAccent select {
+.configMenu button {
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.configMenu button:hover {
+  background: var(--surface-hover);
+}
+
+/* Editable parameter form — a left accent bar (rather than a full tinted
+   fill) marks it as visually distinct from the read-only stat cards above
+   it. Sized to its own content (not the full panel width) with a small gap
+   before the panel's right edge, rather than stretching edge to edge. */
+.formAccent {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 14px 20px 14px 16px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
 }
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
 .warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
+
+/* Houses the edit-parameters content (stat grid / form) side by side with
+   the history panel when it's open -- the history rectangle should read as
+   sitting next to this content, not stacked above or below it. */
+.panelBody {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+}
+.panelMain {
+  flex: 2 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Half the width of .panelMain (flex-grow ratio 1:2) and stretched by
+   .panelBody's align-items to match its height. */
+.historySidebar {
+  flex: 1 1 0;
+  min-width: 220px;
+}
 
 .compatBadge {
   display: inline-block;
@@ -243,6 +282,68 @@
 .compatIncompatible { color: var(--red); background: var(--red-light); }
 .history { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .history time { margin-right: 6px; }
+
+/* History is an inline scrollable rectangle next to the edit-parameters
+   content (not a modal popup) -- it fills its sidebar's full height (which
+   .panelBody stretches to match the parameters content), so a long change
+   log scrolls internally instead of growing past that height. */
+.historyPanel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.historyPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.historyPanelHeader h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.historyPanelClose {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.historyPanelClose:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.historyPanelBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+
+.historyPanelFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
 
 /* "View Presets" popup — mirrors ExamDetailPage's options popover pattern. */
 .presetsPopover {
@@ -414,11 +515,4 @@
 
 .presetPreviewLoad {
   align-self: flex-start;
-  border: 1px solid var(--primary);
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-weight: 700;
-  border-radius: 6px;
-  padding: 6px 10px;
-  cursor: pointer;
 }

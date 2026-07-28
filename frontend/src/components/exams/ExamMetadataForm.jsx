@@ -25,7 +25,10 @@ export default function ExamMetadataForm ({
     <section className={styles.panel}>
       <div className={styles.metadataRow}>
         <div className={styles.metadataField}>
-          <label htmlFor="exam-title-input">Exam Title</label>
+          <span className={styles.fieldLabelRow}>
+            <label htmlFor="exam-title-input">Exam Title</label>
+            <InfoTooltip text={`Up to ${MAX_NAME_LENGTH} characters; letters, numbers, spaces, and common punctuation.`} />
+          </span>
           <input
             id="exam-title-input"
             className={styles.input}
@@ -34,12 +37,13 @@ export default function ExamMetadataForm ({
             disabled={!isDraft || savingMetadata}
             onChange={event => onFieldChange('exam_title', event.target.value)}
           />
-          <small className={styles.inputHint}>Up to {MAX_NAME_LENGTH} characters; letters, numbers, spaces, and common punctuation.</small>
         </div>
 
         <label className={styles.metadataField}>
-          Course Offering
-          <InfoTooltip text="The course, section, and term this exam belongs to. Locked after the exam is created — duplicate the exam to build one for a different offering." />
+          <span className={styles.fieldLabelRow}>
+            <span>Course Offering</span>
+            <InfoTooltip text="The course, section, and term this exam belongs to. Locked after the exam is created — duplicate the exam to build one for a different offering." />
+          </span>
           <Tooltip content={offeringLabel}>
             <input className={styles.input} value={offeringLabel} disabled readOnly />
           </Tooltip>
@@ -84,18 +88,6 @@ export default function ExamMetadataForm ({
           )}
         </div>
 
-        <label className={`${styles.metadataField} ${styles.instructionsField}`}>
-          Instructions
-          <textarea
-            className={styles.input}
-            rows={3}
-            value={form.instructions}
-            disabled={!isDraft || savingMetadata}
-            onChange={event => onFieldChange('instructions', event.target.value)}
-            placeholder="Shown to students on the exam cover page (optional)."
-          />
-        </label>
-
         <div className={styles.metadataActions}>
           <button
             type="button"
@@ -115,6 +107,18 @@ export default function ExamMetadataForm ({
           </button>
         </div>
       </div>
+
+      <label className={`${styles.metadataField} ${styles.instructionsField}`}>
+        Instructions
+        <textarea
+          className={styles.input}
+          rows={3}
+          value={form.instructions}
+          disabled={!isDraft || savingMetadata}
+          onChange={event => onFieldChange('instructions', event.target.value)}
+          placeholder="Shown to students on the exam cover page (optional)."
+        />
+      </label>
     </section>
   )
 }

@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
-import IconButton from '../common/IconButton'
+import IconButton, { ICONS } from '../common/IconButton'
 import Tooltip from '../common/Tooltip'
+import Dropdown from '../common/Dropdown'
 import useDragReorder from '../../hooks/useDragReorder'
 import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
@@ -16,15 +17,14 @@ import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
-  select: 110,
   order: 44,
   question: 320,
   difficulty: 110,
   labels: 150,
   options: 90,
   marks: 90,
-  mandatory: 100,
-  actions: 110,
+  actions: 150,
+  select: 110,
 }
 
 export default function ExamQuestionSelectionPanel ({
@@ -622,7 +622,24 @@ export default function ExamQuestionSelectionPanel ({
           Select Your Questions
         </button>
 
-        <div className={styles.headerSpacer} aria-hidden="true" />
+        <div className={styles.bankPicker}>
+          {availableBanks.length === 0 ? (
+            <button
+              type="button"
+              className={styles.previewLink}
+              onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${offeringId}`)}
+            >
+              No question banks assigned — manage banks
+            </button>
+          ) : (
+            <QuestionBankSelect
+              banks={availableBanks}
+              value={selectedBankId}
+              onChange={handleBankSelectionChange}
+              onPreview={handlePreviewBank}
+            />
+          )}
+        </div>
 
         <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
           <button
@@ -645,24 +662,73 @@ export default function ExamQuestionSelectionPanel ({
           </button>
         </div>
 
-        <div className={styles.bankPicker}>
-          {availableBanks.length === 0 ? (
+        <div className={styles.headerSpacer} aria-hidden="true" />
+
+        {!panelCollapsed && selectionMode === 'manual' && (
+          <div className={styles.headerActions}>
+            {availableLabelOptions.length > 0 && (
+              <Dropdown
+                trigger={({ toggle, open }) => (
+                  <button
+                    type="button"
+                    className={styles.toggleChip}
+                    aria-expanded={open}
+                    onClick={toggle}
+                    data-preserve-selection
+                  >
+                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
+                    <span aria-hidden="true"> ▾</span>
+                  </button>
+                )}
+              >
+                {() => (
+                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
+                    {availableLabelOptions.map(label => (
+                      <label key={label.label_id} className={styles.toggleChip}>
+                        <input
+                          type="checkbox"
+                          checked={selectedLabelFilterIds.has(label.label_id)}
+                          onChange={() => toggleLabelFilter(label.label_id)}
+                        />
+                        {label.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </Dropdown>
+            )}
+            {bankAttachedQuestions.length > 0 && (
+              <label className={styles.toggleChip}>
+                <input
+                  type="checkbox"
+                  aria-label="Excluded/mandatory on top"
+                  checked={flaggedOnTop}
+                  onChange={() => setFlaggedOnTop(current => !current)}
+                />
+                <svg className={styles.inlineIcon} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <path d={ICONS.exclude} strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Excluded/<span aria-hidden="true">⊛</span>mandatory on top
+              </label>
+            )}
             <button
               type="button"
-              className={styles.previewLink}
-              onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${offeringId}`)}
+              className={styles.secondary}
+              onClick={handleSaveDraftClick}
+              disabled={saving || bankReconciling || (!draftDirty && !bankSelectionDirty)}
             >
-              No question banks assigned — manage banks
+              {saving || bankReconciling ? 'Saving...' : 'Save Draft'}
             </button>
-          ) : (
-            <QuestionBankSelect
-              banks={availableBanks}
-              value={selectedBankId}
-              onChange={handleBankSelectionChange}
-              onPreview={handlePreviewBank}
-            />
-          )}
-        </div>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={handleFinalizeClick}
+              disabled={saving || finalizing || bankReconciling || !canFinalize}
+            >
+              Finalize Exam
+            </button>
+          </div>
+        )}
       </div>
 
       {!panelCollapsed && (selectionMode === 'manual' ? (
@@ -688,33 +754,7 @@ export default function ExamQuestionSelectionPanel ({
               </span>
             </div>
 
-            {availableLabelOptions.length > 0 && (
-              <div className={styles.tableToolbarActions} data-preserve-selection>
-                <span className={styles.muted}>Labels:</span>
-                {availableLabelOptions.map(label => (
-                  <label key={label.label_id} className={styles.toggleChip}>
-                    <input
-                      type="checkbox"
-                      checked={selectedLabelFilterIds.has(label.label_id)}
-                      onChange={() => toggleLabelFilter(label.label_id)}
-                    />
-                    {label.name}
-                  </label>
-                ))}
-              </div>
-            )}
-
             <div className={styles.tableToolbarActions}>
-              {bankAttachedQuestions.length > 0 && (
-                <label className={styles.toggleChip}>
-                  <input
-                    type="checkbox"
-                    checked={flaggedOnTop}
-                    onChange={() => setFlaggedOnTop(current => !current)}
-                  />
-                  Excluded/mandatory on top
-                </label>
-              )}
               {bankAvailableQuestions.length > 0 && (
                 <>
                   <label className={styles.selectAllLabel} data-preserve-selection>
@@ -736,58 +776,41 @@ export default function ExamQuestionSelectionPanel ({
                   </button>
                 </>
               )}
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={handleSaveDraftClick}
-                disabled={saving || bankReconciling || (!draftDirty && !bankSelectionDirty)}
-              >
-                {saving || bankReconciling ? 'Saving...' : 'Save Draft'}
-              </button>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={handleFinalizeClick}
-                disabled={saving || finalizing || bankReconciling || !canFinalize}
-              >
-                Finalize Exam
-              </button>
+              {selectedAttachedIds.size > 0 && (
+                <div className={styles.bulkActionsMenu} data-preserve-selection>
+                  <span className={styles.tableMeta}>{selectedAttachedIds.size} selected</span>
+                  {selectedIncludedQuestions.length > 0 && (
+                    <label className={styles.toggleChip}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIncludedQuestions.every(question => question.is_mandatory)}
+                        onChange={handleBulkToggleMandatory}
+                        disabled={saving}
+                      />
+                      Mandatory
+                    </label>
+                  )}
+                  <label className={styles.toggleChip}>
+                    <input
+                      type="checkbox"
+                      checked={selectedAttachedQuestionsList.every(question => question.is_excluded)}
+                      onChange={handleBulkToggleExcluded}
+                      disabled={saving}
+                    />
+                    Exclude
+                  </label>
+                  <button
+                    type="button"
+                    className={styles.dangerButton}
+                    onClick={handleBulkRemoveSelected}
+                    disabled={saving}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
             </div>
           </div>
-
-          {selectedAttachedIds.size > 0 && (
-            <div className={styles.bulkActionsBar} data-preserve-selection>
-              <span className={styles.tableMeta}>{selectedAttachedIds.size} selected</span>
-              {selectedIncludedQuestions.length > 0 && (
-                <label className={styles.toggleChip}>
-                  <input
-                    type="checkbox"
-                    checked={selectedIncludedQuestions.every(question => question.is_mandatory)}
-                    onChange={handleBulkToggleMandatory}
-                    disabled={saving}
-                  />
-                  Mandatory
-                </label>
-              )}
-              <label className={styles.toggleChip}>
-                <input
-                  type="checkbox"
-                  checked={selectedAttachedQuestionsList.every(question => question.is_excluded)}
-                  onChange={handleBulkToggleExcluded}
-                  disabled={saving}
-                />
-                Excluded
-              </label>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={handleBulkRemoveSelected}
-                disabled={saving}
-              >
-                Remove Selected
-              </button>
-            </div>
-          )}
 
           {questionsLoading ? (
             <p className={styles.muted}>Loading questions...</p>
@@ -799,15 +822,14 @@ export default function ExamQuestionSelectionPanel ({
                   <thead>
                     <tr>
                       {[
-                        ['select', ''],
                         ['order', ''],
                         ['question', 'Question'],
                         ['difficulty', 'Difficulty'],
                         ['labels', 'Labels'],
                         ['options', 'Options'],
                         ['marks', 'Marks'],
-                        ['mandatory', 'Mandatory'],
                         ['actions', ''],
+                        ['select', ''],
                       ].map(([key, label]) => (
                         <th key={key} style={columnStyle(key)}>
                           {key === 'select' ? (
@@ -850,15 +872,6 @@ export default function ExamQuestionSelectionPanel ({
                         onClick={event => handleAttachedRowClick(event, question, index)}
                         {...(flaggedOnTop ? {} : dragDropProps(question))}
                       >
-                        <td style={columnStyle('select')}>
-                          <input
-                            type="checkbox"
-                            className={styles.attachedCheckbox}
-                            aria-label={`Bulk-select ${question.question_text}`}
-                            checked={selectedAttachedIds.has(question.exam_question_id)}
-                            onChange={() => {}}
-                          />
-                        </td>
                         <td style={columnStyle('order')}>
                           <Tooltip content={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}>
                             <span
@@ -914,22 +927,22 @@ export default function ExamQuestionSelectionPanel ({
                             data-row-selection-ignore
                           />
                         </td>
-                        <td style={columnStyle('mandatory')}>
-                          {question.is_excluded ? (
-                            <Tooltip content="Excluded from exam">
-                              <span className={styles.excludedMark} aria-label="Excluded from exam">✕</span>
-                            </Tooltip>
-                          ) : (
-                            <input
-                              type="checkbox"
-                              aria-label={`Mark ${question.question_text} mandatory`}
-                              checked={Boolean(question.is_mandatory)}
-                              onChange={event => onUpdateMandatory(question.exam_question_id, event.target.checked)}
-                              data-row-selection-ignore
-                            />
-                          )}
-                        </td>
                         <td style={columnStyle('actions')} data-row-selection-ignore>
+                          <Tooltip content={question.is_excluded ? 'Excluded questions cannot be marked mandatory' : 'Mandatory: required on every generated exam variant'}>
+                            <label className={styles.mandatoryToggle}>
+                              <input
+                                type="checkbox"
+                                className={styles.mandatoryToggleInput}
+                                aria-label={`Mark ${question.question_text} mandatory`}
+                                checked={Boolean(question.is_mandatory)}
+                                onChange={event => onUpdateMandatory(question.exam_question_id, event.target.checked)}
+                                disabled={question.is_excluded}
+                              />
+                              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                                <path d={ICONS.mandatory} strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </label>
+                          </Tooltip>
                           <IconButton
                             icon={question.is_excluded ? 'include' : 'exclude'}
                             label={question.is_excluded ? 'Include this question' : 'Exclude this question'}
@@ -942,6 +955,15 @@ export default function ExamQuestionSelectionPanel ({
                             onClick={() => navigate(`/banks/${question.bank_id}?question=${question.question_id}`)}
                           />
                           <IconButton icon="remove" label="Remove" danger onClick={() => onRemoveQuestion(question.exam_question_id)} />
+                        </td>
+                        <td style={columnStyle('select')}>
+                          <input
+                            type="checkbox"
+                            className={styles.attachedCheckbox}
+                            aria-label={`Bulk-select ${question.question_text}`}
+                            checked={selectedAttachedIds.has(question.exam_question_id)}
+                            onChange={() => {}}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -957,28 +979,7 @@ export default function ExamQuestionSelectionPanel ({
                         onMouseEnter={() => handleAvailableRowMouseEnter(index)}
                         onClick={event => handleAvailableRowClick(event, question, index)}
                       >
-                        <td style={columnStyle('select')} />
-                        <td style={columnStyle('order')}>
-                          <span className={styles.availableSelectCell}>
-                            <input
-                              type="checkbox"
-                              className={styles.availableCheckbox}
-                              aria-label={`Select ${question.question_text}`}
-                              checked={selectedAvailableIds.has(question.question_id)}
-                              onChange={() => {}}
-                            />
-                            <button
-                              type="button"
-                              className={styles.addButton}
-                              aria-label={`Add ${question.question_text}`}
-                              onClick={() => onAddQuestion(question)}
-                              disabled={saving}
-                              data-row-selection-ignore
-                            >
-                              +
-                            </button>
-                          </span>
-                        </td>
+                        <td style={columnStyle('order')} />
                         <td style={columnStyle('question')}>{question.question_text}</td>
                         <td style={columnStyle('difficulty')}>
                           {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
@@ -1005,14 +1006,34 @@ export default function ExamQuestionSelectionPanel ({
                           </button>
                         </td>
                         <td style={columnStyle('marks')}>—</td>
-                        <td style={columnStyle('mandatory')}>—</td>
                         <td style={columnStyle('actions')} />
+                        <td style={columnStyle('select')}>
+                          <span className={styles.availableSelectCell}>
+                            <input
+                              type="checkbox"
+                              className={styles.availableCheckbox}
+                              aria-label={`Select ${question.question_text}`}
+                              checked={selectedAvailableIds.has(question.question_id)}
+                              onChange={() => {}}
+                            />
+                            <button
+                              type="button"
+                              className={styles.addButton}
+                              aria-label={`Add ${question.question_text}`}
+                              onClick={() => onAddQuestion(question)}
+                              disabled={saving}
+                              data-row-selection-ignore
+                            >
+                              +
+                            </button>
+                          </span>
+                        </td>
                       </tr>
                     ))}
 
                     {bankAttachedQuestions.length === 0 && bankAvailableQuestions.length === 0 && (
                       <tr>
-                        <td colSpan={9} className={styles.emptyCell}>No questions in this bank.</td>
+                        <td colSpan={8} className={styles.emptyCell}>No questions in this bank.</td>
                       </tr>
                     )}
                   </tbody>

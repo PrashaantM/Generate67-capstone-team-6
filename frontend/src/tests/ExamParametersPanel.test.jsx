@@ -25,6 +25,7 @@ import {
   fetchExamPresets,
   fetchPoolAvailability,
   fetchReconciliationPreview,
+  generateExamRandomizationSeed,
   patchExamConstructionConfig,
 } from '../api/client'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
@@ -66,6 +67,9 @@ beforeEach(() => {
   applyReconciliation.mockResolvedValue({
     data: { config: BASE_CONFIG, questions: [], removed_mandatory_question_ids: [] },
   })
+  // Save Changes / Apply Changes now generate a fresh seed as part of the
+  // commit itself (it's no longer a separate user-facing action).
+  generateExamRandomizationSeed.mockResolvedValue({ data: { randomization_seed: 'generated-seed-value' } })
 })
 
 async function openEditing () {
@@ -74,12 +78,11 @@ async function openEditing () {
 }
 
 async function loadPreset (name) {
-  fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Load Parameters' }))
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name}`) }))
-  // The trigger button and the confirm button inside the preview are both
-  // labeled "Load Preset" (compatibility-branching per-preset action vs.
-  // the toolbar button that opens the list) — scope to the open dialog to
-  // target the confirm button specifically.
+  // The toolbar trigger is labeled "Load Parameters"; the confirm button
+  // inside the preview is labeled "Load Preset" — scope to the open dialog
+  // to target the confirm button specifically.
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' }))
 }
 
@@ -248,16 +251,7 @@ describe('ExamParametersPanel difficulty distribution', () => {
   })
 })
 
-describe('ExamParametersPanel Versions / Questions per exam', () => {
-  it('leaves Versions blank instead of showing 0 when cleared', async () => {
-    await openEditing()
-    const versionsInput = screen.getByLabelText('Versions')
-
-    fireEvent.change(versionsInput, { target: { value: '' } })
-
-    expect(versionsInput).toHaveValue(null)
-  })
-
+describe('ExamParametersPanel Questions per exam', () => {
   it('leaves Questions per exam blank instead of showing 0 when cleared', async () => {
     await openEditing()
     const questionsInput = screen.getByLabelText('Questions per exam')
@@ -267,15 +261,15 @@ describe('ExamParametersPanel Versions / Questions per exam', () => {
     expect(questionsInput).toHaveValue(null)
   })
 
-  it('disables Save Preset while Versions or Questions per exam is blank', async () => {
+  it('disables Save Changes and Apply Changes while Questions per exam is blank', async () => {
     await openEditing()
-    const versionsInput = screen.getByLabelText('Versions')
+    const questionsInput = screen.getByLabelText('Questions per exam')
 
-    fireEvent.change(versionsInput, { target: { value: '' } })
+    fireEvent.change(questionsInput, { target: { value: '' } })
 
-    expect(screen.getByText('Versions and Questions per exam are required.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Apply Preset' })).toBeDisabled()
+    expect(screen.getByText('Questions per exam is required.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Apply Changes' })).toBeDisabled()
   })
 })
 
@@ -283,7 +277,7 @@ describe('ExamParametersPanel presets', () => {
   it('lists saved presets by name with a values summary', async () => {
     fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
     await openEditing()
-    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load Parameters' }))
 
     const options = await screen.findAllByRole('option')
     const labels = options.map((option) => option.textContent)
@@ -294,12 +288,12 @@ describe('ExamParametersPanel presets', () => {
   it("previews a preset's values before loading it into the draft", async () => {
     fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
     await openEditing()
-    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load Parameters' }))
     fireEvent.click(await screen.findByRole('option', { name: /My Preset/ }))
 
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' })).toBeInTheDocument()
     // Selecting a preset for preview must not touch the draft form yet.
-    expect(screen.getByLabelText('Versions')).toHaveValue(BASE_CONFIG.number_of_versions)
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(BASE_CONFIG.questions_per_exam)
   })
 
   it('loads a preset into the draft once "Load this preset" is confirmed', async () => {
@@ -308,21 +302,10 @@ describe('ExamParametersPanel presets', () => {
 
     await loadPreset('My Preset')
 
-    expect(screen.getByLabelText('Versions')).toHaveValue(null)
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
     expect(screen.getByLabelText('easy')).toHaveValue(null)
     expect(screen.getByLabelText('medium')).toHaveValue(null)
     expect(screen.getByLabelText('hard')).toHaveValue(null)
-  })
-
-  it('Clear All resets every field to blank', async () => {
-    await openEditing()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear All' }))
-
-    expect(screen.getByLabelText('Versions')).toHaveValue(null)
-    expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
-    expect(screen.getByLabelText('easy')).toHaveValue(null)
   })
 
   it('reverts fields to the saved config when Cancel is clicked after loading a preset', async () => {
@@ -330,20 +313,20 @@ describe('ExamParametersPanel presets', () => {
     await openEditing()
 
     await loadPreset('My Preset')
-    expect(screen.getByLabelText('Versions')).toHaveValue(null)
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
 
-    expect(screen.getByLabelText('Versions')).toHaveValue(BASE_CONFIG.number_of_versions)
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(BASE_CONFIG.questions_per_exam)
   })
 
-  it('deletes a saved preset directly from the Load Preset dropdown', async () => {
+  it('deletes a saved preset directly from the Load Parameters dropdown', async () => {
     fetchExamPresets.mockResolvedValue({
       data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }],
     })
     await openEditing()
-    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load Parameters' }))
     await screen.findByRole('option', { name: /My Preset/ })
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete My Preset' }))
@@ -352,38 +335,47 @@ describe('ExamParametersPanel presets', () => {
   })
 })
 
-describe('ExamParametersPanel View Presets popup', () => {
-  it('shows View Presets next to Export History CSV once history is open', async () => {
-    renderPanel()
-    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
-
-    expect(screen.getByRole('button', { name: 'Export History CSV' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'View Presets' })).toBeInTheDocument()
-  })
-
-  it('lists every saved preset with a summary when opened', async () => {
-    fetchExamPresets.mockResolvedValue({
-      data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }],
+describe('ExamParametersPanel History', () => {
+  it('opens the parameter history as an inline scrollable panel with an Export History as CSV button', async () => {
+    fetchExamParameterHistory.mockResolvedValue({
+      data: [{ change_id: 1, changed_at: '2026-01-01T00:00:00Z', parameter_name: 'questions_per_exam', old_value: '5', new_value: '10' }],
     })
     renderPanel()
     fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
-    fireEvent.click(screen.getByRole('button', { name: 'View Presets' }))
 
-    await screen.findByRole('heading', { name: 'All Presets' })
-    const popover = within(screen.getByRole('dialog'))
-    expect(popover.getByText('My Preset')).toBeInTheDocument()
-    expect(popover.getByText('1 version · 10 questions · easy 3 · medium 5 · hard 2')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Parameter History' })).toBeInTheDocument()
+    expect(screen.getByText(/questions_per_exam/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export History as CSV' })).toBeInTheDocument()
+    // It's an inline panel, not a modal popup.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('closes the presets popup', async () => {
+  it('disables Export History as CSV when there is no history yet', async () => {
     renderPanel()
     fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
-    fireEvent.click(screen.getByRole('button', { name: 'View Presets' }))
-    await screen.findByRole('heading', { name: 'All Presets' })
+
+    await screen.findByRole('heading', { name: 'Parameter History' })
+    expect(screen.getByRole('button', { name: 'Export History as CSV' })).toBeDisabled()
+  })
+
+  it('toggles the history panel closed via the View History / Hide History button', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
+    await screen.findByRole('heading', { name: 'Parameter History' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide History' }))
+
+    expect(screen.queryByRole('heading', { name: 'Parameter History' })).not.toBeInTheDocument()
+  })
+
+  it('closes the history panel via its own Close button', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'View History' }))
+    await screen.findByRole('heading', { name: 'Parameter History' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
-    expect(screen.queryByRole('heading', { name: 'All Presets' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Parameter History' })).not.toBeInTheDocument()
   })
 })
 
@@ -392,24 +384,24 @@ describe('ExamParametersPanel action feedback', () => {
     patchExamConstructionConfig.mockRejectedValueOnce(new Error('boom'))
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to save exam parameters.')
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument(), { timeout: 2000 })
   })
 })
 
-describe('ExamParametersPanel Save Preset', () => {
+describe('ExamParametersPanel Save Changes', () => {
   it('saves exam parameters and creates a preset from the same values in one click', async () => {
     createExamPreset.mockResolvedValue({ data: { preset_id: 1, name: 'My Preset', configuration: BASE_CONFIG } })
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
     await waitFor(() => expect(createExamPreset).toHaveBeenCalledWith({
       name: 'My Preset',
-      configuration: BASE_CONFIG,
+      configuration: { ...BASE_CONFIG, randomization_seed: 'generated-seed-value' },
     }))
     expect(await screen.findByText('Parameters saved and preset created.')).toBeInTheDocument()
   })
@@ -418,7 +410,7 @@ describe('ExamParametersPanel Save Preset', () => {
     createExamPreset.mockRejectedValue(new Error('boom'))
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
     expect(await screen.findByText('Parameters saved, but the preset could not be created.')).toBeInTheDocument()
@@ -428,7 +420,7 @@ describe('ExamParametersPanel Save Preset', () => {
     vi.stubGlobal('prompt', vi.fn(() => ''))
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
     expect(createExamPreset).not.toHaveBeenCalled()
@@ -499,7 +491,7 @@ describe('ExamParametersPanel bank-aware capacity', () => {
     await openEditing()
 
     expect(await screen.findByText('Only 2 easy questions available across linked banks.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
   })
 
   it('refetches capacity after questions are attached, instead of using the stale mount-time snapshot', async () => {
@@ -536,7 +528,7 @@ describe('ExamParametersPanel bank-aware capacity', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Parameters' }))
 
     expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toBeDisabled()
   })
 })
 
@@ -580,7 +572,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     // bump easy to create a real diff to reconcile.
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '9' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => {
       expect(fetchReconciliationPreview).toHaveBeenCalledWith('5', {
@@ -595,7 +587,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
   it('skips reconciliation and saves directly when nothing is attached yet', async () => {
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
     expect(fetchReconciliationPreview).not.toHaveBeenCalled()
@@ -621,7 +613,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     // create the diff the mocked shortfall preview above expects.
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '3' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     expect(await screen.findByText('Selected question bank does not have enough questions to proceed.')).toBeInTheDocument()
     expect(applyReconciliation).not.toHaveBeenCalled()
@@ -648,7 +640,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     // create the diff the mocked growth preview above expects.
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '3' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     expect(await screen.findByRole('heading', { name: 'Re-include previously excluded questions?' })).toBeInTheDocument()
     expect(screen.getByText(/Old Excluded Question/)).toBeInTheDocument()
@@ -689,7 +681,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('medium'), { target: { value: '2' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'Confirm new questions' })).toBeInTheDocument()
@@ -726,7 +718,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('medium'), { target: { value: '2' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(/medium/), { target: { value: '2' } })
@@ -757,9 +749,9 @@ describe('ExamParametersPanel reconciliation on Save', () => {
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '4' } })
 
     expect(await screen.findByText('Only 3 easy questions available across linked banks.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     expect(fetchReconciliationPreview).not.toHaveBeenCalled()
     expect(applyReconciliation).not.toHaveBeenCalled()
@@ -797,7 +789,7 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     fireEvent.change(screen.getByLabelText('medium'), { target: { value: '1' } })
 
     expect(await screen.findByText(/Cannot reduce medium to 1 — 2 mandatory medium question/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
   })
 
   it('bumps Questions per exam by the same delta when a single difficulty field is edited', async () => {
@@ -848,7 +840,7 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     expect(screen.getByLabelText('medium')).toHaveValue(2)
     expect(screen.getByLabelText('hard')).toHaveValue(2)
     expect(screen.queryByText(/Difficulty distribution totals/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toBeDisabled()
   })
 
   it('blocks decreasing Questions per exam below what mandatory questions require', async () => {
@@ -864,7 +856,7 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '1' } })
 
     expect(await screen.findByText(/Cannot reduce Questions per exam to 1 — 2 mandatory questions require at least 2 slots\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
   })
 
   it('keeps Questions per exam in sync when a difficulty field is backspaced to blank and retyped', async () => {
@@ -888,7 +880,7 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(4)
     expect(screen.getByLabelText('hard')).toHaveValue(3)
     expect(screen.queryByText(/Difficulty distribution totals/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toBeDisabled()
   })
 
   it('decreasing then increasing Questions per exam back to its original value restores the original counts exactly', async () => {
@@ -915,7 +907,7 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     expect(screen.getByLabelText('medium')).toHaveValue(0)
     expect(screen.getByLabelText('hard')).toHaveValue(3)
     expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toBeDisabled()
   })
 
   it('restores a previously-excluded question to its own difficulty when Questions per exam grows again after a save', async () => {
@@ -943,7 +935,7 @@ describe('ExamParametersPanel mandatory-aware editing', () => {
     expect(screen.getByLabelText('medium')).toHaveValue(1)
     expect(screen.getByLabelText('easy')).toHaveValue(2)
     expect(screen.queryByText(/available across linked banks/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Preset' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toBeDisabled()
   })
 })
 
@@ -951,7 +943,7 @@ describe('ExamParametersPanel preset compatibility', () => {
   it('shows a Compatible badge for a preset that fits current capacity and mandatory questions', async () => {
     fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }] })
     await openEditing()
-    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load Parameters' }))
 
     const option = await screen.findByRole('option', { name: /My Preset/ })
     expect(within(option).getByText('Compatible')).toBeInTheDocument()
@@ -967,7 +959,7 @@ describe('ExamParametersPanel preset compatibility', () => {
     const attachedQuestions = [makeAttachedQuestion(1, 'medium', { is_mandatory: true })]
     renderPanel({ attachedQuestions })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load Parameters' }))
 
     const option = await screen.findByRole('option', { name: /Too Few Medium/ })
     expect(within(option).getByText('Incompatible')).toBeInTheDocument()
@@ -976,7 +968,7 @@ describe('ExamParametersPanel preset compatibility', () => {
   it('applies a compatible preset immediately, without requiring Edit Parameters to be opened first', async () => {
     fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'My Preset', configuration: BASE_CONFIG }] })
     renderPanel()
-    fireEvent.click(await screen.findByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Parameters' }))
     fireEvent.click(await screen.findByRole('option', { name: /My Preset/ }))
 
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' }))
@@ -997,7 +989,7 @@ describe('ExamParametersPanel preset compatibility', () => {
     fetchExamPresets.mockResolvedValue({ data: [{ preset_id: 7, name: 'Too Few Medium', configuration: incompatibleConfig }] })
     const attachedQuestions = [makeAttachedQuestion(1, 'medium', { is_mandatory: true })]
     renderPanel({ attachedQuestions })
-    fireEvent.click(await screen.findByRole('button', { name: 'Load Preset' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Parameters' }))
     fireEvent.click(await screen.findByRole('option', { name: /Too Few Medium/ }))
 
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Load Preset' }))
@@ -1008,17 +1000,17 @@ describe('ExamParametersPanel preset compatibility', () => {
   })
 })
 
-describe('ExamParametersPanel Apply Preset', () => {
+describe('ExamParametersPanel Apply Changes', () => {
   it('validates and applies without prompting to save a new preset', async () => {
     await openEditing()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Changes' }))
 
     await waitFor(() => expect(patchExamConstructionConfig).toHaveBeenCalled())
     expect(createExamPreset).not.toHaveBeenCalled()
   })
 
-  it('opens the reinclude modal (same as Save Preset) when growth needs excluded questions back', async () => {
+  it('opens the reinclude modal (same as Save Changes) when growth needs excluded questions back', async () => {
     fetchReconciliationPreview.mockResolvedValue({
       data: {
         added_by_difficulty: { easy: 1, medium: 0, hard: 0 },
@@ -1037,7 +1029,7 @@ describe('ExamParametersPanel Apply Preset', () => {
 
     fireEvent.change(screen.getByLabelText('easy'), { target: { value: '2' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Preset' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Changes' }))
 
     expect(await screen.findByRole('heading', { name: 'Re-include previously excluded questions?' })).toBeInTheDocument()
     expect(applyReconciliation).not.toHaveBeenCalled()

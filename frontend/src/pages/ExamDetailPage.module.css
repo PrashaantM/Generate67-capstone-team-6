@@ -139,13 +139,6 @@
   background: var(--surface);
 }
 
-.inputHint {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--muted-text, #667085);
-  font-size: 0.75rem;
-}
-
 .input:disabled {
   color: var(--text-2);
   background: var(--surface-2);
@@ -206,8 +199,15 @@
   min-width: 160px;
 }
 
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .instructionsField {
-  flex-basis: 100%;
+  flex: none;
+  margin-top: 1rem;
 }
 
 .instructionsField textarea {
@@ -370,7 +370,17 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-left: auto;
+}
+
+/* Pushed to the far right of .selectHeaderRow by .headerSpacer -- holds the
+   controls that used to live in .tableToolbarActions (Excluded/mandatory on
+   top, Save Draft, Finalize Exam) once the bank picker and mode toggle moved
+   next to the section heading and vacated this space. */
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 0 0 auto;
 }
 
 .bankPicker .input {
@@ -547,16 +557,6 @@
   background: var(--surface-2);
 }
 
-.excludedMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  font-weight: 700;
-  color: var(--text-2);
-}
-
 .availableSelectCell {
   display: inline-flex;
   align-items: center;
@@ -574,13 +574,98 @@
   pointer-events: none;
 }
 
-.bulkActionsBar {
+/* Inline (not a separate full-width bar) -- sits in the space
+   .tableToolbarActions freed up once Save Draft/Finalize Exam moved to the
+   header, tinted light red since Remove is a destructive bulk action. */
+.bulkActionsMenu {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
-  padding: 0.5rem 0.1rem;
-  border-top: 1px dashed var(--border);
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--red-light);
+  border-radius: var(--radius);
+  background: var(--red-light);
+}
+
+.dangerButton {
+  border: 1px solid var(--red);
+  background: var(--surface);
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.8rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: var(--red-light);
+}
+
+.dangerButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* A checkbox styled to read as an icon button (circled asterisk) instead of
+   a native checkbox, sized to match the IconButtons it sits beside in the
+   actions cell. Stays a real checkbox (same aria-label/checked semantics)
+   so it's still reachable the same way -- only its appearance changes. */
+.mandatoryToggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+/* Same 16x16 stroked-SVG convention as IconButton's icons (see
+   IconButton.module.css) so Mandatory reads as the same size/weight as the
+   Exclude icon beside it. */
+.mandatoryToggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mandatoryToggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.mandatoryToggle:has(input:checked) {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary-h);
+}
+
+.mandatoryToggle:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Positioned absolutely against .mandatoryToggle's own `position: relative`
+   above -- without that, the browser resolves this against whatever
+   ancestor (if any) is positioned instead, and focusing this input on
+   toggle scrolls the page to wherever that turned out to be. */
+.mandatoryToggleInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Mouse clicks are handled by the row (drag-select), never by the checkbox
@@ -624,6 +709,21 @@
   background: var(--primary-light);
   border-color: var(--primary);
   color: var(--primary-h);
+}
+
+/* Decorative icon inlined into a chip's label text (e.g. the "Excluded/
+   mandatory on top" toggle) -- same 16x16 stroked-SVG convention as
+   IconButton, just sized down slightly to sit inline with the chip's text. */
+.inlineIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.labelsDropdownPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .addButton {
