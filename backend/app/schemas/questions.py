@@ -250,6 +250,11 @@ class QuestionUpdate(BaseModel):
         indices_supplied = "correct_option_indices" in self.model_fields_set
         type_supplied = "question_type" in self.model_fields_set
 
+        # Explicit null would violate question.question_type NOT NULL; reject
+        # here with a controlled 422 instead of a raw database error.
+        if type_supplied and self.question_type is None:
+            raise ValueError("question_type must not be null")
+
         # Never accept both representations in one request.
         if accepted_supplied and (options_supplied or indices_supplied):
             raise ValueError(
@@ -282,7 +287,7 @@ class QuestionUpdate(BaseModel):
             )
 
         # Type changes require a full replacement payload for the new type.
-        if type_supplied and self.question_type is not None:
+        if type_supplied:
             if self.question_type in ("short_answer", "cloze"):
                 if not accepted_supplied:
                     raise ValueError(

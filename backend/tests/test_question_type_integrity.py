@@ -13,6 +13,7 @@ from app.parsers.question_respondus_csv import parse_question_respondus_csv
 from app.schemas.questions import (
     AnswerOptionCreate,
     QuestionCreate,
+    QuestionUpdate,
     validate_option_based_answers,
 )
 
@@ -111,3 +112,8 @@ def test_question_create_rejects_mc_with_multiple_correct():
                 "correct_option_indices": [0, 1],
             }
         )
+
+
+def test_question_update_rejects_explicit_null_question_type():
+    with pytest.raises(ValidationError, match="question_type must not be null"):
+        QuestionUpdate.model_validate({"question_type": None})
