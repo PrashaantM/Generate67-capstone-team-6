@@ -1205,34 +1205,34 @@ export default function QuestionBanksOverview () {
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
           <p>Search, filter, and manage question banks across your active courses.</p>
+          {activeTab === 'mine' && (
+            <div className={ws.headerActions}>
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={toggleCreateForm}
+              >
+                Create Question Bank
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => setExportAllModalOpen(true)}
+                disabled={courseGroups.length === 0}
+              >
+                Export All Banks
+              </button>
+            </div>
+          )}
         </div>
-        {activeTab === 'mine' && (
-          <div className={ws.headerActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setExportAllModalOpen(true)}
-              disabled={courseGroups.length === 0}
-            >
-              Export All Banks
-            </button>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={toggleCreateForm}
-            >
-              + New Question Bank
-            </button>
-          </div>
-        )}
       </div>
 
-      <div className={styles.pageTabs} role="tablist" aria-label="Question bank scope">
+      <div className={ws.pageTabs} role="tablist" aria-label="Question bank scope">
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'mine'}
-          className={activeTab === 'mine' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          className={activeTab === 'mine' ? `${ws.pageTab} ${ws.pageTabActive}` : ws.pageTab}
           onClick={() => setActiveTab('mine')}
         >
           My Question Banks
@@ -1241,7 +1241,7 @@ export default function QuestionBanksOverview () {
           type="button"
           role="tab"
           aria-selected={activeTab === 'shared'}
-          className={activeTab === 'shared' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          className={activeTab === 'shared' ? `${ws.pageTab} ${ws.pageTabActive}` : ws.pageTab}
           onClick={() => setActiveTab('shared')}
         >
           Shared With Me
@@ -1250,7 +1250,7 @@ export default function QuestionBanksOverview () {
           type="button"
           role="tab"
           aria-selected={activeTab === 'manage'}
-          className={activeTab === 'manage' ? `${styles.pageTab} ${styles.pageTabActive}` : styles.pageTab}
+          className={activeTab === 'manage' ? `${ws.pageTab} ${ws.pageTabActive}` : ws.pageTab}
           onClick={() => setActiveTab('manage')}
         >
           Manage Shares
@@ -1507,7 +1507,7 @@ export default function QuestionBanksOverview () {
           <p>Create one manually or import questions from a file to get started.</p>
           <div className={ws.emptyStateActions}>
             <button type="button" className={styles.primary} onClick={toggleCreateForm}>
-              + New Question Bank
+              Create Question Bank
             </button>
           </div>
         </div>

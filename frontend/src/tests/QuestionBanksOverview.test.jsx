@@ -643,7 +643,7 @@ describe('QuestionBanksOverview manual bank creation', () => {
     await screen.findAllByText('Midterm Bank')
 
     expect(screen.queryByPlaceholderText('Bank Name')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    await user.click(screen.getByRole('button', { name: 'Create Question Bank' }))
 
     await user.selectOptions(screen.getByLabelText('New bank course'), '1')
     await user.type(screen.getByPlaceholderText('Bank Name'), 'New Bank')
@@ -674,7 +674,7 @@ describe('QuestionBanksOverview manual bank creation', () => {
     renderPage()
     await screen.findAllByText('Midterm Bank')
 
-    await user.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    await user.click(screen.getByRole('button', { name: 'Create Question Bank' }))
     await user.selectOptions(screen.getByLabelText('New bank course'), '1')
     await user.selectOptions(
       await screen.findByLabelText('New bank course offering (optional)'),
@@ -706,12 +706,71 @@ describe('QuestionBanksOverview import flow (global course/offering selectors)',
   // parsed (they live inside the preview section), so every scenario below
   // picks a file first.
   async function expandImportPanelAndSelectFile (user) {
-    await user.click(screen.getByRole('button', { name: '+ New Question Bank' }))
+    await user.click(screen.getByRole('button', { name: 'Create Question Bank' }))
     await user.click(screen.getByRole('tab', { name: 'Import from file' }))
     const input = screen.getByLabelText('Question bank import file')
     fireEvent.change(input, { target: { files: [makeAikenFile(AIKEN_CONTENT, 'algebra.txt')] } })
     await screen.findByText('1 question detected · 0 invalid')
   }
+
+  it('switches between manual creation and file import', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await user.click(screen.getByRole('button', { name: 'Create Question Bank' }))
+    expect(screen.getByRole('tab', { name: 'Create manually' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByPlaceholderText('Bank Name')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Question bank import file')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Import from file' }))
+    expect(screen.getByRole('tab', { name: 'Import from file' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Question bank import file')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Bank Name')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Create manually' }))
+    expect(screen.getByPlaceholderText('Bank Name')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Question bank import file')).not.toBeInTheDocument()
+  })
+
+  it('requires a course and keeps import disabled until one is selected', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await expandImportPanelAndSelectFile(user)
+
+    const courseSelect = screen.getByLabelText('Course')
+    const importButton = screen.getByRole('button', { name: 'Import 1 Question' })
+    expect(courseSelect).toBeRequired()
+    expect(screen.getByText('Select a course to import')).toBeInTheDocument()
+    expect(importButton).toBeDisabled()
+
+    await user.selectOptions(courseSelect, '1')
+
+    expect(screen.queryByText('Select a course to import')).not.toBeInTheDocument()
+    expect(importButton).toBeEnabled()
+  })
+
+  it('reopens the create panel in manual mode without the previous import file', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    await expandImportPanelAndSelectFile(user)
+    expect(screen.getByText('algebra.txt')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Close create question bank panel' }))
+    expect(screen.queryByLabelText('Question bank import file')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Create Question Bank' }))
+    expect(screen.getByRole('tab', { name: 'Create manually' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByPlaceholderText('Bank Name')).toHaveValue('')
+
+    await user.click(screen.getByRole('tab', { name: 'Import from file' }))
+    expect(screen.getByText('No file selected')).toBeInTheDocument()
+    expect(screen.queryByText('algebra.txt')).not.toBeInTheDocument()
+  })
 
   it('loads offerings into the import selectors and imports with the chosen course/offering', async () => {
     const user = userEvent.setup()
