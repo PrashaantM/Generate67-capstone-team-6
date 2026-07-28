@@ -1641,6 +1641,29 @@ class TestResultImportValidationSummary:
         assert summary["issues"][0]["code"] == "incomplete_scan"
         assert "q2 has no selected answer" in summary["issues"][0]["message"]
 
+    def test_failed_upload_uses_error_code_when_warning_precedes_error(self):
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,\n"
+            "99999999,Noah,Lee,noah@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        summary = detail["validation_summary"]
+        assert detail["code"] == "unrecognized_student"
+        assert summary["rows_rejected"] == 2
+        assert [issue["code"] for issue in summary["issues"]] == [
+            "incomplete_scan",
+            "unrecognized_student",
+        ]
+
     def test_upload_results_collects_multiple_csv_row_errors(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1,q2\n"

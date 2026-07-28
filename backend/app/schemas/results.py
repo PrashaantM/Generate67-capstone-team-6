@@ -82,7 +82,11 @@ def validation_failure_detail(
 ) -> dict:
     # Preserve a machine-readable code for audit logging even when several
     # row-level issues are aggregated into one validation response.
-    code = summary.issues[0].code if summary.issues else "validation_failed"
+    error_issue = next(
+        (issue for issue in summary.issues if issue.severity == "error"),
+        None,
+    )
+    code = error_issue.code if error_issue else "validation_failed"
     return {
         "message": message,
         "code": code,
