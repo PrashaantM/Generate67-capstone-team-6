@@ -1,3 +1,180 @@
+## 7/24 - 7/27
+
+### Timesheet
+Clockify report
+![alt text](kohei-16-clockify.png)
+![alt text](kohei-17-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_24_2026-07_27_2026.pdf)
+- Total hours this cycle: 25:19:27
+
+### Current Tasks (Provide sufficient detail)
+
+  * #500 Export question bank for archiving (Issue#500, PR#541) — 03:55:09
+      * Added question bank export in AIKEN / Blackboard / Respondus (txt, rtf, docx, csv), both single-bank and a bulk course-level zip, with filenames computed server-side. Rounded out the question archive/unarchive UX (Active/Archived tabs, re-activating an archived question, mutating actions disabled when the parent bank is archived). Fixed a batch of import parser bugs found while auditing: Windows-1252 fallback on non-UTF-8 files, dangling `Type:` declarations and duplicate/orphan `Answers:` entries now warned instead of silently dropped, DOCX decompression-bomb guard and table text no longer discarded, and `\u` escapes decoded correctly in the RTF preview. Addressed review findings on RTF Unicode escaping, bulk export accepting banks from different courses, and CSV formula injection in Respondus exports. Merged into dev. Closes #500.
+
+  * #501 Share question bank (Issue#501, PR#545) — 05:25:14
+      * Implemented UR2.27 / FR3.6-3.8: instructors can share a question bank by email at view or edit level, scoped to a single bank and separate from course-level collaboration. Added the `question_bank_share` table, a `bank_access` service, share CRUD plus a `shared-with-me` discovery endpoint, and widened the existing duplicate/view/edit/export endpoints to accept a share. The creator can delegate share management via a `can_manage_shares` flag that only the creator can grant or revoke, so delegation does not chain. Frontend adds a share modal, share icon and count badge, and a "Shared With Me" tab, with all controls gated on API-returned permission flags rather than derived checks. Addressed review findings on the concurrent duplicate-share race, missing shared-bank question CRUD tests, a missing `user_id` index, repeated permission queries on a single request, and a privilege escalation where a delegated manager could self-promote from view to edit. Merged into dev. Closes #501.
+
+  * #502 Reusable question bank (Issue#502, PR#543) — 02:05:33
+      * Implemented FR3.8 / FR3.9: added `POST /banks/{bank_id}/duplicate` and a "Copy to Another Course" modal on both the bank detail page and the per-course list, deep-copying questions, options, correct answers, metadata, difficulty, and topic into independent rows. Fixed the shared Modal stealing focus back on every keystroke, a stale-fetch race leaking the old course's offering into the breadcrumb after a cross-course copy, and an unhandled 500 when generating a copy name for a bank near the 200-character limit. Addressed review findings that the backend checked course ownership instead of source-bank ownership, and that target courses were restricted to creators despite FR3.8 saying "authorized to manage". Merged into dev. Closes #502.
+
+  * #505 Import question bank in Respondus format (Issue#505, PR#539) — 02:33:32
+      * Added Respondus import (txt, csv, rtf, docx) covering multiple choice, true/false, and multiple answer, completing the third format alongside the already-merged AIKEN and Blackboard support. Fixed a format auto-detection bug where a `.txt` file whose first non-blank line was not a recognizable Blackboard or Respondus signal was silently parsed as AIKEN and produced a corrupted preview; detection now scans the whole file, asks the user to pick when ambiguous, and uses identical logic on frontend and backend so the preview matches the import. Also fixed images and HTML in question text corrupting a question and merging the next one into it. Addressed a review finding that source option labels were used to resolve correct answers but discarded on persist, so a correct answer from a non-contiguous label set could land on the wrong option after import. Merged into dev. Closes #505.
+
+
+  * #551 Frontend labels UI (PR#551) — 01:21:43
+      * Reviewed the tags-to-labels frontend migration and requested three changes: the label colour was only shown as a dot on the Manage Labels page and never applied to the badge itself, the question create/edit form expanded inline instead of opening as a modal, and labels quick-created from the picker were always colourless. Pushed the UI fix and a test-failure fix, then approved and merged into dev.
+
+  * #552 Frontend question bank redesign (PR#552) — 01:18:32
+      * Resolved the merge conflicts bringing the labels UI and question bank sharing into the redesign branch, leaving the "Shared With Me" tab on the older layout since updating it was predicted to require substantial changes. After the reviewer flagged two blocking UI bugs, fixed the card-view action handlers, gated label editing and the status toggle for view-only recipients, preserved `can_*` flags on rename, added a swatch-based label colour picker with per-colour usage counts, moved bank card actions into a ⋮ menu, and fixed the bulk label assign/remove calls that were missing the `bankId` argument after labels became bank-scoped. Merged into dev.
+
+  * Review: #515 Analysis backend (PR#515) — 00:33:47
+      * Reviewed Khushi's backend analysis and visualization PR. Requested that result upload support multiple correct answers, since question creation, question banks, exam creation, and variant generation already do, and specified the expected CSV format along with a per-question choice between all-or-nothing and partial-credit marking plus an apply-to-all control. Requested a further change on the analytics calculations, then approved once the multi-answer handling was implemented. Merged into dev.
+
+  * Review: #528 Exam parameters (PR#528) — 01:02:29
+      * Reviewed Prashaant's exam parameters PR and requested changes on four findings: a race in auto-generate that could double an exam's question count, `total_marks` never recalculated on reconcile-apply (leaving it dependent on a frontend call that could silently fail), `Promise.all` instead of `Promise.allSettled` on multi-question mark saves so partial failures went unsurfaced, and the confirm-new-questions step being cosmetic because reconcile-apply had no parameter to accept the reviewed breakdown and always re-randomized. Approved after all four were fixed; merged into dev.
+
+  * Review: #555 Question bank sharing hardening (PR#555) — 00:20:33
+      * Reviewed Thanmay's rebase-and-harden replacement for the sharing work in PR#545. Closed it and continued on #545 instead. There was misunderstanding between Thanmay and me, so I closed it on purpose.
+
+  * Review: #556 Exam coverage frequency on question banks (PR#556) — 00:43:11
+      * Reviewed Thanmay's FR3.1 coverage count PR and requested two changes: the coverage query did not check `is_excluded`, so a question excluded from an exam still counted as used in it, and none of the existing tests covered that case; and "Used in N exams" rendered inside the status cell, reading as part of the question's active/archived status rather than separate information. Approved after both were fixed, pushed a left-alignment fix for the Actions column, and merged into dev. Closes #503.
+
+  * Review: #557 Short-answer and cloze question types (PR#557) — 01:29:57
+      * Reviewed Thanmay's FR3.5 PR and requested a critical change: the merge commit bringing #556 into the branch left literal conflict markers inside the `list_questions` SQL string, which is valid Python inside a triple-quoted string but invalid SQL, so every call raised a Postgres syntax error and 23 integration tests failed. Identified the correct side to keep and asked for a full integration run rather than a scoped one before the next merge. Approved after the fix.
+
+  * Review: #559 OMR results import validation (PR#559) — 01:06:09
+      * Reviewed Natnael's results import validation PR and raised three points: row validation continued checking answers on a row whose student number was already unrecognized, the response returned 409 only when every error in the batch was a duplicate-result error so a single unrelated failure collapsed it to 400, and the `_collect_import_error` fallback branch appeared unreachable. Approved after the answer-skip and dead-code items were addressed; merged into dev.
+
+  * Review: #561 Frontend name validation and export icons (PR#561) — 00:35:33
+      * Reviewed Natnael's validation and icon PR and requested changes on the naming policy: the 24-character limit was too restrictive for real names, and the allowed-character pattern excluded `/`, `%`, and `#`, which are realistic in course, exam, and bank names. Approved after the limit was raised and those characters were permitted; merged into dev.
+
+* #503 Tracking reusable question bank (Issue#503, PR#546) — 00:11:00
+      * Implemented FR3.1 coverage frequency: the bank's question list endpoint computes `exam_coverage_count` live as `COUNT(DISTINCT exam_id)` rather than relying on `question.usage_count`, which only increments through auto-generation and never decrements when a question is removed from an exam, and the bank detail page shows a "Used in N exams" badge. Approved by three reviewers, but closed rather than merged because the branch was stacked on the superseded #545 and mixed with unrelated share and import work. The two coverage commits were carried into #556 instead, where they appear as co-authored commits.
+
+  * #563 Fix: UI change for question bank (Issue#563, PR#566) — 02:11:23
+      * Raised after the question bank feature PRs had merged: manual UI testing showed that creating a question bank had become hard to follow once the separately-built features were combined. Consolidated the flow and reworked the UI, iterating over several rounds of change and feedback. Merged into dev. Closes #563.
+
+  * Team meeting: Review PRs — 00:25:42
+      * Team meeting to review the pull requests still open at that point.
+
+### Progress Update (since [7/24])
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#500 Export question bank for archiving</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>#501 Share question bank</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>#502 Reusable question bank</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>#505 Import question bank in Respondus format</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>#551 Frontend labels UI</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>#552 Frontend question bank redesign</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review: #515 Analysis backend</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Review: #528 Exam parameters</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review: #555 Question bank sharing hardening</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Review: #556 Exam coverage frequency on question banks</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Review: #557 Short-answer and cloze question types</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review: #559 OMR results import validation</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review: #561 Frontend name validation and export icons</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>#503 Tracking reusable question bank</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>#563 Fix: UI change for question bank</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Team meeting: Review PRs</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+**What was done**
+
+This cycle I owned the Question Bank feature set (UR2.23, UR2.25, UR2.26, UR2.27 and FR3.1 to FR3.9). Before writing any code I had to work out what the requirements were actually asking for, and then find out how each format is defined. Respondus has an official specification, so that one was clear. Blackboard and AIKEN do not, so I implemented those from my own reading of the format and then checked the result by exporting a bank and importing it into a Moodle demo instance. That was the only way to confirm the output was correct. Question types were a second decoding problem, since each format expresses them differently, so I had to sort what we support into MCQ/TF, cloze style, and short answer before the parsers could share any structure. The feature also did not stay inside the question bank: coverage tracking touches the exam feature and answer handling touches result upload, so a real part of the cycle went into working with the owners of those areas, asking for changes, waiting on them, and requesting changes on their PRs where the two sides did not line up.
+
+**What went well**
+
+Once a format was understood the implementation was fast. Working out what the format was took much longer than writing the parser. The stacked PR strategy also worked. Reviews on this team take time, so instead of waiting for each PR to land before starting the next one, I based each branch on the one before it and kept implementing. Five PRs ran in a stack (#539, #541, #543, #545, #546). Rebasing and resolving conflicts cost real time, but it was still faster than working one at a time. The UI also ended up in better shape than I expected, and the people who tested it said it was easy to follow.
+
+**What didn't go well**
+
+There was a communication error on the sharing work. A teammate opened a replacement PR and closed mine while I was asleep. I reopened mine, pulled the useful parts of theirs into it as co-authored commits, closed theirs, and merged mine. The same thing happened to the coverage PR (#546), which had three approvals before it was closed in favour of a fresh PR. Both were sorted out, but the duplicated work could have been avoided. A teammate also picked up two of my issues (FR3.1 and FR3.5) while I was on other work. The implementations were fine, but the issue descriptions were written loosely enough that I had to request changes to bring them in line with what the requirement actually asks for. Time also climbed through the cycle to make peer testing (1 hour Friday, 5.5 Saturday, 8 Sunday, 10.6 Monday), which is not a sustainable pace.
+
+**Retrospective**
+
+The bigger problem is structural. We build features in separate PRs and each one is fine on its own, but nobody owns the seam between them. After all the question bank PRs merged I tested the UI by hand and found that creating a question bank had become hard to follow, purely because separately built pieces had been stitched together. I fixed it as #563, but only after the merges.
+
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Presentation: prepare the material and rehearse
+- UI changes from peer testing feedback
+- Fix question import from inside a question bank, which is not compatible with the AIKEN, Blackboard and Respondus formats
+
+---
+
 ## 7/21 - 7/23
 
 ### Timesheet
