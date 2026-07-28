@@ -1241,7 +1241,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
           </div>
 
           {validationError && <p className={styles.error}>{validationError}</p>}
-          <div className={`${styles.actions} ${styles.paramButtonsRow}`}>
+          <div className={styles.paramButtonsRow}>
             <button
               type="button"
               className={`${styles.tintButton} ${styles.tintPrimary}`}
