@@ -1207,6 +1207,11 @@ async def upload_exam_results(
 
     if processing_error is not None:
         detail = processing_error.detail
+        # Aggregated validation failures already contain the complete
+        # row-level summary. Do not collapse them into a synthetic one-issue
+        # summary while converting the error for the HTTP response.
+        if isinstance(detail, dict) and "validation_summary" in detail:
+            raise processing_error
         if isinstance(detail, dict) and "code" in detail and "message" in detail:
             message = detail["message"]
             summary = build_validation_summary(
