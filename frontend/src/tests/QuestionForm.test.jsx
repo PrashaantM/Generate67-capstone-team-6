@@ -50,7 +50,7 @@ function markCorrect (label) {
 }
 
 function completeOptions ({
-  values = ['One', 'Two', 'Three', 'Four'],
+  values = ['One', 'Two', 'Three', 'Four', 'Five'],
   correct = ['B'],
 } = {}) {
   values.forEach((value, index) => {
@@ -107,21 +107,51 @@ describe('QuestionForm', () => {
     expect(screen.getByText('5001 / 5000 characters')).toBeInTheDocument()
   })
 
-  it('requires every remaining answer option to contain text', () => {
+  it('always renders exactly five labeled answer option slots with no add or delete controls', () => {
+    renderForm()
+    enterQuestion()
+
+    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(5)
+    ;['A', 'B', 'C', 'D', 'E'].forEach((label) => {
+      expect(screen.getByLabelText(`Option ${label}`)).toBeInTheDocument()
+    })
+    expect(
+      screen.queryByRole('button', { name: '+ Add option' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Delete option/)).not.toBeInTheDocument()
+  })
+
+  it('requires at least two answer options to contain text', () => {
     renderForm()
     enterQuestion()
     setOption('A', 'Three')
-    setOption('B', 'Four')
-    markCorrect('B')
 
     attemptSave()
 
     expect(
-      screen.getByText('Every answer option must contain text.')
+      screen.getByText('At least 2 answer options must contain text.')
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Option C')).toHaveAttribute(
-      'aria-invalid',
-      'true'
+  })
+
+  it('allows saving with trailing answer options (e.g. D and E) left blank', () => {
+    const { onSave } = renderForm()
+    enterQuestion()
+    setOption('A', 'Alpha')
+    setOption('B', 'Beta')
+    setOption('C', 'Gamma')
+    markCorrect('B')
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(
+      screen.queryByText('At least 2 answer options must contain text.')
+    ).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: ['Alpha', 'Beta', 'Gamma'],
+        correct: [1],
+      })
     )
   })
 
@@ -129,7 +159,7 @@ describe('QuestionForm', () => {
     renderForm()
     enterQuestion()
     completeOptions({
-      values: ['Same answer', ' same ANSWER ', 'Third', 'Fourth'],
+      values: ['Same answer', ' same ANSWER ', 'Third', 'Fourth', 'Fifth'],
       correct: ['A'],
     })
 
@@ -242,53 +272,6 @@ describe('QuestionForm', () => {
     )
   })
 
-  it('adds and deletes answer options', () => {
-    renderForm()
-    enterQuestion()
-
-    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(4)
-
-    fireEvent.click(screen.getByRole('button', { name: '+ Add option' }))
-    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(5)
-    expect(screen.getByLabelText('Option E')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByLabelText('Delete option E'))
-    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(4)
-    expect(screen.queryByLabelText('Option E')).not.toBeInTheDocument()
-  })
-
-  it('limits questions to 26 answer options', () => {
-    renderForm()
-    enterQuestion()
-
-    for (let index = 4; index < 26; index += 1) {
-      fireEvent.click(screen.getByRole('button', { name: '+ Add option' }))
-    }
-
-    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(26)
-    expect(
-      screen.getByText('Maximum of 26 answer options reached.')
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: '+ Add option' })
-    ).not.toBeInTheDocument()
-  })
-
-  it('does not allow deleting answer options below two rows', () => {
-    renderForm()
-    enterQuestion()
-
-    fireEvent.click(screen.getByLabelText('Delete option D'))
-    fireEvent.click(screen.getByLabelText('Delete option C'))
-
-    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(2)
-    expect(screen.getByLabelText('Delete option A')).toBeDisabled()
-    expect(screen.getByLabelText('Delete option B')).toBeDisabled()
-
-    fireEvent.click(screen.getByLabelText('Delete option B'))
-    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(2)
-  })
-
   it('does not save when edit data contains fewer than two options', () => {
     const { onSave } = renderForm({
       initial: {
@@ -304,7 +287,7 @@ describe('QuestionForm', () => {
     expect(screen.getByLabelText('Option A')).toBeInTheDocument()
   })
 
-  it('updates correct-answer indexes when an earlier option is deleted', () => {
+  it('drops blank option slots and remaps correct-answer indexes when saving', () => {
     const { onSave } = renderForm({
       initial: {
         prompt: 'Choose the even numbers.',
@@ -314,7 +297,7 @@ describe('QuestionForm', () => {
       },
     })
 
-    fireEvent.click(screen.getByLabelText('Delete option A'))
+    setOption('A', '')
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
     attemptSave()
 
@@ -422,6 +405,8 @@ describe('QuestionForm', () => {
     expect(screen.getByLabelText('Option A')).toHaveValue('Alpha')
     expect(screen.getByLabelText('Option B')).toHaveValue('Beta')
     expect(screen.getByLabelText('Option C')).toHaveValue('Gamma')
+    expect(screen.getByLabelText('Option D')).toHaveValue('')
+    expect(screen.getByLabelText('Option E')).toHaveValue('')
     expect(
       screen.getByLabelText('Mark option A as correct')
     ).toBeChecked()
@@ -483,7 +468,7 @@ describe('QuestionForm', () => {
     expect(onSave).toHaveBeenCalledWith({
       prompt: 'Capital of France?',
       questionType: 'short_answer',
-      options: ['', '', '', ''],
+      options: ['', '', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: '' },
@@ -524,7 +509,7 @@ describe('QuestionForm', () => {
     expect(onSave).toHaveBeenCalledWith({
       prompt: '[a] is the capital of [b].',
       questionType: 'cloze',
-      options: ['', '', '', ''],
+      options: ['', '', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: 'a' },
@@ -613,6 +598,21 @@ describe('QuestionForm', () => {
     expect(screen.getByLabelText('Option A')).toHaveAttribute('readonly')
     expect(screen.queryByRole('button', { name: '+ Add option' })).not.toBeInTheDocument()
     expect(screen.getByText('TRUE / FALSE')).toBeInTheDocument()
+  })
+
+  it('resets to five blank options when leaving True/False for multiple choice', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'tf' },
+    })
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'mc' },
+    })
+
+    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(5)
+    expect(screen.getByLabelText('Option A')).toHaveValue('')
+    expect(screen.getByLabelText('Option B')).toHaveValue('')
   })
 
   it('labels multi-select preview as MULTI-SELECT', () => {

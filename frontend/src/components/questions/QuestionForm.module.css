@@ -97,7 +97,7 @@
 
 .optionsHeader {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto) 2rem;
+  grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto);
   align-items: center;
   gap: 0.55rem;
   margin-bottom: 0.35rem;
@@ -115,7 +115,7 @@
 
 .optionRow {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto) 2rem;
+  grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto);
   align-items: center;
   gap: 0.55rem;
   margin-bottom: 0.5rem;
@@ -437,7 +437,7 @@
   }
 
   .optionRow {
-    grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto) 2rem;
+    grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto);
   }
 }
 

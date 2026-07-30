@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addCourseMember,
   createCourse,
@@ -9,20 +9,51 @@ import {
   fetchCourses,
   removeCourseMember,
 } from '../api/courses'
-import { getBackendErrorMessage } from '../api/client'
+import { fetchExams, getBackendErrorMessage } from '../api/client'
+import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
 import InfoTooltip from '../components/common/InfoTooltip'
+import EmptyState from '../components/common/EmptyState'
+import CourseExamCards from '../components/dashboard/CourseExamCards'
+import OfferingRoster from './OfferingRoster'
+import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
+const EXAM_OVERRIDES_STORAGE_KEY = 'courseDashboard.examStatusOverrides'
 
-function pickOfferingLabel(offerings) {
+// UI-level "Ongoing"/"Graded" toggles are purely cosmetic (sort/badge only)
+// and never sent to the backend, so a small localStorage cache is enough —
+// no API contract to keep in sync with.
+function loadExamOverrides() {
+  try {
+    const raw = window.localStorage.getItem(EXAM_OVERRIDES_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveExamOverrides(overrides) {
+  try {
+    window.localStorage.setItem(EXAM_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides))
+  } catch {
+    // Ignore storage failures (private browsing, quota, etc.) — overrides
+    // simply won't persist across reloads.
+  }
+}
+
+function pickCurrentOffering(offerings) {
   if (!offerings || offerings.length === 0) return null
   const active = offerings.filter((offering) => offering.status === 'active')
   const pool = active.length > 0 ? active : offerings
-  const best = [...pool].sort((a, b) => b.year - a.year)[0]
-  return `${best.term} ${best.year}`
+  return [...pool].sort((a, b) => b.year - a.year)[0]
+}
+
+function pickOfferingLabel(offerings) {
+  const best = pickCurrentOffering(offerings)
+  return best ? `${best.term} ${best.year}` : null
 }
 
 function getInitials(member) {
@@ -35,6 +66,7 @@ const emptyForm = { course_code: '', course_name: '' }
 
 export default function CoursesDashboard() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [courses, setCourses] = useState([])
@@ -65,6 +97,15 @@ export default function CoursesDashboard() {
   const [createForm, setCreateForm] = useState(emptyForm)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+
+  const [courseExams, setCourseExams] = useState([])
+  const [examsLoading, setExamsLoading] = useState(false)
+  const [examsError, setExamsError] = useState('')
+  const [performanceMap, setPerformanceMap] = useState({})
+  const [examOverrides, setExamOverrides] = useState(() => loadExamOverrides())
+
+  const [currentOffering, setCurrentOffering] = useState(null)
+  const [offeringsLoading, setOfferingsLoading] = useState(false)
 
   const loadCourses = useCallback(async () => {
     setCoursesLoading(true)
@@ -111,6 +152,79 @@ export default function CoursesDashboard() {
       })
       .finally(() => {
         if (active) setCourseLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedCourseId])
+
+  // Section 2's Default and Analytics views are scoped to the selected
+  // course but the exams API (and the exam objects it returns) is
+  // course-agnostic, so exams are fetched once and filtered client-side —
+  // matching how ExamListView/CourseDetail already scope exams to a course.
+  useEffect(() => {
+    if (!selectedCourseId) {
+      setCourseExams([])
+      setPerformanceMap({})
+      return
+    }
+    let active = true
+    setExamsLoading(true)
+    setExamsError('')
+    fetchExams()
+      .then((response) => {
+        if (!active) return
+        const all = response.data || []
+        setCourseExams(
+          all.filter((exam) => String(exam.course_id) === String(selectedCourseId))
+        )
+      })
+      .catch(() => {
+        if (active) setExamsError('Failed to load exams for this course.')
+      })
+      .finally(() => {
+        if (active) setExamsLoading(false)
+      })
+
+    // Best-effort average-score lookup for the exam cards — falls back to
+    // "—" per card if this call fails, so it fails silently.
+    getCoursePerformance(selectedCourseId)
+      .then((data) => {
+        if (!active) return
+        const map = {}
+        ;(data.exams || []).forEach((entry) => {
+          map[entry.exam_id] = entry.average_percentage
+        })
+        setPerformanceMap(map)
+      })
+      .catch(() => {
+        if (active) setPerformanceMap({})
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedCourseId])
+
+  // Student Roster / Student Reports are scoped to a course *offering*
+  // (term/section), not a course, so Section 2 embeds them against the
+  // same "current" offering already used for the sidebar's offering label.
+  useEffect(() => {
+    if (!selectedCourseId) {
+      setCurrentOffering(null)
+      return
+    }
+    let active = true
+    setOfferingsLoading(true)
+    fetchCourseOfferings(selectedCourseId)
+      .then((response) => {
+        if (active) setCurrentOffering(pickCurrentOffering(response.data))
+      })
+      .catch(() => {
+        if (active) setCurrentOffering(null)
+      })
+      .finally(() => {
+        if (active) setOfferingsLoading(false)
       })
     return () => {
       active = false
@@ -226,6 +340,24 @@ export default function CoursesDashboard() {
     ? members
     : members.slice(0, VISIBLE_COLLABORATOR_COUNT)
   const hiddenMemberCount = members.length - VISIBLE_COLLABORATOR_COUNT
+
+  function handleToggleExamOverride(examId, key) {
+    setExamOverrides((current) => {
+      const existing = current[examId] || {}
+      const next = { ...current, [examId]: { ...existing, [key]: !existing[key] } }
+      saveExamOverrides(next)
+      return next
+    })
+  }
+
+  function handleOpenExam(exam) {
+    navigate(`/exams/${exam.exam_id}`)
+  }
+
+  const analyticsExams = useMemo(
+    () => courseExams.filter((exam) => exam.status === 'analytics_available'),
+    [courseExams]
+  )
 
   return (
     <div className={styles.page}>
@@ -444,7 +576,77 @@ export default function CoursesDashboard() {
           </div>
         </div>
 
-        <div className={styles.workspacePlaceholder} aria-label="Course workspace" />
+        <div className={styles.workspaceContent} aria-label="Course workspace">
+          {!selectedCourseId ? (
+            <div className={styles.workspaceEmptyState}>
+              <div className={styles.workspaceEmptyIcon} aria-hidden="true">📁</div>
+              <h3>Select a course to get started</h3>
+              <p>Choose a course from the list on the left to view details, manage exams, students, and more.</p>
+            </div>
+          ) : activeView === 'roster' ? (
+            currentOffering ? (
+              <OfferingRoster
+                embedded
+                offeringId={currentOffering.offering_id}
+                courseId={selectedCourseId}
+              />
+            ) : (
+              <EmptyState
+                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
+                description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
+              />
+            )
+          ) : activeView === 'reports' ? (
+            currentOffering ? (
+              <StudentReportsPage
+                embedded
+                offeringId={currentOffering.offering_id}
+                courseId={selectedCourseId}
+              />
+            ) : (
+              <EmptyState
+                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
+                description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
+              />
+            )
+          ) : activeView === 'analytics' ? (
+            <div className={styles.analyticsView}>
+              <p className={styles.analyticsBanner} role="status">
+                Not Implemented Feature. Will show collective analytics of exams in the course i.e. the
+                trends on all quizzes, midterms, and final.
+              </p>
+              <CourseExamCards
+                exams={analyticsExams}
+                loading={examsLoading}
+                error={examsError}
+                performanceMap={performanceMap}
+                overrides={examOverrides}
+                onToggleOverride={handleToggleExamOverride}
+                onOpenExam={handleOpenExam}
+                showOverrideControls={false}
+                emptyTitle="No analytics available yet"
+                emptyDescription="Exams with processed results and analytics will appear here."
+              />
+            </div>
+          ) : (
+            <div className={styles.examsView}>
+              <CourseExamCards
+                exams={courseExams}
+                loading={examsLoading}
+                error={examsError}
+                performanceMap={performanceMap}
+                overrides={examOverrides}
+                onToggleOverride={handleToggleExamOverride}
+                onOpenExam={handleOpenExam}
+              />
+              {!examsLoading && !examsError && courseExams.length > 0 && (
+                <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate('/exams')}>
+                  View all exams →
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       {showCreateModal && (
