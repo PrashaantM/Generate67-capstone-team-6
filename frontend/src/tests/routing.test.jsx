@@ -76,6 +76,7 @@ vi.mock('../api/variants', () => ({
 
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '../context/AuthContext'
+import { NotificationProvider } from '../context/NotificationContext'
 import { AppRoutes } from '../App'
 
 function makeJwt(payload) {
@@ -88,9 +89,11 @@ function renderAt(path, { token, role, state } = {}) {
   if (role) sessionStorage.setItem('role', role)
   render(
     <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <NotificationProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </NotificationProvider>
     </MemoryRouter>
   )
 }
@@ -162,14 +165,19 @@ it('admin route with malformed JWT redirects to login', () => {
 
 // --- already-authenticated login redirect ---
 
-it('authenticated users visiting /login are redirected to dashboard', () => {
+it('authenticated instructors visiting /login are redirected to the Courses Dashboard', () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
-it('unknown /banks route redirects authenticated users to dashboard', () => {
+it('authenticated admins visiting /login are redirected to dashboard', () => {
+  renderAt('/login', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
+  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
+})
+
+it('unknown /banks route redirects authenticated instructors to the Courses Dashboard', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('exam management route renders for authenticated instructors', async () => {

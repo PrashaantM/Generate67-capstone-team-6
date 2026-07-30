@@ -17,6 +17,7 @@ import AdminAccounts from './pages/AdminAccounts'
 import Permissions from './pages/Permissions'
 import AuditLogs from './pages/AuditLogs'
 import Courses from './pages/Courses'
+import CoursesDashboard from './pages/CoursesDashboard'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
@@ -96,6 +97,7 @@ export function AppRoutes() {
       {/* protected */}
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
+          <Route path="/" element={<CoursesDashboard />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
           <Route path="/exports" element={<ExportsPage />} />

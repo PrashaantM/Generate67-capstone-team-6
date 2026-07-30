@@ -13,14 +13,20 @@ function isTokenExpired(token) {
   }
 }
 
+// "Remember me" persists the session in localStorage (survives closing the
+// tab/browser) instead of the default sessionStorage (cleared when the tab
+// closes, and scoped per-tab so logging in as a different role/user in
+// another tab doesn't clobber this one). Whichever storage a session was
+// written to is also where it's read back from on the next mount.
+function readStored(key) {
+  return localStorage.getItem(key) ?? sessionStorage.getItem(key)
+}
+
 export function AuthProvider({ children }) {
-  // sessionStorage (not localStorage) so each browser tab holds its own
-  // session — logging in as a different role/user in another tab doesn't
-  // clobber this one.
-  const [token, setToken] = useState(() => sessionStorage.getItem('token'))
-  const [role, setRole] = useState(() => sessionStorage.getItem('role'))
+  const [token, setToken] = useState(() => readStored('token'))
+  const [role, setRole] = useState(() => readStored('role'))
   const [user, setUser] = useState(() => {
-    const stored = sessionStorage.getItem('user')
+    const stored = readStored('user')
     if (!stored) return null
     try {
       return JSON.parse(stored)
@@ -35,10 +41,15 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  function login(newToken, newRole, newUser = null) {
-    sessionStorage.setItem('token', newToken)
-    sessionStorage.setItem('role', newRole)
-    sessionStorage.setItem('user', JSON.stringify(newUser))
+  function login(newToken, newRole, newUser = null, rememberMe = false) {
+    const storage = rememberMe ? localStorage : sessionStorage
+    const other = rememberMe ? sessionStorage : localStorage
+    other.removeItem('token')
+    other.removeItem('role')
+    other.removeItem('user')
+    storage.setItem('token', newToken)
+    storage.setItem('role', newRole)
+    storage.setItem('user', JSON.stringify(newUser))
     setToken(newToken)
     setRole(newRole)
     setUser(newUser)
@@ -48,6 +59,9 @@ export function AuthProvider({ children }) {
     sessionStorage.removeItem('token')
     sessionStorage.removeItem('role')
     sessionStorage.removeItem('user')
+    localStorage.removeItem('token')
+    localStorage.removeItem('role')
+    localStorage.removeItem('user')
     setToken(null)
     setRole(null)
     setUser(null)

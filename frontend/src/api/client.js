@@ -66,8 +66,15 @@ export function getBackendValidationSummary(error) {
   return null
 }
 
+// "Remember me" persists the session in localStorage instead of the default
+// sessionStorage — check both so a remembered session still authenticates
+// requests (see AuthContext's matching readStored helper).
+function getStoredToken() {
+  return localStorage.getItem('token') ?? sessionStorage.getItem('token')
+}
+
 client.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem('token')
+  const token = getStoredToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -77,7 +84,7 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && _onUnauthorized && sessionStorage.getItem('token')) {
+    if (error.response?.status === 401 && _onUnauthorized && getStoredToken()) {
       _onUnauthorized()
     }
     return Promise.reject(error)
@@ -255,7 +262,7 @@ export function fetchUpcomingExams () {
 
 export function getExportUrl (examId, variantId, format) {
   const base = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-  const token = sessionStorage.getItem('token')
+  const token = getStoredToken()
   return `${base}/api/v1/exports/${examId}/variants/${variantId}/${format}?token=${token}`
 }
 

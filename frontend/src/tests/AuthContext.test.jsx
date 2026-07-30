@@ -27,6 +27,7 @@ function renderProvider() {
 
 beforeEach(() => {
   sessionStorage.clear()
+  localStorage.clear()
 })
 
 // --- login ---
@@ -137,4 +138,43 @@ it('login stores and restores the user object', () => {
 
   renderProvider()
   expect(capturedAuth.user).toEqual(user)
+})
+
+// --- remember me ---
+
+it('login without rememberMe keeps using sessionStorage, not localStorage', () => {
+  const token = makeJwt({ sub: '1' })
+  renderProvider()
+  act(() => capturedAuth.login(token, 'instructor'))
+  expect(sessionStorage.getItem('token')).toBe(token)
+  expect(localStorage.getItem('token')).toBeNull()
+})
+
+it('login with rememberMe persists the session in localStorage', () => {
+  const token = makeJwt({ sub: '1' })
+  renderProvider()
+  act(() => capturedAuth.login(token, 'instructor', null, true))
+  expect(localStorage.getItem('token')).toBe(token)
+  expect(localStorage.getItem('role')).toBe('instructor')
+  expect(sessionStorage.getItem('token')).toBeNull()
+})
+
+it('a remembered session survives a remount (simulating a new tab/browser restart)', () => {
+  const token = makeJwt({ sub: '1' })
+  renderProvider()
+  act(() => capturedAuth.login(token, 'instructor', null, true))
+
+  renderProvider()
+  expect(capturedAuth.token).toBe(token)
+  expect(capturedAuth.role).toBe('instructor')
+})
+
+it('logout clears both sessionStorage and localStorage', () => {
+  const token = makeJwt({ sub: '1' })
+  renderProvider()
+  act(() => capturedAuth.login(token, 'instructor', null, true))
+  act(() => capturedAuth.logout())
+
+  expect(localStorage.getItem('token')).toBeNull()
+  expect(sessionStorage.getItem('token')).toBeNull()
 })
