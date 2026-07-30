@@ -119,18 +119,15 @@ it('activate account route renders successfully', () => {
 
 // --- protected routes ---
 
-it('authenticated users can access protected routes', () => {
+it('instructors visiting /dashboard are redirected to the Courses Dashboard', () => {
+  // /dashboard now only serves admins — the Courses Dashboard at "/"
+  // replaced the old instructor home page.
   renderAt('/dashboard', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('unauthenticated users are redirected to login', () => {
   renderAt('/dashboard')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
-})
-
-it('unauthenticated access to courses redirects to login', () => {
-  renderAt('/courses')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
@@ -153,9 +150,10 @@ it('admin users can access admin routes', () => {
 })
 
 it('non-admin users are denied access to admin routes', () => {
-  // AdminRoute redirects non-admins from /admin/instructors back to /dashboard
+  // AdminRoute redirects non-admins from /admin/instructors to /dashboard,
+  // which for non-admins now redirects again to the Courses Dashboard.
   renderAt('/admin/instructors', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('admin route with malformed JWT redirects to login', () => {

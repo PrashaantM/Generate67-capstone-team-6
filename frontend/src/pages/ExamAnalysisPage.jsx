@@ -673,7 +673,7 @@ async function handleExport() {
             aria-label="Breadcrumb"
           >
             <NavLink
-              to="/courses"
+              to="/"
               className={styles.breadcrumbLink}
             >
               Courses
@@ -687,7 +687,7 @@ async function handleExport() {
             </span>
 
             <NavLink
-              to={`/courses/${exam.course_id}?offering=${exam.offering_id}`}
+              to={`/?course=${exam.course_id}`}
               className={styles.breadcrumbLink}
             >
               {exam.offering_term} {exam.offering_year} · Section{" "}

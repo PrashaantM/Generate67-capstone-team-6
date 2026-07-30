@@ -8,12 +8,18 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import CoursesDashboard from '../pages/CoursesDashboard'
 import {
   addCourseMember,
+  archiveCourse,
+  archiveCourseOffering,
   createCourse,
+  createCourseOffering,
   fetchCourse,
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
   removeCourseMember,
+  unarchiveCourse,
+  unarchiveCourseOffering,
+  updateCourseOffering,
 } from '../api/courses'
 import { fetchExams } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
@@ -23,6 +29,12 @@ vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
   fetchCourseOfferings: vi.fn(),
   createCourse: vi.fn(),
+  archiveCourse: vi.fn(),
+  unarchiveCourse: vi.fn(),
+  createCourseOffering: vi.fn(),
+  updateCourseOffering: vi.fn(),
+  archiveCourseOffering: vi.fn(),
+  unarchiveCourseOffering: vi.fn(),
   fetchCourseMembers: vi.fn(),
   addCourseMember: vi.fn(),
   removeCourseMember: vi.fn(),
@@ -164,6 +176,12 @@ beforeEach(() => {
     },
   })
   fetchCourseMembers.mockResolvedValue({ data: [] })
+  createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
+  updateCourseOffering.mockResolvedValue({ data: {} })
+  archiveCourseOffering.mockResolvedValue({ data: {} })
+  unarchiveCourseOffering.mockResolvedValue({ data: {} })
+  archiveCourse.mockResolvedValue({ data: {} })
+  unarchiveCourse.mockResolvedValue({ data: {} })
   fetchExams.mockResolvedValue({ data: [...COURSE_1_EXAMS, OTHER_COURSE_EXAM] })
   getCoursePerformance.mockResolvedValue({
     course_id: 1,
@@ -474,4 +492,166 @@ it('shows the not-implemented Analytics placeholder plus only the exams with ana
   expect(within(workspace).getByText('Midterm 2')).toBeInTheDocument()
   expect(within(workspace).queryByText('Midterm 1')).not.toBeInTheDocument()
   expect(within(workspace).queryByText('Quiz 3')).not.toBeInTheDocument()
+})
+
+it('creates a course offering from the offering row and selects it', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByRole('combobox', { name: 'Offering' })
+
+  await user.click(screen.getByRole('button', { name: '+ New Offering' }))
+  const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
+
+  await user.click(within(modal).getByLabelText('Winter Term 1'))
+  await user.type(within(modal).getByLabelText(/year/i), '2027')
+  await user.type(within(modal).getByLabelText(/section/i), '002')
+
+  await user.click(within(modal).getByRole('button', { name: /create offering/i }))
+
+  await waitFor(() =>
+    expect(createCourseOffering).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ term: 'Winter Term 1', year: 2027, section: '002' })
+    )
+  )
+  expect(screen.queryByRole('heading', { name: 'Create Course Offering' })).not.toBeInTheDocument()
+})
+
+it('offers a + New Offering action from the Student Roster empty state when the course has no offerings', async () => {
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
+  await waitFor(() => expect(rosterBtn).toBeEnabled())
+  await user.click(rosterBtn)
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('No offerings yet')
+
+  await user.click(within(workspace).getByRole('button', { name: '+ New Offering' }))
+  expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
+})
+
+it('shows an offering switcher and lets the user pick between multiple offerings', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  // pickCurrentOffering prefers the latest year among active offerings, so
+  // the 2027 offering (id 11) is selected by default.
+  const select = await screen.findByRole('combobox', { name: 'Offering' })
+  expect(select).toHaveValue('11')
+
+  await user.selectOptions(select, screen.getByRole('option', { name: /Fall 2026/ }))
+
+  const rosterBtn = screen.getByRole('button', { name: 'Student Roster' })
+  await user.click(rosterBtn)
+
+  const stub = await screen.findByTestId('offering-roster-stub')
+  expect(stub).toHaveAttribute('data-offering-id', '10')
+})
+
+it('edits the selected offering via the offering actions menu', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByRole('combobox', { name: 'Offering' })
+
+  await user.click(screen.getByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
+
+  expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
+})
+
+it('archives the selected offering via the offering actions menu', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByRole('combobox', { name: 'Offering' })
+
+  await user.click(screen.getByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
+
+  await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
+})
+
+it('creates an exam scoped to the selected course and its current offering', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByRole('button', { name: '+ Create Exam' })
+  await user.click(within(workspace).getByRole('button', { name: '+ Create Exam' }))
+
+  expect(mockNavigate).toHaveBeenCalledWith(
+    '/exams/new',
+    expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
+  )
+})
+
+it('prompts to create an offering first when a course has no offerings, instead of Create Exam', async () => {
+  fetchCourseOfferings.mockResolvedValue({ data: [] })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Create a course offering first to add exams.')
+  expect(within(workspace).queryByRole('button', { name: '+ Create Exam' })).not.toBeInTheDocument()
+})
+
+it('archives the selected course from the course actions menu and clears the selection', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByRole('combobox', { name: 'Offering' })
+
+  await user.click(screen.getByRole('button', { name: 'Course actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Course' }))
+
+  await waitFor(() => expect(archiveCourse).toHaveBeenCalledWith('1'))
+  await waitFor(() =>
+    expect(screen.getByLabelText('Course workspace')).toHaveTextContent('Select a course to get started')
+  )
+})
+
+it('unarchives an archived course from the course actions menu', async () => {
+  fetchCourse.mockResolvedValue({
+    data: {
+      course_id: 3,
+      created_by_user_id: 1,
+      course_code: 'COSC305',
+      course_name: 'Web Development',
+      status: 'archived',
+    },
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByRole('tab', { name: 'Archived' }))
+  await user.click(screen.getByText('COSC305'))
+  await screen.findByRole('button', { name: 'Course actions' })
+
+  await user.click(screen.getByRole('button', { name: 'Course actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Unarchive Course' }))
+
+  await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 })

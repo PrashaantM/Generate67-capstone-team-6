@@ -385,14 +385,14 @@ export default function OfferingRoster({ offeringId: offeringIdProp, courseId: c
     <div className={styles.page}>
       {!embedded && (
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <NavLink to="/courses" className={styles.breadcrumbLink}>
+          <NavLink to="/" className={styles.breadcrumbLink}>
             Courses
           </NavLink>
           {courseId && selectedOffering && (
             <>
               <span className={styles.breadcrumbSeparator}>{'>'}</span>
               <NavLink
-                to={`/courses/${courseId}?offering=${offeringId}`}
+                to={`/?course=${courseId}`}
                 className={styles.breadcrumbLink}
               >
                 {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}

@@ -123,7 +123,7 @@ it('nested pages get a back button and a generic breadcrumb even before they opt
   const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
   expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
   expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
-  expect(within(sidebar).getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/courses/1')
+  expect(within(sidebar).getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=1')
   expect(within(sidebar).getByText('Offering Details')).toBeInTheDocument()
 })
 

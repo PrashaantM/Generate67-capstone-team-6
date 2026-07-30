@@ -480,7 +480,7 @@ describe("ExamAnalysisPage", () => {
       within(breadcrumb).getByRole("link", {
         name: "Courses",
       })
-    ).toHaveAttribute("href", "/courses");
+    ).toHaveAttribute("href", "/");
 
     expect(
       within(breadcrumb).getByRole("link", {
@@ -488,7 +488,7 @@ describe("ExamAnalysisPage", () => {
       })
     ).toHaveAttribute(
       "href",
-      "/courses/7?offering=12"
+      "/?course=7"
     );
 
     expect(

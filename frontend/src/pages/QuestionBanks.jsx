@@ -345,14 +345,14 @@ export default function QuestionBanks() {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            <NavLink to="/courses" className={styles.breadcrumbLink}>
+            <NavLink to="/" className={styles.breadcrumbLink}>
               Courses
             </NavLink>
             {selectedOffering && (
               <>
                 <span className={styles.breadcrumbSeparator}>{'>'}</span>
                 <NavLink
-                  to={`/courses/${courseId}?offering=${offeringId}`}
+                  to={`/?course=${courseId}`}
                   className={styles.breadcrumbLink}
                 >
                   {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}

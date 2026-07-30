@@ -50,7 +50,6 @@ const ADMIN_MENU_LINKS = [
 const PAGE_TITLES = {
   '/': 'Courses',
   '/dashboard': 'Dashboard',
-  '/courses': 'Courses',
   '/question-banks': 'Question Banks',
   '/exams': 'Exam Management',
   '/exports': 'Exports',
@@ -107,11 +106,11 @@ function getDefaultBreadcrumb(pathname) {
 
   if (segments[0] === 'courses' && segments.length >= 2) {
     const courseId = segments[1]
-    const crumbs = [{ label: 'Courses', to: '/courses' }]
+    const crumbs = [{ label: 'Courses', to: '/' }]
     if (segments[2] === 'banks') {
       crumbs.push({ label: 'Question Banks' })
     } else if (segments[2] === 'offerings') {
-      crumbs.push({ label: 'Course Details', to: `/courses/${courseId}` })
+      crumbs.push({ label: 'Course Details', to: `/?course=${courseId}` })
       crumbs.push({ label: 'Offering Details' })
     } else {
       crumbs.push({ label: 'Course Details' })
@@ -124,7 +123,7 @@ function getDefaultBreadcrumb(pathname) {
   }
 
   if (segments[0] === 'offerings' && segments[2] === 'roster') {
-    return [{ label: 'Courses', to: '/courses' }, { label: 'Student Roster' }]
+    return [{ label: 'Courses', to: '/' }, { label: 'Student Roster' }]
   }
 
   if (segments[0] === 'exams' && segments.length >= 2) {

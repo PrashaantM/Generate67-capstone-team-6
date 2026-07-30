@@ -179,7 +179,7 @@ export default function LabelManagementPage () {
       <div className={styles.header}>
         <div>
           <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            <NavLink to="/courses" className={styles.breadcrumbLink}>Courses</NavLink>
+            <NavLink to="/" className={styles.breadcrumbLink}>Courses</NavLink>
             <span className={styles.breadcrumbSeparator}>{'>'}</span>
             <NavLink to={`/courses/${courseId}/banks`} className={styles.breadcrumbLink}>Question Banks</NavLink>
             <span className={styles.breadcrumbSeparator}>{'>'}</span>

@@ -483,9 +483,7 @@ export default function StudentReportsPage({
 
   const courseId =
     courseIdFromUrl || availability?.course_id || overview?.context?.course_id;
-  const courseReturnUrl = courseId
-    ? `/courses/${courseId}?offering=${offeringId}`
-    : "/courses";
+  const courseReturnUrl = courseId ? `/?course=${courseId}` : "/";
 
   useEffect(() => {
     if (studentGroupMode === "selected" && selectedIds.length === 0) {
@@ -641,7 +639,7 @@ export default function StudentReportsPage({
     <main className={styles.page}>
       {!embedded && (
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <NavLink to="/courses" className={styles.breadcrumbLink}>
+          <NavLink to="/" className={styles.breadcrumbLink}>
             Courses
           </NavLink>
           <span className={styles.breadcrumbSeparator}>{">"}</span>

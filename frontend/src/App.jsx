@@ -11,12 +11,10 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
-import InstructorDashboard from './pages/InstructorDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import AdminAccounts from './pages/AdminAccounts'
 import Permissions from './pages/Permissions'
 import AuditLogs from './pages/AuditLogs'
-import Courses from './pages/Courses'
 import CoursesDashboard from './pages/CoursesDashboard'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
@@ -27,8 +25,6 @@ import ExamListView from './pages/ExamListView'
 import NewExamPage from './pages/NewExamPage'
 import ExamDetailPage from './pages/ExamDetailPage'
 import ExportsPage from './pages/ExportsPage'
-import CourseDetail from './pages/CourseDetail'
-import CourseOfferingDetail from './pages/CourseOfferingDetail'
 import ExamAnalysisPage from "./pages/ExamAnalysisPage";
 import ResultsUploadPage from "./pages/ResultsUploadPage";
 import StudentReportsPage from "./pages/StudentReportsPage";
@@ -77,10 +73,13 @@ export function AdminRoute() {
 /* ------------------------------------------------------------------ */
 /*                            dashboards                              */
 /* ------------------------------------------------------------------ */
+// Instructors no longer have a separate /dashboard home — the Courses
+// Dashboard at "/" replaced it. This route now only serves admins; an
+// instructor landing here (e.g. a stale bookmark) is sent to "/" instead.
 function Dashboard() {
   const { role } = useAuth()
   if (role === 'admin') return <AdminDashboard />
-  return <InstructorDashboard />
+  return <Navigate to="/" replace />
 }
 
 /* ------------------------------------------------------------------ */
@@ -102,11 +101,8 @@ export function AppRoutes() {
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
           <Route path="/exports" element={<ExportsPage />} />
 
-          <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
           <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
-          <Route path="/courses/:courseId" element={<CourseDetail />} />
-          <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
           <Route
             path="/banks/:bankId"
             element={<QuestionBankDetailPage />} />

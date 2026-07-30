@@ -2,18 +2,26 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addCourseMember,
+  archiveCourse,
+  archiveCourseOffering,
   createCourse,
+  createCourseOffering,
   fetchCourse,
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
   removeCourseMember,
+  unarchiveCourse,
+  unarchiveCourseOffering,
+  updateCourseOffering,
 } from '../api/courses'
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
+import OverflowMenu from '../components/common/OverflowMenu'
+import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
@@ -104,8 +112,17 @@ export default function CoursesDashboard() {
   const [performanceMap, setPerformanceMap] = useState({})
   const [examOverrides, setExamOverrides] = useState(() => loadExamOverrides())
 
-  const [currentOffering, setCurrentOffering] = useState(null)
+  const [offerings, setOfferings] = useState([])
   const [offeringsLoading, setOfferingsLoading] = useState(false)
+  const [selectedOfferingId, setSelectedOfferingId] = useState(null)
+  const [showOfferingModal, setShowOfferingModal] = useState(false)
+  const [editingOffering, setEditingOffering] = useState(null)
+  const [savingOffering, setSavingOffering] = useState(false)
+  const [offeringModalError, setOfferingModalError] = useState('')
+  const [offeringActionError, setOfferingActionError] = useState('')
+
+  const [archivingCourse, setArchivingCourse] = useState(false)
+  const [courseActionError, setCourseActionError] = useState('')
 
   const loadCourses = useCallback(async () => {
     setCoursesLoading(true)
@@ -208,28 +225,49 @@ export default function CoursesDashboard() {
 
   // Student Roster / Student Reports are scoped to a course *offering*
   // (term/section), not a course, so Section 2 embeds them against the
-  // same "current" offering already used for the sidebar's offering label.
-  useEffect(() => {
+  // selected offering below (defaulted to the same "current" offering used
+  // for the sidebar's offering label).
+  const loadOfferings = useCallback(async () => {
     if (!selectedCourseId) {
-      setCurrentOffering(null)
+      setOfferings([])
       return
     }
-    let active = true
     setOfferingsLoading(true)
-    fetchCourseOfferings(selectedCourseId)
-      .then((response) => {
-        if (active) setCurrentOffering(pickCurrentOffering(response.data))
-      })
-      .catch(() => {
-        if (active) setCurrentOffering(null)
-      })
-      .finally(() => {
-        if (active) setOfferingsLoading(false)
-      })
-    return () => {
-      active = false
+    try {
+      const response = await fetchCourseOfferings(selectedCourseId)
+      setOfferings(response.data || [])
+    } catch {
+      setOfferings([])
+    } finally {
+      setOfferingsLoading(false)
     }
   }, [selectedCourseId])
+
+  useEffect(() => {
+    loadOfferings()
+  }, [loadOfferings])
+
+  // Keep the selected offering pointed at a real offering for the current
+  // course: re-pick the "current" one whenever the course changes or the
+  // previously-selected offering disappears (e.g. archived elsewhere), but
+  // otherwise leave the user's manual selection alone.
+  useEffect(() => {
+    setSelectedOfferingId((current) => {
+      const stillExists = offerings.some(
+        (offering) => String(offering.offering_id) === String(current)
+      )
+      if (stillExists) return current
+      const best = pickCurrentOffering(offerings)
+      return best ? best.offering_id : null
+    })
+  }, [offerings])
+
+  const currentOffering = useMemo(
+    () =>
+      offerings.find((offering) => String(offering.offering_id) === String(selectedOfferingId)) ||
+      null,
+    [offerings, selectedOfferingId]
+  )
 
   const loadMembers = useCallback(() => {
     if (!selectedCourseId) {
@@ -252,6 +290,8 @@ export default function CoursesDashboard() {
     setCollaboratorsExpanded(false)
     setShowAddForm(false)
     setActiveView('exams')
+    setCourseActionError('')
+    setOfferingActionError('')
   }, [loadMembers])
 
   const isCourseOwner = Boolean(
@@ -340,6 +380,146 @@ export default function CoursesDashboard() {
     ? members
     : members.slice(0, VISIBLE_COLLABORATOR_COUNT)
   const hiddenMemberCount = members.length - VISIBLE_COLLABORATOR_COUNT
+
+  function openCreateOfferingModal() {
+    setEditingOffering(null)
+    setOfferingModalError('')
+    setShowOfferingModal(true)
+  }
+
+  function openEditOfferingModal(offering) {
+    setEditingOffering(offering)
+    setOfferingModalError('')
+    setShowOfferingModal(true)
+  }
+
+  function closeOfferingModal() {
+    setShowOfferingModal(false)
+    setEditingOffering(null)
+    setOfferingModalError('')
+  }
+
+  async function handleSaveOffering(payload) {
+    setSavingOffering(true)
+    setOfferingModalError('')
+    try {
+      if (editingOffering) {
+        await updateCourseOffering(selectedCourseId, editingOffering.offering_id, payload)
+      } else {
+        const response = await createCourseOffering(selectedCourseId, payload)
+        if (response?.data?.offering_id) {
+          setSelectedOfferingId(response.data.offering_id)
+        }
+      }
+      closeOfferingModal()
+      await loadOfferings()
+    } catch (err) {
+      setOfferingModalError(
+        getBackendErrorMessage(
+          err,
+          editingOffering ? 'Failed to update course offering.' : 'Failed to create course offering.'
+        )
+      )
+    } finally {
+      setSavingOffering(false)
+    }
+  }
+
+  async function handleArchiveOffering(offeringId) {
+    setSavingOffering(true)
+    setOfferingActionError('')
+    try {
+      await archiveCourseOffering(selectedCourseId, offeringId)
+      await loadOfferings()
+    } catch (err) {
+      setOfferingActionError(getBackendErrorMessage(err, 'Failed to archive course offering.'))
+    } finally {
+      setSavingOffering(false)
+    }
+  }
+
+  async function handleUnarchiveOffering(offeringId) {
+    setSavingOffering(true)
+    setOfferingActionError('')
+    try {
+      await unarchiveCourseOffering(selectedCourseId, offeringId)
+      await loadOfferings()
+    } catch (err) {
+      setOfferingActionError(getBackendErrorMessage(err, 'Failed to unarchive course offering.'))
+    } finally {
+      setSavingOffering(false)
+    }
+  }
+
+  const isCourseArchived = course?.status === 'archived'
+
+  const offeringMenuItems = currentOffering
+    ? currentOffering.status === 'archived'
+      ? [
+          {
+            label: 'Unarchive Offering',
+            onClick: () => handleUnarchiveOffering(currentOffering.offering_id),
+            disabled: savingOffering || isCourseArchived,
+          },
+        ]
+      : [
+          {
+            label: 'Edit Offering',
+            onClick: () => openEditOfferingModal(currentOffering),
+            disabled: savingOffering || isCourseArchived,
+          },
+          {
+            label: 'Archive Offering',
+            onClick: () => handleArchiveOffering(currentOffering.offering_id),
+            disabled: savingOffering || isCourseArchived,
+            danger: true,
+          },
+        ]
+    : []
+
+  async function handleArchiveCourse() {
+    if (!selectedCourseId) return
+    setArchivingCourse(true)
+    setCourseActionError('')
+    try {
+      await archiveCourse(selectedCourseId)
+      await loadCourses()
+      const next = new URLSearchParams(searchParams)
+      next.delete('course')
+      setSearchParams(next, { replace: true })
+    } catch (err) {
+      setCourseActionError(getBackendErrorMessage(err, 'Failed to archive course.'))
+    } finally {
+      setArchivingCourse(false)
+    }
+  }
+
+  async function handleUnarchiveCourse() {
+    if (!selectedCourseId) return
+    setArchivingCourse(true)
+    setCourseActionError('')
+    try {
+      await unarchiveCourse(selectedCourseId)
+      await loadCourses()
+      setStatusFilter('active')
+    } catch (err) {
+      setCourseActionError(getBackendErrorMessage(err, 'Failed to unarchive course.'))
+    } finally {
+      setArchivingCourse(false)
+    }
+  }
+
+  function handleCreateExam() {
+    if (!currentOffering) return
+    navigate('/exams/new', {
+      state: {
+        offeringId: currentOffering.offering_id,
+        offeringLabel: course
+          ? `${course.course_code} · ${currentOffering.term} ${currentOffering.year} · Section ${currentOffering.section}`
+          : '',
+      },
+    })
+  }
 
   function handleToggleExamOverride(examId, key) {
     setExamOverrides((current) => {
@@ -445,6 +625,25 @@ export default function CoursesDashboard() {
               <h2 className={styles.detailsTitle}>
                 Course Details
                 <InfoTooltip text="Select a course to view details" />
+                {course && (
+                  <OverflowMenu
+                    label="Course actions"
+                    items={[
+                      course.status === 'archived'
+                        ? {
+                            label: 'Unarchive Course',
+                            onClick: handleUnarchiveCourse,
+                            disabled: archivingCourse,
+                          }
+                        : {
+                            label: 'Archive Course',
+                            onClick: handleArchiveCourse,
+                            disabled: archivingCourse,
+                            danger: true,
+                          },
+                    ]}
+                  />
+                )}
               </h2>
               {course && (
                 <span className={styles.detailsSubtitle}>
@@ -454,6 +653,9 @@ export default function CoursesDashboard() {
               )}
               {!course && courseLoading && (
                 <span className={styles.detailsSubtitle}>Loading course...</span>
+              )}
+              {courseActionError && (
+                <p className={styles.collaboratorsHint} role="alert">{courseActionError}</p>
               )}
             </div>
 
@@ -487,6 +689,47 @@ export default function CoursesDashboard() {
               </button>
             </div>
           </div>
+
+          {selectedCourseId && (
+            <div className={styles.offeringRow}>
+              <span className={styles.collaboratorsLabel}>Offering</span>
+              <div className={styles.offeringRowControls}>
+                {offeringsLoading ? (
+                  <span className={styles.collaboratorsHint}>Loading offerings...</span>
+                ) : offerings.length === 0 ? (
+                  <span className={styles.collaboratorsHint}>No offerings yet.</span>
+                ) : (
+                  <select
+                    className={styles.offeringSelect}
+                    aria-label="Offering"
+                    value={selectedOfferingId ?? ''}
+                    onChange={(event) => setSelectedOfferingId(event.target.value)}
+                  >
+                    {offerings.map((offering) => (
+                      <option key={offering.offering_id} value={offering.offering_id}>
+                        {offering.term} {offering.year} · Section {offering.section}
+                        {offering.status === 'archived' ? ' (Archived)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  className={styles.addCollaboratorBtn}
+                  onClick={openCreateOfferingModal}
+                  disabled={isCourseArchived}
+                >
+                  + New Offering
+                </button>
+                {currentOffering && (
+                  <OverflowMenu label="Offering actions" items={offeringMenuItems} />
+                )}
+              </div>
+              {offeringActionError && (
+                <p className={styles.collaboratorsHint} role="alert">{offeringActionError}</p>
+              )}
+            </div>
+          )}
 
           <div className={styles.collaboratorsRow}>
             <div className={styles.collaboratorsTopLine}>
@@ -594,6 +837,8 @@ export default function CoursesDashboard() {
               <EmptyState
                 title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
                 description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
+                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
               />
             )
           ) : activeView === 'reports' ? (
@@ -607,6 +852,8 @@ export default function CoursesDashboard() {
               <EmptyState
                 title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
                 description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
+                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
               />
             )
           ) : activeView === 'analytics' ? (
@@ -630,6 +877,19 @@ export default function CoursesDashboard() {
             </div>
           ) : (
             <div className={styles.examsView}>
+              <div className={styles.examsViewHeader}>
+                {currentOffering ? (
+                  <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
+                    + Create Exam
+                  </button>
+                ) : (
+                  <p className={styles.collaboratorsHint}>
+                    {offeringsLoading
+                      ? 'Loading offerings…'
+                      : 'Create a course offering first to add exams.'}
+                  </p>
+                )}
+              </div>
               <CourseExamCards
                 exams={courseExams}
                 loading={examsLoading}
@@ -688,6 +948,17 @@ export default function CoursesDashboard() {
             </form>
           </div>
         </div>
+      )}
+
+      {showOfferingModal && (
+        <CourseOfferingModal
+          courseId={selectedCourseId}
+          offering={editingOffering}
+          saving={savingOffering}
+          error={offeringModalError}
+          onClose={closeOfferingModal}
+          onSubmit={handleSaveOffering}
+        />
       )}
     </div>
   )

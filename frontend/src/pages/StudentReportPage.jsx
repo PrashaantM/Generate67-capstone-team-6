@@ -333,9 +333,7 @@ export default function StudentReportPage() {
   const reportsUrl = `/offerings/${offeringId}/reports?courseId=${courseId}${
     selectedExamId ? `&examId=${selectedExamId}` : ""
   }`;
-  const courseUrl = courseId
-    ? `/courses/${courseId}?offering=${offeringId}`
-    : "/courses";
+  const courseUrl = courseId ? `/?course=${courseId}` : "/";
 
   function handleExamChange(event) {
     const examId = event.target.value;
@@ -373,7 +371,7 @@ export default function StudentReportPage() {
   return (
     <main className={styles.page}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-        <NavLink to="/courses" className={styles.breadcrumbLink}>
+        <NavLink to="/" className={styles.breadcrumbLink}>
           Courses
         </NavLink>
         <span className={styles.breadcrumbSeparator}>{">"}</span>

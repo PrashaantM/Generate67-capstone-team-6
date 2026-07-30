@@ -672,14 +672,14 @@ export default function QuestionBankDetailPage () {
               </NavLink>
             ) : (
               <>
-                <NavLink to="/courses" className={styles.breadcrumbLink}>
+                <NavLink to="/" className={styles.breadcrumbLink}>
                   Courses
                 </NavLink>
                 {bank && offering && (
                   <>
                     <span className={styles.breadcrumbSeparator}>{'>'}</span>
                     <NavLink
-                      to={`/courses/${bank.course_id}?offering=${offering.offering_id}`}
+                      to={`/?course=${bank.course_id}`}
                       className={styles.breadcrumbLink}
                     >
                       {offering.term} {offering.year} · Section {offering.section}
