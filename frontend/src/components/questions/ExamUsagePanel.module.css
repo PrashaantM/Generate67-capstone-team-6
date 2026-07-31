@@ -1,6 +1,10 @@
 .panel {
   flex: 1;
   min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.75rem;
 }
 
 .heading {
