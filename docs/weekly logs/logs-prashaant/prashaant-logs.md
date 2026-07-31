@@ -1,3 +1,115 @@
+## Date Range (7/24 - 7/30)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July24-July30).png)
+
+*Note: estimated daily hours below are derived from commit timestamps (see table at the bottom of this section) since no Clockify export was available at time of writing — replace/cross-check against the actual Clockify report.*
+
+| Date | Est. Hours | Basis |
+|---|---|---|
+| Fri 7/24 | ~6.5 | Commits clustered 02:28–04:00, 08:55–11:34, 15:24–16:22 |
+| Sat 7/25 | ~5 | Commit at 11:56, then a review/merge/coding block 17:03–20:43 |
+| Sun 7/26 | ~9.5 | Two long sessions: 00:25–05:22 and 19:29–23:51 |
+| Mon 7/27 | ~7 | Commits at 00:35, 01:42–02:42, 10:51–13:52, plus PR merges at 16:41/20:13/23:27 |
+| Tue 7/28 | ~2.5 | Single tight session 00:19–02:20 |
+| Wed 7/29 | 0 | No commits found under this author for this date |
+| Thu 7/30 | ~3 (uncertain) | Commits span only 03:30–05:14, but scope of the 04:26 commit implies more unlogged time beforehand |
+| **Total** | **~34** | Rough lower bound; excludes uncommitted time (review, testing, meetings) |
+
+### Current Tasks (Provide sufficient detail)
+  * Exam Parameters and Presets, Full Implementation (PR#528)
+    * Implemented the parameters and presets backend and frontend, added multiselect for questions in the draft, and restricted row-order dragging to the grip icon only.
+    * Ran a self-review pass and fixed eight issues in one commit: a sort-toggle/drag corruption (drag now disabled while "Excluded/mandatory on top" is active), a group-drag direction bug (reorder now anchors on the group's leading index), a bulk-remove partial-failure desync (switched to `Promise.allSettled`), a subtler-than-expected stale `distributionBaselineRef` bug in `updateDifficulty`'s delta calc, a `get_pool_capacity` docstring overclaim, inconsistent distribution validation (consolidated into one shared rule across four validators), N+1 inserts in `apply_reconciliation` (batched into a single unnest-based INSERT), and O(N²) selection in `ReincludeQuestionsModal` (switched to a Set). Reverted and then re-applied this fix commit after a follow-up issue, then landed a parameters fix and a CI test fix before declaring Exam Parameters fully functional and closing out remaining preset fixes (with some user-feedback items explicitly postponed to a follow-up PR).
+    * Fixed an auto-generation race condition (`exam_auto_generation.py`): the non-mandatory existence check now runs inside `auto_generate_exam_questions`'s own transaction after locking the exam row (`SELECT ... FOR UPDATE`), so a concurrent double-click serializes on the lock instead of both requests reading "no existing questions" and each attaching a full set. Added `ExistingNonMandatoryQuestionsError`, removed the now-redundant router pre-check, and updated tests that relied on the old racy design.
+
+  * Question Labels System and Question Bank Redesign, split into three PRs (PR#550, PR#551, PR#552)
+    * Backend (PR#550): added the question labels system, then worked through several review rounds — scoped `label_ids` to the question's own course on create/update, closed cross-course label leakage and archived-course/replacement gaps, restored the legacy topic/tag contract, fixed the access model, added missing init SQL, passed `label_ids` explicitly in direct `list_questions()` calls, fixed a stale tuple unpack in a cp1252 test, and made label history course-aware with bank-scoped label routes.
+    * Frontend (PR#551): added the question labels UI plus shared tooltip/notification infrastructure, then wired it into `QuestionBankDetailPage` with a dedicated "Manage Labels" entry point.
+    * Question Bank redesign for scale (PR#552): reworked all Question Bank pages to handle large-scale usage — added a table view, richer metadata display, a search function, multiselect, an adjusted label workflow, and platform-wide color coding for question difficulty (green/orange/red). Added hover tooltips that appear after an 800ms delay and persist while hovering. Consolidated the question-edit workflow onto a single page (UI reorganization only, no backend or functional changes) and added inline label creation from the add-label control.
+
+  * Exam Draft Page Redesign (PR#565)
+    * Redesigned the parameters screen, then refined it based on self-review. Redesigned the "Select your questions" section, refined the exam draft page's lower section, and aligned the top section. Added info icons with on-hover explanations and color-coded action buttons.
+
+  * Instructor Dashboard Redesign — Default View (in progress, current branch)
+    * Login screen: added a "Remember me" checkbox and a password visibility (eye/eye-off) toggle. `AuthContext.login()` now takes a `rememberMe` flag that switches between `localStorage` (persists across restarts) and `sessionStorage` (the prior default, per-tab behavior) — no auth call logic was touched.
+    * Built `CourseExamCards` as the new default dashboard view: renders a course's exams (from the existing `fetchExams()`/`getCoursePerformance()` APIs, filtered client-side) as cards with date, question/variant counts, average score, and a status badge. Instructors can toggle "Ongoing" (pins to top) and "Graded" (badge) — cosmetic, `localStorage`-only, never touches the backend. Embedded the existing `OfferingRoster` and `StudentReportsPage` components unmodified in logic (added optional `offeringId`/`courseId`/`embedded` props, hid the redundant breadcrumb) and replaced the roster's "+" toggle with always-visible Add Student / Import CSV / Export buttons (Export is a new client-side CSV download).
+    * Fixed navigation across the app: every breadcrumb/back-link that pointed at the old CourseDetail/Courses pages (`ExamDetailPage`, `OfferingRoster`, `StudentReportsPage`, `StudentReportPage`, `ExamAnalysisPage`, `QuestionBanks`, `QuestionBankDetailPage`, `LabelManagementPage`, `ExamListView`, plus `Layout.jsx`'s shared fallback breadcrumb) now targets `/` and `/?course=<id>`. Verified live that opening an exam and clicking its offering breadcrumb lands back on the dashboard with the right course selected.
+
+  * Code Reviews and Team Collaboration
+    * Reviewed and merged PR#530 (khushikishan, team log), PR#533 (Thanmay30, course collaboration/anonymized roster — review feedback addressed before merge), PR#545 (Kohei, question bank sharing — contributed a requested-changes fix directly on the branch), PR#547 and PR#548 (Thanmay30, admin audit log viewer and expanded audit log coverage), PR#562 (khushikishan, analytics/frontend cleanup), and PR#566 (natsofek/Kohei, question bank UI fixes).
+
+### Progress Update (since 7/24/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Exam parameters and presets, full implementation plus self-review bug batch (PR#528)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Auto-generate exam questions race condition fix</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Question labels system, backend (PR#550)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Question labels UI and shared tooltip/notification infra (PR#551)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Question bank redesign for scale (PR#552)</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Exam draft page redesign — parameters and question selection (PR#565)</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Instructor dashboard redesign — default view, login remember-me, navigation fixes</td>
+        <td>In progress</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Merged and reviewed teammate PRs (#530, #533, #545, #547, #548, #562, #566)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle opened with finishing the Exam Parameters and Presets feature (PR#528), which grew into a substantial self-review pass fixing eight distinct correctness/performance issues (drag corruption, a group-drag direction bug, a bulk-remove desync, a subtle stale-ref bug, validation inconsistency, and two performance fixes), plus a separate race-condition fix in exam auto-generation.
+
+The bulk of the cycle went into a three-PR arc rebuilding the question bank experience: a backend question labels system (PR#550) that went through several review-driven correctness fixes around course scoping and access control, a frontend labels UI with shared tooltip/notification infrastructure (PR#551), and a full question bank redesign for scale (PR#552) adding table view, search, multiselect, and platform-wide difficulty color coding. This was followed by a redesign of the exam draft page's parameters and question-selection sections (PR#565).
+
+The cycle closed with the start of an instructor dashboard redesign — a new card-based default view, login remember-me/password-visibility additions, and a sweep fixing navigation/breadcrumbs across the app that still pointed at the old Course Detail pages — which is still in progress on the current branch. Time was also spent reviewing and merging six teammate PRs across audit logging, course collaboration, and question bank UI fixes. No commits were made on 7/29.
+
+### Next Cycle Goals
+
+  * Finish and merge the instructor dashboard redesign (default view, login changes, navigation fixes).
+  * Pick up the postponed preset user-feedback items from PR#528's follow-up.
+  * Continue working through the shared bug fix backlog based on priority.
+  * Continue code reviews and support teammates finishing their in-flight work.
+  * Go through all testing report findings and finish fixes needed.
+
+
+
+  <br><br>
+
 ## Date Range (7/21 - 7/23)
 
 ### Timesheet
