@@ -522,6 +522,12 @@
   gap: 0.5rem;
 }
 
+.detailBottomRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
 .questionHighlighted {
   box-shadow: inset 3px 0 0 var(--accent);
   animation: questionHighlightFade 2.5s ease-out 1;

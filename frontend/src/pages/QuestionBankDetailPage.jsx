@@ -16,6 +16,7 @@ import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionLabels from '../components/questions/QuestionLabels'
+import ExamUsagePanel from '../components/questions/ExamUsagePanel'
 import QuestionLabelPicker from '../components/questions/QuestionLabelPicker'
 import CollapsedLabels from '../components/questions/CollapsedLabels'
 import DifficultyBadge from '../components/questions/DifficultyBadge'
@@ -1289,22 +1290,29 @@ export default function QuestionBankDetailPage () {
                                 </p>
                               )}
 
-                              <QuestionLabels
-                                courseId={bank?.course_id}
-                                bankId={bankId}
-                                questionId={question.question_id}
-                                labels={question.labels || []}
-                                disabled={!canEditBank}
-                                onLabelsChange={newLabels => {
-                                  setQuestions(current =>
-                                    current.map(q =>
-                                      q.question_id === question.question_id
-                                        ? { ...q, labels: newLabels }
-                                        : q
+                              <div className={styles.detailBottomRow}>
+                                <QuestionLabels
+                                  courseId={bank?.course_id}
+                                  bankId={bankId}
+                                  questionId={question.question_id}
+                                  labels={question.labels || []}
+                                  disabled={!canEditBank}
+                                  onLabelsChange={newLabels => {
+                                    setQuestions(current =>
+                                      current.map(q =>
+                                        q.question_id === question.question_id
+                                          ? { ...q, labels: newLabels }
+                                          : q
+                                      )
                                     )
-                                  )
-                                }}
-                              />
+                                  }}
+                                />
+
+                                <ExamUsagePanel
+                                  bankId={bankId}
+                                  questionId={question.question_id}
+                                />
+                              </div>
                             </div>
                           </td>
                         </tr>

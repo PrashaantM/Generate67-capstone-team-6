@@ -200,6 +200,12 @@ export function fetchQuestionLabelHistory (bankId, questionId) {
     .then((res) => res.data)
 }
 
+export function fetchQuestionExamUsage (bankId, questionId) {
+  return client
+    .get(`/banks/${bankId}/questions/${questionId}/exam-usage`)
+    .then((res) => res.data)
+}
+
 export default client
 
 
