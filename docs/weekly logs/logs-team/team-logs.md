@@ -2,7 +2,143 @@
 
 **Project:** 499-capstone-team6
 
---- 
+---
+
+## Date Range
+
+July 24th, 2026 - July 30th, 2026
+
+---
+
+## Testing Reports
+
+[Backend Testing Report](./Testing_Report/backend-ci-summary.pdf)
+
+[Frontend Testing Report](./Testing_Report/frontend-ci-summary.pdf)
+
+---
+
+## Features in the Project Plan Cycle
+
+This cycle focused on completing the remaining major Feature Set 2 implementations before and immediately after **Peer Testing Event 2 (July 28)**. The team completed the frontend Analysis and Visualization dashboard, finalized major Question Bank functionality, completed Student Reporting, finished remaining question-type work, stabilized OMR/result-import workflows, and continued extensive pull-request review, regression testing, and requirements verification. Following peer testing, the team's focus shifted toward tracing every remaining User Requirement and Functional Requirement, identifying implementation gaps, and addressing the issues discovered during testing and final system validation.
+
+| Team Work Area | Main Contributor / Owner | Focus During This Cycle |
+|---|---|---|
+| Analysis & Visualization | Khushi Lakshmi Kishan | Frontend analytics dashboard, visualization integration, PDF export, frontend testing, and analysis workflow completion |
+| Generated Variants & Integration | Gabriel Sofekun | OMR validation, frontend polish, review coordination, regression testing, and peer-testing support |
+| Question Bank & Import Workflows | Kohei Sawabe | Question bank sharing, reuse, Respondus import, archive exports, UI improvements, and parser hardening |
+| Student Reporting & Verification | Ishaan Singh Yadav | Student reporting completion, reporting exports, requirements verification, peer-testing follow-up, and frontend refinements |
+| Results Import & Workflow Reliability | Thanmay Gopal | Question-type completion, exam coverage improvements, requirements validation, workflow stabilization, and analysis review |
+| Exam Workflow & Navigation | Prashaant Mudgala | Continued exam workflow improvements, navigation work, review feedback, and integration support *(individual log pending)* |
+
+---
+
+## Remaining Work / Next Steps
+
+Following **Peer Testing Event 2**, the team's priority shifted from implementing large new features to validating every remaining project requirement, fixing issues identified during testing, improving usability, and preparing the application for final submission.
+
+| Area | Remaining Work | Assigned To |
+|---|---|---|
+| Analysis dashboard | Address remaining review feedback, polish analysis workflows, and finalize dashboard integration | Khushi Lakshmi Kishan |
+| Generated variants & OMR | Continue regression testing, workflow validation, and peer-testing issue resolution | Gabriel Sofekun |
+| Question bank | Complete remaining question-bank requirement gaps, history, coverage details, and manual question workflows | Kohei Sawabe |
+| Student reporting | Finish remaining reporting refinements, complete verification of partial requirements, and address peer-testing findings | Ishaan Singh Yadav |
+| Exam workflow & navigation | Continue workflow refinements, navigation improvements, and peer-testing fixes *(pending updated individual report)* | Prashaant Mudgala |
+| Results workflow | Continue workflow stabilization, UI refinements, and requirement-gap implementation | Thanmay Gopal |
+| Requirements verification & regression testing | Verify all remaining User Requirements and Functional Requirements, resolve peer-testing issues, and prepare final release | All members |
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|---|---:|
+| Gabriel Sofekun | 25:00:00 |
+| Ishaan Singh Yadav | 24:17:00 |
+| Kohei Sawabe | 29:11:27 |
+| Prashaant Mudgala | *(Individual Clockify report pending)* |
+| Khushi Lakshmi Kishan | 30:32:47 |
+| Thanmay Gopal | 20:02:10 |
+
+---
+
+## Completed Tasks
+
+| Task / PR | Description | Completed By |
+|---|---|---|
+| Issue #513 / PR #562 | Completed the frontend Analysis and Visualization dashboard including analysis overview cards, score visualizations, question statistics, variant filtering, similarity analysis, PDF export, workflow integration, and frontend testing | Khushi Lakshmi Kishan |
+| PR reviews | Continued reviewing teammate pull requests, validating CI, identifying blocking issues, and supporting final Feature Set 2 integration | Khushi Lakshmi Kishan |
+| OMR workflow validation | Continued validating results-import workflows, multiple-answer handling, frontend polish, regression testing, and coordinated peer-testing preparation | Gabriel Sofekun |
+| Peer Testing Event 2 support | Participated in group testing, usability observation, requirements discussion, and post-testing integration planning | Gabriel Sofekun |
+| Issue #500 / PR #541 | Implemented question-bank export for archiving across AIKEN, Blackboard, Respondus, CSV, DOCX, and RTF with bulk export support and parser improvements | Kohei Sawabe |
+| Issue #501 / PR #545 | Added instructor question-bank sharing with permission management, shared-bank discovery, delegated share management, and frontend sharing workflows | Kohei Sawabe |
+| Issue #502 / PR #543 | Implemented reusable question-bank duplication across courses with permission-aware copying and workflow improvements | Kohei Sawabe |
+| Issue #505 / PR #539 | Completed Respondus question-bank import with automatic format detection, parser improvements, and regression testing | Kohei Sawabe |
+| Issue #563 / PR #566 | Improved the Question Bank user interface after integration and peer testing to simplify the overall workflow | Kohei Sawabe |
+| Student Reporting | Completed Student-Level Reporting workflows, reporting dashboards, anonymized exports, reporting verification, and reporting pull-request stack (#534–#538) | Ishaan Singh Yadav |
+| Issue #576 / PR #579 | Improved Student Reports cohort score-distribution visualization and reporting usability after peer-testing feedback | Ishaan Singh Yadav |
+| Issue #503 / PR #556 | Implemented exam coverage frequency for question-bank questions with live coverage counts and workflow improvements | Thanmay Gopal |
+| Issue #512 / PR #557 | Completed short-answer and cloze question support with backend/frontend integration and testing | Thanmay Gopal |
+| PR #559 | Reviewed, validated, and helped finalize OMR results-import validation improvements | Thanmay Gopal |
+| PR #561 | Reviewed and finalized frontend validation and export-icon improvements | Thanmay Gopal |
+
+---
+
+## In Progress Tasks / To Do
+
+| Area | Description | Assigned To |
+|---|---|---|
+| Analysis dashboard polish | Address remaining review comments and finalize frontend analysis workflows | Khushi Lakshmi Kishan |
+| Peer-testing follow-up | Continue validating OMR workflows, regression testing, and addressing usability issues | Gabriel Sofekun |
+| Remaining Question Bank requirements | Coverage details, edit history, manual question workflows, and remaining requirement gaps | Kohei Sawabe |
+| Requirements verification | Continue validating partial requirements and updating Testing Report evidence | Ishaan Singh Yadav |
+| Exam workflow refinements | Continue navigation improvements and remaining workflow polish *(pending updated individual report)* | Prashaant Mudgala |
+| Workflow stabilization | Continue addressing remaining requirement gaps identified after peer testing | Thanmay Gopal |
+| Final regression testing | Continue backend/frontend testing, workflow verification, CI validation, and release readiness | All members |
+
+---
+
+## Test Report / Testing Status
+
+This cycle emphasized preparing the system for **Peer Testing Event 2** and then validating the implementation against the complete set of project requirements after testing. Significant effort was spent on regression testing, workflow verification, CI validation, manual testing, and reviewing remaining User Requirement and Functional Requirement gaps.
+
+| Area | Evidence |
+|---|---|
+| Analysis testing | Verified frontend dashboard integration, visualization rendering, PDF export, analysis filtering, and frontend workflow testing |
+| Question bank testing | Added parser validation, sharing tests, export verification, reusable-bank workflows, Respondus import validation, and UI regression testing |
+| Student reporting verification | Verified reporting dashboards, anonymized exports, CSV/PDF exports, production builds, and complete reporting workflows |
+| Workflow regression testing | Verified backend/frontend test suites, production builds, CI status, mergeability, Docker verification, and current-dev integration |
+| Requirements verification | Compared completed implementation against User Requirements and Functional Requirements, identified remaining gaps, and created follow-up issues where required |
+| Manual workflow verification | Conducted Peer Testing Event 2, verified instructor workflows, analytics, reporting, results import, question-bank workflows, exports, navigation, and overall application usability |
+
+---
+
+## Overview
+
+This cycle centered on completing the remaining major Feature Set 2 implementations before **Peer Testing Event 2 on July 28**, followed by a shift toward validating the system against every project requirement and addressing issues identified during testing.
+
+Khushi completed the frontend implementation of the Analysis and Visualization feature through Pull Request #562, integrating the analytics backend completed in the previous cycle into a complete instructor-facing dashboard. The implementation introduced overview statistics, interactive charts, question-level analysis, variant filtering, similarity visualizations, PDF export, loading and empty states, frontend testing, and integration with the redesigned exam workflow. She also continued reviewing teammate pull requests and helping identify blocking issues during the final integration phase.
+
+Gabriel focused primarily on OMR workflow validation, frontend polish, regression testing, and teammate pull-request reviews. He participated extensively in Peer Testing Event 2, helped validate the integrated application, investigated workflow issues, and supported merge coordination as the project transitioned from feature implementation toward stabilization and final testing.
+
+Kohei completed the remaining major Question Bank feature set, implementing reusable question banks, instructor sharing, Respondus import, archive export workflows, parser hardening, and post-integration UI improvements. He also continued detailed reviews across teammate pull requests and, after comparing the implemented system against the project requirements, identified remaining gaps and created follow-up implementation issues to address them.
+
+Ishaan completed the Student Reporting feature through a series of stacked pull requests, finalizing reporting dashboards, anonymized exports, interactive reporting workflows, and verification of reporting calculations. Following Peer Testing Event 2, he updated the Testing Report, verified remaining project requirements, and implemented additional usability improvements based on testing feedback.
+
+Thanmay completed the remaining work on exam coverage tracking and short-answer/cloze question support while continuing workflow stabilization through extensive pull-request review and requirements verification. He also reviewed analysis, OMR validation, and frontend usability changes to help ensure the integrated system remained stable before and after peer testing.
+
+Prashaant continued supporting the exam workflow, navigation, and overall frontend integration while working on remaining workflow refinements. His detailed individual update was still pending at the time this team log was prepared, so the summary reflects confirmed team activities during the cycle.
+
+Following Peer Testing Event 2, the team's priorities shifted significantly. Rather than beginning additional large features, the focus moved toward comparing the implemented system against every User Requirement and Functional Requirement, identifying remaining implementation gaps, addressing peer-testing feedback, improving usability, and preparing the application for final delivery through comprehensive regression testing and review.
+
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-9.png)
+
+---
 
 ## Date Range
 
