@@ -56,6 +56,11 @@
   color: var(--text-2);
 }
 
+.examDate {
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
 .examLine {
   display: flex;
   align-items: center;

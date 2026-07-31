@@ -5,6 +5,13 @@ import styles from './ExamUsagePanel.module.css'
 
 const INITIAL_VISIBLE = 3
 
+function formatExamDate (value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 export default function ExamUsagePanel ({ bankId, questionId }) {
   const [entries, setEntries] = useState(null)
   const [error, setError] = useState('')
@@ -53,6 +60,7 @@ export default function ExamUsagePanel ({ bankId, questionId }) {
         <thead>
           <tr>
             <th>Term</th>
+            <th>Exam date</th>
             <th>Course / Exam</th>
             <th>Marks</th>
             <th>Correct</th>
@@ -62,6 +70,7 @@ export default function ExamUsagePanel ({ bankId, questionId }) {
           {visible.map(entry => (
             <tr key={entry.exam_id}>
               <td className={styles.term}>{entry.year} {entry.term}</td>
+              <td className={styles.examDate}>{formatExamDate(entry.exam_date)}</td>
               <td>
                 <div className={styles.examLine}>
                   <Link to={`/exams/${entry.exam_id}`} className={styles.examLink}>

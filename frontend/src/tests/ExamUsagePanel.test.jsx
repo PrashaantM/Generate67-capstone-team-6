@@ -73,6 +73,12 @@ describe('ExamUsagePanel', () => {
     expect(screen.getByText('CS201 · Data Structures & Algorithms')).toBeInTheDocument()
     expect(screen.getByText('2026 Winter')).toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
+    const expectedDate = new Date('2026-02-01').toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+    expect(screen.getByText(expectedDate)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Midterm Exam/ })).toHaveAttribute(
       'href',
       '/exams/1'
