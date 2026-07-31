@@ -1,11 +1,11 @@
-## 7/24 - 7/27
+## 7/24 - 7/30
 
 ### Timesheet
 Clockify report
 ![alt text](kohei-16-clockify.png)
 ![alt text](kohei-17-clockify.png)
-[Clockify report from here PDF](Clockify_Time_Report_Summary_07_24_2026-07_27_2026.pdf)
-- Total hours this cycle: 25:19:27
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_24_2026-07_30_2026.pdf)
+- Total hours this cycle: 29:11:27
 
 ### Current Tasks (Provide sufficient detail)
 
@@ -57,6 +57,15 @@ Clockify report
 
   * Team meeting: Review PRs — 00:25:42
       * Team meeting to review the pull requests still open at that point.
+
+  * #571 Fix: Adding detailed information for the coverage frequency (Issue#571) — 01:18:51
+      * Raised from the requirements comparison: the coverage count shows how many exams reuse a question, but not which ones. Opened to show which question was used in which exams. Self-assigned and in progress.
+
+  * Planning: Question bank implementation — 00:32:55
+      * Took the problems surfaced by the requirements comparison, worked through what each one would need, and wrote them up as issues: #571 (coverage detail), #572 (manual creation of cloze, fill in the blank and short answer questions), #573 (history of question bank edits), and #574 (AIKEN, Blackboard and Respondus format support for question bank import).
+
+  * Team meeting: Compare system and testing report — 02:00:14
+      * Went through the URs and FRs against the current system and put the result into a table marking each one as completed, partially implemented, or incomplete. The problems that came out of it were then organised into issues.
 
 ### Progress Update (since [7/24])
 
@@ -146,13 +155,32 @@ Clockify report
         <td>Completed</td>
         <td>S</td>
     </tr>
+    <tr>
+        <td>#571 Fix: Adding detailed information for the coverage frequency</td>
+        <td>In progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Planning: Question bank implementation</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meeting: Compare system and testing report</td>
+        <td>Completed</td>
+        <td>M</td>
+    </tr>
 </table>
 
 ### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
 
 **What was done**
 
-This cycle I owned the Question Bank feature set (UR2.23, UR2.25, UR2.26, UR2.27 and FR3.1 to FR3.9). Before writing any code I had to work out what the requirements were actually asking for, and then find out how each format is defined. Respondus has an official specification, so that one was clear. Blackboard and AIKEN do not, so I implemented those from my own reading of the format and then checked the result by exporting a bank and importing it into a Moodle demo instance. That was the only way to confirm the output was correct. Question types were a second decoding problem, since each format expresses them differently, so I had to sort what we support into MCQ/TF, cloze style, and short answer before the parsers could share any structure. The feature also did not stay inside the question bank: coverage tracking touches the exam feature and answer handling touches result upload, so a real part of the cycle went into working with the owners of those areas, asking for changes, waiting on them, and requesting changes on their PRs where the two sides did not line up.
+This cycle I owned the Question Bank feature set (UR2.23, UR2.25, UR2.26, UR2.27 and FR3.1 to FR3.9). Before writing any code I had to work out what the requirements were actually asking for, and then find out how each format is defined. Respondus has an official specification, so that one was clear. Blackboard and AIKEN do not, so I implemented those from my own reading of the format and then checked the result by exporting a bank and importing it into a Moodle demo instance. That was the only way to confirm the output was correct. Once a format was understood the implementation was fast. Working out what the format was took much longer than writing the parser. Question types were a second decoding problem, since each format expresses them differently, so I had to sort what we support into MCQ/TF, cloze style, and short answer before the parsers could share any structure.
+
+The feature did not stay inside the question bank. Coverage tracking touches the exam feature and answer handling touches result upload, so a real part of the cycle went into working with the owners of those areas: asking for changes, waiting on them, and requesting changes on their PRs where the two sides did not line up.
+
+At the end of the cycle the team went through the URs and FRs against the current system and marked each one as completed, partially implemented, or incomplete. I then took the problems that came out of that table, worked through what each one would need, and wrote them up as issues (#571 to #574). I started on #571, which adds which exams a question was used in rather than only how many.
 
 **What went well**
 
@@ -160,18 +188,21 @@ Once a format was understood the implementation was fast. Working out what the f
 
 **What didn't go well**
 
-There was a communication error on the sharing work. A teammate opened a replacement PR and closed mine while I was asleep. I reopened mine, pulled the useful parts of theirs into it as co-authored commits, closed theirs, and merged mine. The same thing happened to the coverage PR (#546), which had three approvals before it was closed in favour of a fresh PR. Both were sorted out, but the duplicated work could have been avoided. A teammate also picked up two of my issues (FR3.1 and FR3.5) while I was on other work. The implementations were fine, but the issue descriptions were written loosely enough that I had to request changes to bring them in line with what the requirement actually asks for. Time also climbed through the cycle to make peer testing (1 hour Friday, 5.5 Saturday, 8 Sunday, 10.6 Monday), which is not a sustainable pace.
+There was a communication error on the sharing work. A teammate opened a replacement PR and closed mine while I was asleep. I reopened mine, pulled the useful parts of theirs into it as co-authored commits, closed theirs, and merged mine. The same thing happened to the coverage PR (#546), which had three approvals before it was closed in favour of a fresh PR. Both were sorted out, but the duplicated work could have been avoided. A teammate also picked up two of my issues (FR3.1 and FR3.5) while I was on other work. The implementations were fine, but the issue descriptions were written loosely enough that I had to request changes to bring them in line with what the requirement actually asks for. Time was also heavily front-loaded to make peer testing (1 hour Friday, 5.5 Saturday, 8 Sunday, 10.6 Monday), then dropped to nothing for two days before picking back up on Thursday. Four long days back to back before a deadline is not a sustainable pace.
 
 **Retrospective**
 
-The bigger problem is structural. We build features in separate PRs and each one is fine on its own, but nobody owns the seam between them. After all the question bank PRs merged I tested the UI by hand and found that creating a question bank had become hard to follow, purely because separately built pieces had been stitched together. I fixed it as #563, but only after the merges.
+The bigger problem is structural. We build features in separate PRs and each one is fine on its own, but nobody owns the seam between them. After all the question bank PRs merged I tested the UI by hand and found that creating a question bank had become hard to follow, purely because separately built pieces had been stitched together. I fixed it as #563, but only after the merges. Comparing the requirements against the system at the end of the cycle showed the same gap in a different form: work that was merged and closed still came back as partially implemented once someone checked it against what the requirement actually asks for.
 
 
 ### Next Cycle Goals (What are you going to accomplish during the next cycle)
 
 - Presentation: prepare the material and rehearse
 - UI changes from peer testing feedback
-- Fix question import from inside a question bank, which is not compatible with the AIKEN, Blackboard and Respondus formats
+- Finish #571 Adding detailed information for the coverage frequency (in progress)
+- #572 Fix the way of creating cloze-style, fill in the blank and short answer questions manually
+- #573 Showing history of editing question bank
+- #574 Support AIKEN, Blackboard and Respondus formats for question bank import
 
 ---
 
