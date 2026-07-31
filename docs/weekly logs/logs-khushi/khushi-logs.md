@@ -1,5 +1,114 @@
 # **Weekly Team Log**
 
+## 24th July, 2026 (Friday) - 30th July, 2026 (Thursday)
+
+### Timesheet
+[View Clockify Time Report Summary for 24th July - 30th July, 2026 as PDF](Clockify_Time_Report_Summary_07_24_2026-07_30_2026.pdf)
+
+![alt text](Khushi(24thJuly-30thJuly).png)
+
+**Total Time:** **30:32:47**
+
+### Current Tasks
+
+* [UBCO-COSC499-S2026/capstone-team-6#513](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/513)
+    * Complete the frontend Analysis and Visualization dashboard:
+        * Integrate backend analytics endpoints into the instructor workflow.
+        * Display overall exam statistics and summary cards.
+        * Display score distribution visualizations.
+        * Display question-level item analysis.
+        * Display generated variant performance summaries.
+        * Display cross-variant similarity analysis.
+        * Support filtering analysis by generated variant.
+        * Export the complete analysis dashboard as a PDF.
+        * Add loading, error, and empty states.
+        * Add frontend tests for analysis workflows.
+
+* Address review feedback for frontend implementation:
+    * Fix issues identified during pull request reviews.
+    * Improve analysis page behaviour and error handling.
+    * Resolve merge conflicts from earlier frontend branches.
+    * Validate compatibility with the redesigned exam workflow.
+    * Ensure frontend tests continue passing after integration.
+
+* Review teammate pull requests:
+    * Verify implementation correctness and requirement coverage.
+    * Review CI results and automated tests.
+    * Identify blocking issues and required follow-up changes.
+    * Participate in review discussions and merge coordination.
+
+* Participate in final project stabilization:
+    * Perform regression testing across analysis and results workflows.
+    * Coordinate frontend integration with recent redesign changes.
+    * Assist teammates with merge conflicts and implementation reviews.
+
+### Progress Update
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/513">UBCO-COSC499-S2026/capstone-team-6#513</a></td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:**
+    * I completed the frontend implementation for the Analysis and Visualization feature, connecting the analytics backend completed in the previous cycle to a complete instructor-facing dashboard.
+    * The dashboard now provides a single location for instructors to view exam statistics, score distributions, question analysis, variant performance, similarity analysis, and exportable reports.
+    * I successfully integrated PDF export so instructors can download the analysis dashboard as a formatted report.
+    * Despite significant merge conflicts caused by earlier frontend branches, I was able to recover the work by creating a new integration branch and preserving all completed functionality.
+    * I continued reviewing teammate pull requests throughout the cycle to help identify blocking issues before merging into the development branch.
+
+* **What was done:**
+    * Completed Pull Request **#562** implementing the frontend Analysis and Visualization dashboard for Issue **#513**.
+    * Connected the frontend to the backend analysis endpoints implemented in Pull Request #515.
+    * Added analysis overview cards displaying:
+        * Student count.
+        * Mean percentage.
+        * Median percentage.
+        * Minimum percentage.
+        * Maximum percentage.
+    * Added interactive visualizations for:
+        * Score distribution.
+        * Question difficulty and discrimination.
+        * Variant performance.
+        * Cross-variant similarity.
+    * Added question-level analysis tables displaying item statistics returned by the backend.
+    * Implemented generated variant filtering so instructors can analyze either all variants together or an individual generated variant.
+    * Implemented complete PDF export functionality for the analysis dashboard, including rendering multiple dashboard sections into a downloadable report.
+    * Added loading, empty, success, and error states throughout the analysis workflow.
+    * Updated frontend tests to validate the new analysis interface and integration with backend responses.
+    * Performed regression testing after integrating with the redesigned exam workflow.
+    * Reviewed teammate pull requests, verified CI status, discussed requested changes, and participated in merge-review discussions.
+
+* **What didn't go well:**
+    * Frontend integration was considerably more difficult than expected because the analysis dashboard had to be integrated after major workflow redesigns that occurred in parallel.
+    * Implementing PDF export required multiple iterations to correctly capture charts, tables, and dynamically rendered dashboard sections while maintaining acceptable formatting.
+    * I initially developed the frontend across Pull Requests **#549** and **#558**, but both had to be closed due to branch dependency and integration issues.
+    * Pull Request **#558** had been created from **#549**, and repeated rebases continually reintroduced merge conflicts even after they had been resolved locally. To avoid losing completed work, I migrated the implementation into a new branch which became Pull Request **#562**.
+    * Additional review feedback after implementation required several frontend refinements to improve behaviour, edge-case handling, and integration with the latest application changes.
+
+* **Process Retrospective:**
+    * Developing the backend analytics before implementing the frontend dashboard made frontend integration much easier because the API contract had already stabilized.
+    * Large frontend redesigns occurring in parallel increased the likelihood of merge conflicts. Creating a clean integration branch ultimately proved more reliable than repeatedly attempting to rebase dependent branches.
+    * Implementing and testing complex UI features such as PDF export should be done incrementally, as browser rendering behaviour can differ significantly between components.
+    * Continuous pull request reviews and regression testing helped identify integration issues early and improved overall stability before merging.
+
+### Next Cycle Goals
+
+* Assist with final regression testing across analysis, results upload, and exam workflows.
+* Continue reviewing teammate pull requests and help resolve any remaining integration or merge issues.
+* Support final project stabilization, documentation updates, and preparation for project submission.
+
+--- 
+
 # 17th July, 2026 (Friday) - 23rd July, 2026 (Thursday)
 
 ## 21st July, 2026 (Tuesday) - 23rd July, 2026 (Thursday)
