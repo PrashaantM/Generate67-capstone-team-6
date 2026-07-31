@@ -1,3 +1,137 @@
+## 7/24 - 7/30
+
+### Timesheet
+Clockify report
+![alt text](thanmay-12-clockify.png)
+- Total hours this cycle: 20:02:10
+
+Daily breakdown (Clockify):
+  * Fri Jul 24: 04:29:00 (meeting with Scott and the team)
+  * Sat Jul 25: 00:00:00
+  * Sun Jul 26: 04:10:43 (code review and PR bug fixes)
+  * Mon Jul 27: 04:40:27 (freezing `dev` and finishing open features)
+  * Tue Jul 28: 03:00:00 (meeting after peer testing)
+  * Wed Jul 29: 00:00:00
+  * Thu Jul 30: 03:42:00 (missing requirements follow up and UI refresh prep)
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feat: Exam coverage frequency on question banks (FR3.1 / Issue#503, PR#556)
+      * Completed and merged into `dev` (2026-07-28). Live `exam_coverage_count` on bank questions now counts only non archived exams where the question is not excluded (`is_excluded = FALSE`). Moved “Used in N exam(s)” into its own Exam usage column instead of nesting it under Status, after Kohei’s review notes. Added integration coverage for exclude/detach/archive behavior and a smoke script for Docker verification before merge.
+
+  * Feat: Short answer and cloze question types (FR3.5 / Issue#512 #517, PR#557)
+      * Completed and merged into `dev` (2026-07-28). Instructors can create and edit short answer and cloze questions in the bank, including accepted answers and optional cloze blank keys. Paper and OMR paths stay option based. Addressed Ishaan’s review follow ups: synced with latest `dev` after the coverage Actions alignment, and made `QuestionUpdate` reject an explicit null `question_type` with a controlled 422. Focused backend and frontend tests passed under Docker before merge.
+
+  * Review: OMR results import validation (PR#559)
+      * Reviewed Nate’s OMR validation work. Flagged that the `processing_error` path dropped the aggregated `validation_summary`, then retested after the fix and approved. Merged into `dev`.
+
+  * Review: Frontend input text validation and export icons (PR#561)
+      * Reviewed Nate’s display name validation and clearer export versus upload icons. Caught duplicate tests against the 24 character limits, retested after the fix, and approved. Merged into `dev`.
+
+  * Review: Frontend Analysis (PR#562)
+      * Reviewed Khushi’s Analysis UI (Overview, Scores, Questions, Variants, Similarity). Did a strict first pass on PDF race, modal accessibility, Remove Results tests, and a stale Analysis test file, then approved so the peer testing freeze could land the analysis frontend on `dev`. Merged into `dev`.
+
+  * Requirements gap check and peer testing freeze (Jul 27 focus)
+      * Compared Project #2 / charter requirements against latest `dev` and open PRs so the team knew what still blocked full system testing. Helped prioritize landing #556, #557, #559, #561, and #562 before the freeze. Brought local Docker up on latest `dev`, confirmed migrations through short answer and cloze, and smoke tested login plus the core instructor path for peer testing.
+
+  * Missing requirements and UI refresh prep (Jul 30)
+      * Walked remaining product and HCI gaps after the freeze merges. Drafted Figma and Cursor UI refresh briefs under `docs/frontend/` so a near same redesign can improve polish without rewriting workflows or backend contracts. Checked Prashaant’s open navigation and workspace PRs (#569 / #570) to see overlap with question form and bank pages without changing those branches yet.
+
+  * Team meetings
+      * Jul 24 meeting with Scott and the team on freeze readiness and remaining Feature Set work.
+      * Jul 28 meeting after peer testing to capture what still failed, what merged cleanly, and what to pick up next.
+
+### Progress Update (since 7/24)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Exam coverage frequency (FR3.1, PR #556)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Short answer and cloze (FR3.5, PR #557)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: OMR results validation (PR #559)
+        </td>
+        <td>Completed (Approved, Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Name validation and export icons (PR #561)
+        </td>
+        <td>Completed (Approved, Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Frontend Analysis (PR #562)
+        </td>
+        <td>Completed (Approved, Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Requirements gap check and peer testing freeze prep
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Missing requirements follow up and UI refresh briefs
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Team meetings (Scott / post testing)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle was the peer testing freeze week. What went well was landing both of my open feature PRs (#556 coverage and #557 short answer and cloze) and clearing the high priority teammate reviews so analysis, OMR validation, and name validation also reached `dev` in time. Review comments stayed concrete (exclude from coverage count, own Exam usage column, null question type 422, dropped validation summary on OMR errors), which made re review and merge faster once authors pushed fixes.
+
+What was harder was the volume of concurrent merges around Jul 27 and 28. Keeping local Docker on latest `dev`, retesting after each review round, and still leaving time for the Scott meeting and the post testing debrief took planning. Clockify for this cycle is attached (`thanmay-12-clockify.png`, 20:02:10). The remaining work is less about core FR gaps on `dev` and more about polish, missing UX detail, and reviewing the new Courses Dashboard navigation PRs without breaking question bank behavior.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+  * Review Prashaant’s Login and Navigation (#569) and workspace views / question editor (#570) against the current bank and question form behavior
+  * Keep short answer, cloze, and Exam usage coverage intact through any frontend shell redesign
+  * Turn the Figma UI refresh brief into concrete visual polish on existing React pages without rewriting API wiring
+  * Continue teammate reviews for `dev` and help close any peer testing defects that came out of the Jul 28 meeting
+
+---
+
 ## 7/21 - 7/24
 
 ### Timesheet
