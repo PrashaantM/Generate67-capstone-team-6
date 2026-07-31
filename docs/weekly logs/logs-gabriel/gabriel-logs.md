@@ -13,12 +13,12 @@
 
 ## Cycle Summary
 
-This short cycle covered label-scope and answer-schema reviews, OMR and result-import validation, teammate branch re-reviews, short-answer/cloze checks, frontend polish, and hands-on group-station testing.
+This cycle covered label-scope and answer-schema reviews, OMR and result-import validation, teammate branch re-reviews, short-answer/cloze checks, frontend polish, and hands-on group-station testing.
 
 ### Cycle Goal Review
 
 * **What went well:** The teammate meeting provided a focused window to resolve merge conflicts, review PRs multiple times, and create the final `TestingBranch2` branch in preparation for the July 28 testing event, keeping the integration work organized.
-* **What was completed:** Label-scope review, OMR validation and review corrections through branch completion, teammate branch reviews, multiple-answer pipeline verification, export icon correction, 24-character name validation, PR publication, and feedback from group-station testing.
+* **What was completed:** Label-scope review, OMR validation and review corrections through branch completion, teammate branch reviews, multiple-answer pipeline verification, export icon correction, 100-character name validation, PR publication, and feedback from group-station testing.
 * **What did not go well:** The full frontend build remains blocked locally because the checkout's installed dependencies are missing the already-declared `mammoth` package.
 * **Process retrospective:** Keeping environment failures separate from code changes made the feature branch easier to verify and publish.
 
