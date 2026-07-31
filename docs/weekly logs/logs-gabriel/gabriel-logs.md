@@ -1,6 +1,157 @@
 # Individual Project Log
 #
+
+
+
 <br><br>
+# Cycle Date Range: July 24, 2026 - July 30, 2026
+
+![July 24-30 daily cycle pie chart](gabriel_cycle_july24_30_pie.jpg)
+![July 24-30 cycle summary](gabriel_cycle_july24_30.jpg)
+
+* **Total Hours this Cycle:** 25:00:00
+
+## Cycle Summary
+
+This cycle covered label-scope and answer-schema reviews, OMR and result-import validation, teammate branch re-reviews, short-answer/cloze checks, frontend polish, and hands-on group-station testing.
+
+### Cycle Goal Review
+
+* **What went well:** The teammate meeting provided a focused window to resolve merge conflicts, review PRs multiple times, and create the final `TestingBranch2` branch in preparation for the July 28 testing event, keeping the integration work organized.
+* **What was completed:** Label-scope review, OMR validation and review corrections through branch completion, teammate branch reviews, multiple-answer pipeline verification, export icon correction, 100-character name validation, PR publication, and feedback from group-station testing.
+* **What did not go well:** The full frontend build remains blocked locally because the checkout's installed dependencies are missing the already-declared `mammoth` package.
+* **Process retrospective:** Keeping environment failures separate from code changes made the feature branch easier to verify and publish.
+
+---
+
+
+## July 30, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 02:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Application gap analysis, regression testing, and next-step planning.
+* **Associated Pull Requests:** [Current application testing and team review]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Team meeting to test the current application state and plan next moves | [Current application testing and team review] | 02:00:00 | Completed | M | Met from **1:00 PM to 3:00 PM** to discuss implementation gaps, run tests against the current application state, review the results, and agree on the next development and testing steps. |
+
+---
+
+## July 28, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 01:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Integrated-system testing, user-observation feedback, OMR results import, and AI-Canvas review.
+* **Associated Pull Requests:** [feature/omr_results_imports, AI-Canvas team work]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Manned the group station and tested teammates’ work | [feature/omr_results_imports, AI-Canvas team work] | 01:30:00 | Completed | M | Observed teammates using the system, recorded usability and workflow feedback, and shared findings with the teams working on OMR results import and the AI-Canvas system. |
+
+---
+
+## July 27, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 10:45:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Frontend export affordances, shared name validation, backend schema alignment, dependency troubleshooting, and PR publication.
+* **Associated Pull Requests:** [Frontend export/icon and text-box validation PR, teammate PR reviews, TestingBranch2]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Implemented export icon and naming validation changes | [Frontend export/icon and text-box validation PR] | 03:15:00 | Completed | L | Changed export controls to use an upward/outgoing arrow, added shared 24-character validation for course, exam, and question-bank names, and added inline text-box guidance. |
+| Added backend validation and regression tests | [Frontend export/icon and text-box validation PR] | 01:45:00 | Completed | M | Mirrored the allowed-character and length rules in Pydantic schemas and added backend/frontend tests for valid, blank, unsupported, and over-length values. |
+| Verified, committed, and pushed the branch | [Frontend export/icon and text-box validation PR] | 00:45:00 | Completed | S | Fixed accessible label regressions and a duplicate import, corrected the remaining Exports navigation arrow, diagnosed stale frontend dependency volumes, documented the PR locally, committed, and pushed `fix/frontend-export-icon-textbox-validation-hint`. |
+| Met with teammates to resolve merge conflicts and prepare the testing branch | [Teammate PR reviews, TestingBranch2] | 05:00:00 | Completed | L | Worked from 9:00 PM to 2:00 AM resolving conflicts while merging PRs, reviewing teammate PRs multiple times, and creating the final `TestingBranch2` branch for the July 28 testing event. |
+
+---
+
+## July 26, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 03:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Short-answer/cloze review, multiple-answer result imports, and teammate branch follow-up.
+* **Associated Pull Requests:** [PR #557 / feature/512/short-answer-cloze, feature/adapt-answer-schema]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Re-reviewed the short-answer/cloze branch | [PR #557 / feature/512/short-answer-cloze] | 01:15:00 | Changes requested | L | Checked the latest branch head against `dev`; bank duplication, question-type transitions, mixed answer payloads, and lossy exports still required follow-up. |
+| Verified the multiple-answer results schema and grading path | [feature/adapt-answer-schema] | 00:45:00 | Completed | M | Confirmed comma/space-separated selections, all-or-nothing and partial-credit grading, selected-option link storage, and migration backfill behavior. |
+| Ran focused regression tests and communicated review results | [PR #557 / feature/adapt-answer-schema] | 01:00:00 | Completed | M | Ran the results suite successfully, recorded the remaining review findings, and kept unrelated branch changes out of the answer-schema work. |
+
+---
+
+## July 25, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 04:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** OMR results-import maintenance, teammate branch reviews, Docker troubleshooting, and integration planning.
+* **Associated Pull Requests:** [feature/omr_results_imports, feature/526/report-filters-export-privacy, feature/505/import-qb-respondus, feature/500/export-archive-qb]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Reviewed and revalidated the OMR results-import branch | [feature/omr_results_imports] | 01:00:00 | Completed | M | Reviewed the branch against current `dev`, verified full-row validation and complete error reporting, checked requested corrections, re-reviewed the completed branch, prepared local PR documentation, and organized manual test guidance. |
+| Re-reviewed teammate export and import branches | [feature/526/report-filters-export-privacy, feature/505/import-qb-respondus, feature/500/export-archive-qb] | 02:00:00 | Completed | L | Compared requested fixes with current branch heads, checked dependency and export behavior, and provided concise follow-up review messages. |
+| Diagnosed local Docker/frontend environment issues | [N/A - local integration work] | 01:30:00 | Completed | M | Investigated backend health failures, missing frontend dependencies, and CORS/network symptoms while keeping application code changes separate from environment fixes. |
+
+
+## July 24, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 03:15:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Question-label access isolation, answer-schema review, OMR branch maintenance, and teammate follow-up.
+* **Associated Pull Requests:** [pr1-backend-question-labels, feature/adapt-answer-schema, feature/omr_results_imports]
+---
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Re-reviewed the question-label scope fixes | [pr1-backend-question-labels] | 01:00:00 | Completed | M | Checked cross-course shared-question reads, archived-course mutation guards, replacement validation, and branch ancestry against `dev`. |
+| Returned to the answer-schema branch and verified MA result handling | [feature/adapt-answer-schema] | 01:15:00 | Completed | M | Confirmed multi-label CSV parsing, selected-option link storage, all-or-nothing and partial-credit grading, and existing regression coverage. |
+| Maintained and documented the OMR branch | [feature/omr_results_imports] | 00:45:00 | Completed | M | Checked the rebase, full-row error reporting, manual test steps, and local PR documentation while keeping unrelated test files untracked. |
+
+---
+
+
+
+<br><br>
+---
+
 # Cycle Date Range: July 17, 2026 - July 23, 2026
 
 ![Clockify report](gabriel_clockify_july17_23.png)
@@ -9,14 +160,14 @@
 
 ## Cycle Summary
 
-This cycle focused on strengthening the exam lifecycle and generated-variant workflow. I implemented clearer exam-completion guidance, persisted question exclusions, ensured excluded questions stay out of previews and generated variants, reviewed the AIKEN question-bank import work, and improved edited-variant draft copies so their question and answer changes are preserved without modifying the finalized source exam.
+This cycle focused on exam lifecycle integrity, generated-variant editing, result-import identity, and teammate branch review. I strengthened exam-completion guidance and exclusion handling, preserved edited questions and answers in draft copies, reviewed AIKEN and CSV import workflows, revalidated ambiguous variant-label handling, and checked multiple exam and question-bank branches against the current development baseline.
 
 ### Cycle Goal Review
 
-* **What went well:** Finalized exam content remains immutable while edited draft copies receive independent question and answer records. Focused backend and frontend tests also exposed integration issues before the branches were submitted for review.
-* **What was completed:** Exam completion availability, exclusion and re-inclusion controls, finalization filtering, teammate import review, generated-variant preview editing, edited draft-copy persistence, user feedback, and CI repairs.
+* **What went well:** Finalized exam content remained immutable while edited draft copies received independent question and answer records. Focused backend and frontend tests exposed integration issues before branches were submitted for review.
+* **What was completed:** Exam completion availability, exclusion and re-inclusion controls, finalization filtering, results-import variant identity, AIKEN/CSV import review, generated-variant preview editing, edited draft-copy persistence, and CI repairs.
 * **What did not go well:** Some existing tests assumed automatic bank selection or read-only preview content and needed compatibility fixes after the workflows changed.
-* **Process retrospective:** Smaller follow-up commits and targeted regression suites made it easier to isolate workflow issues without disturbing unrelated exam behavior.
+* **Process retrospective:** Small follow-up commits, explicit branch comparisons, and targeted regression suites made it easier to isolate workflow issues without disturbing unrelated exam behavior.
 
 ### Next Cycle Goals
 
@@ -34,7 +185,7 @@ This cycle focused on strengthening the exam lifecycle and generated-variant wor
 
 ### Tasks & Features Overview
 
-* **Features Currently Working On:** Edited variant draft copies, backend content cloning, CI stabilization, and PR preparation.
+* **Features Currently Working On:** Edited variant draft copies, backend content cloning, CI stabilization, and PR reviews.
 * **Associated Pull Requests:** [Generate Variants page PR]
 
 #### Detailed Task Breakdown
