@@ -1,13 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import Papa from 'papaparse'
 import {
   archiveQuestion,
   assignQuestionLabels,
   createQuestion,
   fetchCourseLabels,
   fetchQuestions,
-  importQuestionsCsv,
   removeQuestionLabel,
   updateQuestion,
 } from '../api/client'
@@ -25,17 +23,10 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import { useSetPageMeta } from '../components/Layout'
 import useMultiSelect from '../hooks/useMultiSelect'
 import { useNotify } from '../context/NotificationContext'
-import CsvImportPanel from '../components/common/CsvImportPanel'
-import CsvPreviewTable from '../components/common/CsvPreviewTable'
-import CsvValidationSummary from '../components/common/CsvValidationSummary'
 import Modal from '../components/common/Modal'
+import QuestionAppendImportPanel from '../components/questions/QuestionAppendImportPanel'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
-import {
-  buildCsvRowFromValues,
-  buildQuestionStructuralChecks,
-  validateQuestionRows,
-} from '../utils/csvQuestionValidation'
 import styles from './QuestionBankDetailPage.module.css'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
@@ -54,42 +45,6 @@ function getErrorMessage (error) {
   }
 
   return 'Unable to complete the request. Please try again.'
-}
-
-// Mirrors the backend's semicolon-separated label parsing (see
-// app/parsers/question_csv.py::_parse_labels): trims each name, drops blanks,
-// and dedups case-insensitively while keeping first-seen casing.
-function parseLabelsCell (raw) {
-  const seen = new Set()
-  const names = []
-  String(raw ?? '').split(';').forEach(part => {
-    const name = part.trim()
-    if (!name) return
-    const key = name.toLowerCase()
-    if (seen.has(key)) return
-    seen.add(key)
-    names.push(name)
-  })
-  return names
-}
-
-// Finds the CSV column matching "labels" case-insensitively and collects
-// every distinct label name referenced across all preview rows.
-function collectCsvLabelNames (headers, rows) {
-  const labelsHeader = (headers || []).find(header => header.trim().toLowerCase() === 'labels')
-  if (!labelsHeader) return []
-
-  const seen = new Set()
-  const names = []
-  rows.forEach(row => {
-    parseLabelsCell(row[labelsHeader]).forEach(name => {
-      const key = name.toLowerCase()
-      if (seen.has(key)) return
-      seen.add(key)
-      names.push(name)
-    })
-  })
-  return names
 }
 
 function toApiPayload (formData) {
@@ -204,11 +159,7 @@ export default function QuestionBankDetailPage () {
   const [editingQuestion, setEditingQuestion] = useState(null)
   const [error, setError] = useState('')
   const [importOpen, setImportOpen] = useState(false)
-  const [csvFile, setCsvFile] = useState(null)
-  const [csvPreview, setCsvPreview] = useState(null)
   const [courseLabelsForImport, setCourseLabelsForImport] = useState([])
-  const [importing, setImporting] = useState(false)
-  const [importErrors, setImportErrors] = useState([])
   const [expandedQuestionIds, setExpandedQuestionIds] = useState(() => new Set())
   const [bulkLabelMode, setBulkLabelMode] = useState(null) // 'add' | 'remove' | null
   const [bulkLabelSelection, setBulkLabelSelection] = useState([])
@@ -352,7 +303,6 @@ export default function QuestionBankDetailPage () {
   function openCreateForm () {
     setEditingQuestion(null)
     setError('')
-    setImportErrors([])
     setImportOpen(false)
     setFormOpen(true)
   }
@@ -360,7 +310,6 @@ export default function QuestionBankDetailPage () {
   function openEditForm (question) {
     setEditingQuestion(question)
     setError('')
-    setImportErrors([])
     setImportOpen(false)
     setFormOpen(true)
   }
@@ -409,7 +358,6 @@ export default function QuestionBankDetailPage () {
 
     if (!confirmed) return
 
-    setImportErrors([])
 
     try {
       await archiveQuestion(bankId, question.question_id)
@@ -470,7 +418,6 @@ export default function QuestionBankDetailPage () {
   }
 
   async function handleUnarchive (question) {
-    setImportErrors([])
 
     try {
       await updateQuestion(bankId, question.question_id, { status: 'active' })
@@ -550,7 +497,6 @@ export default function QuestionBankDetailPage () {
   }
 
   function openImportPanel () {
-    setImportErrors([])
     setFormOpen(false)
     setEditingQuestion(null)
     setImportOpen(true)
@@ -562,106 +508,12 @@ export default function QuestionBankDetailPage () {
   }
 
   function closeImportPanel () {
-    if (importing) return
     setImportOpen(false)
-    setCsvFile(null)
-    setCsvPreview(null)
-    setImportErrors([])
   }
 
-  function handleCsvFileSelect (file) {
-    setCsvFile(file)
-    setImportErrors([])
-    Papa.parse(file, {
-      header: false,
-      skipEmptyLines: true,
-      complete: (results) => {
-        const [headerRow, ...dataRows] = results.data
-        const headers = headerRow || []
-        const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
-        setCsvPreview({
-          headers,
-          rows,
-          totalRowCount: rows.length,
-        })
-      },
-      error: () => setCsvPreview(null),
-    })
+  function handleQuestionsImported () {
+    loadQuestions()
   }
-
-  function handleCsvRemoveFile () {
-    setCsvFile(null)
-    setCsvPreview(null)
-    setImportErrors([])
-  }
-
-  async function handleImportSubmit (event) {
-    event.preventDefault()
-    if (!csvFile || hasBlockingCsvErrors) return
-
-    setImporting(true)
-    setImportErrors([])
-
-    try {
-      const result = await importQuestionsCsv(bankId, csvFile)
-      const rejected = csvPreview ? csvPreview.totalRowCount - result.added : 0
-      notify.success(`Imported ${result.added} question(s), ${rejected} rejected.`)
-      setImportOpen(false)
-      setCsvFile(null)
-      setCsvPreview(null)
-      await loadQuestions()
-    } catch (requestError) {
-      const data = requestError.response?.data
-      const detail = data?.detail
-      const status = requestError.response?.status
-
-      if (status === 404 && detail === 'Question bank not found') {
-        notify.error(
-          'Question bank not found. Use a valid bank ID (for example /banks/1 after seed data exists).'
-        )
-        return
-      }
-
-      if (data?.errors?.length) {
-        setImportErrors(data.errors)
-      } else if (detail?.errors?.length) {
-        setImportErrors(detail.errors)
-      } else if (typeof detail === 'string') {
-        setImportErrors([{ row: 0, message: detail }])
-      } else {
-        setImportErrors([{ row: 0, message: 'Question import failed.' }])
-      }
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  const csvStructuralChecks = useMemo(
-    () => (csvPreview ? buildQuestionStructuralChecks(csvPreview.headers, csvPreview.totalRowCount) : []),
-    [csvPreview]
-  )
-  const csvRowResults = useMemo(
-    () => (csvPreview ? validateQuestionRows(csvPreview.rows, csvPreview.headers) : []),
-    [csvPreview]
-  )
-  const hasBlockingCsvErrors =
-    csvStructuralChecks.some((check) => !check.ok) ||
-    csvRowResults.some((row) => row.errors.length > 0)
-
-  const csvLabelSummary = useMemo(() => {
-    if (!csvPreview) return null
-    const detectedNames = collectCsvLabelNames(csvPreview.headers, csvPreview.rows)
-    if (detectedNames.length === 0) return null
-
-    const existingNamesLower = new Set(
-      courseLabelsForImport.map((label) => label.name.toLowerCase())
-    )
-
-    return {
-      existing: detectedNames.filter((name) => existingNamesLower.has(name.toLowerCase())),
-      created: detectedNames.filter((name) => !existingNamesLower.has(name.toLowerCase())),
-    }
-  }, [csvPreview, courseLabelsForImport])
 
   return (
     <div className={`${styles.page}${formOpen ? ` ${styles.pageFormOpen}` : ''}`}>
@@ -713,7 +565,7 @@ export default function QuestionBankDetailPage () {
                   data-tooltip={
                     bankArchived
                       ? 'Archived question banks are read-only'
-                      : 'Import multiple-choice questions in bulk from a CSV file (short-answer/cloze: use Blackboard/Respondus import from the banks overview)'
+                      : 'Import questions in bulk from a CSV, AIKEN, Blackboard, or Respondus (text/RTF/DOCX) file'
                   }
                 >
                   <button
@@ -722,11 +574,8 @@ export default function QuestionBankDetailPage () {
                     onClick={openImportPanel}
                     disabled={!validBankId || saving || bankArchived}
                   >
-                    Import CSV File
+                    Import Questions
                   </button>
-                </span>
-                <span className={styles.importHint}>
-                  MC CSV
                 </span>
                 <span
                   className={styles.tooltipWrap}
@@ -939,64 +788,15 @@ export default function QuestionBankDetailPage () {
       <Modal
         open={importOpen}
         onClose={closeImportPanel}
-        title="Import Questions CSV File"
+        title="Import Questions"
         wide
       >
-        <p className={styles.importHint}>
-          Importing into: <strong>{bankName}</strong>. Required columns: prompt, option_a, option_b, correct, difficulty.
-        </p>
-        {importErrors.length > 0 && (
-          <div className={styles.importError} role="alert">
-            <strong>Import validation failed:</strong>
-            <ul className={styles.errorList}>
-              {importErrors.map((importError) => (
-                <li key={`${importError.row}-${importError.message}`}>
-                  {importError.row > 0 ? `Row ${importError.row}: ` : ''}
-                  {importError.message}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <CsvImportPanel
-          fileInputId="question-csv-input"
-          fileInputLabel="Question import CSV file"
-          file={csvFile}
-          onFileSelect={handleCsvFileSelect}
-          onRemoveFile={handleCsvRemoveFile}
-          onSubmit={handleImportSubmit}
-          submitting={importing}
-          submitLabel="Import Questions"
-          canSubmit={!hasBlockingCsvErrors}
-        >
-          {csvPreview && (
-            <div className={styles.csvPreviewSection}>
-              <CsvPreviewTable
-                headers={csvPreview.headers}
-                rows={csvPreview.rows}
-                totalRowCount={csvPreview.totalRowCount}
-                maxRows={csvPreview.rows.length}
-                rowMeta={csvRowResults}
-              />
-              <CsvValidationSummary checks={csvStructuralChecks} />
-
-              {csvLabelSummary && (
-                <div className={styles.csvPreviewSection}>
-                  {csvLabelSummary.existing.length > 0 && (
-                    <p className={styles.importHint}>
-                      Existing labels: {csvLabelSummary.existing.map((name) => `✓ ${name}`).join('  ')}
-                    </p>
-                  )}
-                  {csvLabelSummary.created.length > 0 && (
-                    <p className={styles.importHint}>
-                      New labels (will be created): {csvLabelSummary.created.map((name) => `+ ${name}`).join('  ')}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </CsvImportPanel>
+        <QuestionAppendImportPanel
+          bankId={bankId}
+          bankName={bankName}
+          courseLabelsForImport={courseLabelsForImport}
+          onImported={handleQuestionsImported}
+        />
       </Modal>
 
       {formOpen && (

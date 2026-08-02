@@ -629,7 +629,7 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
@@ -688,15 +688,15 @@ describe('QuestionBankDetailPage', () => {
       screen.getByRole('button', { name: 'New Question' })
     ).toBeDisabled()
     expect(
-      screen.getByRole('button', { name: 'Import CSV File' })
+      screen.getByRole('button', { name: 'Import Questions' })
     ).toBeDisabled()
   })
 
-  it('places Import CSV File to the left of New Question', async () => {
+  it('places Import Questions to the left of New Question', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    const importButton = screen.getByRole('button', { name: 'Import CSV File' })
+    const importButton = screen.getByRole('button', { name: 'Import Questions' })
     const createButton = screen.getByRole('button', { name: 'New Question' })
     const buttons = screen.getAllByRole('button')
     const headerButtons = buttons.filter(
@@ -815,7 +815,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.queryByRole('button', { name: 'New Question' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Import CSV File' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Questions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
@@ -987,7 +987,7 @@ describe('QuestionBankDetailPage', () => {
 
   function selectQuestionFile(content, filename = 'questions.csv') {
     const file = new File([content], filename, { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('Question import CSV file'), {
+    fireEvent.change(screen.getByLabelText('Question import file'), {
       target: { files: [file] },
     })
     return file
@@ -997,41 +997,41 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(screen.getByText(/Importing into:/)).toHaveTextContent('Midterm Bank')
-    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import 0 Questions' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
   it('shows a preview of the parsed question fields after a file is selected', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
 
     expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Questions' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import 1 Question' })).not.toBeDisabled()
   })
 
   it('marks invalid rows with an explanation and does not silently import them', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\n,3,4,Z,easy\n')
 
     expect(await screen.findByText(/Missing required field: prompt/)).toBeInTheDocument()
     expect(screen.getByText(/Correct answer Z does not match any option/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import 1 Question' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
   it('lets a user cancel the import without saving by closing the modal', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
@@ -1039,14 +1039,14 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
     expect(screen.queryByText('What is 2+2?')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeInTheDocument()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
   it('does not render a redundant Cancel Import button', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(screen.queryByRole('button', { name: 'Cancel Import' })).not.toBeInTheDocument()
   })
@@ -1054,7 +1054,7 @@ describe('QuestionBankDetailPage', () => {
   it('imports csv successfully, reloads questions, and reports imported/rejected counts', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     const file = selectQuestionFile(
       'prompt,option_a,option_b,correct,difficulty\n' +
@@ -1062,7 +1062,7 @@ describe('QuestionBankDetailPage', () => {
       'What is 3+3?,5,6,B,medium\n'
     )
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
 
     await waitFor(() => {
       expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
@@ -1070,7 +1070,7 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
     expect(
-      await screen.findByText('Imported 2 question(s), 0 rejected.')
+      await screen.findByText('Imported 2 question(s) into "Midterm Bank".')
     ).toBeInTheDocument()
   })
 
@@ -1086,11 +1086,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
 
     expect(
       await screen.findByText(/Row 3: A question with this prompt already exists/)
@@ -1107,11 +1107,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
 
     expect(
       await screen.findByText(/Question bank not found/i)
@@ -1136,11 +1136,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
 
     expect(
       await screen.findAllByText(/A question with this prompt already exists/)
@@ -1151,9 +1151,11 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByText('MC CSV')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
-    expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    expect(screen.getByText(/prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+    expect(screen.getByText('AIKEN')).toBeInTheDocument()
+    expect(screen.getByText('Blackboard')).toBeInTheDocument()
+    expect(screen.getByText('Respondus')).toBeInTheDocument()
   })
 
   it('shows which CSV labels already exist and which will be created', async () => {
@@ -1161,7 +1163,7 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
     await waitFor(() => expect(fetchCourseLabels).toHaveBeenCalledWith(3))
 
     selectQuestionFile(
