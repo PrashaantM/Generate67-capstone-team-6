@@ -1,0 +1,26 @@
+.noteBox {
+  border: 1px solid var(--amber);
+  border-radius: var(--radius-sm);
+  background: var(--amber-light);
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.manualFormatPrompt {
+  margin: 0.4rem 0;
+}
+
+.manualFormatChoices {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.manualFormatOption {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  cursor: pointer;
+}
