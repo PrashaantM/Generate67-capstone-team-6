@@ -285,7 +285,13 @@ def test_complete_backend_requirements_workflow(
             201,
         )
 
-        assert question_import == {"added": 1, "errors": []}
+        assert question_import == {
+            "added": 1,
+            "errors": [],
+            "skipped": [],
+            "warnings": [],
+            "file_warnings": [],
+        }
 
         questions_response = api_client.get(
             f"/api/v1/banks/{bank_id}/questions",
