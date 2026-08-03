@@ -67,7 +67,9 @@ export default function LoginPage() {
             <label htmlFor="email">Email</label>
             <input
               id="email"
+              name="username"
               type="email"
+              autoComplete="username"
               aria-label="Email"
               placeholder="you@university.edu"
               value={email}
@@ -83,7 +85,9 @@ export default function LoginPage() {
             <div className={styles.passwordField}>
               <input
                 id="password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 aria-label="Password"
                 placeholder="••••••••"
                 value={password}
