@@ -24,7 +24,7 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
-import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { duplicateQuestionBank, fetchQuestionBank, updateBankStatus, updateQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 
@@ -50,6 +50,8 @@ vi.mock('../api/client', () => ({
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBank: vi.fn(),
   duplicateQuestionBank: vi.fn(),
+  updateQuestionBank: vi.fn(),
+  updateBankStatus: vi.fn(),
 }))
 
 // UR2.27: the detail endpoint now reports the caller's rights alongside
@@ -195,6 +197,13 @@ function NavLinkToBank () {
   return <Link to="/banks/99">Go to bank 99</Link>
 }
 
+// Export CSV / Copy to another course / Share with instructors all live
+// behind the header's "More" dropdown -- open it before looking for one of
+// those items.
+function openMoreMenu () {
+  fireEvent.click(screen.getByRole('button', { name: /^More/ }))
+}
+
 function renderPage (path = '/banks/7') {
   return render(
     <NotificationProvider>
@@ -219,7 +228,7 @@ beforeEach(() => {
   archiveQuestion.mockResolvedValue({ data: null })
   importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
   fetchQuestionBank.mockResolvedValue({
-    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, ...FULL_ACCESS },
+    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, question_count: 1, status: 'active', ...FULL_ACCESS },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchCourseLabels.mockResolvedValue([])
@@ -227,6 +236,8 @@ beforeEach(() => {
   fetchQuestionExamUsage.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  updateQuestionBank.mockResolvedValue({ data: {} })
+  updateBankStatus.mockResolvedValue({ data: {} })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
   mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
@@ -708,13 +719,59 @@ describe('QuestionBankDetailPage', () => {
     expect(headerButtons[1]).toBe(createButton)
   })
 
+  it('shows N questions under the title', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByText('1 question')).toBeInTheDocument()
+  })
+
+  it('renames the bank and reflects the new name immediately', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename bank' }))
+    const nameInput = await screen.findByLabelText('Bank name')
+    fireEvent.change(nameInput, { target: { value: 'Renamed Bank' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateQuestionBank).toHaveBeenCalledWith('7', 3, { bank_name: 'Renamed Bank' })
+    })
+    expect(await screen.findByText('Renamed Bank', { selector: 'h1' })).toBeInTheDocument()
+  })
+
+  it('archives the bank after confirmation and flips the icon to unarchive', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive bank' }))
+
+    await waitFor(() => {
+      expect(updateBankStatus).toHaveBeenCalledWith('7', 3, 'archived')
+    })
+    expect(await screen.findByRole('button', { name: 'Unarchive bank' })).toBeInTheDocument()
+  })
+
+  it('does not archive the bank when the confirmation is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive bank' }))
+
+    expect(updateBankStatus).not.toHaveBeenCalled()
+  })
+
   it('opens the export modal from the Export button', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
     expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export CSV' }))
 
     expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
   })
@@ -732,7 +789,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
 
     expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
 
@@ -752,7 +810,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     // Regression test: Modal used to re-run its focus effect whenever the
@@ -774,7 +833,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
+    openMoreMenu()
+    expect(screen.queryByRole('button', { name: 'Copy to another course' })).not.toBeInTheDocument()
   })
 
   it('shows Copy and edit controls for an edit share recipient, but not Share', async () => {
@@ -793,8 +853,9 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share / Manage' })).not.toBeInTheDocument()
+    openMoreMenu()
+    expect(screen.getByRole('menuitem', { name: 'Copy to another course' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share with instructors' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeInTheDocument()
   })
 
@@ -905,7 +966,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
@@ -935,7 +997,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     const offeringSelect = screen.getByLabelText(/Course offering/)
@@ -973,7 +1036,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })

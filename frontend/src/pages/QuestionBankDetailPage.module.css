@@ -112,6 +112,109 @@
   margin: 0.35rem 0 0;
 }
 
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.titleRow h1 {
+  margin: 0.35rem 0 0;
+}
+
+.bankMeta {
+  margin: 0.25rem 0 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+/* Rename/Archive icons next to the title: no border, a light hover
+   surface, and a tooltip that appears immediately (no hover delay) below
+   the icon -- reuses the existing .tooltipWrap CSS-only tooltip, just
+   flipped to sit below its trigger instead of above. Sized to match the
+   .primary/.secondary text buttons in the header (see IconButton.module.css,
+   the same 30px convention used for icon-only buttons elsewhere). */
+.iconButtonBorderless {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.iconButtonBorderless svg {
+  width: 16px;
+  height: 16px;
+}
+
+.iconButtonBorderless:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.iconButtonBorderless:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Compound selector (both classes on the trigger) so this reliably beats
+   .tooltipWrap::after's own bottom/top/transform regardless of which rule
+   happens to sit later in the file -- with two separate single-class
+   selectors of equal specificity, source order decided the winner, which
+   left the tooltip trying to open *above* the title row (right at the top
+   of the page) and getting clipped by the viewport edge. */
+.tooltipWrap.tooltipWrapBelow::after {
+  bottom: auto;
+  top: calc(100% + 8px);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.tooltipWrap.tooltipWrapBelow[data-tooltip]:hover::after,
+.tooltipWrap.tooltipWrapBelow[data-tooltip]:focus-within::after {
+  transform: translateX(-50%) translateY(0);
+}
+
+.moreMenuPanel {
+  width: 250px;
+}
+
+.moreMenuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.moreMenuItem:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.moreMenuItem:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;
@@ -544,7 +647,6 @@
 .statusTabs {
   display: flex;
   gap: 0.5rem;
-  margin-bottom: 1.25rem;
 }
 
 .statusTab {

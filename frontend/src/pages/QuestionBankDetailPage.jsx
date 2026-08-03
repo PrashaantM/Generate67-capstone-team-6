@@ -9,7 +9,7 @@ import {
   removeQuestionLabel,
   updateQuestion,
 } from '../api/client'
-import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { duplicateQuestionBank, fetchQuestionBank, updateBankStatus, updateQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
@@ -23,6 +23,8 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import { useSetPageMeta } from '../components/Layout'
 import useMultiSelect from '../hooks/useMultiSelect'
 import { useNotify } from '../context/NotificationContext'
+import Dropdown from '../components/common/Dropdown'
+import { ICONS } from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
 import QuestionAppendImportPanel from '../components/questions/QuestionAppendImportPanel'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
@@ -176,6 +178,11 @@ export default function QuestionBankDetailPage () {
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState('')
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameName, setRenameName] = useState('')
+  const [renameError, setRenameError] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [bankStatusUpdating, setBankStatusUpdating] = useState(false)
 
   // The same click/shift-click/drag multi-select used for the bank table
   // and bank cards, reused here so every selectable list on the platform
@@ -515,6 +522,65 @@ export default function QuestionBankDetailPage () {
     loadQuestions()
   }
 
+  function openRenameModal () {
+    setRenameName(bank?.bank_name ?? '')
+    setRenameError('')
+    setRenameOpen(true)
+  }
+
+  function closeRenameModal () {
+    if (renaming) return
+    setRenameOpen(false)
+  }
+
+  async function handleRenameSubmit (event) {
+    event.preventDefault()
+    if (renaming || !bank) return
+
+    const nameError = validateDisplayName(renameName, 'Bank name')
+    if (nameError) {
+      setRenameError(nameError)
+      return
+    }
+
+    setRenaming(true)
+    setRenameError('')
+
+    try {
+      await updateQuestionBank(bankId, bank.course_id, { bank_name: renameName.trim() })
+      setBank((current) => ({ ...current, bank_name: renameName.trim() }))
+      setRenameOpen(false)
+      notify.success('Question bank renamed successfully.')
+    } catch (requestError) {
+      setRenameError(getErrorMessage(requestError))
+    } finally {
+      setRenaming(false)
+    }
+  }
+
+  function handleToggleBankStatus () {
+    if (bankStatusUpdating || !bank) return
+
+    const newStatus = bank.status === 'active' ? 'archived' : 'active'
+    if (newStatus === 'archived') {
+      const confirmed = window.confirm(
+        'Archive this question bank? It becomes read-only until unarchived.'
+      )
+      if (!confirmed) return
+    }
+
+    setBankStatusUpdating(true)
+    updateBankStatus(bankId, bank.course_id, newStatus)
+      .then(() => {
+        setBank((current) => ({ ...current, status: newStatus }))
+        notify.success(newStatus === 'archived' ? 'Question bank archived.' : 'Question bank unarchived.')
+      })
+      .catch((requestError) => {
+        notify.error(getErrorMessage(requestError))
+      })
+      .finally(() => setBankStatusUpdating(false))
+  }
+
   return (
     <div className={`${styles.page}${formOpen ? ` ${styles.pageFormOpen}` : ''}`}>
       <div className={styles.header}>
@@ -544,20 +610,55 @@ export default function QuestionBankDetailPage () {
                   ]
             }
           />
-          <h1>{bankName}</h1>
+          <div className={styles.titleRow}>
+            <h1>{bankName}</h1>
+            {!formOpen && canEditBank && (
+              <>
+                <span className={`${styles.tooltipWrap} ${styles.tooltipWrapBelow}`} data-tooltip="Rename bank">
+                  <button
+                    type="button"
+                    className={styles.iconButtonBorderless}
+                    aria-label="Rename bank"
+                    onClick={openRenameModal}
+                    disabled={!validBankId || bankArchived}
+                  >
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                      <path d={ICONS.edit} strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                </span>
+                <span
+                  className={`${styles.tooltipWrap} ${styles.tooltipWrapBelow}`}
+                  data-tooltip={bankArchived ? 'Unarchive bank' : 'Archive bank'}
+                >
+                  <button
+                    type="button"
+                    className={styles.iconButtonBorderless}
+                    aria-label={bankArchived ? 'Unarchive bank' : 'Archive bank'}
+                    onClick={handleToggleBankStatus}
+                    disabled={!validBankId || bankStatusUpdating}
+                  >
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                      <path
+                        d={bankArchived ? ICONS.unarchive : ICONS.archive}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </span>
+              </>
+            )}
+          </div>
+          {bank && (
+            <p className={styles.bankMeta}>
+              {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+            </p>
+          )}
         </div>
 
         {!formOpen && (
           <div className={styles.headerActions}>
-            {questions.length > 0 && canEditBank && (
-              <button
-                type="button"
-                className={`${styles.secondary}${selection.selectionMode ? ` ${styles.selectToggleActive}` : ''}`}
-                onClick={selection.toggleSelectionMode}
-              >
-                {selection.selectionMode ? 'Exit Selection' : 'Select Questions'}
-              </button>
-            )}
             {(!validBankId || canEditBank) && (
               <>
                 <span
@@ -570,7 +671,7 @@ export default function QuestionBankDetailPage () {
                 >
                   <button
                     type="button"
-                    className={styles.secondary}
+                    className={styles.primary}
                     onClick={openImportPanel}
                     disabled={!validBankId || saving || bankArchived}
                   >
@@ -596,40 +697,64 @@ export default function QuestionBankDetailPage () {
                 </span>
               </>
             )}
-            <span className={styles.tooltipWrap} data-tooltip="Export this question bank">
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setExportModalOpen(true)}
-                disabled={!validBankId}
-              >
-                Export
-              </button>
-            </span>
-            {canCopyBank && (
-              <span className={styles.tooltipWrap} data-tooltip="Deep-copy this bank into another course">
+            <Dropdown
+              align="right"
+              trigger={({ toggle, open }) => (
                 <button
                   type="button"
                   className={styles.secondary}
-                  onClick={openCopyModal}
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  onClick={toggle}
                   disabled={!validBankId}
                 >
-                  Copy to Another Course
+                  More ▾
                 </button>
-              </span>
-            )}
-            {canManageShares && (
-              <span className={styles.tooltipWrap} data-tooltip="Share this question bank with another instructor">
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() => setShareModalOpen(true)}
-                  disabled={!validBankId}
-                >
-                  Share
-                </button>
-              </span>
-            )}
+              )}
+              panelClassName={styles.moreMenuPanel}
+            >
+              {({ close }) => (
+                <div role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.moreMenuItem}
+                    onClick={() => {
+                      setExportModalOpen(true)
+                      close()
+                    }}
+                  >
+                    Export CSV
+                  </button>
+                  {canCopyBank && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.moreMenuItem}
+                      onClick={() => {
+                        openCopyModal()
+                        close()
+                      }}
+                    >
+                      Copy to another course
+                    </button>
+                  )}
+                  {canManageShares && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.moreMenuItem}
+                      onClick={() => {
+                        setShareModalOpen(true)
+                        close()
+                      }}
+                    >
+                      Share with instructors
+                    </button>
+                  )}
+                </div>
+              )}
+            </Dropdown>
           </div>
         )}
       </div>
@@ -658,6 +783,40 @@ export default function QuestionBankDetailPage () {
           }
         }}
       />
+
+      <Modal open={renameOpen} onClose={closeRenameModal} title="Rename Question Bank">
+        <form className={styles.modalBody} onSubmit={handleRenameSubmit}>
+          <div className={styles.section}>
+            <label className={styles.label} htmlFor="rename-bank-name">
+              Bank name
+            </label>
+            <input
+              id="rename-bank-name"
+              className={styles.input}
+              type="text"
+              value={renameName}
+              maxLength={MAX_NAME_LENGTH}
+              onChange={(event) => setRenameName(event.target.value)}
+              required
+            />
+          </div>
+
+          {renameError && (
+            <p className={styles.error} role="alert">
+              {renameError}
+            </p>
+          )}
+
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.secondary} onClick={closeRenameModal} disabled={renaming}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.primary} disabled={renaming}>
+              {renaming ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
         <form className={styles.modalBody} onSubmit={handleCopySubmit}>
@@ -749,33 +908,45 @@ export default function QuestionBankDetailPage () {
       </Modal>
 
       {!formOpen && (
-        <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={statusFilter === 'active'}
-            className={
-              statusFilter === 'active'
-                ? `${styles.statusTab} ${styles.statusTabActive}`
-                : styles.statusTab
-            }
-            onClick={() => setStatusFilter('active')}
-          >
-            Active
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={statusFilter === 'archived'}
-            className={
-              statusFilter === 'archived'
-                ? `${styles.statusTab} ${styles.statusTabActive}`
-                : styles.statusTab
-            }
-            onClick={() => setStatusFilter('archived')}
-          >
-            Archived
-          </button>
+        <div className={styles.statusRow}>
+          <div className={styles.statusTabs} role="tablist" aria-label="Question status filter">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === 'active'}
+              className={
+                statusFilter === 'active'
+                  ? `${styles.statusTab} ${styles.statusTabActive}`
+                  : styles.statusTab
+              }
+              onClick={() => setStatusFilter('active')}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === 'archived'}
+              className={
+                statusFilter === 'archived'
+                  ? `${styles.statusTab} ${styles.statusTabActive}`
+                  : styles.statusTab
+              }
+              onClick={() => setStatusFilter('archived')}
+            >
+              Archived
+            </button>
+          </div>
+
+          {questions.length > 0 && canEditBank && (
+            <button
+              type="button"
+              className={`${styles.secondary}${selection.selectionMode ? ` ${styles.selectToggleActive}` : ''}`}
+              onClick={selection.toggleSelectionMode}
+            >
+              {selection.selectionMode ? 'Exit Selection' : 'Select Questions'}
+            </button>
+          )}
         </div>
       )}
 
