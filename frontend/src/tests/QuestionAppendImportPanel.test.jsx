@@ -256,7 +256,7 @@ describe('QuestionAppendImportPanel', () => {
     renderPanel()
 
     const file = makeFile(VALID_TWO_QUESTIONS, 'bank.txt')
-    const dropZone = screen.getByText('Drag a file here, or').closest('div')
+    const dropZone = screen.getByText('Drag a file here, or').closest('label')
     fireEvent.drop(dropZone, { dataTransfer: { files: [file] } })
 
     expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()

@@ -394,34 +394,38 @@ export default function QuestionAppendImportPanel ({
         )}
 
         <form id="question-append-import-form" onSubmit={handleSubmit} noValidate>
-          <div
-            className={`${styles.dropZone}${dragActive ? ` ${styles.dropZoneActive}` : ''}`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
-            <p className={styles.dropZoneTitle}>
-              Drag a file here, or{' '}
-              <label htmlFor="question-import-input" className={styles.browseLink}>
-                browse
-              </label>
-            </p>
-            <p className={styles.dropZoneSubtitle}>
-              Up to {MAX_FILE_SIZE_MB}MB · the format is detected automatically
-            </p>
-            <input
-              id="question-import-input"
-              type="file"
-              accept={ACCEPT}
-              aria-label="Question import file"
-              className={styles.hiddenInput}
-              onChange={handleFileInputChange}
-              disabled={submitting || previewLoading}
-            />
-          </div>
+          {/* The hidden file input lives outside the `!file` block below so
+              it stays mounted (and its id stays resolvable) regardless of
+              selection state -- only its visible drop-zone chrome is gated
+              on `!file`, since re-picking a file goes through the chip's
+              remove button first, same as before this box existed. */}
+          <input
+            id="question-import-input"
+            type="file"
+            accept={ACCEPT}
+            aria-label="Question import file"
+            className={styles.hiddenInput}
+            onChange={handleFileInputChange}
+            disabled={submitting || previewLoading}
+          />
 
           {!file && (
             <>
+              <label
+                htmlFor="question-import-input"
+                className={`${styles.dropZone}${dragActive ? ` ${styles.dropZoneActive}` : ''}`}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
+                <p className={styles.dropZoneTitle}>
+                  Drag a file here, or <span className={styles.browseLink}>browse</span>
+                </p>
+                <p className={styles.dropZoneSubtitle}>
+                  Up to {MAX_FILE_SIZE_MB}MB · the format is detected automatically
+                </p>
+              </label>
+
               <div className={styles.templateTabs} role="tablist" aria-label="Import format reference">
                 {QUESTION_IMPORT_TEMPLATE_ORDER.map((key) => (
                   <button
