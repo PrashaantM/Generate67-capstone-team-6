@@ -55,12 +55,14 @@ function formatTarget(log) {
 
 export default function AuditLogs() {
   const [logs, setLogs] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [action, setAction] = useState('')
   const [customAction, setCustomAction] = useState('')
   const [debouncedCustomAction, setDebouncedCustomAction] = useState('')
   const [limit, setLimit] = useState(50)
+  const [offset, setOffset] = useState(0)
   const requestIdRef = useRef(0)
   const abortRef = useRef(null)
 
@@ -90,7 +92,7 @@ export default function AuditLogs() {
     setLoading(true)
     setError(null)
     try {
-      const params = { limit }
+      const params = { limit, offset }
       if (effectiveAction) params.action = effectiveAction
       const res = await client.get('/admin/audit-logs', {
         params,
@@ -98,15 +100,17 @@ export default function AuditLogs() {
       })
       if (requestId !== requestIdRef.current) return
       setLogs(res.data?.logs ?? [])
+      setTotal(Number(res.data?.total ?? 0))
     } catch (err) {
       if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return
       if (requestId !== requestIdRef.current) return
       setError('Failed to load audit logs.')
       setLogs([])
+      setTotal(0)
     } finally {
       if (requestId === requestIdRef.current) setLoading(false)
     }
-  }, [effectiveAction, limit, readyToFetch])
+  }, [effectiveAction, limit, offset, readyToFetch])
 
   useEffect(() => {
     loadLogs()
@@ -117,11 +121,17 @@ export default function AuditLogs() {
 
   function handleActionChange(nextAction) {
     setAction(nextAction)
+    setOffset(0)
     if (nextAction !== '__custom__') {
       setCustomAction('')
       setDebouncedCustomAction('')
     }
   }
+
+  const pageStart = total === 0 ? 0 : offset + 1
+  const pageEnd = offset + logs.length
+  const canGoPrev = offset > 0
+  const canGoNext = offset + limit < total
 
   return (
     <div className={styles.page}>
@@ -179,7 +189,10 @@ export default function AuditLogs() {
           <select
             className={styles.select}
             value={limit}
-            onChange={(e) => setLimit(Number(e.target.value))}
+            onChange={(e) => {
+              setLimit(Number(e.target.value))
+              setOffset(0)
+            }}
             aria-label="Result limit"
           >
             {LIMIT_OPTIONS.map((n) => (
@@ -195,7 +208,28 @@ export default function AuditLogs() {
             ? 'Enter a custom action'
             : loading
               ? 'Loading…'
-              : `${logs.length} shown`}
+              : total === 0
+                ? '0 of 0'
+                : `${pageStart}–${pageEnd} of ${total}`}
+        </div>
+
+        <div className={styles.pager}>
+          <button
+            type="button"
+            className={styles.refreshBtn}
+            onClick={() => setOffset((current) => Math.max(0, current - limit))}
+            disabled={loading || !readyToFetch || !canGoPrev}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            className={styles.refreshBtn}
+            onClick={() => setOffset((current) => current + limit)}
+            disabled={loading || !readyToFetch || !canGoNext}
+          >
+            Next
+          </button>
         </div>
       </div>
 
