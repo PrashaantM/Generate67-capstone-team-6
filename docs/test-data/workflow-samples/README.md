@@ -1,6 +1,11 @@
 # End-to-end workflow samples
 
-Use these files in order: create the course/offering, import the question bank, add roster students, create an exam, attach questions, finalize/generate variants, then upload results. Files are deliberately split into `valid` and `invalid` cases so each failure can be tested independently.
+Use these files in order: create the course/offering, import the question bank, add roster students, create an exam, attach questions, finalize/generate variants, complete the exam, then upload results. Files are deliberately split into `valid` and `invalid` cases so each failure can be tested independently.
+
+The checked-in CSV files form one fixed three-question example. Do not upload
+`valid-results.csv` into an unrelated exam: result files must match that exam's
+roster, question count, variant identifiers, generation, and shuffled answer
+labels.
 
 | Workflow step | Valid input | Invalid input | Expected invalid result |
 |---|---|---|---|
@@ -13,4 +18,44 @@ Use these files in order: create the course/offering, import the question bank, 
 | Exam configuration | `valid-exam-config.json` | `invalid-exam-config.json` | Difficulty totals do not equal the requested question count. |
 | Results import | `valid-results.csv` | `invalid-results.csv` | Unknown student, ambiguous variant label, and invalid answer are reported by row. |
 
-The results samples assume the exam has two generations with variant label `1`, and that student `100001` is enrolled in the selected offering. Replace generated `variant_id`/`generation_id` values with those returned by the application when testing identifier-based imports.
+## Recommended repeatable workflow
+
+Generate a unique roster before starting a teammate test:
+
+```powershell
+.\scripts\New-WorkflowRosterFile.ps1 -Count 10
+```
+
+Import the generated roster into the intended course offering. After creating
+the exam, generate its variants exactly once and move the exam to Completed.
+Then generate a results file that is guaranteed to match that exam:
+
+```powershell
+.\scripts\New-WorkflowResultsFile.ps1 -ExamId 123
+```
+
+If `-ExamId` is omitted, the script selects the newest accessible completed
+exam that has variants and a non-empty roster. It reads the current roster,
+uses only the latest variant generation, includes both `variant_id` and
+`generation_id`, detects the real question columns, and obtains valid shuffled
+answers from each variant's answer key.
+
+Generated files are written under `workflow-samples/generated/`, which is
+ignored by Git. Upload the generated file from the Results page for the same
+exam.
+
+## Why a result upload can still be rejected
+
+- The exam must be Completed or Analytics Available.
+- The course and offering must be active.
+- Every student must belong to that exam's offering roster.
+- A student can have only one result for an exam; use a fresh exam copy when
+  repeating the test.
+- Label-only imports become ambiguous after regeneration. Generated files
+  avoid this by including `variant_id` and `generation_id`.
+- The `q1...qN` columns and answer labels must match the selected variant.
+
+The static `valid-results.csv` assumes one generation containing variants `1`
+and `2`, the three students in `valid-roster.csv`, and an exam with exactly
+three questions. It is useful only when the complete checked-in sample
+workflow is followed without regeneration.
