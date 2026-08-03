@@ -10,11 +10,12 @@
   gap: 1.1rem;
 }
 
-.fileStatusRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.9rem;
+/* Groups everything above the footer so the footer stays a plain flex
+   sibling of it (not nested inside a second flex context) -- display:
+   contents means this div takes no part in layout itself, its children
+   just become direct flex items of .panel, same as if it weren't there. */
+.scrollBody {
+  display: contents;
 }
 
 .hiddenInput {
@@ -29,23 +30,142 @@
   border: 0;
 }
 
-.chooseButton {
-  display: inline-flex;
+.dropZone {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  border: 1px solid var(--border-strong);
+  justify-content: center;
+  gap: 0.3rem;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  padding: 1.75rem 1rem;
+  text-align: center;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.dropZoneActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.dropZoneTitle {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dropZoneSubtitle {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.browseLink {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.browseLink:hover {
+  color: var(--primary-h);
+}
+
+.templateTabs {
+  display: flex;
+  gap: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.templateTab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 0.5rem 0.1rem;
+  margin-bottom: -1px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.templateTab:hover {
+  color: var(--text);
+}
+
+.templateTabActive {
+  border-bottom-color: var(--primary);
+  color: var(--primary);
+}
+
+.templateStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  padding: 0.75rem 1rem;
+}
+
+.templateStripTitle {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.templateStripBlurb {
+  margin: 0.15rem 0 0;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.templateDownloadButton {
+  flex-shrink: 0;
+  border: 1px solid var(--primary);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  color: var(--text);
-  padding: 0.55rem 0.9rem;
+  color: var(--primary);
+  padding: 0.5rem 0.85rem;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.chooseButton:hover {
-  background: var(--surface-hover);
-  box-shadow: var(--shadow-sm);
+.templateDownloadButton:hover {
+  background: var(--primary-light);
+}
+
+.templateRequired {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.templateOptional {
+  margin: 0.2rem 0 0;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.templateSample {
+  margin: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  padding: 0.75rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.selectedFileRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .fileChip {
@@ -115,16 +235,6 @@
   padding-top: 1.1rem;
 }
 
-/* Difficulty selector + submit button in one row, mirroring
-   QuestionBankImportPanel's own difficultyAndSubmitRow -- just without the
-   bank-name field or course/offering selectors that panel also needs. */
-.difficultyAndSubmitRow {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
 .difficultyField {
   display: flex;
   flex-direction: column;
@@ -182,10 +292,6 @@
 }
 
 .submitButton {
-  /* Pushed to the row's end by default (the CSV case has no difficulty
-     field beside it); sits right after the difficulty field instead when
-     one is present. */
-  margin-left: auto;
   border: none;
   border-radius: var(--radius-sm);
   background: var(--primary);
@@ -197,10 +303,6 @@
   box-shadow: var(--shadow-sm);
 }
 
-.difficultyAndSubmitRow .submitButton:not(:only-child) {
-  margin-left: 0;
-}
-
 .submitButton:hover:not(:disabled) {
   background: var(--primary-h);
   box-shadow: var(--shadow);
@@ -209,4 +311,28 @@
 .submitButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* Pinned to the bottom of the modal's own scrolling body via
+   position: sticky -- same trick QuestionBankImportPanel.module.css's
+   .importFooter already uses for an always-visible action row under a
+   scrolling preview table. Deliberately no negative-margin edge bleed:
+   that was tried first (to reach the dialog's own rounded corners) but a
+   sticky element with negative margins throws off the scroll container's
+   measured scrollWidth/scrollHeight, producing a few px of spurious
+   scroll even when the content otherwise fits. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: -0.1rem;
+  border-top: 1px solid var(--border);
+  /* Matches the modal's own background, not a gray fill -- still opaque
+     (this is a sticky footer, so it must cover content scrolling behind
+     it), just no longer visually a separate gray band. */
+  background: var(--surface);
+  padding: 0.9rem 1rem;
 }

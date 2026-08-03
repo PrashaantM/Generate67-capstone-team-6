@@ -967,6 +967,7 @@ export default function QuestionBankDetailPage () {
           bankName={bankName}
           courseLabelsForImport={courseLabelsForImport}
           onImported={handleQuestionsImported}
+          onCancel={closeImportPanel}
         />
       </Modal>
 

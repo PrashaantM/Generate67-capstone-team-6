@@ -1064,9 +1064,9 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(screen.getByText(/Importing into:/)).toHaveTextContent('Midterm Bank')
-    // No submit button at all until a file has been previewed -- mirrors
-    // the sibling bank-creation import panel's own behavior.
-    expect(screen.queryByRole('button', { name: /^Import \d+ Questions?$/ })).not.toBeInTheDocument()
+    // The footer's Import button is always visible, but disabled until a
+    // file has been chosen and previewed.
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
@@ -1078,7 +1078,7 @@ describe('QuestionBankDetailPage', () => {
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
 
     expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import 1 Question' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
   })
 
   it('marks invalid rows with an explanation and does not silently import them', async () => {
@@ -1090,7 +1090,7 @@ describe('QuestionBankDetailPage', () => {
 
     expect(await screen.findByText(/Missing required field: prompt/)).toBeInTheDocument()
     expect(screen.getByText(/Correct answer Z does not match any option/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import 1 Question' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
@@ -1128,7 +1128,7 @@ describe('QuestionBankDetailPage', () => {
       'What is 3+3?,5,6,B,medium\n'
     )
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     await waitFor(() => {
       expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
@@ -1156,7 +1156,7 @@ describe('QuestionBankDetailPage', () => {
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findByText(/Row 3: A question with this prompt already exists/)
@@ -1177,7 +1177,7 @@ describe('QuestionBankDetailPage', () => {
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findByText(/Question bank not found/i)
@@ -1206,7 +1206,7 @@ describe('QuestionBankDetailPage', () => {
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findAllByText(/A question with this prompt already exists/)

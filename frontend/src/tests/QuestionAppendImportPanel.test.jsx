@@ -81,7 +81,7 @@ describe('QuestionAppendImportPanel', () => {
     // The Labels column is CSV-only.
     expect(screen.getByText('Arithmetic')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     await waitFor(() => expect(importQuestionsCsv).toHaveBeenCalledTimes(1))
     expect(importQuestionsCsv).toHaveBeenCalledWith('7', expect.any(File))
@@ -97,8 +97,8 @@ describe('QuestionAppendImportPanel', () => {
     )
     await screen.findByText(/Missing required field: prompt/)
 
-    expect(screen.getByRole('button', { name: 'Import 1 Question' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Import 1 Question' }))
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(screen.queryByText('Skip invalid questions?')).not.toBeInTheDocument()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
@@ -113,7 +113,7 @@ describe('QuestionAppendImportPanel', () => {
     expect(screen.getByRole('group', { name: 'Difficulty for question 1' })).toBeInTheDocument()
     expect(screen.queryByText('Labels')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     await waitFor(() => expect(importQuestionsCsv).toHaveBeenCalledTimes(1))
     expect(importQuestionsCsv).toHaveBeenCalledWith(
@@ -172,7 +172,7 @@ describe('QuestionAppendImportPanel', () => {
     await selectFile(ONE_VALID_ONE_INVALID, 'bank.txt')
     await screen.findByText('What is 2+2?')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
     await screen.findByText('Skip invalid questions?')
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
@@ -196,7 +196,7 @@ describe('QuestionAppendImportPanel', () => {
 
     await selectFile(VALID_TWO_QUESTIONS, 'bank.txt')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findByText('Imported 1 question(s) into "Midterm Bank".')
@@ -208,5 +208,57 @@ describe('QuestionAppendImportPanel', () => {
     // anything; the caller's own Modal stays open.
     expect(screen.queryByText('What is 2+2?')).not.toBeInTheDocument()
     expect(screen.getByText('Imported 1 question(s) into "Midterm Bank".')).toBeInTheDocument()
+  })
+
+  it('switches the template strip, columns, and sample per tab without touching the drop zone', async () => {
+    renderPanel()
+
+    expect(screen.getByText('Start from the CSV template')).toBeInTheDocument()
+    expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+    expect(screen.getByText('Drag a file here, or')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'AIKEN' }))
+
+    expect(screen.getByText('Start from the AIKEN template')).toBeInTheDocument()
+    expect(screen.getByText(/Each block: question text, options labelled/)).toBeInTheDocument()
+    expect(screen.queryByText('Start from the CSV template')).not.toBeInTheDocument()
+    // The drop zone itself is unaffected by which template tab is active.
+    expect(screen.getByText('Drag a file here, or')).toBeInTheDocument()
+  })
+
+  it('downloads the active tab\'s template file', async () => {
+    const createObjectURL = vi.fn(() => 'blob:mock-url')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    renderPanel()
+    fireEvent.click(screen.getByRole('tab', { name: 'Blackboard' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download .txt' }))
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url')
+
+    clickSpy.mockRestore()
+  })
+
+  it('calls onCancel when Cancel is clicked', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onCancel })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a file dropped onto the drop zone', async () => {
+    renderPanel()
+
+    const file = makeFile(VALID_TWO_QUESTIONS, 'bank.txt')
+    const dropZone = screen.getByText('Drag a file here, or').closest('div')
+    fireEvent.drop(dropZone, { dataTransfer: { files: [file] } })
+
+    expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
   })
 })

@@ -16,6 +16,7 @@ import {
   collectCsvLabelNames,
   validateQuestionRows,
 } from '../../utils/csvQuestionValidation'
+import { QUESTION_IMPORT_TEMPLATES, QUESTION_IMPORT_TEMPLATE_ORDER } from '../../utils/questionImportTemplates'
 import { useNotify } from '../../context/NotificationContext'
 import CsvValidationSummary from '../common/CsvValidationSummary'
 import Modal from '../common/Modal'
@@ -26,6 +27,7 @@ import QuestionImportResultPanel from './QuestionImportResultPanel'
 import styles from './QuestionAppendImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
+const DEFAULT_TEMPLATE_TAB = 'csv'
 
 const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,' +
   'text/csv,application/rtf,application/msword,' +
@@ -46,6 +48,7 @@ export default function QuestionAppendImportPanel ({
   bankName,
   courseLabelsForImport = [],
   onImported,
+  onCancel,
 }) {
   const notify = useNotify()
 
@@ -57,6 +60,12 @@ export default function QuestionAppendImportPanel ({
   const [importErrors, setImportErrors] = useState([])
   const [confirmSkipOpen, setConfirmSkipOpen] = useState(false)
   const [importResult, setImportResult] = useState(null)
+
+  // Which format's reference documentation (template download, structural
+  // rule, sample) is showing before a file is chosen -- purely informational,
+  // independent of `category` (the actual uploaded file's detected format).
+  const [templateTab, setTemplateTab] = useState(DEFAULT_TEMPLATE_TAB)
+  const [dragActive, setDragActive] = useState(false)
 
   // CSV-specific preview state (unchanged from the page's former inline
   // implementation).
@@ -89,12 +98,40 @@ export default function QuestionAppendImportPanel ({
     setFormatUnknown(false)
     setManualFormat(null)
     setPendingFileText(null)
+    setTemplateTab(DEFAULT_TEMPLATE_TAB)
   }
 
   function handleFileInputChange (event) {
     const selected = event.target.files?.[0] ?? null
     event.target.value = ''
     if (selected) handleFileSelect(selected)
+  }
+
+  function handleDragOver (event) {
+    event.preventDefault()
+    setDragActive(true)
+  }
+
+  function handleDragLeave (event) {
+    event.preventDefault()
+    setDragActive(false)
+  }
+
+  function handleDrop (event) {
+    event.preventDefault()
+    setDragActive(false)
+    const dropped = event.dataTransfer.files?.[0]
+    if (dropped) handleFileSelect(dropped)
+  }
+
+  function downloadTemplate (formatKey) {
+    const template = QUESTION_IMPORT_TEMPLATES[formatKey]
+    const url = URL.createObjectURL(new Blob([template.downloadContent], { type: template.downloadMimeType }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = template.downloadFilename
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   function handleFileSelect (selected) {
@@ -333,121 +370,160 @@ export default function QuestionAppendImportPanel ({
     performImport()
   }
 
-  const submitLabel = !isCsv && invalidCount > 0
-    ? `Import ${validQuestions.length} of ${totalCount} Questions`
-    : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
+  const activeTemplate = QUESTION_IMPORT_TEMPLATES[templateTab]
 
   return (
     <div className={styles.panel}>
-      <p className={styles.hint}>
-        Importing into: <strong>{bankName}</strong>.
-      </p>
-      <p className={styles.hint}>
-        CSV (columns: prompt, option_a, option_b, correct, difficulty, …) or{' '}
-        <Tooltip content="Plain text. One question per block, options labelled &quot;A.&quot;, &quot;B.&quot;, …, and a final &quot;ANSWER: X&quot; line.">
-          <span className={styles.glossaryTerm} tabIndex={0}>AIKEN</span>
-        </Tooltip>
-        {' · '}
-        <Tooltip content="Plain text, tab-delimited, starting with a type code (MC/MA/TF/FIB). Detected automatically.">
-          <span className={styles.glossaryTerm} tabIndex={0}>Blackboard</span>
-        </Tooltip>
-        {' · '}
-        <Tooltip content="Plain text, CSV, or Word (.rtf/.docx). Numbered questions with lettered options; a &quot;*&quot; marks the correct one.">
-          <span className={styles.glossaryTerm} tabIndex={0}>Respondus</span>
-        </Tooltip>
-        {' text/RTF/DOCX files.'}
-      </p>
+      <div className={styles.scrollBody}>
+        <p className={styles.hint}>
+          Importing into: <strong>{bankName}</strong>.
+        </p>
 
-      {importErrors.length > 0 && (
-        <div className={styles.errorBox} role="alert">
-          <strong>Import validation failed:</strong>
-          <ul className={styles.errorList}>
-            {importErrors.map((importError) => (
-              <li key={`${importError.row}-${importError.message}`}>
-                {importError.row > 0 ? `Row ${importError.row}: ` : ''}
-                {importError.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} noValidate>
-        <div className={styles.fileStatusRow}>
-          <label htmlFor="question-import-input" className={styles.chooseButton}>
-            {file ? 'Replace File' : 'Choose File'}
-          </label>
-          <input
-            id="question-import-input"
-            type="file"
-            accept={ACCEPT}
-            aria-label="Question import file"
-            className={styles.hiddenInput}
-            onChange={handleFileInputChange}
-            disabled={submitting || previewLoading}
-          />
-          {file ? (
-            <span className={styles.fileChip}>
-              <Tooltip content={file.name}>
-                <span className={styles.fileName}>{file.name}</span>
-              </Tooltip>
-              <button
-                type="button"
-                className={styles.removeButton}
-                aria-label="Remove selected file"
-                onClick={resetFileState}
-                disabled={submitting}
-              >
-                ×
-              </button>
-            </span>
-          ) : (
-            <span className={styles.noFile}>No file selected</span>
-          )}
-          {previewLoading && <span className={styles.hint}>Reading file…</span>}
-        </div>
-
-        {(category === 'rtf' || category === 'doc' || category === 'docx') && (
-          <p className={styles.hint} role="note">
-            Formatting such as bold, italics, and embedded images is not preserved
-            when importing a {category.toUpperCase()} file.
-          </p>
-        )}
-
-        {formatUnknown && (
-          <ManualFormatPicker
-            manualFormat={manualFormat}
-            onSelect={handleManualFormatSelect}
-            disabled={submitting}
-          />
-        )}
-
-        {preview?.noQuestionsFound && (
+        {importErrors.length > 0 && (
           <div className={styles.errorBox} role="alert">
-            No question blocks were found in this file.
-          </div>
-        )}
-
-        {!hasPreview && submitError && (
-          <div className={styles.errorBox} role="alert">
-            {submitError}
-          </div>
-        )}
-
-        {hasPreview && !isCsv && preview.fileWarnings?.length > 0 && (
-          <div className={styles.noteBox} role="status">
-            <strong>Note:</strong>
+            <strong>Import validation failed:</strong>
             <ul className={styles.errorList}>
-              {preview.fileWarnings.map((warning) => (
-                <li key={`${warning.row}-${warning.message}`}>{warning.message}</li>
+              {importErrors.map((importError) => (
+                <li key={`${importError.row}-${importError.message}`}>
+                  {importError.row > 0 ? `Row ${importError.row}: ` : ''}
+                  {importError.message}
+                </li>
               ))}
             </ul>
           </div>
         )}
 
-        {hasPreview && (
-          <div className={styles.previewSection}>
-            <div className={styles.difficultyAndSubmitRow}>
+        <form id="question-append-import-form" onSubmit={handleSubmit} noValidate>
+          <div
+            className={`${styles.dropZone}${dragActive ? ` ${styles.dropZoneActive}` : ''}`}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <p className={styles.dropZoneTitle}>
+              Drag a file here, or{' '}
+              <label htmlFor="question-import-input" className={styles.browseLink}>
+                browse
+              </label>
+            </p>
+            <p className={styles.dropZoneSubtitle}>
+              Up to {MAX_FILE_SIZE_MB}MB · the format is detected automatically
+            </p>
+            <input
+              id="question-import-input"
+              type="file"
+              accept={ACCEPT}
+              aria-label="Question import file"
+              className={styles.hiddenInput}
+              onChange={handleFileInputChange}
+              disabled={submitting || previewLoading}
+            />
+          </div>
+
+          {!file && (
+            <>
+              <div className={styles.templateTabs} role="tablist" aria-label="Import format reference">
+                {QUESTION_IMPORT_TEMPLATE_ORDER.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={templateTab === key}
+                    className={
+                      templateTab === key
+                        ? `${styles.templateTab} ${styles.templateTabActive}`
+                        : styles.templateTab
+                    }
+                    onClick={() => setTemplateTab(key)}
+                  >
+                    {QUESTION_IMPORT_TEMPLATES[key].label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={styles.templateStrip}>
+                <div>
+                  <p className={styles.templateStripTitle}>
+                    Start from the {activeTemplate.label} template
+                  </p>
+                  <p className={styles.templateStripBlurb}>{activeTemplate.blurb}</p>
+                </div>
+                <button
+                  type="button"
+                  className={styles.templateDownloadButton}
+                  onClick={() => downloadTemplate(templateTab)}
+                >
+                  {activeTemplate.downloadLabel}
+                </button>
+              </div>
+
+              <p className={styles.templateRequired}>{activeTemplate.requiredLine}</p>
+              <p className={styles.templateOptional}>{activeTemplate.optionalLine}</p>
+
+              <pre className={styles.templateSample}>{activeTemplate.sampleLines.join('\n')}</pre>
+            </>
+          )}
+
+          {file && (
+            <div className={styles.selectedFileRow}>
+              <span className={styles.fileChip}>
+                <Tooltip content={file.name}>
+                  <span className={styles.fileName}>{file.name}</span>
+                </Tooltip>
+                <button
+                  type="button"
+                  className={styles.removeButton}
+                  aria-label="Remove selected file"
+                  onClick={resetFileState}
+                  disabled={submitting}
+                >
+                  ×
+                </button>
+              </span>
+              {previewLoading && <span className={styles.hint}>Reading file…</span>}
+            </div>
+          )}
+
+          {(category === 'rtf' || category === 'doc' || category === 'docx') && (
+            <p className={styles.hint} role="note">
+              Formatting such as bold, italics, and embedded images is not preserved
+              when importing a {category.toUpperCase()} file.
+            </p>
+          )}
+
+          {formatUnknown && (
+            <ManualFormatPicker
+              manualFormat={manualFormat}
+              onSelect={handleManualFormatSelect}
+              disabled={submitting}
+            />
+          )}
+
+          {preview?.noQuestionsFound && (
+            <div className={styles.errorBox} role="alert">
+              No question blocks were found in this file.
+            </div>
+          )}
+
+          {!hasPreview && submitError && (
+            <div className={styles.errorBox} role="alert">
+              {submitError}
+            </div>
+          )}
+
+          {hasPreview && !isCsv && preview.fileWarnings?.length > 0 && (
+            <div className={styles.noteBox} role="status">
+              <strong>Note:</strong>
+              <ul className={styles.errorList}>
+                {preview.fileWarnings.map((warning) => (
+                  <li key={`${warning.row}-${warning.message}`}>{warning.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {hasPreview && (
+            <div className={styles.previewSection}>
               {!isCsv && (
                 <label className={styles.difficultyField}>
                   Difficulty (bulk — overridable per question below)
@@ -463,44 +539,50 @@ export default function QuestionAppendImportPanel ({
                 </label>
               )}
 
-              <button
-                type="submit"
-                className={styles.submitButton}
-                disabled={submitting || !canSubmit}
-              >
-                {submitting ? 'Importing…' : submitLabel}
-              </button>
+              <QuestionImportPreviewTable
+                questions={previewQuestions}
+                positionIsLine={!isCsv && preview.positionIsLine}
+                difficultyMode={isCsv ? 'readonly' : 'editable'}
+                difficultyForRow={difficultyForRow}
+                onRowDifficultyChange={handleRowDifficultyChange}
+                submitting={submitting}
+                showLabelsColumn={isCsv}
+              />
+
+              {isCsv && <CsvValidationSummary checks={csvStructuralChecks} />}
+
+              {isCsv && csvLabelSummary && (
+                <div className={styles.previewSection}>
+                  {csvLabelSummary.existing.length > 0 && (
+                    <p className={styles.hint}>
+                      Existing labels: {csvLabelSummary.existing.map((name) => `✓ ${name}`).join('  ')}
+                    </p>
+                  )}
+                  {csvLabelSummary.created.length > 0 && (
+                    <p className={styles.hint}>
+                      New labels (will be created): {csvLabelSummary.created.map((name) => `+ ${name}`).join('  ')}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
+          )}
+        </form>
+      </div>
 
-            <QuestionImportPreviewTable
-              questions={previewQuestions}
-              positionIsLine={!isCsv && preview.positionIsLine}
-              difficultyMode={isCsv ? 'readonly' : 'editable'}
-              difficultyForRow={difficultyForRow}
-              onRowDifficultyChange={handleRowDifficultyChange}
-              submitting={submitting}
-              showLabelsColumn={isCsv}
-            />
-
-            {isCsv && <CsvValidationSummary checks={csvStructuralChecks} />}
-
-            {isCsv && csvLabelSummary && (
-              <div className={styles.previewSection}>
-                {csvLabelSummary.existing.length > 0 && (
-                  <p className={styles.hint}>
-                    Existing labels: {csvLabelSummary.existing.map((name) => `✓ ${name}`).join('  ')}
-                  </p>
-                )}
-                {csvLabelSummary.created.length > 0 && (
-                  <p className={styles.hint}>
-                    New labels (will be created): {csvLabelSummary.created.map((name) => `+ ${name}`).join('  ')}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </form>
+      <div className={styles.footer}>
+        <button type="button" className={styles.cancelButton} onClick={() => onCancel?.()} disabled={submitting}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          form="question-append-import-form"
+          className={styles.submitButton}
+          disabled={submitting || !canSubmit}
+        >
+          {submitting ? 'Importing…' : 'Import'}
+        </button>
+      </div>
 
       <Modal
         open={confirmSkipOpen}
