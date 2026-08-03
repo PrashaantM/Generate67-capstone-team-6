@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addCourseMember,
@@ -30,6 +30,33 @@ import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
 const EXAM_OVERRIDES_STORAGE_KEY = 'courseDashboard.examStatusOverrides'
+const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
+const MIN_SIDEBAR_WIDTH = 240
+const MAX_SIDEBAR_WIDTH = 560
+
+// The default split (28%/72%, via CSS) is represented by a null width —
+// only a user drag switches the sidebar to an explicit pixel width, and
+// resetting clears it back to null so the CSS default takes over again.
+function loadSidebarWidth() {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)
+    return raw ? Number(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function saveSidebarWidth(width) {
+  try {
+    if (width == null) {
+      window.localStorage.removeItem(SIDEBAR_WIDTH_STORAGE_KEY)
+    } else {
+      window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(width))
+    }
+  } catch {
+    // Ignore storage failures — the resize just won't persist across reloads.
+  }
+}
 
 // UI-level "Ongoing"/"Graded" toggles are purely cosmetic (sort/badge only)
 // and never sent to the backend, so a small localStorage cache is enough —
@@ -86,6 +113,50 @@ export default function CoursesDashboard() {
   const [statusFilter, setStatusFilter] = useState('active')
 
   const selectedCourseId = searchParams.get('course')
+
+  const pageRef = useRef(null)
+  const [sidebarWidth, setSidebarWidth] = useState(() => loadSidebarWidth())
+  const [isResizing, setIsResizing] = useState(false)
+
+  function handleResizerMouseDown(event) {
+    event.preventDefault()
+    setIsResizing(true)
+  }
+
+  function handleResetLayout() {
+    setSidebarWidth(null)
+    saveSidebarWidth(null)
+  }
+
+  useEffect(() => {
+    if (!isResizing) return
+
+    function handleMouseMove(event) {
+      const pageEl = pageRef.current
+      if (!pageEl) return
+      const rect = pageEl.getBoundingClientRect()
+      const next = Math.min(
+        MAX_SIDEBAR_WIDTH,
+        Math.max(MIN_SIDEBAR_WIDTH, event.clientX - rect.left)
+      )
+      setSidebarWidth(next)
+    }
+
+    function handleMouseUp() {
+      setIsResizing(false)
+      setSidebarWidth((current) => {
+        saveSidebarWidth(current)
+        return current
+      })
+    }
+
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', handleMouseUp)
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isResizing])
 
   const [course, setCourse] = useState(null)
   const [courseLoading, setCourseLoading] = useState(false)
@@ -540,8 +611,12 @@ export default function CoursesDashboard() {
   )
 
   return (
-    <div className={styles.page}>
-      <aside className={styles.sidebar} aria-label="Courses">
+    <div className={styles.page} ref={pageRef}>
+      <aside
+        className={styles.sidebar}
+        style={sidebarWidth != null ? { flexBasis: sidebarWidth, maxWidth: sidebarWidth } : undefined}
+        aria-label="Courses"
+      >
         <div className={styles.sidebarHeader}>
           <h1>Courses</h1>
           <button
@@ -617,6 +692,29 @@ export default function CoursesDashboard() {
           )}
         </div>
       </aside>
+
+      <div
+        className={`${styles.resizer}${isResizing ? ' ' + styles.resizerActive : ''}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize courses and workspace columns"
+        onMouseDown={handleResizerMouseDown}
+        onDoubleClick={handleResetLayout}
+        title="Drag to resize. Double-click to reset."
+      >
+        <span className={styles.resizerGrip} aria-hidden="true" />
+        {sidebarWidth != null && (
+          <button
+            type="button"
+            className={styles.resetLayoutBtn}
+            onClick={handleResetLayout}
+            title="Reset layout to default"
+            aria-label="Reset layout to default"
+          >
+            ⟲
+          </button>
+        )}
+      </div>
 
       <section className={styles.workspace}>
         <div className={styles.detailsPanel}>
@@ -820,6 +918,13 @@ export default function CoursesDashboard() {
         </div>
 
         <div className={styles.workspaceContent} aria-label="Course workspace">
+          {selectedCourseId && activeView !== 'exams' && (
+            <div className={styles.backToExamsRow}>
+              <button type="button" className={styles.backToExamsBtn} onClick={() => setActiveView('exams')}>
+                ← Back to Exams
+              </button>
+            </div>
+          )}
           {!selectedCourseId ? (
             <div className={styles.workspaceEmptyState}>
               <div className={styles.workspaceEmptyIcon} aria-hidden="true">📁</div>
@@ -880,7 +985,7 @@ export default function CoursesDashboard() {
               <div className={styles.examsViewHeader}>
                 {currentOffering ? (
                   <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
-                    + Create Exam
+                    Create Exam
                   </button>
                 ) : (
                   <p className={styles.collaboratorsHint}>

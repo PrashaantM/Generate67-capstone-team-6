@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
   archiveQuestion,
@@ -20,6 +20,7 @@ import QuestionLabelPicker from '../components/questions/QuestionLabelPicker'
 import CollapsedLabels from '../components/questions/CollapsedLabels'
 import DifficultyBadge from '../components/questions/DifficultyBadge'
 import StatusBadge from '../components/common/StatusBadge'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import { useSetPageMeta } from '../components/Layout'
 import useMultiSelect from '../hooks/useMultiSelect'
 import { useNotify } from '../context/NotificationContext'
@@ -665,43 +666,31 @@ export default function QuestionBankDetailPage () {
     <div className={`${styles.page}${formOpen ? ` ${styles.pageFormOpen}` : ''}`}>
       <div className={styles.header}>
         <div>
-          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            {cameFromOverview ? (
-              <NavLink to="/question-banks" className={styles.breadcrumbLink}>
-                Question Banks
-              </NavLink>
-            ) : (
-              <>
-                <NavLink to="/" className={styles.breadcrumbLink}>
-                  Courses
-                </NavLink>
-                {bank && offering && (
-                  <>
-                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                    <NavLink
-                      to={`/?course=${bank.course_id}`}
-                      className={styles.breadcrumbLink}
-                    >
-                      {offering.term} {offering.year} · Section {offering.section}
-                    </NavLink>
-                  </>
-                )}
-                {bank && (
-                  <>
-                    <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                    <NavLink
-                      to={`/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`}
-                      className={styles.breadcrumbLink}
-                    >
-                      Question Banks
-                    </NavLink>
-                  </>
-                )}
-              </>
-            )}
-            <span className={styles.breadcrumbSeparator}>{'>'}</span>
-            <span className={styles.breadcrumbCurrent}>{bankName}</span>
-          </nav>
+          <Breadcrumbs
+            items={
+              cameFromOverview
+                ? [
+                    { label: 'Question Banks', to: '/question-banks' },
+                    { label: bankName },
+                  ]
+                : [
+                    { label: 'Courses', to: '/' },
+                    ...(bank && offering
+                      ? [{
+                          label: `${offering.term} ${offering.year} · Section ${offering.section}`,
+                          to: `/?course=${bank.course_id}`,
+                        }]
+                      : []),
+                    ...(bank
+                      ? [{
+                          label: 'Question Banks',
+                          to: `/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`,
+                        }]
+                      : []),
+                    { label: bankName },
+                  ]
+            }
+          />
           <h1>{bankName}</h1>
         </div>
 

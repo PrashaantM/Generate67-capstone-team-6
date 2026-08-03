@@ -1,8 +1,56 @@
 .page {
   flex: 1;
   display: flex;
-  gap: 20px;
+  gap: 0;
   min-height: 0;
+}
+
+/* ==================== COLUMN RESIZER ==================== */
+.resizer {
+  flex: 0 0 20px;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.resizerGrip {
+  width: 4px;
+  height: 48px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  transition: background-color 140ms ease;
+}
+.resizer:hover .resizerGrip,
+.resizer.resizerActive .resizerGrip {
+  background: var(--primary);
+}
+
+.resetLayoutBtn {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.resetLayoutBtn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 /* ==================== LEFT SIDEBAR ==================== */
@@ -399,6 +447,29 @@
   font-size: 0.85rem;
 }
 
+.backToExamsRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.backToExamsBtn {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 7px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease;
+}
+.backToExamsBtn:hover {
+  background: var(--surface-hover);
+}
+
 .examsView {
   display: flex;
   flex-direction: column;
@@ -526,7 +597,10 @@
     flex-direction: column;
   }
   .sidebar {
-    max-width: none;
-    flex: none;
+    max-width: none !important;
+    flex: none !important;
+  }
+  .resizer {
+    display: none;
   }
 }

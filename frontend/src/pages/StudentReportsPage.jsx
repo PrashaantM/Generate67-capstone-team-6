@@ -15,6 +15,7 @@ import {
 } from "../api/reports";
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
+import Breadcrumbs from "../components/common/Breadcrumbs";
 import styles from "./StudentReportsPage.module.css";
 
 
@@ -638,19 +639,18 @@ export default function StudentReportsPage({
   return (
     <main className={styles.page}>
       {!embedded && (
-        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <NavLink to="/" className={styles.breadcrumbLink}>
-            Courses
-          </NavLink>
-          <span className={styles.breadcrumbSeparator}>{">"}</span>
-          <NavLink to={courseReturnUrl} className={styles.breadcrumbLink}>
-            {availability
-              ? `${availability.term} ${availability.year} · Section ${availability.section}`
-              : "Course offering"}
-          </NavLink>
-          <span className={styles.breadcrumbSeparator}>{">"}</span>
-          <span className={styles.breadcrumbCurrent}>Student Reports</span>
-        </nav>
+        <Breadcrumbs
+          items={[
+            { label: 'Courses', to: '/' },
+            {
+              label: availability
+                ? `${availability.term} ${availability.year} · Section ${availability.section}`
+                : 'Course offering',
+              to: courseReturnUrl,
+            },
+            { label: 'Student Reports' },
+          ]}
+        />
       )}
 
       <header className={styles.header}>

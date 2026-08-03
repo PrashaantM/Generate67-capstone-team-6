@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
-import { NavLink, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   getCoursePerformance,
   getExamSimilarity,
@@ -17,6 +17,7 @@ import {
   VariantPerformanceChart,
 } from "../components/analysis/AnalysisCharts";
 import { useSetPageMeta } from "../components/Layout";
+import Breadcrumbs from "../components/common/Breadcrumbs";
 import styles from "./ExamAnalysisPage.module.css";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -668,46 +669,16 @@ async function handleExport() {
     <main className={styles.page}>
       <header className={styles.header}>
         {exam && (
-          <nav
-            className={styles.breadcrumb}
-            aria-label="Breadcrumb"
-          >
-            <NavLink
-              to="/"
-              className={styles.breadcrumbLink}
-            >
-              Courses
-            </NavLink>
-
-            <span
-              className={styles.breadcrumbSeparator}
-              aria-hidden="true"
-            >
-              &gt;
-            </span>
-
-            <NavLink
-              to={`/?course=${exam.course_id}`}
-              className={styles.breadcrumbLink}
-            >
-              {exam.offering_term} {exam.offering_year} · Section{" "}
-              {exam.offering_section}
-            </NavLink>
-
-            <span
-              className={styles.breadcrumbSeparator}
-              aria-hidden="true"
-            >
-              &gt;
-            </span>
-
-            <span
-              className={styles.breadcrumbCurrent}
-              aria-current="page"
-            >
-              Analysis
-            </span>
-          </nav>
+          <Breadcrumbs
+            items={[
+              { label: 'Courses', to: '/' },
+              {
+                label: `${exam.offering_term} ${exam.offering_year} · Section ${exam.offering_section}`,
+                to: `/?course=${exam.course_id}`,
+              },
+              { label: 'Analysis' },
+            ]}
+          />
         )}
 
         <div className={styles.headerRow}>

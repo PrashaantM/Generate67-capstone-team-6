@@ -192,7 +192,7 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
+    expect(screen.getByRole('button', { name: 'Exams' })).toBeInTheDocument()
     expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
   })
 
@@ -282,7 +282,7 @@ describe('ExamDetailPage', () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Exams' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Exams' }))
 
     expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
     expect(deleteExam).not.toHaveBeenCalled()

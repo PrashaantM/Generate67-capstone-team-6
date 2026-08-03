@@ -596,8 +596,8 @@ it('creates an exam scoped to the selected course and its current offering', asy
   await user.click(screen.getByText('COSC111'))
 
   const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByRole('button', { name: '+ Create Exam' })
-  await user.click(within(workspace).getByRole('button', { name: '+ Create Exam' }))
+  await within(workspace).findByRole('button', { name: 'Create Exam' })
+  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
 
   expect(mockNavigate).toHaveBeenCalledWith(
     '/exams/new',
@@ -614,7 +614,7 @@ it('prompts to create an offering first when a course has no offerings, instead 
 
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Create a course offering first to add exams.')
-  expect(within(workspace).queryByRole('button', { name: '+ Create Exam' })).not.toBeInTheDocument()
+  expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
 })
 
 it('archives the selected course from the course actions menu and clears the selection', async () => {

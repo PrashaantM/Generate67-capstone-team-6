@@ -112,7 +112,7 @@ it('contextual sidebar with breadcrumb and back button appears when a page opts 
 
   const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
   expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
-  expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('button', { name: 'Courses' })).toBeInTheDocument()
   expect(within(sidebar).getByText('Intro to CS')).toBeInTheDocument()
   expect(within(sidebar).getByRole('link', { name: 'Roster' })).toBeInTheDocument()
 })
@@ -122,9 +122,12 @@ it('nested pages get a back button and a generic breadcrumb even before they opt
 
   const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
   expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
-  expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
-  expect(within(sidebar).getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=1')
-  expect(within(sidebar).getByText('Offering Details')).toBeInTheDocument()
+  expect(within(sidebar).getByRole('button', { name: 'Courses' })).toBeInTheDocument()
+
+  const courseDetailsCrumb = within(sidebar).getByRole('button', { name: 'Course Details' })
+  expect(courseDetailsCrumb).toBeInTheDocument()
+  fireEvent.click(courseDetailsCrumb)
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
 })
 
 

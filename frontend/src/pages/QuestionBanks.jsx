@@ -26,6 +26,7 @@ import QuestionBankShareModal from '../components/questions/QuestionBankShareMod
 import useDragReorder from '../hooks/useDragReorder'
 import { loadOrder, saveOrder, applyOrder } from '../utils/dragOrder'
 import { useSetPageMeta } from '../components/Layout'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import styles from './QuestionBanks.module.css'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
@@ -344,24 +345,18 @@ export default function QuestionBanks() {
     <div className={styles.page}>
       <div className={styles.header}>
         <div className={styles.titleBlock}>
-          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-            <NavLink to="/" className={styles.breadcrumbLink}>
-              Courses
-            </NavLink>
-            {selectedOffering && (
-              <>
-                <span className={styles.breadcrumbSeparator}>{'>'}</span>
-                <NavLink
-                  to={`/?course=${courseId}`}
-                  className={styles.breadcrumbLink}
-                >
-                  {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}
-                </NavLink>
-              </>
-            )}
-            <span className={styles.breadcrumbSeparator}>{'>'}</span>
-            <span className={styles.breadcrumbCurrent}>Question Banks</span>
-          </nav>
+          <Breadcrumbs
+            items={[
+              { label: 'Courses', to: '/' },
+              ...(selectedOffering
+                ? [{
+                    label: `${selectedOffering.term} ${selectedOffering.year} · Section ${selectedOffering.section}`,
+                    to: `/?course=${courseId}`,
+                  }]
+                : []),
+              { label: 'Question Banks' },
+            ]}
+          />
           <h1>Question Banks</h1>
           <p className={styles.description}>
             Create and organize this course's question banks. Filter to find what you need,

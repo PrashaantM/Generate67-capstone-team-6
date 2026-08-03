@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
   addRosterStudent,
@@ -11,6 +11,7 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import EditableText from '../components/common/EditableText'
@@ -384,24 +385,18 @@ export default function OfferingRoster({ offeringId: offeringIdProp, courseId: c
   return (
     <div className={styles.page}>
       {!embedded && (
-        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <NavLink to="/" className={styles.breadcrumbLink}>
-            Courses
-          </NavLink>
-          {courseId && selectedOffering && (
-            <>
-              <span className={styles.breadcrumbSeparator}>{'>'}</span>
-              <NavLink
-                to={`/?course=${courseId}`}
-                className={styles.breadcrumbLink}
-              >
-                {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}
-              </NavLink>
-            </>
-          )}
-          <span className={styles.breadcrumbSeparator}>{'>'}</span>
-          <span className={styles.breadcrumbCurrent}>Roster</span>
-        </nav>
+        <Breadcrumbs
+          items={[
+            { label: 'Courses', to: '/' },
+            ...(courseId && selectedOffering
+              ? [{
+                  label: `${selectedOffering.term} ${selectedOffering.year} · Section ${selectedOffering.section}`,
+                  to: `/?course=${courseId}`,
+                }]
+              : []),
+            { label: 'Roster' },
+          ]}
+        />
       )}
 
       <div className={styles.pageHeader}>

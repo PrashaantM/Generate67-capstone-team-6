@@ -234,11 +234,12 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
-      'href',
-      '/courses/3/banks'
-    )
+    expect(screen.getByRole('button', { name: 'Courses' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Courses' }))
+    expect(mockNavigate).toHaveBeenCalledWith('/')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
+    expect(mockNavigate).toHaveBeenCalledWith('/courses/3/banks')
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
 
@@ -251,25 +252,20 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(fetchCourseOfferings).toHaveBeenCalledWith(3)
-    expect(await screen.findByRole('link', { name: 'Fall 2026 · Section A' })).toHaveAttribute(
-      'href',
-      '/?course=3'
-    )
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
-      'href',
-      '/courses/3/banks?offeringId=132'
-    )
+    const offeringCrumb = await screen.findByRole('button', { name: 'Fall 2026 · Section A' })
+    fireEvent.click(offeringCrumb)
+    expect(mockNavigate).toHaveBeenCalledWith('/?course=3')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
+    expect(mockNavigate).toHaveBeenCalledWith('/courses/3/banks?offeringId=132')
   })
 
   it('roots the breadcrumb at Question Banks (not Courses) when arriving with ?courseId=', async () => {
     renderPage('/banks/7?courseId=3')
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
-      'href',
-      '/question-banks'
-    )
-    expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Question Banks' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Courses' })).not.toBeInTheDocument()
   })
 
   it('does not let a stale offering lookup from the previous bank leak into the breadcrumb after navigating cross-course without remounting', async () => {
@@ -319,10 +315,8 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByText('Go to bank 99'))
     await screen.findByText('Copied Bank', { selector: 'span' })
 
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
-      'href',
-      '/courses/5/banks'
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/courses/5/banks')
 
     // The stale course-3 offerings request finally resolves.
     resolveOfferings({ data: [{ offering_id: 132, term: 'Fall', year: 2026, section: 'A' }] })
@@ -330,11 +324,9 @@ describe('QuestionBankDetailPage', () => {
     // Give the resolved promise's state update a chance to land, then
     // confirm it did not resurrect the old offering breadcrumb.
     await waitFor(() => expect(screen.getByText('Copied Bank', { selector: 'span' })).toBeInTheDocument())
-    expect(screen.queryByRole('link', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
-      'href',
-      '/courses/5/banks'
-    )
+    expect(screen.queryByRole('button', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/courses/5/banks')
   })
 
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {

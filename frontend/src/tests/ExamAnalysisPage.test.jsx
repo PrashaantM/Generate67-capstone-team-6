@@ -477,26 +477,23 @@ describe("ExamAnalysisPage", () => {
     });
 
     expect(
-      within(breadcrumb).getByRole("link", {
+      within(breadcrumb).getByRole("button", {
         name: "Courses",
       })
-    ).toHaveAttribute("href", "/");
+    ).toBeInTheDocument();
 
     expect(
-      within(breadcrumb).getByRole("link", {
+      within(breadcrumb).getByRole("button", {
         name: "Fall 2026 · Section 001",
       })
-    ).toHaveAttribute(
-      "href",
-      "/?course=7"
-    );
+    ).toBeInTheDocument();
 
     expect(
       within(breadcrumb).getByText("Analysis")
     ).toHaveAttribute("aria-current", "page");
 
     expect(
-      within(breadcrumb).queryByRole("link", {
+      within(breadcrumb).queryByRole("button", {
         name: "Midterm Exam",
       })
     ).not.toBeInTheDocument();

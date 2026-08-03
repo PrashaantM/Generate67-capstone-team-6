@@ -248,29 +248,16 @@ export default function Layout() {
           <span className={styles.brandText}>Capstone</span>
         </div>
 
-        <nav aria-label="Primary" className={styles.topNav}>
-          <Link
-            to="/"
-            aria-current={coursesActive ? 'page' : undefined}
-            className={`${styles.navItem}${coursesActive ? ' ' + styles.active : ''}`}
-          >
-            Courses
-          </Link>
-        </nav>
-
         <div className={styles.topbarRight}>
-          <button
-            type="button"
-            className={styles.profileTrigger}
-            onClick={() => setShowProfile(true)}
-            aria-haspopup="dialog"
-          >
-            <div className={styles.userAvatar}>{initials}</div>
-            <div className={styles.userInfo}>
-              <div className={styles.userName}>{displayName}</div>
-              <div className={styles.userRole}>{roleLabel}</div>
-            </div>
-          </button>
+          <nav aria-label="Primary" className={styles.topNavInline}>
+            <Link
+              to="/"
+              aria-current={coursesActive ? 'page' : undefined}
+              className={`${styles.navItem}${coursesActive ? ' ' + styles.active : ''}`}
+            >
+              Courses
+            </Link>
+          </nav>
 
           <Dropdown
             align="right"
@@ -326,6 +313,19 @@ export default function Layout() {
             )}
           </Dropdown>
 
+          <button
+            type="button"
+            className={styles.profileTrigger}
+            onClick={() => setShowProfile(true)}
+            aria-haspopup="dialog"
+          >
+            <div className={styles.userAvatar}>{initials}</div>
+            <div className={styles.userInfo}>
+              <div className={styles.userName}>{displayName}</div>
+              <div className={styles.userRole}>{roleLabel}</div>
+            </div>
+          </button>
+
           <button className={styles.logoutBtn} onClick={handleLogout}>
             Log out
           </button>
@@ -346,11 +346,17 @@ export default function Layout() {
             </button>
 
             {breadcrumb.length > 0 && (
-              <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              <nav className={styles.breadcrumbBox} aria-label="Breadcrumb">
                 {breadcrumb.map((crumb, i) => (
                   <div key={i} className={styles.breadcrumbItem}>
                     {crumb.to ? (
-                      <NavLink to={crumb.to} className={styles.breadcrumbLink}>{crumb.label}</NavLink>
+                      <button
+                        type="button"
+                        className={styles.breadcrumbBtn}
+                        onClick={() => navigate(crumb.to)}
+                      >
+                        {crumb.label}
+                      </button>
                     ) : (
                       <span className={styles.breadcrumbCurrent}>{crumb.label}</span>
                     )}

@@ -1,34 +1,53 @@
-.breadcrumb {
+.breadcrumbBox {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  padding: 8px 10px;
+  width: fit-content;
+  max-width: 100%;
 }
 
-.breadcrumbLink {
+.breadcrumbBtn {
+  display: inline-flex;
+  align-items: center;
   color: var(--primary);
   font-weight: 600;
-  text-decoration: none;
-  background: none;
-  border: none;
-  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
   cursor: pointer;
   font: inherit;
+  font-size: 12.5px;
   overflow-wrap: anywhere;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.breadcrumbLink:hover {
+.breadcrumbBtn:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
   color: var(--primary-h);
-  text-decoration: underline;
 }
 
 .breadcrumbSeparator {
   color: var(--text-3);
+  flex-shrink: 0;
 }
 
 .breadcrumbCurrent {
-  color: var(--text-3);
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 700;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
