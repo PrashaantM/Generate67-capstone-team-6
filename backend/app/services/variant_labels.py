@@ -13,10 +13,10 @@ def _sort_key(row: dict[str, Any]) -> tuple:
 
 def attach_sequential_version_numbers(rows: list[Any]) -> list[dict[str, Any]]:
     """
-    Assign V2, V3, ... in generation order.
+    Assign V1, V2, ... in generation order.
 
-    V1 is reserved for the original exam in the UI. Each generated variant row
-    gets its own sequential version_number.
+    V0 is reserved for the original exam in the UI. Each generated variant row
+    gets its own sequential version_number starting at one.
     """
     if not rows:
         return []
@@ -24,7 +24,7 @@ def attach_sequential_version_numbers(rows: list[Any]) -> list[dict[str, Any]]:
     payload_rows = [dict(row) for row in rows]
     version_by_id = {
         row["variant_id"]: index
-        for index, row in enumerate(sorted(payload_rows, key=_sort_key), start=2)
+        for index, row in enumerate(sorted(payload_rows, key=_sort_key), start=1)
     }
 
     return [
@@ -50,7 +50,7 @@ _VARIANT_ROWS_SQL = """
 
 
 async def fetch_variant_version_map(db: Any, exam_id: int) -> dict[int, int | None]:
-    """Map variant_id -> sequential version_number (V2, V3, ...) for an exam."""
+    """Map variant_id -> sequential version_number (V1, V2, ...) for an exam."""
     rows = await db.fetch(_VARIANT_ROWS_SQL, exam_id)
     return {
         row["variant_id"]: row["version_number"]

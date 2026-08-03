@@ -51,9 +51,9 @@ VARIANT_META = {
 }
 
 # The exam's full set of generated variants, used to derive the same
-# sequential V2/V3 label the UI shows for VARIANT_META's variant_id. With
-# only this one variant in the exam, it's the first generated one -> "V2"
-# (V1 is reserved for the original exam in the UI).
+# sequential V1/V2 label the UI shows for VARIANT_META's variant_id. With
+# only this one variant in the exam, it's the first generated one -> "V1"
+# (V0 is reserved for the original exam in the UI).
 VARIANT_LABEL_ROWS = [
     {"variant_id": 1, "variant_label": "1", "generated_at": datetime(2026, 1, 1, 9, 0, 0)},
 ]
@@ -233,13 +233,13 @@ class TestExportPDF:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_V2_instructor_key.pdf" in disposition
+        assert "exam_10_variant_V1_instructor_key.pdf" in disposition
 
     def test_filename_uses_sequential_version_not_raw_variant_label(self, client):
-        """The exported filename must match the UI's sequential V2/V3
+        """The exported filename must match the UI's sequential V1/V2
         labeling, not the raw (potentially unrelated) variant_label. Here
         the target variant (variant_id=1, variant_label="1") was generated
-        *second*, so it must be labeled V3, not V1/V2."""
+        *second*, so it must be labeled V2, not V0/V1."""
         mock_db = AsyncMock()
         mock_db.fetchrow.return_value = VARIANT_META
         variant_rows = [
@@ -255,7 +255,7 @@ class TestExportPDF:
             )
 
         disposition = response.headers["content-disposition"]
-        assert "exam_10_variant_V3_instructor_key.pdf" in disposition
+        assert "exam_10_variant_V2_instructor_key.pdf" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):
@@ -303,7 +303,7 @@ class TestExportDOCX:
             )
         disposition = response.headers["content-disposition"]
         assert "attachment" in disposition
-        assert "exam_10_variant_V2_instructor_key.docx" in disposition
+        assert "exam_10_variant_V1_instructor_key.docx" in disposition
 
     def test_response_body_is_non_empty(self, client):
         with db_override(_happy_db()):

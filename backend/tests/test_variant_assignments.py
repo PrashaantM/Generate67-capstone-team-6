@@ -160,7 +160,7 @@ class TestListVariantAssignments:
         assert len(body) == 1
         assert body[0]["variant_label"] == "1"
         assert body[0]["student_number"] == "12345678"
-        assert body[0]["version_number"] == 2
+        assert body[0]["version_number"] == 1
 
     def test_other_instructor_returns_404(self, client):
         mock_db = make_mock_db()

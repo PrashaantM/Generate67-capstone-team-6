@@ -261,7 +261,7 @@ class TestListVariants:
         body = response.json()
         assert len(body) == 1
         assert body[0]["variant_label"] == "1"
-        assert body[0]["version_number"] == 2
+        assert body[0]["version_number"] == 1
         assert body[0]["generation_id"] == 1
         assert body[0]["strategy"] == "both"
         assert body[0]["generation_count"] == 3
@@ -347,7 +347,7 @@ class TestVariantDetail:
         assert response.status_code == 200
         body = response.json()
         assert body["variant_label"] == "1"
-        assert body["version_number"] == 2
+        assert body["version_number"] == 1
         assert body["exam_title"] == "Midterm"
         assert len(body["questions"]) == 2
         assert body["questions"][0]["question_number"] == 1
@@ -445,7 +445,7 @@ class TestVariantAnswerKey:
         assert response.status_code == 200
         body = response.json()
         assert body["variant_label"] == "1"
-        assert body["version_number"] == 2
+        assert body["version_number"] == 1
         assert body["exam_title"] == "Midterm"
         assert body["is_valid"] is True
         assert body["issue_count"] == 0

@@ -91,7 +91,7 @@ async def _load_variant_data(
         )
 
     # The raw variant_label (e.g. a strategy-generated code) doesn't match
-    # the sequential V2/V3 labeling the UI shows for the same variant, so
+    # the sequential V1/V2 labeling the UI shows for the same variant, so
     # the export re-derives the same display label the UI uses.
     version_by_id = await fetch_variant_version_map(db, exam_id)
 
