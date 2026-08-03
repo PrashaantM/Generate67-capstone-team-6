@@ -153,6 +153,35 @@ def test_admin_audit_logs_endpoint_returns_records(client):
     assert "logs" in body
     assert body["count"] >= 1
     assert body["logs"][0]["action"]
+    assert "total" in body
+    assert body["offset"] == 0
+    assert body["limit"] == 10
+
+
+def test_admin_audit_logs_endpoint_paginates_with_offset(client):
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "password123"},
+    )
+
+    first = client.get(
+        "/api/v1/admin/audit-logs?limit=1&offset=0",
+        headers=_admin_headers(),
+    )
+    assert first.status_code == 200
+    first_body = first.json()
+    assert first_body["count"] == 1
+    assert first_body["total"] >= 1
+
+    second = client.get(
+        "/api/v1/admin/audit-logs?limit=1&offset=1",
+        headers=_admin_headers(),
+    )
+    assert second.status_code == 200
+    second_body = second.json()
+    if first_body["total"] > 1:
+        assert second_body["count"] == 1
+        assert second_body["logs"][0]["audit_id"] != first_body["logs"][0]["audit_id"]
 
 
 def test_admin_audit_logs_endpoint_filters_by_action(client):
