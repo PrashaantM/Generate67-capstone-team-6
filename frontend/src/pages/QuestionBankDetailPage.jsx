@@ -789,7 +789,7 @@ export default function QuestionBankDetailPage () {
         open={importOpen}
         onClose={closeImportPanel}
         title="Import Questions"
-        wide
+        xwide
       >
         <QuestionAppendImportPanel
           bankId={bankId}

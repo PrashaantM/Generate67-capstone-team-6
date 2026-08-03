@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react'
 import styles from './Modal.module.css'
 
-export default function Modal ({ open, onClose, title, titleActions, children, footer, wide = false }) {
+export default function Modal ({ open, onClose, title, titleActions, children, footer, wide = false, xwide = false }) {
   const titleId = useId()
   const dialogRef = useRef(null)
   // Keep the latest onClose in a ref so the effect below can stay keyed on
@@ -32,7 +32,7 @@ export default function Modal ({ open, onClose, title, titleActions, children, f
     <div className={styles.backdrop} role="presentation" onClick={onClose}>
       <div
         ref={dialogRef}
-        className={`${styles.modal} ${wide ? styles.wide : ''}`}
+        className={`${styles.modal} ${xwide ? styles.xwide : wide ? styles.wide : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
