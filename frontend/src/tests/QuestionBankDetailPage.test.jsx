@@ -1000,7 +1000,9 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(screen.getByText(/Importing into:/)).toHaveTextContent('Midterm Bank')
-    expect(screen.getByRole('button', { name: 'Import 0 Questions' })).toBeDisabled()
+    // No submit button at all until a file has been previewed -- mirrors
+    // the sibling bank-creation import panel's own behavior.
+    expect(screen.queryByRole('button', { name: /^Import \d+ Questions?$/ })).not.toBeInTheDocument()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 

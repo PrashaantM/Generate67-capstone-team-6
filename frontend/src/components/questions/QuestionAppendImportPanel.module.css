@@ -4,6 +4,74 @@
   gap: 1rem;
 }
 
+.panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.fileStatusRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.hiddenInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chooseButton {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.55rem 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.chooseButton:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.fileChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  padding: 0.4rem 0.4rem 0.4rem 0.7rem;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.fileName {
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noFile {
+  color: var(--text-3);
+  font-size: 0.85rem;
+}
+
 .hint {
   margin: 0;
   color: var(--text-2);
@@ -47,11 +115,22 @@
   padding-top: 1.1rem;
 }
 
+/* Difficulty selector + submit button in one row, mirroring
+   QuestionBankImportPanel's own difficultyAndSubmitRow -- just without the
+   bank-name field or course/offering selectors that panel also needs. */
+.difficultyAndSubmitRow {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .difficultyField {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  flex: 0 1 16rem;
+  flex: 1 1 16rem;
+  max-width: 24rem;
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-2);
@@ -82,7 +161,31 @@
   background: var(--surface-hover);
 }
 
+.removeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.removeButton:hover:not(:disabled) {
+  background: var(--red-light);
+  color: var(--red);
+}
+
 .submitButton {
+  /* Pushed to the row's end by default (the CSV case has no difficulty
+     field beside it); sits right after the difficulty field instead when
+     one is present. */
+  margin-left: auto;
   border: none;
   border-radius: var(--radius-sm);
   background: var(--primary);
@@ -94,7 +197,16 @@
   box-shadow: var(--shadow-sm);
 }
 
+.difficultyAndSubmitRow .submitButton:not(:only-child) {
+  margin-left: 0;
+}
+
 .submitButton:hover:not(:disabled) {
   background: var(--primary-h);
   box-shadow: var(--shadow);
+}
+
+.submitButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

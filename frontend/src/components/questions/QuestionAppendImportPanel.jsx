@@ -17,7 +17,6 @@ import {
   validateQuestionRows,
 } from '../../utils/csvQuestionValidation'
 import { useNotify } from '../../context/NotificationContext'
-import CsvImportPanel from '../common/CsvImportPanel'
 import CsvValidationSummary from '../common/CsvValidationSummary'
 import Modal from '../common/Modal'
 import Tooltip from '../common/Tooltip'
@@ -90,6 +89,12 @@ export default function QuestionAppendImportPanel ({
     setFormatUnknown(false)
     setManualFormat(null)
     setPendingFileText(null)
+  }
+
+  function handleFileInputChange (event) {
+    const selected = event.target.files?.[0] ?? null
+    event.target.value = ''
+    if (selected) handleFileSelect(selected)
   }
 
   function handleFileSelect (selected) {
@@ -367,19 +372,40 @@ export default function QuestionAppendImportPanel ({
         </div>
       )}
 
-      <CsvImportPanel
-        fileInputId="question-import-input"
-        fileInputLabel="Question import file"
-        accept={ACCEPT}
-        file={file}
-        onFileSelect={handleFileSelect}
-        onRemoveFile={resetFileState}
-        onSubmit={handleSubmit}
-        submitting={submitting}
-        submitLabel={submitLabel}
-        canSubmit={canSubmit}
-      >
-        {previewLoading && <span className={styles.hint}>Reading file…</span>}
+      <form onSubmit={handleSubmit} noValidate>
+        <div className={styles.fileStatusRow}>
+          <label htmlFor="question-import-input" className={styles.chooseButton}>
+            {file ? 'Replace File' : 'Choose File'}
+          </label>
+          <input
+            id="question-import-input"
+            type="file"
+            accept={ACCEPT}
+            aria-label="Question import file"
+            className={styles.hiddenInput}
+            onChange={handleFileInputChange}
+            disabled={submitting || previewLoading}
+          />
+          {file ? (
+            <span className={styles.fileChip}>
+              <Tooltip content={file.name}>
+                <span className={styles.fileName}>{file.name}</span>
+              </Tooltip>
+              <button
+                type="button"
+                className={styles.removeButton}
+                aria-label="Remove selected file"
+                onClick={resetFileState}
+                disabled={submitting}
+              >
+                ×
+              </button>
+            </span>
+          ) : (
+            <span className={styles.noFile}>No file selected</span>
+          )}
+          {previewLoading && <span className={styles.hint}>Reading file…</span>}
+        </div>
 
         {(category === 'rtf' || category === 'doc' || category === 'docx') && (
           <p className={styles.hint} role="note">
@@ -421,20 +447,30 @@ export default function QuestionAppendImportPanel ({
 
         {hasPreview && (
           <div className={styles.previewSection}>
-            {!isCsv && (
-              <label className={styles.difficultyField}>
-                Difficulty (bulk — overridable per question below)
-                <select
-                  value={bulkDifficulty}
-                  onChange={handleBulkDifficultyChange}
-                  disabled={submitting}
-                >
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
-                </select>
-              </label>
-            )}
+            <div className={styles.difficultyAndSubmitRow}>
+              {!isCsv && (
+                <label className={styles.difficultyField}>
+                  Difficulty (bulk — overridable per question below)
+                  <select
+                    value={bulkDifficulty}
+                    onChange={handleBulkDifficultyChange}
+                    disabled={submitting}
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
+              )}
+
+              <button
+                type="submit"
+                className={styles.submitButton}
+                disabled={submitting || !canSubmit}
+              >
+                {submitting ? 'Importing…' : submitLabel}
+              </button>
+            </div>
 
             <QuestionImportPreviewTable
               questions={previewQuestions}
@@ -464,7 +500,7 @@ export default function QuestionAppendImportPanel ({
             )}
           </div>
         )}
-      </CsvImportPanel>
+      </form>
 
       <Modal
         open={confirmSkipOpen}
