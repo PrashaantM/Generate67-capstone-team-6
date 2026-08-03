@@ -611,25 +611,10 @@ describe('QuestionBankDetailPage', () => {
       expect(archiveQuestion).toHaveBeenCalledWith('7', 10)
     })
 
-    expect(window.confirm).toHaveBeenCalledOnce()
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
     expect(
       await screen.findByText('Question archived successfully.')
     ).toBeInTheDocument()
-  })
-
-  it('does not archive when confirmation is declined', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
-
-    renderPage()
-    await screen.findByText('Existing question')
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Archive' })
-    )
-
-    expect(archiveQuestion).not.toHaveBeenCalled()
-    expect(fetchQuestions).toHaveBeenCalledTimes(1)
   })
 
   it('disables all question actions when the question bank itself is archived', async () => {
@@ -956,6 +941,57 @@ describe('QuestionBankDetailPage', () => {
     await waitFor(() => {
       expect(removeQuestionLabel).toHaveBeenCalledWith('7', 10, 5)
     })
+  })
+
+  it('bulk-archives selected questions from the Active tab', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+
+    // The active row itself also renders a per-row "Archive" button, so two
+    // match this name -- the toolbar's bulk one renders first in the DOM.
+    const [bulkArchiveButton] = screen.getAllByRole('button', { name: 'Archive' })
+    fireEvent.click(bulkArchiveButton)
+
+    await waitFor(() => {
+      expect(archiveQuestion).toHaveBeenCalledWith('7', 10)
+    })
+    expect(
+      await screen.findByText('Archived 1 question(s).')
+    ).toBeInTheDocument()
+  })
+
+  it('disables bulk Add/Remove Labels on the Archived tab, offering Activate instead', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, status: 'archived' }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Archived' }))
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+
+    expect(screen.getByRole('button', { name: 'Add Labels' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove Labels' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+
+    // The archived row itself also renders a per-row "Activate" button, so
+    // two match this name -- the toolbar's bulk one renders first in the DOM.
+    const [bulkActivateButton] = screen.getAllByRole('button', { name: 'Activate' })
+    fireEvent.click(bulkActivateButton)
+
+    await waitFor(() => {
+      expect(updateQuestion).toHaveBeenCalledWith('7', 10, { status: 'active' })
+    })
+    expect(
+      await screen.findByText('Activated 1 question(s).')
+    ).toBeInTheDocument()
   })
 
   it('submits a copy and navigates to the newly created bank', async () => {

@@ -167,6 +167,7 @@ export default function QuestionBankDetailPage () {
   const [bulkLabelSelection, setBulkLabelSelection] = useState([])
   const [bulkApplying, setBulkApplying] = useState(false)
   const [bulkError, setBulkError] = useState('')
+  const [bulkStatusUpdating, setBulkStatusUpdating] = useState(false)
   const [statusFilter, setStatusFilter] = useState('active')
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
@@ -359,13 +360,6 @@ export default function QuestionBankDetailPage () {
   }
 
   async function handleArchive (question) {
-    const confirmed = window.confirm(
-      'Archive this question? It will be removed from the active list.'
-    )
-
-    if (!confirmed) return
-
-
     try {
       await archiveQuestion(bankId, question.question_id)
       notify.success('Question archived successfully.')
@@ -432,6 +426,42 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       notify.error(getErrorMessage(requestError))
+    }
+  }
+
+  async function handleBulkArchive () {
+    if (selection.selectedIds.size === 0) return
+
+    setBulkStatusUpdating(true)
+    try {
+      const questionIds = Array.from(selection.selectedIds)
+      await Promise.all(questionIds.map(questionId => archiveQuestion(bankId, questionId)))
+      notify.success(`Archived ${questionIds.length} question(s).`)
+      selection.clearSelection()
+      await loadQuestions()
+    } catch (requestError) {
+      notify.error(getErrorMessage(requestError))
+    } finally {
+      setBulkStatusUpdating(false)
+    }
+  }
+
+  async function handleBulkActivate () {
+    if (selection.selectedIds.size === 0) return
+
+    setBulkStatusUpdating(true)
+    try {
+      const questionIds = Array.from(selection.selectedIds)
+      await Promise.all(
+        questionIds.map(questionId => updateQuestion(bankId, questionId, { status: 'active' }))
+      )
+      notify.success(`Activated ${questionIds.length} question(s).`)
+      selection.clearSelection()
+      await loadQuestions()
+    } catch (requestError) {
+      notify.error(getErrorMessage(requestError))
+    } finally {
+      setBulkStatusUpdating(false)
     }
   }
 
@@ -1039,22 +1069,73 @@ export default function QuestionBankDetailPage () {
               </div>
 
               <div className={styles.headerActions}>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() => openBulkLabelModal('add')}
-                  disabled={selection.selectedIds.size === 0}
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : statusFilter === 'archived'
+                        ? 'Archived questions are read only'
+                        : undefined
+                  }
                 >
-                  Add Labels
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() => openBulkLabelModal('remove')}
-                  disabled={selection.selectedIds.size === 0}
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={() => openBulkLabelModal('add')}
+                    disabled={selection.selectedIds.size === 0 || bankArchived || statusFilter === 'archived'}
+                  >
+                    Add Labels
+                  </button>
+                </span>
+                <span
+                  className={styles.tooltipWrap}
+                  data-tooltip={
+                    bankArchived
+                      ? 'Archived question banks are read-only'
+                      : statusFilter === 'archived'
+                        ? 'Archived questions are read only'
+                        : undefined
+                  }
                 >
-                  Remove Labels
-                </button>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={() => openBulkLabelModal('remove')}
+                    disabled={selection.selectedIds.size === 0 || bankArchived || statusFilter === 'archived'}
+                  >
+                    Remove Labels
+                  </button>
+                </span>
+                {statusFilter === 'archived' ? (
+                  <span
+                    className={styles.tooltipWrap}
+                    data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                  >
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={handleBulkActivate}
+                      disabled={selection.selectedIds.size === 0 || bankArchived || bulkStatusUpdating}
+                    >
+                      Activate
+                    </button>
+                  </span>
+                ) : (
+                  <span
+                    className={styles.tooltipWrap}
+                    data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
+                  >
+                    <button
+                      type="button"
+                      className={styles.danger}
+                      onClick={handleBulkArchive}
+                      disabled={selection.selectedIds.size === 0 || bankArchived || bulkStatusUpdating}
+                    >
+                      Archive
+                    </button>
+                  </span>
+                )}
                 <button
                   type="button"
                   className={styles.secondary}
