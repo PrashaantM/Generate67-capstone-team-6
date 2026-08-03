@@ -17,6 +17,7 @@ from app.database import get_db
 from app.schemas.courses import (
     CourseCreate,
     CourseMemberAdd,
+    CourseMemberHistoryEntry,
     CourseMemberResponse,
     CourseOfferingCreate,
     CourseOfferingResponse,
@@ -876,6 +877,48 @@ async def list_course_members(
     members = [{**dict(owner), "role": "owner"}]
     members.extend({**dict(row), "role": "co_instructor"} for row in member_rows)
     return members
+
+
+@router.get(
+    "/{course_id}/members/history",
+    response_model=list[CourseMemberHistoryEntry],
+)
+async def list_course_member_history(
+    course_id: int,
+    limit: int = 25,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    UR2.20 — recent collaborator add/remove events for this course.
+
+    Readable by any instructor with course access (owner or co-instructor).
+    Backed by existing audit_log rows written on member add/remove.
+    """
+    user_id = get_current_user_id(current_user)
+    await get_owned_course_or_404(course_id, user_id, db)
+
+    bounded_limit = max(1, min(limit, 100))
+    rows = await db.fetch(
+        """
+        SELECT
+            audit_id,
+            action,
+            actor_email,
+            details,
+            success,
+            created_at
+        FROM audit_log
+        WHERE target_type = 'course'
+          AND target_id = $1
+          AND action IN ('course.member.add', 'course.member.remove')
+        ORDER BY created_at DESC, audit_id DESC
+        LIMIT $2
+        """,
+        course_id,
+        bounded_limit,
+    )
+    return [CourseMemberHistoryEntry(**dict(row)) for row in rows]
 
 
 @router.post(
