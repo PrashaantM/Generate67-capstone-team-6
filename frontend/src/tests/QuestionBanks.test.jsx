@@ -101,7 +101,7 @@ describe('QuestionBanks breadcrumb', () => {
     renderPage('/courses/1/banks')
     await screen.findByText('Midterm Bank')
 
-    expect(screen.getByRole('button', { name: 'Courses' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
     expect(screen.getByText('Question Banks', { selector: 'span' })).toBeInTheDocument()
   })
 
@@ -114,7 +114,7 @@ describe('QuestionBanks breadcrumb', () => {
     await screen.findByText('Midterm Bank')
 
     expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
-    expect(screen.getByRole('button', { name: 'Fall 2026 · Section A' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toBeInTheDocument()
   })
 })
 

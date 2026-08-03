@@ -107,18 +107,35 @@ describe('QuestionForm', () => {
     expect(screen.getByText('5001 / 5000 characters')).toBeInTheDocument()
   })
 
-  it('always renders exactly five labeled answer option slots with no add or delete controls', () => {
+  it('always starts with exactly five labeled answer option slots whose delete buttons are disabled', () => {
     renderForm()
     enterQuestion()
 
     expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(5)
     ;['A', 'B', 'C', 'D', 'E'].forEach((label) => {
       expect(screen.getByLabelText(`Option ${label}`)).toBeInTheDocument()
+      expect(screen.getByLabelText(`Delete option ${label}`)).toBeDisabled()
     })
     expect(
-      screen.queryByRole('button', { name: '+ Add option' })
-    ).not.toBeInTheDocument()
-    expect(screen.queryByLabelText(/Delete option/)).not.toBeInTheDocument()
+      screen.getByRole('button', { name: '+ Add option' })
+    ).toBeInTheDocument()
+  })
+
+  it('allows adding an option beyond E and removing it again, without letting A-E be removed', () => {
+    renderForm()
+    enterQuestion()
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add option' }))
+
+    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(6)
+    expect(screen.getByLabelText('Option F')).toBeInTheDocument()
+    expect(screen.getByLabelText('Delete option F')).not.toBeDisabled()
+    expect(screen.getByLabelText('Delete option A')).toBeDisabled()
+
+    fireEvent.click(screen.getByLabelText('Delete option F'))
+
+    expect(screen.getAllByPlaceholderText('Option text')).toHaveLength(5)
+    expect(screen.queryByLabelText('Option F')).not.toBeInTheDocument()
   })
 
   it('requires at least two answer options to contain text', () => {

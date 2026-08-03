@@ -169,7 +169,7 @@ it('a remembered session survives a remount (simulating a new tab/browser restar
   expect(capturedAuth.role).toBe('instructor')
 })
 
-it('logout clears both sessionStorage and localStorage', () => {
+it('logout of a remembered session clears localStorage', () => {
   const token = makeJwt({ sub: '1' })
   renderProvider()
   act(() => capturedAuth.login(token, 'instructor', null, true))
@@ -177,4 +177,60 @@ it('logout clears both sessionStorage and localStorage', () => {
 
   expect(localStorage.getItem('token')).toBeNull()
   expect(sessionStorage.getItem('token')).toBeNull()
+})
+
+it('logout of a non-remembered session does not touch a different tab\'s remembered session', () => {
+  // Simulates two tabs sharing one localStorage: this tab's own session
+  // lives in sessionStorage, while a *different* tab's remembered session
+  // sits in localStorage. Logging out here must only clear this tab's own
+  // session, not the other tab's — regression test for the bug where
+  // logout() unconditionally wiped both storages.
+  const rememberedToken = makeJwt({ sub: '1' })
+  localStorage.setItem('token', rememberedToken)
+  localStorage.setItem('role', 'instructor')
+
+  const ownToken = makeJwt({ sub: '2' })
+  sessionStorage.setItem('token', ownToken)
+  sessionStorage.setItem('role', 'instructor')
+
+  renderProvider()
+  act(() => capturedAuth.logout())
+
+  expect(sessionStorage.getItem('token')).toBeNull()
+  expect(localStorage.getItem('token')).toBe(rememberedToken)
+})
+
+it('logging into a new account without rememberMe does not clear a different tab\'s remembered session', () => {
+  // Simulates a second, brand-new tab: no sessionStorage of its own yet, so
+  // it would normally inherit the first tab's remembered localStorage
+  // session — but here it logs into a different account instead. That
+  // login must only write to this tab's sessionStorage, not touch the
+  // other tab's remembered localStorage session.
+  const rememberedToken = makeJwt({ sub: '1' })
+  localStorage.setItem('token', rememberedToken)
+  localStorage.setItem('role', 'instructor')
+
+  renderProvider()
+  const newToken = makeJwt({ sub: '2' })
+  act(() => capturedAuth.login(newToken, 'instructor'))
+
+  expect(sessionStorage.getItem('token')).toBe(newToken)
+  expect(localStorage.getItem('token')).toBe(rememberedToken)
+})
+
+it('a tab with its own session ignores a different tab\'s later remembered login on remount', () => {
+  // This tab logged in without "remember me" (sessionStorage). Some other
+  // tab then remembers a different account (localStorage). On remount
+  // (e.g. a refresh), this tab must keep showing its own session instead
+  // of being hijacked by the other tab's localStorage entry.
+  const ownToken = makeJwt({ sub: '1' })
+  sessionStorage.setItem('token', ownToken)
+  sessionStorage.setItem('role', 'instructor')
+
+  const otherToken = makeJwt({ sub: '2' })
+  localStorage.setItem('token', otherToken)
+  localStorage.setItem('role', 'instructor')
+
+  renderProvider()
+  expect(capturedAuth.token).toBe(ownToken)
 })

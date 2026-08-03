@@ -260,12 +260,6 @@ export function fetchUpcomingExams () {
   return client.get('/instructor/exams/upcoming')
 }
 
-export function getExportUrl (examId, variantId, format) {
-  const base = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-  const token = getStoredToken()
-  return `${base}/api/v1/exports/${examId}/variants/${variantId}/${format}?token=${token}`
-}
-
 export async function downloadExport (examId, variantId, format) {
   const response = await client.get(
     `/exports/${examId}/variants/${variantId}/${format}`,

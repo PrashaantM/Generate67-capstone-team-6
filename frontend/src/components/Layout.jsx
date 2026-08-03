@@ -350,13 +350,9 @@ export default function Layout() {
                 {breadcrumb.map((crumb, i) => (
                   <div key={i} className={styles.breadcrumbItem}>
                     {crumb.to ? (
-                      <button
-                        type="button"
-                        className={styles.breadcrumbBtn}
-                        onClick={() => navigate(crumb.to)}
-                      >
+                      <Link to={crumb.to} className={styles.breadcrumbBtn}>
                         {crumb.label}
-                      </button>
+                      </Link>
                     ) : (
                       <span className={styles.breadcrumbCurrent}>{crumb.label}</span>
                     )}

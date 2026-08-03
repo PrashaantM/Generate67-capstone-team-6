@@ -64,17 +64,17 @@ describe('OfferingRoster breadcrumb', () => {
     renderPage('/offerings/5/roster')
     await screen.findByText('Ada')
 
-    expect(screen.getByRole('button', { name: 'Courses' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
     expect(screen.getByText('Roster', { selector: 'span' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Fall 2026/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Fall 2026/ })).not.toBeInTheDocument()
   })
 
   it('shows Courses > Offering > Roster when courseId is in the URL', async () => {
     renderPage('/offerings/5/roster?courseId=1')
     await screen.findByText('Ada')
 
-    expect(screen.getByRole('button', { name: 'Courses' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Fall 2026 · Section A' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toBeInTheDocument()
     expect(screen.getByText('Roster', { selector: 'span' })).toBeInTheDocument()
   })
 })

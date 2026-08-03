@@ -253,14 +253,6 @@ it('deleteExamQuestion deletes an attached exam question', () => {
 
 // --- export API helpers ---
 
-it('getExportUrl includes a remembered (localStorage) token', () => {
-  localStorage.setItem('token', 'remembered-token')
-
-  return import('../api/client').then(({ getExportUrl }) => {
-    expect(getExportUrl(10, 1, 'pdf')).toContain('token=remembered-token')
-  })
-})
-
 it('fetchVariants calls the variant list endpoint', () => {
   const spy = vi.spyOn(client, 'get').mockResolvedValueOnce({ data: [] })
 

@@ -477,13 +477,13 @@ describe("ExamAnalysisPage", () => {
     });
 
     expect(
-      within(breadcrumb).getByRole("button", {
+      within(breadcrumb).getByRole("link", {
         name: "Courses",
       })
     ).toBeInTheDocument();
 
     expect(
-      within(breadcrumb).getByRole("button", {
+      within(breadcrumb).getByRole("link", {
         name: "Fall 2026 · Section 001",
       })
     ).toBeInTheDocument();
@@ -493,7 +493,7 @@ describe("ExamAnalysisPage", () => {
     ).toHaveAttribute("aria-current", "page");
 
     expect(
-      within(breadcrumb).queryByRole("button", {
+      within(breadcrumb).queryByRole("link", {
         name: "Midterm Exam",
       })
     ).not.toBeInTheDocument();

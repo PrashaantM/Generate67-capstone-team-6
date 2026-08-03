@@ -3,10 +3,12 @@ import { formatCorrectAnswerLabel } from './correctAnswerLabels'
 import QuestionLabelPicker from './QuestionLabelPicker'
 import DifficultySelector from './DifficultySelector'
 import DifficultyBadge from './DifficultyBadge'
+import Tooltip from '../common/Tooltip'
 import styles from './QuestionForm.module.css'
 
-// Answer options are standardized to a fixed A-E bubble-sheet layout;
-// unused trailing slots (e.g. D/E) stay blank and are dropped on save.
+// Answer options start at a fixed A-E bubble-sheet layout; unused slots
+// (e.g. D/E) can stay blank and are dropped on save. Options A-E can never
+// be removed, but more can be added (up to 26) for questions that need them.
 const MIN_OPTION_SLOTS = 5
 
 function padToMinOptions (options) {
@@ -130,6 +132,11 @@ export default function QuestionForm ({
   })()
 
   /* Option helpers */
+  function addOption () {
+    if (options.length >= 26) return
+    setOptions(current => [...current, ''])
+  }
+
   function updateOption (index, value) {
     setOptions(current =>
       current.map((option, optionIndex) =>
@@ -142,6 +149,22 @@ export default function QuestionForm ({
         current.filter(correctIndex => correctIndex !== index)
       )
     }
+  }
+
+  function removeOption (index) {
+    if (index < MIN_OPTION_SLOTS) return
+
+    setOptions(current =>
+      current.filter((_, optionIndex) => optionIndex !== index)
+    )
+
+    setCorrect(current =>
+      current
+        .filter(correctIndex => correctIndex !== index)
+        .map(correctIndex =>
+          correctIndex > index ? correctIndex - 1 : correctIndex
+        )
+    )
   }
 
   function toggleCorrect (index) {
@@ -426,10 +449,12 @@ export default function QuestionForm ({
                 <span />
                 <span />
                 <span className={styles.correctColumnLabel}>Correct</span>
+                <span />
               </div>
 
               {options.map((option, index) => {
                 const label = String.fromCharCode(65 + index)
+                const cannotDelete = index < MIN_OPTION_SLOTS
 
                 return (
                   <div
@@ -469,9 +494,46 @@ export default function QuestionForm ({
                         aria-label={`Mark option ${label} as correct`}
                       />
                     </div>
+
+                    {questionType !== 'tf' && (
+                    <Tooltip
+                      content={
+                        cannotDelete
+                          ? 'Options A–E cannot be removed'
+                          : `Delete option ${label}`
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.trashButton}
+                        disabled={cannotDelete}
+                        onClick={() => removeOption(index)}
+                        aria-label={`Delete option ${label}`}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </Tooltip>
+                    )}
+                    {questionType === 'tf' && <span />}
                   </div>
                 )
               })}
+
+              {questionType !== 'tf' && options.length < 26 && (
+                <button
+                  type="button"
+                  className={styles.addButton}
+                  onClick={addOption}
+                >
+                  + Add option
+                </button>
+              )}
+
+              {options.length === 26 && (
+                <p className={styles.helpText}>
+                  Maximum of 26 answer options reached.
+                </p>
+              )}
 
               <p
                 className={`${styles.correctAnswerLabel}${
