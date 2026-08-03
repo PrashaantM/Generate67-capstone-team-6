@@ -306,6 +306,14 @@
   gap: 10px;
 }
 
+.collaboratorActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .collaboratorsLabel {
   font-size: 0.78rem;
   font-weight: 700;
@@ -590,6 +598,45 @@
   border-color: var(--primary);
   background: var(--primary);
   color: #fff;
+}
+
+.memberHistoryPanel {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.memberHistoryList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.memberHistoryItem {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.55rem;
+  align-items: baseline;
+  font-size: 0.82rem;
+}
+
+.memberHistoryAction {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.memberHistoryDetails {
+  color: var(--text-2);
+}
+
+.memberHistoryTime {
+  color: var(--text-3);
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
