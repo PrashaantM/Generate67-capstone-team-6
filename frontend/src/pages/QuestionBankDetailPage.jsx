@@ -441,6 +441,10 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       notify.error(getErrorMessage(requestError))
+      // Promise.all rejects on the first failure, but earlier requests in
+      // the batch may have already succeeded server-side -- reload so the
+      // list reflects those instead of showing stale status badges.
+      await loadQuestions()
     } finally {
       setBulkStatusUpdating(false)
     }
@@ -460,6 +464,10 @@ export default function QuestionBankDetailPage () {
       await loadQuestions()
     } catch (requestError) {
       notify.error(getErrorMessage(requestError))
+      // Promise.all rejects on the first failure, but earlier requests in
+      // the batch may have already succeeded server-side -- reload so the
+      // list reflects those instead of showing stale status badges.
+      await loadQuestions()
     } finally {
       setBulkStatusUpdating(false)
     }

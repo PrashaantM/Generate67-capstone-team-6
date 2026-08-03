@@ -527,6 +527,27 @@ class TestImportQuestionsCsv:
         assert body["added"] == 0
         assert body["errors"]
 
+    def test_import_rejects_csv_with_too_many_rows(self, client):
+        mock_db = AsyncMock()
+        _configure_owned_bank(mock_db, 1)
+        header = "prompt,option_a,option_b,correct,difficulty\n"
+        row = "Question?,yes,no,A,easy\n"
+        big_csv = _csv_bytes(header + row * (MAX_IMPORT_QUESTION_BLOCKS + 1))
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/banks/5/questions/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("questions.csv", big_csv, "text/csv")},
+            )
+
+        assert response.status_code == 400
+        assert str(MAX_IMPORT_QUESTION_BLOCKS) in response.json()["detail"]
+        assert not any(
+            "INSERT INTO question" in str(call.args[0])
+            for call in mock_db.fetchrow.call_args_list
+        )
+
     def test_import_rejects_invalid_correct_row(self, client):
         mock_db = AsyncMock()
         _configure_owned_bank(mock_db, 1)

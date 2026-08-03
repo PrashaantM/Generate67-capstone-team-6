@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import QuestionAppendImportPanel from '../components/questions/QuestionAppendImportPanel'
 import { NotificationProvider } from '../context/NotificationContext'
 import { importQuestionsCsv } from '../api/client'
+import { MAX_IMPORT_FILE_SIZE_BYTES } from '../utils/aikenParser'
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual('../api/client')
@@ -102,6 +103,19 @@ describe('QuestionAppendImportPanel', () => {
 
     expect(screen.queryByText('Skip invalid questions?')).not.toBeInTheDocument()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized CSV file without parsing it', async () => {
+    renderPanel()
+
+    const oversized = makeFile(VALID_CSV, 'huge.csv', 'text/csv')
+    Object.defineProperty(oversized, 'size', { value: MAX_IMPORT_FILE_SIZE_BYTES + 1 })
+
+    const input = screen.getByLabelText('Question import file')
+    fireEvent.change(input, { target: { files: [oversized] } })
+
+    await screen.findByText(/maximum import file size/)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('detects AIKEN content from a .txt file, shows an editable difficulty column and no Labels column, and sends difficulties', async () => {

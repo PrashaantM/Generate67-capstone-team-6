@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react'
 import Papa from 'papaparse'
 import { getBackendErrorMessage, importQuestionsCsv } from '../../api/client'
-import { MAX_IMPORT_QUESTION_BLOCKS } from '../../utils/aikenParser'
+import { MAX_IMPORT_FILE_SIZE_BYTES, MAX_IMPORT_QUESTION_BLOCKS } from '../../utils/aikenParser'
 import { getRespondusExtensionCategory } from '../../utils/importFormat'
 import {
   DOC_UNSUPPORTED_MESSAGE,
@@ -152,6 +152,11 @@ export default function QuestionAppendImportPanel ({
     setPendingFileText(null)
 
     if (detectedCategory === 'csv') {
+      if (selected.size > MAX_IMPORT_FILE_SIZE_BYTES) {
+        setPreviewLoading(false)
+        setSubmitError(`File is too large. The maximum import file size is ${MAX_FILE_SIZE_MB}MB.`)
+        return
+      }
       Papa.parse(selected, {
         header: false,
         skipEmptyLines: true,

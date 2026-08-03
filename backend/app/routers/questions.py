@@ -700,6 +700,15 @@ async def import_questions(
                 content=QuestionImportResponse(added=0, errors=errors).model_dump(),
             )
 
+        if len(rows) > MAX_IMPORT_QUESTION_BLOCKS:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"This file has {len(rows)} row(s), which exceeds the "
+                    f"{MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files."
+                ),
+            )
+
         async with db.transaction():
             for _, payload, source_meta, label_names in rows:
                 await _persist_question(

@@ -963,6 +963,24 @@ describe('QuestionBankDetailPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('reloads the list even when a bulk archive fails, so any partial successes are not left stale', async () => {
+    archiveQuestion.mockRejectedValueOnce(new Error('boom'))
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+
+    const [bulkArchiveButton] = screen.getAllByRole('button', { name: 'Archive' })
+    fireEvent.click(bulkArchiveButton)
+
+    // One initial load on mount, one more after the failed bulk archive.
+    await waitFor(() => {
+      expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it('disables bulk Add/Remove Labels on the Archived tab, offering Activate instead', async () => {
     fetchQuestions.mockResolvedValue({
       data: [{ ...QUESTION, status: 'archived' }],
