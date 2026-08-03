@@ -234,7 +234,7 @@ describe('QuestionAppendImportPanel', () => {
 
     renderPanel()
     fireEvent.click(screen.getByRole('tab', { name: 'Blackboard' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Download .txt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download template' }))
 
     expect(createObjectURL).toHaveBeenCalledTimes(1)
     expect(clickSpy).toHaveBeenCalledTimes(1)
