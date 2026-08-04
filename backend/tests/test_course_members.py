@@ -41,6 +41,7 @@ class FakeDB:
             },
         }
         self.executed = []
+        self.audit_rows = []
 
     async def fetchrow(self, query, *args):
         q = " ".join(query.split())
@@ -53,7 +54,7 @@ class FakeDB:
             ):
                 return dict(self.course)
             return None
-        if 'FROM "user" WHERE user_id = $1' in q:
+        if 'FROM "user" WHERE user_id = $1' in q or 'SELECT email FROM "user" WHERE user_id = $1' in q:
             return self.users.get(args[0])
         if 'FROM "user"' in q and "LOWER(email)" in q:
             email = str(args[0]).lower()
@@ -90,6 +91,14 @@ class FakeDB:
                 for m in self.members
                 if m["course_id"] == args[0]
             ]
+        if "FROM audit_log" in q and "course.member.add" in q:
+            course_id = args[0]
+            limit = args[1] if len(args) > 1 else 25
+            rows = [
+                row for row in self.audit_rows
+                if row["target_id"] == course_id
+            ][:limit]
+            return rows
         return []
 
     async def execute(self, query, *args):
@@ -99,7 +108,19 @@ class FakeDB:
             self.members.append(
                 {"course_id": args[0], "user_id": args[1], "role": "co_instructor"}
             )
-        if "INSERT INTO audit_log" in q or "audit_log" in q.lower():
+        if "INSERT INTO audit_log" in q:
+            self.audit_rows.insert(
+                0,
+                {
+                    "audit_id": len(self.audit_rows) + 1,
+                    "action": args[2],
+                    "actor_email": args[1],
+                    "details": args[7],
+                    "success": args[6],
+                    "created_at": "2026-08-04T12:00:00Z",
+                    "target_id": args[4],
+                },
+            )
             return "OK"
         return "OK"
 
@@ -181,3 +202,55 @@ def test_owner_can_remove_member(app_and_db):
     response = client.delete("/courses/10/members/2")
     assert response.status_code == 204
     assert db.members == []
+
+
+def test_member_history_readable_by_owner_and_collab(app_and_db):
+    app, db, owner_user, collab_user = app_and_db
+    db.members.append({"course_id": 10, "user_id": 2, "role": "co_instructor"})
+    db.audit_rows = [
+        {
+            "audit_id": 5,
+            "action": "course.member.add",
+            "actor_email": "owner@example.com",
+            "details": "added collab@example.com",
+            "success": True,
+            "created_at": "2026-08-04T12:00:00Z",
+            "target_id": 10,
+        }
+    ]
+
+    app.dependency_overrides[require_instructor] = owner_user
+    owner_client = TestClient(app)
+    owner_history = owner_client.get("/courses/10/members/history")
+    assert owner_history.status_code == 200
+    assert owner_history.json()[0]["details"] == "added collab@example.com"
+    assert owner_history.json()[0]["actor_email"] == "owner@example.com"
+
+    app.dependency_overrides[require_instructor] = collab_user
+    collab_client = TestClient(app)
+    collab_history = collab_client.get("/courses/10/members/history")
+    assert collab_history.status_code == 200
+    assert len(collab_history.json()) == 1
+
+
+def test_stranger_cannot_read_member_history(app_and_db):
+    app, db, _, _ = app_and_db
+
+    def stranger():
+        return {"sub": "99", "role": "instructor"}
+
+    app.dependency_overrides[require_instructor] = stranger
+    client = TestClient(app)
+    assert client.get("/courses/10/members/history").status_code == 404
+
+
+def test_add_member_audit_uses_emails(app_and_db):
+    app, db, owner_user, _ = app_and_db
+    app.dependency_overrides[require_instructor] = owner_user
+    client = TestClient(app)
+
+    response = client.post("/courses/10/members", json={"email": "collab@example.com"})
+    assert response.status_code == 201
+    assert db.audit_rows[0]["action"] == "course.member.add"
+    assert db.audit_rows[0]["actor_email"] == "owner@example.com"
+    assert db.audit_rows[0]["details"] == "added collab@example.com"

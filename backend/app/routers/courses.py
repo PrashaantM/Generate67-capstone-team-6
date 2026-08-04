@@ -17,6 +17,7 @@ from app.database import get_db
 from app.schemas.courses import (
     CourseCreate,
     CourseMemberAdd,
+    CourseMemberHistoryEntry,
     CourseMemberResponse,
     CourseOfferingCreate,
     CourseOfferingResponse,
@@ -878,6 +879,49 @@ async def list_course_members(
     return members
 
 
+@router.get(
+    "/{course_id}/members/history",
+    response_model=list[CourseMemberHistoryEntry],
+)
+async def list_course_member_history(
+    course_id: int,
+    limit: int = 25,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    UR2.20 — recent collaborator add/remove events for this course.
+
+    Readable by any instructor with course access (owner or co-instructor).
+    Backed by existing audit_log rows written on member add/remove.
+    """
+    user_id = get_current_user_id(current_user)
+    await get_owned_course_or_404(course_id, user_id, db)
+
+    bounded_limit = max(1, min(limit, 100))
+    rows = await db.fetch(
+        """
+        SELECT
+            a.audit_id,
+            a.action,
+            COALESCE(a.actor_email, u.email) AS actor_email,
+            a.details,
+            a.success,
+            a.created_at
+        FROM audit_log a
+        LEFT JOIN "user" u ON u.user_id = a.actor_user_id
+        WHERE a.target_type = 'course'
+          AND a.target_id = $1
+          AND a.action IN ('course.member.add', 'course.member.remove')
+        ORDER BY a.created_at DESC, a.audit_id DESC
+        LIMIT $2
+        """,
+        course_id,
+        bounded_limit,
+    )
+    return [CourseMemberHistoryEntry(**dict(row)) for row in rows]
+
+
 @router.post(
     "/{course_id}/members",
     response_model=CourseMemberResponse,
@@ -937,15 +981,20 @@ async def add_course_member(
         invitee["user_id"],
     )
 
+    actor = await db.fetchrow(
+        'SELECT email FROM "user" WHERE user_id = $1',
+        user_id,
+    )
     await write_audit_log(
         db,
         action="course.member.add",
         success=True,
         actor_user_id=user_id,
+        actor_email=actor["email"] if actor else None,
         target_type="course",
         target_id=course_id,
         target_label=course["course_code"],
-        details=f"added user_id={invitee['user_id']}",
+        details=f"added {invitee['email']}",
     )
 
     return {
@@ -982,6 +1031,11 @@ async def remove_course_member(
             detail="The course owner cannot be removed as a collaborator",
         )
 
+    removed_user = await db.fetchrow(
+        'SELECT email FROM "user" WHERE user_id = $1',
+        user_id,
+    )
+
     deleted = await db.fetchrow(
         """
         DELETE FROM course_member
@@ -998,13 +1052,19 @@ async def remove_course_member(
             detail="Collaborator not found on this course",
         )
 
+    actor = await db.fetchrow(
+        'SELECT email FROM "user" WHERE user_id = $1',
+        owner_id,
+    )
+    removed_label = removed_user["email"] if removed_user else f"user_id={user_id}"
     await write_audit_log(
         db,
         action="course.member.remove",
         success=True,
         actor_user_id=owner_id,
+        actor_email=actor["email"] if actor else None,
         target_type="course",
         target_id=course_id,
         target_label=course["course_code"],
-        details=f"removed user_id={user_id}",
+        details=f"removed {removed_label}",
     )

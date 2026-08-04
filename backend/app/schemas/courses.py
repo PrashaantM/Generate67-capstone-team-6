@@ -3,9 +3,9 @@ Schemas for Course Management endpoints.
 """
 
 from typing import Literal, Optional
+from datetime import date, datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
-from datetime import date
 from app.name_validation import validate_display_name
 
 
@@ -190,3 +190,14 @@ class CourseMemberResponse(BaseModel):
 
 class CourseMemberAdd(BaseModel):
     email: EmailStr
+
+
+class CourseMemberHistoryEntry(BaseModel):
+    """One add/remove event for the course collaborators history panel."""
+
+    audit_id: int
+    action: Literal["course.member.add", "course.member.remove"]
+    actor_email: Optional[str] = None
+    details: Optional[str] = None
+    success: bool
+    created_at: datetime

@@ -15,6 +15,7 @@ import {
   createCourse,
   createCourseOffering,
   fetchCourse,
+  fetchCourseMemberHistory,
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
@@ -38,6 +39,7 @@ vi.mock('../api/courses', () => ({
   archiveCourseOffering: vi.fn(),
   unarchiveCourseOffering: vi.fn(),
   fetchCourseMembers: vi.fn(),
+  fetchCourseMemberHistory: vi.fn(),
   addCourseMember: vi.fn(),
   removeCourseMember: vi.fn(),
 }))
@@ -183,6 +185,7 @@ beforeEach(() => {
     },
   })
   fetchCourseMembers.mockResolvedValue({ data: [] })
+  fetchCourseMemberHistory.mockResolvedValue({ data: [] })
   createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
   updateCourseOffering.mockResolvedValue({ data: {} })
   archiveCourseOffering.mockResolvedValue({ data: {} })
@@ -330,6 +333,60 @@ it('does not let a non-owner add or remove collaborators', async () => {
 
   expect(screen.queryByRole('button', { name: '+ Add Collaborator' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Remove Jane Doe' })).not.toBeInTheDocument()
+})
+
+it('loads collaborator history when History is toggled open', async () => {
+  fetchCourseMembers.mockResolvedValue({
+    data: [{ user_id: 2, first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com', role: 'co_instructor' }],
+  })
+  fetchCourseMemberHistory.mockResolvedValue({
+    data: [
+      {
+        audit_id: 9,
+        action: 'course.member.add',
+        actor_email: 'owner@example.com',
+        details: 'added jane@example.com',
+        success: true,
+        created_at: '2026-08-04T12:00:00Z',
+      },
+    ],
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Jane Doe')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+
+  await waitFor(() =>
+    expect(fetchCourseMemberHistory).toHaveBeenCalledWith('1', { limit: 25 })
+  )
+  expect(await screen.findByText(/added jane@example.com/)).toBeInTheDocument()
+  expect(screen.getByText(/by owner@example.com/)).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: '+ Add Collaborator' }))
+  await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
+  addCourseMember.mockResolvedValue({})
+  fetchCourseMemberHistory.mockClear()
+  fetchCourseMemberHistory.mockResolvedValue({
+    data: [
+      {
+        audit_id: 10,
+        action: 'course.member.add',
+        actor_email: 'owner@example.com',
+        details: 'added newperson@example.com',
+        success: true,
+        created_at: '2026-08-04T12:05:00Z',
+      },
+    ],
+  })
+  await user.click(screen.getByRole('button', { name: 'Add' }))
+
+  await waitFor(() =>
+    expect(fetchCourseMemberHistory).toHaveBeenCalledWith('1', { limit: 25 })
+  )
 })
 
 it('collapses collaborators beyond the visible count behind read more / show less', async () => {

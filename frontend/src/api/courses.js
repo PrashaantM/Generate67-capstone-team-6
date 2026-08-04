@@ -48,6 +48,10 @@ export function fetchCourseMembers(courseId) {
   return client.get(`/courses/${courseId}/members`)
 }
 
+export function fetchCourseMemberHistory(courseId, params = {}) {
+  return client.get(`/courses/${courseId}/members/history`, { params })
+}
+
 export function addCourseMember(courseId, email) {
   return client.post(`/courses/${courseId}/members`, { email })
 }

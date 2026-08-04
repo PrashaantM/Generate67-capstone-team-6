@@ -7,6 +7,7 @@ import {
   createCourse,
   createCourseOffering,
   fetchCourse,
+  fetchCourseMemberHistory,
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
@@ -194,6 +195,10 @@ export default function CoursesDashboard() {
   const [membersLoading, setMembersLoading] = useState(false)
   const [membersError, setMembersError] = useState('')
   const [collaboratorsExpanded, setCollaboratorsExpanded] = useState(false)
+  const [showMemberHistory, setShowMemberHistory] = useState(false)
+  const [memberHistory, setMemberHistory] = useState([])
+  const [memberHistoryLoading, setMemberHistoryLoading] = useState(false)
+  const [memberHistoryError, setMemberHistoryError] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
   const [memberEmail, setMemberEmail] = useState('')
   const [addingMember, setAddingMember] = useState(false)
@@ -396,14 +401,39 @@ export default function CoursesDashboard() {
       .finally(() => setMembersLoading(false))
   }, [selectedCourseId])
 
+  const loadMemberHistory = useCallback(() => {
+    if (!selectedCourseId) {
+      setMemberHistory([])
+      return
+    }
+    setMemberHistoryLoading(true)
+    setMemberHistoryError('')
+    fetchCourseMemberHistory(selectedCourseId, { limit: 25 })
+      .then((response) => setMemberHistory(response.data || []))
+      .catch((err) => {
+        setMemberHistoryError(
+          getBackendErrorMessage(err, 'Failed to load collaborator history.')
+        )
+        setMemberHistory([])
+      })
+      .finally(() => setMemberHistoryLoading(false))
+  }, [selectedCourseId])
+
   useEffect(() => {
     loadMembers()
     setCollaboratorsExpanded(false)
+    setShowMemberHistory(false)
+    setMemberHistory([])
     setShowAddForm(false)
     setActiveView('exams')
     setCourseActionError('')
     setOfferingActionError('')
   }, [loadMembers])
+
+  useEffect(() => {
+    if (!showMemberHistory) return
+    loadMemberHistory()
+  }, [showMemberHistory, loadMemberHistory])
 
   const isCourseOwner = Boolean(
     course && user?.user_id != null && Number(course.created_by_user_id) === Number(user.user_id)
@@ -466,6 +496,7 @@ export default function CoursesDashboard() {
       setMemberEmail('')
       setShowAddForm(false)
       await loadMembers()
+      if (showMemberHistory) await loadMemberHistory()
     } catch (err) {
       setMembersError(getBackendErrorMessage(err, 'Failed to add collaborator.'))
     } finally {
@@ -480,6 +511,7 @@ export default function CoursesDashboard() {
     try {
       await removeCourseMember(selectedCourseId, userId)
       await loadMembers()
+      if (showMemberHistory) await loadMemberHistory()
     } catch (err) {
       setMembersError(getBackendErrorMessage(err, 'Failed to remove collaborator.'))
     } finally {
@@ -929,15 +961,26 @@ export default function CoursesDashboard() {
           <div className={styles.collaboratorsRow}>
             <div className={styles.collaboratorsTopLine}>
               <span className={styles.collaboratorsLabel}>Collaborators</span>
-              {selectedCourseId && isCourseOwner && (
-                <button
-                  type="button"
-                  className={styles.addCollaboratorBtn}
-                  onClick={() => setShowAddForm((current) => !current)}
-                >
-                  + Add Collaborator
-                </button>
-              )}
+              <div className={styles.collaboratorActions}>
+                {selectedCourseId && (
+                  <button
+                    type="button"
+                    className={styles.addCollaboratorBtn}
+                    onClick={() => setShowMemberHistory((current) => !current)}
+                  >
+                    {showMemberHistory ? 'Hide History' : 'History'}
+                  </button>
+                )}
+                {selectedCourseId && isCourseOwner && (
+                  <button
+                    type="button"
+                    className={styles.addCollaboratorBtn}
+                    onClick={() => setShowAddForm((current) => !current)}
+                  >
+                    + Add Collaborator
+                  </button>
+                )}
+              </div>
             </div>
 
             {!selectedCourseId ? (
@@ -1006,6 +1049,38 @@ export default function CoursesDashboard() {
                       >
                         show less
                       </button>
+                    )}
+                  </div>
+                )}
+
+                {showMemberHistory && (
+                  <div className={styles.memberHistoryPanel} aria-label="Collaborator history">
+                    {memberHistoryError && <p role="alert">{memberHistoryError}</p>}
+                    {memberHistoryLoading ? (
+                      <p className={styles.collaboratorsHint}>Loading history...</p>
+                    ) : memberHistory.length === 0 ? (
+                      <p className={styles.collaboratorsHint}>
+                        No collaborator changes recorded yet.
+                      </p>
+                    ) : (
+                      <ul className={styles.memberHistoryList}>
+                        {memberHistory.map((entry) => (
+                          <li key={entry.audit_id} className={styles.memberHistoryItem}>
+                            <span className={styles.memberHistoryAction}>
+                              {entry.action === 'course.member.add' ? 'Added' : 'Removed'}
+                            </span>
+                            <span className={styles.memberHistoryDetails}>
+                              {entry.details || 'collaborator'}
+                              {entry.actor_email ? ` by ${entry.actor_email}` : ''}
+                            </span>
+                            <span className={styles.memberHistoryTime}>
+                              {entry.created_at
+                                ? new Date(entry.created_at).toLocaleString()
+                                : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
                 )}
