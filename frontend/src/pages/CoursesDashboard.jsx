@@ -35,7 +35,7 @@ import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
-const EXAM_OVERRIDES_STORAGE_KEY = 'courseDashboard.examStatusOverrides'
+const EXAM_PINNED_STORAGE_KEY = 'courseDashboard.examPinned'
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
@@ -65,29 +65,31 @@ function saveSidebarWidth(width) {
   }
 }
 
-// UI-level "Ongoing"/"Graded" toggles are purely cosmetic (sort/badge only)
-// and never sent to the backend, so a small localStorage cache is enough —
-// no API contract to keep in sync with.
-function loadExamOverrides() {
+// Once a finalized exam's date matches "today" it's flagged Ongoing and
+// pinned to the top of the list (see CourseExamCards). The pin itself is
+// purely cosmetic (sort order only, never sent to the backend) but needs to
+// persist so the card stays pinned after the ongoing day passes or the exam
+// is completed — a small localStorage cache is enough for that.
+function loadExamPinned() {
   try {
-    const raw = window.localStorage.getItem(EXAM_OVERRIDES_STORAGE_KEY)
+    const raw = window.localStorage.getItem(EXAM_PINNED_STORAGE_KEY)
     return raw ? JSON.parse(raw) : {}
   } catch {
     return {}
   }
 }
 
-function saveExamOverrides(overrides) {
+function saveExamPinned(pinned) {
   try {
-    window.localStorage.setItem(EXAM_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides))
+    window.localStorage.setItem(EXAM_PINNED_STORAGE_KEY, JSON.stringify(pinned))
   } catch {
-    // Ignore storage failures (private browsing, quota, etc.) — overrides
+    // Ignore storage failures (private browsing, quota, etc.) — the pin
     // simply won't persist across reloads.
   }
 }
 
 // Manual drag order per course, keyed by course_id -> ordered exam_id list.
-// Same cosmetic, localStorage-only treatment as examOverrides above.
+// Same cosmetic, localStorage-only treatment as examPinned above.
 function loadExamOrder() {
   try {
     const raw = window.localStorage.getItem(EXAM_ORDER_STORAGE_KEY)
@@ -214,7 +216,7 @@ export default function CoursesDashboard() {
   const [examsLoading, setExamsLoading] = useState(false)
   const [examsError, setExamsError] = useState('')
   const [performanceMap, setPerformanceMap] = useState({})
-  const [examOverrides, setExamOverrides] = useState(() => loadExamOverrides())
+  const [examPinned, setExamPinned] = useState(() => loadExamPinned())
   const [examOrder, setExamOrder] = useState(() => loadExamOrder())
 
   const [offerings, setOfferings] = useState([])
@@ -670,20 +672,14 @@ export default function CoursesDashboard() {
     navigate(`/courses/${selectedCourseId}/banks`)
   }
 
-  // Ongoing and Graded are mutually exclusive (an exam is one or the other,
-  // never both), so setting either one clears the other.
-  function handleToggleExamOverride(exam, key) {
-    if (exam.status === 'draft') {
-      notify.error('Finalize this exam before marking it Ongoing or Graded.')
-      return
-    }
-    setExamOverrides((current) => {
-      const existing = current[exam.exam_id] || {}
-      const nextEntry = key === 'ongoing'
-        ? (existing.ongoing ? { ongoing: false, graded: false } : { ongoing: true, graded: false })
-        : (existing.graded ? { ongoing: false, graded: false } : { ongoing: false, graded: true })
-      const next = { ...current, [exam.exam_id]: nextEntry }
-      saveExamOverrides(next)
+  // Called by CourseExamCards the first time a finalized exam's date
+  // matches today, so it stays pinned to the top even after the ongoing day
+  // passes or the exam is later completed.
+  function handlePinExam(examId) {
+    setExamPinned((current) => {
+      if (current[examId]) return current
+      const next = { ...current, [examId]: true }
+      saveExamPinned(next)
       return next
     })
   }
@@ -698,15 +694,6 @@ export default function CoursesDashboard() {
       setCourseExams((current) =>
         current.map((item) => (item.exam_id === exam.exam_id ? { ...item, ...updated } : item))
       )
-      // The cosmetic Ongoing/Graded override no longer applies once the exam
-      // is really completed -- the status badge now reflects that directly.
-      setExamOverrides((current) => {
-        if (!current[exam.exam_id]) return current
-        const next = { ...current }
-        delete next[exam.exam_id]
-        saveExamOverrides(next)
-        return next
-      })
       notify.success('Exam marked complete.')
     } catch (err) {
       notify.error(getBackendErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
@@ -798,9 +785,6 @@ export default function CoursesDashboard() {
             setShowCreateModal(true)
           }}
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
           Create Course
         </button>
 
@@ -942,9 +926,6 @@ export default function CoursesDashboard() {
                       onClick={openCreateOfferingModal}
                       disabled={isCourseArchived}
                     >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                        <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-                      </svg>
                       New Offering
                     </button>
                   </div>
@@ -957,11 +938,11 @@ export default function CoursesDashboard() {
               <div className={styles.featureCards}>
                 <button
                   type="button"
-                  className={styles.featureCard}
+                  className={`${styles.featureCard} ${styles.featureCardAnalytics}`}
                   aria-label="Analytics"
                   onClick={() => setActiveView('analytics')}
                 >
-                  <span className={styles.featureIcon} aria-hidden="true">
+                  <span className={`${styles.featureIcon} ${styles.featureIconAnalytics}`} aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" />
                     </svg>
@@ -970,11 +951,11 @@ export default function CoursesDashboard() {
                 </button>
                 <button
                   type="button"
-                  className={styles.featureCard}
+                  className={`${styles.featureCard} ${styles.featureCardRoster}`}
                   aria-label="Student Roster"
                   onClick={() => setActiveView('roster')}
                 >
-                  <span className={styles.featureIcon} aria-hidden="true">
+                  <span className={`${styles.featureIcon} ${styles.featureIconRoster}`} aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
                       <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
@@ -1002,10 +983,10 @@ export default function CoursesDashboard() {
                 {selectedCourseId && isCourseOwner && (
                   <button
                     type="button"
-                    className={styles.addCollaboratorBtn}
+                    className={styles.addCollaboratorAction}
                     onClick={() => setShowAddForm((current) => !current)}
                   >
-                    + Add Collaborator
+                    Add Collaborator
                   </button>
                 )}
               </div>
@@ -1029,7 +1010,7 @@ export default function CoursesDashboard() {
                     />
                     <button
                       type="submit"
-                      className={styles.addCollaboratorBtn}
+                      className={styles.addCollaboratorAction}
                       disabled={addingMember || !memberEmail.trim()}
                     >
                       {addingMember ? 'Adding...' : 'Add'}
@@ -1139,7 +1120,7 @@ export default function CoursesDashboard() {
               <EmptyState
                 title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
                 description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
-                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                actionLabel={offeringsLoading ? undefined : 'New Offering'}
                 onAction={offeringsLoading ? undefined : openCreateOfferingModal}
               />
             )
@@ -1154,7 +1135,7 @@ export default function CoursesDashboard() {
               <EmptyState
                 title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
                 description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
-                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                actionLabel={offeringsLoading ? undefined : 'New Offering'}
                 onAction={offeringsLoading ? undefined : openCreateOfferingModal}
               />
             )
@@ -1169,8 +1150,8 @@ export default function CoursesDashboard() {
                 loading={examsLoading}
                 error={examsError}
                 performanceMap={performanceMap}
-                overrides={examOverrides}
-                onToggleOverride={handleToggleExamOverride}
+                pinnedIds={examPinned}
+                onPinExam={handlePinExam}
                 onOpenExam={handleOpenExam}
                 showOverrideControls={false}
                 emptyTitle="No analytics available yet"
@@ -1184,7 +1165,7 @@ export default function CoursesDashboard() {
                   <span className={styles.collaboratorsLabel}>Exams</span>
                   {currentOffering ? (
                     <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
-                      + Create Exam
+                      Create Exam
                     </button>
                   ) : (
                     <p className={styles.collaboratorsHint}>
@@ -1199,8 +1180,8 @@ export default function CoursesDashboard() {
                   loading={examsLoading}
                   error={examsError}
                   performanceMap={performanceMap}
-                  overrides={examOverrides}
-                  onToggleOverride={handleToggleExamOverride}
+                  pinnedIds={examPinned}
+                  onPinExam={handlePinExam}
                   onMarkComplete={handleMarkExamComplete}
                   onOpenExam={handleOpenExam}
                   order={examOrder[selectedCourseId] || []}
@@ -1217,7 +1198,7 @@ export default function CoursesDashboard() {
                 <div className={styles.splitCardHeader}>
                   <span className={styles.collaboratorsLabel}>Question Banks</span>
                   <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
-                    Manage Question Banks
+                    Create Question Bank
                   </button>
                 </div>
                 <CourseQuestionBanksPanel courseId={selectedCourseId} />

@@ -43,7 +43,7 @@ export default function CourseQuestionBanksPanel({ courseId }) {
       <EmptyState
         title="No question banks yet"
         description="Assign a question bank to this course to see it here."
-        actionLabel="+ Assign Question Bank"
+        actionLabel="Assign Question Bank"
         onAction={() => navigate(`/courses/${courseId}/banks`)}
       />
     )
@@ -57,7 +57,6 @@ export default function CourseQuestionBanksPanel({ courseId }) {
             <th>Name</th>
             <th>Questions</th>
             <th>Status</th>
-            <th className={styles.actionsHeader}>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -66,11 +65,6 @@ export default function CourseQuestionBanksPanel({ courseId }) {
               <td className={styles.nameCell}>{bank.bank_name}</td>
               <td>{bank.question_count ?? 0}</td>
               <td><StatusBadge status={bank.status} /></td>
-              <td className={styles.actionsCell} onClick={(event) => event.stopPropagation()}>
-                <button type="button" className={styles.openBtn} onClick={() => navigate(`/banks/${bank.bank_id}`)}>
-                  Open
-                </button>
-              </td>
             </tr>
           ))}
         </tbody>

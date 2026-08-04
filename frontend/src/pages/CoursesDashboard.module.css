@@ -76,30 +76,27 @@
   margin: 0;
 }
 
-/* Half the height of a .courseCard below, and deliberately neutral (no
-   brand blue) so it reads as an empty "add a course here" slot rather than
-   competing with the primary actions in the workspace. */
+/* Half the height of a .courseCard below. Blue, like every other
+   create/add action on the platform. */
 .createCourseCard {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   width: 100%;
-  border: 1.5px dashed var(--border-strong);
+  border: none;
   border-radius: var(--radius-sm);
-  background: none;
+  background: var(--primary);
   padding: 4px 0;
-  color: var(--text-3);
+  color: #fff;
   font-family: var(--font);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease;
 }
 .createCourseCard:hover {
-  border-color: var(--text-3);
-  background: var(--surface-2);
-  color: var(--text-2);
+  background: var(--primary-h);
 }
 
 .searchInput {
@@ -315,17 +312,17 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-style: dashed;
-  color: var(--text-3);
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
   font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 600;
   min-width: 130px;
 }
 .offeringCardNew:hover:not(:disabled) {
-  border-color: var(--primary);
-  color: var(--primary);
-  background: var(--primary-light);
+  border-color: var(--primary-h);
+  background: var(--primary-h);
 }
 .offeringCardNew:disabled {
   opacity: 0.5;
@@ -361,6 +358,26 @@
   background: var(--surface-hover);
 }
 
+/* Tinted to match the "Analytics Available" status badge, since this card
+   links straight into that same analytics view. */
+.featureCardAnalytics {
+  border-color: var(--status-results-bg);
+  background: var(--status-results-bg);
+}
+.featureCardAnalytics:hover {
+  border-color: var(--status-results-text);
+  background: var(--status-results-bg);
+}
+
+.featureCardRoster {
+  border-color: var(--primary-light);
+  background: var(--primary-light);
+}
+.featureCardRoster:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
 .featureIcon {
   width: 24px;
   height: 24px;
@@ -371,6 +388,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.featureIconAnalytics {
+  background: var(--surface);
+  color: var(--status-results-text);
+}
+
+.featureIconRoster {
+  background: var(--surface);
+  color: var(--primary);
 }
 
 .featureTitle {
@@ -424,6 +451,26 @@
 }
 .addCollaboratorBtn:hover {
   background: var(--surface-hover);
+}
+
+.addCollaboratorAction {
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.addCollaboratorAction:hover {
+  background: var(--primary-h);
+}
+.addCollaboratorAction:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .addCollaboratorForm {
@@ -594,10 +641,10 @@
 }
 
 .assignBankBtn {
-  border: 1px solid var(--border-strong);
+  border: none;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--primary);
+  color: #fff;
   font-family: var(--font);
   font-size: 0.82rem;
   font-weight: 700;
@@ -605,7 +652,7 @@
   cursor: pointer;
 }
 .assignBankBtn:hover {
-  background: var(--surface-hover);
+  background: var(--primary-h);
 }
 
 .viewAllExamsLink {

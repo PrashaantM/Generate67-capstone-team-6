@@ -124,8 +124,7 @@
   color: var(--text-2);
 }
 
-/* Buttons stack vertically here (rather than side-by-side) so this column
-   stays narrow enough to sit beside cardMain on one row instead of forcing
+/* Narrow column so it sits beside cardMain on one row instead of forcing
    the whole card onto an extra line. */
 .cardFooter {
   display: flex;
@@ -135,22 +134,6 @@
   flex-shrink: 0;
   width: 118px;
   padding: 8px 14px 8px 0;
-}
-
-.openExamBtn {
-  border: 1px solid var(--primary);
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: #fff;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 4px 8px;
-  cursor: pointer;
-  text-align: center;
-}
-.openExamBtn:hover {
-  background: var(--primary-h);
 }
 
 .overrideControls {
@@ -175,12 +158,6 @@
 .overrideToggle:hover {
   background: var(--surface-hover);
 }
-.overrideToggleActive {
-  border-color: var(--primary);
-  background: var(--primary-light);
-  color: var(--primary-h);
-}
-
 .overrideTogglePurple {
   border-color: var(--status-completed-text);
   color: var(--status-completed-text);

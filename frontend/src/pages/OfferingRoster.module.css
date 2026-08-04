@@ -87,10 +87,10 @@
 
 .addStudentToggle {
   align-self: flex-start;
-  border: 1px dashed var(--border-strong);
+  border: none;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--primary);
+  background: var(--primary);
+  color: #fff;
   padding: 10px 16px;
   font-family: var(--font);
   font-size: 13px;
@@ -99,7 +99,7 @@
 }
 
 .addStudentToggle:hover:not(:disabled) {
-  background: var(--primary-light);
+  background: var(--primary-h);
 }
 
 .addStudentToggle:disabled {

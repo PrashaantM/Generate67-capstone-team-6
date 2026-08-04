@@ -311,7 +311,7 @@ it('shows collaborators for the selected course and lets the owner add one', asy
 
   expect(await screen.findByText('Jane Doe')).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: '+ Add Collaborator' }))
+  await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -349,7 +349,7 @@ it('does not let a non-owner add or remove collaborators', async () => {
   await user.click(screen.getByText('COSC111'))
   await screen.findByText('Jane Doe')
 
-  expect(screen.queryByRole('button', { name: '+ Add Collaborator' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add Collaborator' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Remove Jane Doe' })).not.toBeInTheDocument()
 })
 
@@ -384,7 +384,7 @@ it('loads collaborator history when History is toggled open', async () => {
   expect(await screen.findByText(/added jane@example.com/)).toBeInTheDocument()
   expect(screen.getByText(/by owner@example.com/)).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: '+ Add Collaborator' }))
+  await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   addCourseMember.mockResolvedValue({})
   fetchCourseMemberHistory.mockClear()
@@ -496,7 +496,20 @@ it('clicking an exam card opens the existing Exam Details page', async () => {
   expect(mockNavigate).toHaveBeenCalledWith('/exams/501')
 })
 
-it('pins a card marked Ongoing to the top of the exams list', async () => {
+function todayStr () {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+it('pins a finalized exam dated today (Ongoing) to the top of the exams list and persists the pin', async () => {
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      { ...COURSE_1_EXAMS[1], exam_date: todayStr() },
+      COURSE_1_EXAMS[2],
+      OTHER_COURSE_EXAM,
+    ],
+  })
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -505,19 +518,19 @@ it('pins a card marked Ongoing to the top of the exams list', async () => {
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Midterm 1')
 
-  const initialTitleOrder = ['Midterm 1', 'Quiz 3', 'Midterm 2']
-    .map((title) => workspace.textContent.indexOf(title))
-  expect(initialTitleOrder).toEqual([...initialTitleOrder].sort((a, b) => a - b))
-
-  // Quiz 3 is the second card — mark it Ongoing.
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Ongoing' })[1])
-
+  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
+  expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
   expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
     workspace.textContent.indexOf('Midterm 1')
   )
+
+  await waitFor(() => {
+    const stored = JSON.parse(window.localStorage.getItem('courseDashboard.examPinned'))
+    expect(stored['502']).toBe(true)
+  })
 })
 
-it('shows a Graded badge on a card marked Graded', async () => {
+it('shows a Graded badge automatically once an exam has analytics available', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -526,24 +539,29 @@ it('shows a Graded badge on a card marked Graded', async () => {
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Midterm 1')
 
-  expect(within(workspace).queryByText('Graded')).not.toBeInTheDocument()
-
-  // Quiz 3 (finalized) is the second card — Midterm 1 is still a draft and
-  // can't be marked Graded until it's finalized (see test below).
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[1])
-
-  expect(within(workspace).getByText('Graded')).toBeInTheDocument()
+  // Midterm 2 is seeded with status analytics_available -- Graded is
+  // derived from that status directly, no instructor action needed.
+  const midterm2Card = screen.getByText('Midterm 2').closest('div[class^="_card_"]')
+  expect(within(midterm2Card).getByText('Graded')).toBeInTheDocument()
 })
 
-it('walks a finalized exam through Ongoing/Graded to a real completion', async () => {
+it('walks a finalized exam that is Ongoing today through a real completion, staying pinned to the top', async () => {
   const user = userEvent.setup()
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      { ...COURSE_1_EXAMS[1], exam_date: todayStr() },
+      COURSE_1_EXAMS[2],
+      OTHER_COURSE_EXAM,
+    ],
+  })
   updateExam.mockResolvedValue({
     data: {
       exam_id: 502,
       offering_id: 10,
       created_by_user_id: 1,
       exam_title: 'Quiz 3',
-      exam_date: '2026-10-24',
+      exam_date: todayStr(),
       instructions: null,
       total_marks: 20,
       status: 'completed',
@@ -558,15 +576,7 @@ it('walks a finalized exam through Ongoing/Graded to a real completion', async (
   await within(workspace).findByText('Midterm 1')
   const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
 
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Ongoing' }))
   expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
-
-  // Marking it Graded clears the Ongoing mark (mutually exclusive) and
-  // replaces the Ongoing toggle slot with Mark Complete.
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
-  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
-  expect(within(quizCard).getByText('Graded')).toBeInTheDocument()
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
   expect(within(quizCard).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
 
   // Mark Complete is the real backend action (same as Manage Exams' Exam
@@ -574,16 +584,18 @@ it('walks a finalized exam through Ongoing/Graded to a real completion', async (
   await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
   expect(updateExam).toHaveBeenCalledWith(502, { status: 'completed' })
 
-  // Once really completed, the card shows a static Completed indicator and
-  // drops the cosmetic Ongoing/Graded controls entirely (the exam is done).
+  // Once really completed, the exam is no longer finalized so the Ongoing
+  // pill drops away, but the card keeps its pinned top-of-list position.
   await waitFor(() => {
-    expect(within(quizCard).queryByRole('button', { name: '✓ Graded' })).not.toBeInTheDocument()
+    expect(
+      quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
+    ).toBe('Completed')
   })
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Graded' })).not.toBeInTheDocument()
-  expect(
-    quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
-  ).toBe('Completed')
+  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
+  expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
+    workspace.textContent.indexOf('Midterm 1')
+  )
 })
 
 it('blocks marking an exam complete when it has no generated variants', async () => {
@@ -606,7 +618,6 @@ it('blocks marking an exam complete when it has no generated variants', async ()
   await within(workspace).findByText('Quiz 3')
 
   const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
   await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
 
   expect(
@@ -643,24 +654,6 @@ it('reorders exam cards via drag-and-drop and persists the order in localStorage
 
   const stored = JSON.parse(window.localStorage.getItem('courseDashboard.examOrder'))
   expect(stored['1']).toEqual([502, 501, 503])
-})
-
-it('blocks marking a draft exam Ongoing or Graded until it is finalized', async () => {
-  const user = userEvent.setup()
-  renderDashboard()
-  await screen.findByText('COSC111')
-  await user.click(screen.getByText('COSC111'))
-
-  const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByText('Midterm 1')
-
-  // Midterm 1 (the first card) is still a draft.
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Ongoing' })[0])
-
-  expect(
-    await screen.findByText('Finalize this exam before marking it Ongoing or Graded.')
-  ).toBeInTheDocument()
-  expect(within(workspace).queryByText('Ongoing')).not.toBeInTheDocument()
 })
 
 it('embeds the existing Student Roster component with the selected course and its current offering', async () => {
@@ -744,7 +737,7 @@ it('creates a course offering from the offering row and selects it', async () =>
   expect(screen.queryByRole('heading', { name: 'Create Course Offering' })).not.toBeInTheDocument()
 })
 
-it('offers a + New Offering action from the Student Roster empty state when the course has no offerings', async () => {
+it('offers a New Offering action from the Student Roster empty state when the course has no offerings', async () => {
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   const user = userEvent.setup()
   renderDashboard()
@@ -757,7 +750,7 @@ it('offers a + New Offering action from the Student Roster empty state when the 
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('No offerings yet')
 
-  await user.click(within(workspace).getByRole('button', { name: '+ New Offering' }))
+  await user.click(within(workspace).getByRole('button', { name: 'New Offering' }))
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
 })
 
@@ -826,8 +819,8 @@ it('creates an exam scoped to the selected course and its current offering', asy
   await user.click(screen.getByText('COSC111'))
 
   const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByRole('button', { name: '+ Create Exam' })
-  await user.click(within(workspace).getByRole('button', { name: '+ Create Exam' }))
+  await within(workspace).findByRole('button', { name: 'Create Exam' })
+  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
 
   expect(mockNavigate).toHaveBeenCalledWith(
     '/exams/new',
@@ -844,7 +837,7 @@ it('prompts to create an offering first when a course has no offerings, instead 
 
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Create a course offering first to add exams.')
-  expect(within(workspace).queryByRole('button', { name: '+ Create Exam' })).not.toBeInTheDocument()
+  expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
 })
 
 it('archives the selected course from the course actions menu and clears the selection', async () => {

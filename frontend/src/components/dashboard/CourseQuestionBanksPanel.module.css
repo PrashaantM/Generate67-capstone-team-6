@@ -55,27 +55,3 @@
   color: var(--text);
 }
 
-.actionsHeader {
-  text-align: right;
-}
-
-.actionsCell {
-  cursor: default;
-  text-align: right;
-}
-
-.openBtn {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 5px 10px;
-  cursor: pointer;
-}
-
-.openBtn:hover {
-  background: var(--surface-hover);
-}
