@@ -41,6 +41,25 @@ function clampPercentage(value) {
 }
 
 
+function getDistributionAxis(largestBand) {
+  const safeMaximum = Math.max(1, Number(largestBand) || 0);
+  const roughStep = safeMaximum / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalizedStep = roughStep / magnitude;
+  const stepMultiplier =
+    normalizedStep > 5 ? 10 : normalizedStep > 2 ? 5 : normalizedStep > 1 ? 2 : 1;
+  const step = Math.max(1, stepMultiplier * magnitude);
+  const axisMaximum = Math.max(step, Math.ceil(safeMaximum / step) * step);
+  const ticks = [];
+
+  for (let value = 0; value <= axisMaximum; value += step) {
+    ticks.push(Number(value.toFixed(6)));
+  }
+
+  return { axisMaximum, ticks };
+}
+
+
 function HelpPopover({ label, children }) {
   return (
     <details className={styles.helpPopover}>
@@ -167,6 +186,7 @@ export default function StudentReportsPage({
   const [includeAnswerKey, setIncludeAnswerKey] = useState(true);
   const [studentGroupMode, setStudentGroupMode] = useState("all");
   const [selectedScoreBand, setSelectedScoreBand] = useState(null);
+  const [hoveredScoreBand, setHoveredScoreBand] = useState(null);
   const [sortConfig, setSortConfig] = useState({
     key: null,
     direction: "asc",
@@ -481,6 +501,26 @@ export default function StudentReportsPage({
     belowMean: belowMeanCount,
     mostPopulatedBand,
   } = distributionSummary;
+  const distributionChart = {
+    width: 1600,
+    height: 420,
+    plotLeft: 116,
+    plotRight: 34,
+    plotTop: 54,
+    plotBottom: 94,
+  };
+  const distributionPlotWidth =
+    distributionChart.width -
+    distributionChart.plotLeft -
+    distributionChart.plotRight;
+  const distributionPlotHeight =
+    distributionChart.height -
+    distributionChart.plotTop -
+    distributionChart.plotBottom;
+  const {
+    axisMaximum: distributionAxisMaximum,
+    ticks: distributionTicks,
+  } = getDistributionAxis(largestDistributionBand);
 
   const courseId =
     courseIdFromUrl || availability?.course_id || overview?.context?.course_id;
@@ -840,6 +880,10 @@ export default function StudentReportsPage({
                     median always use the complete processed cohort.
                   </HelpPopover>
                 </div>
+                <p className={styles.visualDescription}>
+                  Select a score band to focus the roster while cohort
+                  statistics remain based on all processed results.
+                </p>
               </div>
               <div className={styles.visualActions}>
                 {selectedScoreBand && (
@@ -863,42 +907,365 @@ export default function StudentReportsPage({
               </div>
             </div>
 
-            <div className={styles.histogramPlot}>
-              <div className={styles.histogramYAxis} aria-hidden="true">
-                <span className={styles.yAxisTitle}>Students</span>
-                <span>{largestDistributionBand}</span>
-                <span>{Math.ceil(largestDistributionBand / 2)}</span>
-                <span>0</span>
-              </div>
-
-              <div className={styles.histogramCanvas}>
-                {meanPosition !== null && (
-                  <div
-                    className={`${styles.referenceMarker} ${styles.meanMarker}`}
-                    style={{ left: `${meanPosition}%` }}
-                  >
-                    <span>
+            <div className={styles.chartSurface}>
+              <div className={styles.chartMeta}>
+                <span className={styles.chartMetaLabel}>
+                  Student count by score band
+                </span>
+                <div
+                  className={styles.chartLegend}
+                  aria-label="Cohort reference values"
+                >
+                  {meanPosition !== null && (
+                    <span className={styles.legendItem}>
+                      <span
+                        className={`${styles.legendLine} ${styles.legendMean}`}
+                        aria-hidden="true"
+                      />
                       Mean {formatPercentage(overview.cohort.mean_percentage)}
                     </span>
-                  </div>
-                )}
-                {medianPosition !== null && (
-                  <div
-                    className={`${styles.referenceMarker} ${styles.medianMarker}`}
-                    style={{ left: `${medianPosition}%` }}
-                  >
-                    <span>
-                      Median {formatPercentage(
-                        overview.cohort.median_percentage
-                      )}
+                  )}
+                  {medianPosition !== null && (
+                    <span className={styles.legendItem}>
+                      <span
+                        className={`${styles.legendLine} ${styles.legendMedian}`}
+                        aria-hidden="true"
+                      />
+                      Median{" "}
+                      {formatPercentage(overview.cohort.median_percentage)}
                     </span>
-                  </div>
-                )}
+                  )}
+                </div>
+              </div>
+
+              <div className={styles.chartViewport}>
+                <svg
+                  className={styles.distributionSvg}
+                  viewBox={`0 0 ${distributionChart.width} ${distributionChart.height}`}
+                  role="img"
+                  aria-label={`Cohort score distribution chart for ${overview.cohort.student_count} students`}
+                >
+                  <text
+                    className={styles.svgYAxisTitle}
+                    x={28}
+                    y={
+                      distributionChart.plotTop +
+                      distributionPlotHeight / 2
+                    }
+                    textAnchor="middle"
+                    transform={`rotate(-90 28 ${
+                      distributionChart.plotTop +
+                      distributionPlotHeight / 2
+                    })`}
+                  >
+                    Students
+                  </text>
+
+                  {scoreDistribution.map((band, index) => {
+                    const bandWidth =
+                      distributionPlotWidth / scoreDistribution.length;
+                    const isActive =
+                      selectedScoreBand?.lower === band.lower;
+                    const isHovered =
+                      hoveredScoreBand === band.lower;
+                    const highlightState = isActive
+                      ? "active"
+                      : isHovered
+                        ? "hover"
+                        : null;
+
+                    if (!highlightState) return null;
+
+                    return (
+                      <rect
+                        key={`highlight-${band.lower}`}
+                        className={`${styles.svgBandHighlight} ${
+                          isActive
+                            ? styles.svgBandHighlightActive
+                            : styles.svgBandHighlightHover
+                        }`}
+                        x={
+                          distributionChart.plotLeft +
+                          index * bandWidth +
+                          6
+                        }
+                        y={distributionChart.plotTop}
+                        width={bandWidth - 12}
+                        height={distributionPlotHeight}
+                        rx={10}
+                        data-testid={`score-band-highlight-${band.lower}`}
+                        data-state={highlightState}
+                        aria-hidden="true"
+                      />
+                    );
+                  })}
+
+                  {distributionTicks.map((tick) => {
+                    const y =
+                      distributionChart.plotTop +
+                      distributionPlotHeight -
+                      (tick / distributionAxisMaximum) *
+                        distributionPlotHeight;
+
+                    return (
+                      <g key={tick}>
+                        <line
+                          className={styles.svgGridLine}
+                          x1={distributionChart.plotLeft}
+                          x2={
+                            distributionChart.width -
+                            distributionChart.plotRight
+                          }
+                          y1={y}
+                          y2={y}
+                        />
+                        <text
+                          className={styles.svgYAxisTick}
+                          x={distributionChart.plotLeft - 22}
+                          y={y + 6}
+                          textAnchor="end"
+                        >
+                          {tick}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {Array.from({
+                    length: scoreDistribution.length + 1,
+                  }).map((_, boundaryIndex) => {
+                    const bandWidth =
+                      distributionPlotWidth / scoreDistribution.length;
+                    const x =
+                      distributionChart.plotLeft +
+                      boundaryIndex * bandWidth;
+
+                    return (
+                      <line
+                        key={`vertical-grid-${boundaryIndex}`}
+                        className={styles.svgVerticalGridLine}
+                        x1={x}
+                        x2={x}
+                        y1={distributionChart.plotTop}
+                        y2={
+                          distributionChart.plotTop +
+                          distributionPlotHeight
+                        }
+                      />
+                    );
+                  })}
+
+                  <line
+                    className={styles.svgAxisLine}
+                    x1={distributionChart.plotLeft}
+                    x2={
+                      distributionChart.width -
+                      distributionChart.plotRight
+                    }
+                    y1={
+                      distributionChart.plotTop +
+                      distributionPlotHeight
+                    }
+                    y2={
+                      distributionChart.plotTop +
+                      distributionPlotHeight
+                    }
+                  />
+
+                  {scoreDistribution.map((band, index) => {
+                    const label = `${band.lower}–${band.upper}%`;
+                    const bandWidth =
+                      distributionPlotWidth / scoreDistribution.length;
+                    const isActive =
+                      selectedScoreBand?.lower === band.lower;
+                    const selectedBandInset = 6;
+                    const barWidth = isActive
+                      ? bandWidth - selectedBandInset * 2
+                      : Math.max(42, bandWidth - 48);
+                    const barX =
+                      distributionChart.plotLeft +
+                      index * bandWidth +
+                      (isActive
+                        ? selectedBandInset
+                        : (bandWidth - barWidth) / 2);
+                    const barHeight =
+                      band.count === 0
+                        ? 0
+                        : Math.max(
+                            14,
+                            (band.count / distributionAxisMaximum) *
+                              distributionPlotHeight
+                          );
+                    const barY =
+                      distributionChart.plotTop +
+                      distributionPlotHeight -
+                      barHeight;
+                    const labelX =
+                      distributionChart.plotLeft +
+                      index * bandWidth +
+                      bandWidth / 2;
+
+                    return (
+                      <g key={band.lower}>
+                        {band.count > 0 && (
+                          <>
+                            <rect
+                              className={`${styles.svgBar} ${
+                                isActive ? styles.svgBarActive : ""
+                              }`}
+                              x={barX}
+                              y={barY}
+                              width={barWidth}
+                              height={barHeight}
+                              rx={8}
+                              data-testid={
+                                isActive
+                                  ? "active-score-band-bar"
+                                  : undefined
+                              }
+                            />
+                            <text
+                              className={styles.svgBarValue}
+                              x={labelX}
+                              y={barY - 12}
+                              textAnchor="middle"
+                            >
+                              {band.count}
+                            </text>
+                          </>
+                        )}
+                        <text
+                          className={`${styles.svgXAxisLabel} ${
+                            isActive
+                              ? styles.svgXAxisLabelActive
+                              : ""
+                          }`}
+                          x={labelX}
+                          y={distributionChart.height - 48}
+                          textAnchor="middle"
+                        >
+                          {label}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {meanPosition !== null && (
+                    <>
+                      <line
+                        className={styles.svgReferenceHalo}
+                        x1={
+                          distributionChart.plotLeft +
+                          (meanPosition / 100) * distributionPlotWidth
+                        }
+                        x2={
+                          distributionChart.plotLeft +
+                          (meanPosition / 100) * distributionPlotWidth
+                        }
+                        y1={distributionChart.plotTop}
+                        y2={
+                          distributionChart.plotTop +
+                          distributionPlotHeight
+                        }
+                        aria-hidden="true"
+                      />
+                      <line
+                        className={`${styles.svgReferenceLine} ${styles.svgMeanLine}`}
+                        x1={
+                          distributionChart.plotLeft +
+                          (meanPosition / 100) * distributionPlotWidth
+                        }
+                        x2={
+                          distributionChart.plotLeft +
+                          (meanPosition / 100) * distributionPlotWidth
+                        }
+                        y1={distributionChart.plotTop}
+                        y2={
+                          distributionChart.plotTop +
+                          distributionPlotHeight
+                        }
+                        data-testid="mean-reference-marker"
+                        data-position={meanPosition}
+                      />
+                    </>
+                  )}
+
+                  {medianPosition !== null && (
+                    <>
+                      <line
+                        className={`${styles.svgReferenceHalo} ${styles.svgMedianHalo}`}
+                        x1={
+                          distributionChart.plotLeft +
+                          (medianPosition / 100) * distributionPlotWidth
+                        }
+                        x2={
+                          distributionChart.plotLeft +
+                          (medianPosition / 100) * distributionPlotWidth
+                        }
+                        y1={distributionChart.plotTop}
+                        y2={
+                          distributionChart.plotTop +
+                          distributionPlotHeight
+                        }
+                        aria-hidden="true"
+                      />
+                      <line
+                        className={`${styles.svgReferenceLine} ${styles.svgMedianLine}`}
+                        x1={
+                          distributionChart.plotLeft +
+                          (medianPosition / 100) * distributionPlotWidth
+                        }
+                        x2={
+                          distributionChart.plotLeft +
+                          (medianPosition / 100) * distributionPlotWidth
+                        }
+                        y1={distributionChart.plotTop}
+                        y2={
+                          distributionChart.plotTop +
+                          distributionPlotHeight
+                        }
+                        data-testid="median-reference-marker"
+                        data-position={medianPosition}
+                      />
+                    </>
+                  )}
+
+                  <text
+                    className={styles.svgXAxisTitle}
+                    x={distributionChart.width / 2}
+                    y={distributionChart.height - 14}
+                    textAnchor="middle"
+                  >
+                    Score band (%)
+                  </text>
+                </svg>
 
                 <div
-                  className={styles.histogram}
+                  className={styles.histogramHitGrid}
                   role="group"
                   aria-label={`Cohort score distribution for ${overview.cohort.student_count} students. Mean ${formatPercentage(overview.cohort.mean_percentage)} and median ${formatPercentage(overview.cohort.median_percentage)}.`}
+                  style={{
+                    left: `${
+                      (distributionChart.plotLeft /
+                        distributionChart.width) *
+                      100
+                    }%`,
+                    right: `${
+                      (distributionChart.plotRight /
+                        distributionChart.width) *
+                      100
+                    }%`,
+                    top: `${
+                      (distributionChart.plotTop /
+                        distributionChart.height) *
+                      100
+                    }%`,
+                    bottom: `${
+                      (distributionChart.plotBottom /
+                        distributionChart.height) *
+                      100
+                    }%`,
+                  }}
                 >
                   {scoreDistribution.map((band) => {
                     const label = `${band.lower}–${band.upper}%`;
@@ -906,43 +1273,33 @@ export default function StudentReportsPage({
                       band.count === 1
                         ? "1 student"
                         : `${band.count} students`;
-                    const height =
-                      band.count === 0
-                        ? "2px"
-                        : `${Math.max(
-                            8,
-                            (band.count / largestDistributionBand) * 100
-                          )}%`;
                     const isActive =
                       selectedScoreBand?.lower === band.lower;
 
                     return (
-                      <div
-                        className={styles.histogramColumn}
+                      <button
+                        type="button"
+                        className={styles.histogramHitButton}
                         key={band.lower}
-                      >
-                        <button
-                          type="button"
-                          className={`${styles.histogramTrack} ${
-                            isActive ? styles.histogramTrackActive : ""
-                          }`}
-                          onClick={() => handleScoreBandClick(band)}
-                          disabled={band.count === 0}
-                          aria-pressed={isActive}
-                          aria-label={`${label}: ${studentLabel}. ${
-                            isActive
-                              ? "Remove this score filter"
-                              : "Filter roster to this score band"
-                          }`}
-                        >
-                          <span
-                            className={styles.histogramBar}
-                            style={{ height }}
-                            aria-hidden="true"
-                          />
-                        </button>
-                        <span className={styles.histogramLabel}>{label}</span>
-                      </div>
+                        onClick={() => handleScoreBandClick(band)}
+                        onMouseEnter={() =>
+                          setHoveredScoreBand(band.lower)
+                        }
+                        onMouseLeave={() =>
+                          setHoveredScoreBand(null)
+                        }
+                        onFocus={() =>
+                          setHoveredScoreBand(band.lower)
+                        }
+                        onBlur={() => setHoveredScoreBand(null)}
+                        disabled={band.count === 0}
+                        aria-pressed={isActive}
+                        aria-label={`${label}: ${studentLabel}. ${
+                          isActive
+                            ? "Remove this score filter"
+                            : "Filter roster to this score band"
+                        }`}
+                      />
                     );
                   })}
                 </div>

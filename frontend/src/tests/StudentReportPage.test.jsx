@@ -178,6 +178,9 @@ describe("StudentReportPage", () => {
       screen.getByRole("heading", { name: "Item-Level Analysis" })
     ).toBeInTheDocument();
     expect(
+      screen.queryByText(/UR2\.17\s*·\s*Item diagnostics/i)
+    ).not.toBeInTheDocument();
+    expect(
       screen.getByRole("heading", {
         name: "Detailed Item-Level Analysis",
       })

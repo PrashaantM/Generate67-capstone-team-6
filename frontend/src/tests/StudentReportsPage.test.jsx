@@ -254,6 +254,26 @@ describe("StudentReportsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Mean 75.00%")).toBeInTheDocument();
     expect(screen.getByText("Median 75.00%")).toBeInTheDocument();
+    const distributionSection = screen.getByRole("region", {
+      name: "Cohort Score Distribution",
+    });
+    expect(
+      within(distributionSection).getByText("Students")
+    ).toBeInTheDocument();
+    expect(
+      within(distributionSection).getByText("Score band (%)")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("mean-reference-marker")
+    ).toHaveAttribute("data-position", "75");
+    expect(
+      screen.getByTestId("median-reference-marker")
+    ).toHaveAttribute("data-position", "75");
+    expect(
+      screen.getByRole("img", {
+        name: "Cohort score distribution chart for 2 students",
+      })
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Report filters")).toBeInTheDocument();
 
     const filters = screen.getByLabelText("Report filters");
@@ -361,10 +381,33 @@ describe("StudentReportsPage", () => {
 
     await screen.findByText("Fatima Ali");
 
-    await user.click(
-      screen.getByRole("button", {
-        name: /70–79%: 1 student\. Filter roster to this score band/,
-      })
+    const scoreBandButton = screen.getByRole("button", {
+      name: /70–79%: 1 student\. Filter roster to this score band/,
+    });
+
+    await user.hover(scoreBandButton);
+    expect(
+      screen.getByTestId("score-band-highlight-70")
+    ).toHaveAttribute("data-state", "hover");
+
+    await user.click(scoreBandButton);
+    const activeBandHighlight = screen.getByTestId(
+      "score-band-highlight-70"
+    );
+    const activeBandBar = screen.getByTestId(
+      "active-score-band-bar"
+    );
+    expect(activeBandHighlight).toHaveAttribute(
+      "data-state",
+      "active"
+    );
+    expect(activeBandBar).toHaveAttribute(
+      "x",
+      activeBandHighlight.getAttribute("x")
+    );
+    expect(activeBandBar).toHaveAttribute(
+      "width",
+      activeBandHighlight.getAttribute("width")
     );
 
     expect(screen.getByText("Emma Brown")).toBeInTheDocument();

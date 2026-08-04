@@ -230,19 +230,29 @@
 
 .visualCard {
   margin-bottom: 20px;
-  padding: 20px 24px 18px;
+  padding: 22px 24px 18px;
 }
 
 .visualHeader {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 4px;
+  gap: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
 }
 
 .visualHeader h2 {
-  font-size: 20px;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.visualDescription {
+  max-width: 760px;
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 .visualActions {
@@ -250,33 +260,38 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 9px;
 }
 
 .cohortSize,
 .activeScoreBand {
-  padding: 7px 11px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 13px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface-hover);
+  background: var(--surface);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
 
 .activeScoreBand {
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
   color: var(--primary-h);
 }
 
 .clearScoreFilter {
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 8px 13px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   background: var(--surface);
   color: var(--text-2);
-  font: 700 12px/1 inherit;
+  font: 750 13px/1 inherit;
   cursor: pointer;
 }
 
@@ -288,182 +303,230 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
 }
 
-.histogramPlot {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 10px;
-  padding-top: 50px;
+.chartSurface {
+  margin-top: 18px;
 }
 
-.histogramYAxis {
-  height: 188px;
-  display: grid;
-  grid-template-rows: auto 1fr 1fr auto;
-  justify-items: end;
-  align-items: start;
-  padding-bottom: 34px;
-  color: var(--text-3);
-  font-size: 10px;
-  font-weight: 700;
+.chartMeta {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 10px;
 }
 
-.yAxisTitle {
-  align-self: start;
-  justify-self: center;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.chartMetaLabel {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 750;
 }
 
-.histogramCanvas {
+.chartLegend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.legendLine {
+  width: 30px;
+  height: 0;
+  border-top: 3px solid;
+}
+
+.legendMean {
+  border-color: var(--text);
+}
+
+.legendMedian {
+  border-color: var(--text-2);
+  border-top-style: dashed;
+}
+
+.chartViewport {
   position: relative;
   min-width: 0;
-  background:
-    linear-gradient(to bottom, transparent 49.5%, var(--border) 50%, transparent 50.5%),
-    linear-gradient(to bottom, var(--border) 0, transparent 1px);
-  background-size: 100% 100%, 100% 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
 }
 
-.histogram {
-  height: 188px;
-  display: grid;
-  grid-template-columns: repeat(10, minmax(42px, 1fr));
-  align-items: end;
-  gap: 10px;
-}
-
-.histogramColumn {
-  min-width: 0;
-  height: 100%;
-  display: grid;
-  grid-template-rows: 1fr 28px;
-  align-items: end;
-  gap: 6px;
-  text-align: center;
-}
-
-.histogramTrack {
+.distributionSvg {
   width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  overflow: hidden;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 8px 8px 3px 3px;
-  background: linear-gradient(
-    180deg,
-    var(--surface-hover) 0%,
-    color-mix(in srgb, var(--surface-hover) 72%, var(--border)) 100%
-  );
-  cursor: pointer;
-}
-
-.histogramTrack:hover:not(:disabled),
-.histogramTrack:focus-visible,
-.histogramTrackActive {
-  border-color: var(--primary);
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
-}
-
-.histogramTrack:disabled {
-  cursor: default;
-}
-
-.histogramBar {
-  width: 100%;
-  min-height: 2px;
+  min-width: 1080px;
+  height: auto;
   display: block;
-  border-radius: 8px 8px 3px 3px;
-  background: var(--primary);
-  opacity: 0.82;
-  transition: height 180ms ease, opacity 140ms ease;
+  overflow: visible;
+  font-family: inherit;
 }
 
-.histogramTrack:hover:not(:disabled) .histogramBar,
-.histogramTrack:focus-visible .histogramBar,
-.histogramTrackActive .histogramBar {
-  opacity: 1;
+.svgYAxisTitle,
+.svgXAxisTitle {
+  fill: var(--text-2);
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
 }
 
-.histogramLabel {
-  color: var(--text-3);
-  font-size: 11px;
-  line-height: 1.15;
+.svgYAxisTick {
+  fill: var(--text-2);
+  font-size: 17px;
+  font-weight: 800;
 }
 
-.referenceMarker {
-  position: absolute;
-  z-index: 4;
-  top: 42px;
-  bottom: 31px;
-  width: 0;
-  border-left: 2px solid var(--primary);
+.svgXAxisLabel {
+  fill: var(--text-2);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.svgXAxisLabelActive {
+  fill: var(--primary-h);
+  font-weight: 900;
+}
+
+.svgBarValue {
+  fill: var(--text);
+  font-size: 17px;
+  font-weight: 850;
+}
+
+.svgGridLine {
+  stroke: var(--border);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgVerticalGridLine {
+  stroke: color-mix(in srgb, var(--border) 72%, white 28%);
+  stroke-width: 1.15;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgAxisLine {
+  stroke: var(--border-strong);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgBandHighlight {
   pointer-events: none;
 }
 
-.referenceMarker span {
+.svgBandHighlightHover {
+  fill: color-mix(in srgb, var(--primary) 14%, var(--surface));
+}
+
+.svgBandHighlightActive {
+  fill: color-mix(in srgb, var(--primary) 22%, var(--surface));
+}
+
+.svgBar {
+  fill: var(--primary);
+  opacity: 0.86;
+}
+
+.svgBarActive {
+  fill: var(--primary-h);
+  opacity: 1;
+  stroke: color-mix(in srgb, var(--primary-h) 72%, var(--text));
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgReferenceHalo {
+  stroke: var(--surface);
+  stroke-width: 8;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.svgMedianHalo {
+  stroke-dasharray: 9 7;
+}
+
+.svgReferenceLine {
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.svgMeanLine {
+  stroke: var(--text);
+}
+
+.svgMedianLine {
+  stroke: var(--text-2);
+  stroke-dasharray: 9 7;
+}
+
+.histogramHitGrid {
   position: absolute;
-  left: 0;
-  min-width: max-content;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: var(--primary);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-  box-shadow: var(--shadow-sm);
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
 }
 
-.meanMarker span {
-  top: -38px;
-  transform: translateX(-100%);
+.histogramHitButton {
+  min-width: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
 }
 
-.medianMarker {
-  border-left-style: dashed;
-  border-left-color: var(--text-2);
+.histogramHitButton:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--surface);
 }
 
-.medianMarker span {
-  top: -14px;
-  transform: translateX(0);
-  background: var(--text-2);
+.histogramHitButton:disabled {
+  cursor: default;
 }
 
 .distributionInsights {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--border);
+  gap: 12px;
+  margin-top: 14px;
 }
 
 .distributionInsights > div {
-  min-height: 62px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 14px;
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--surface-hover);
 }
 
 .distributionInsights span {
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 750;
 }
 
 .distributionInsights strong {
   color: var(--text);
-  font-size: 16px;
+  font-size: 19px;
+  line-height: 1;
 }
 
 .reportCard {

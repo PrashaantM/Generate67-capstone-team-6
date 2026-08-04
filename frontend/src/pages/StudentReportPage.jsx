@@ -642,9 +642,6 @@ export default function StudentReportPage() {
           >
             <div className={styles.itemAnalysisHeader}>
               <div>
-                <p className={styles.sectionEyebrow}>
-                  UR2.17 · Item diagnostics
-                </p>
                 <div className={styles.headingWithHelp}>
                   <h2 id="item-analysis-title">Item-Level Analysis</h2>
                   <HelpPopover label="About item-level analysis">
