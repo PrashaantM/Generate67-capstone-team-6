@@ -571,7 +571,7 @@ describe('ExamDetailPage', () => {
 
     await waitFor(() => {
       expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
-        questions: [{ question_id: 11, question_number: 2, marks: 1, is_mandatory: false }],
+        questions: [{ question_id: 11, question_number: 2, is_mandatory: false }],
       })
     })
   })
@@ -598,8 +598,8 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
         questions: [
-          { question_id: 11, question_number: 2, marks: 1, is_mandatory: false },
-          { question_id: 21, question_number: 3, marks: 1, is_mandatory: false },
+          { question_id: 11, question_number: 2, is_mandatory: false },
+          { question_id: 21, question_number: 3, is_mandatory: false },
         ],
       })
     })
@@ -868,7 +868,7 @@ describe('ExamDetailPage', () => {
 
     await waitFor(() => {
       expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
-        questions: [{ question_id: 11, question_number: 4, marks: 1, is_mandatory: false }],
+        questions: [{ question_id: 11, question_number: 4, is_mandatory: false }],
       })
     })
   })

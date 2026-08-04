@@ -397,8 +397,9 @@ export default function ExamDetailPage () {
     const nextNumber = nextQuestionNumberRef.current + 1
 
     try {
+      // marks is intentionally omitted -- see handleAddSelectedQuestions.
       const response = await bulkAttachExamQuestions(examId, {
-        questions: [{ question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }],
+        questions: [{ question_id: question.question_id, question_number: nextNumber, is_mandatory: false }],
       })
       nextQuestionNumberRef.current = nextNumber
       const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
@@ -425,7 +426,10 @@ export default function ExamDetailPage () {
     let nextNumber = nextQuestionNumberRef.current
     const payloadQuestions = questionsToAdd.map(question => {
       nextNumber += 1
-      return { question_id: question.question_id, question_number: nextNumber, marks: 1, is_mandatory: false }
+      // marks is intentionally omitted -- the backend fills it in from the
+      // question's own points (e.g. imported from Respondus) and falls back
+      // to the difficulty-based default when points isn't set either.
+      return { question_id: question.question_id, question_number: nextNumber, is_mandatory: false }
     })
 
     try {
