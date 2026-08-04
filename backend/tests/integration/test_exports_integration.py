@@ -77,7 +77,7 @@ def _generate_variants(api_client, headers, exam_id: int, count: int = 2):
 
 
 def _expected_display_label(api_client, headers, exam_id: int, variant_id: int) -> str:
-    """The export filename must match the UI's sequential V2/V3 labeling
+    """The export filename must match the UI's sequential V1/V2 labeling
     (see GET /exams/{exam_id}/variants), not the variant's raw variant_label."""
     response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)
     assert response.status_code == 200, response.text

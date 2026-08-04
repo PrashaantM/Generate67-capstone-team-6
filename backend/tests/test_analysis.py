@@ -281,8 +281,8 @@ def test_similarity_includes_variant_version_numbers(client):
 
     variant_stats = response.json()["questions"][0]["variant_stats"]
 
-    assert variant_stats[0]["version_number"] == 2
-    assert variant_stats[1]["version_number"] == 3
+    assert variant_stats[0]["version_number"] == 1
+    assert variant_stats[1]["version_number"] == 2
 
 
 def test_similarity_handles_multiple_questions(client):
@@ -627,14 +627,14 @@ def test_summary_calculates_class_statistics(client):
     assert question["discrimination_index"] == 1.0
 
     assert data["variants"][0]["variant_label"] == "1"
-    assert data["variants"][0]["version_number"] == 2
+    assert data["variants"][0]["version_number"] == 1
     assert data["variants"][0]["student_count"] == 2
     assert data["variants"][0]["average_percentage"] == 50.0
     assert data["variants"][0]["median_percentage"] == 50.0
     assert data["variants"][0]["standard_deviation"] == 10.0
 
     assert data["variants"][1]["variant_label"] == "2"
-    assert data["variants"][1]["version_number"] == 3
+    assert data["variants"][1]["version_number"] == 2
     assert data["variants"][1]["average_percentage"] == 90.0
 
     assert sum(

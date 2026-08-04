@@ -25,10 +25,10 @@ def test_attach_sequential_version_numbers_assigns_per_variant_row():
     result = attach_sequential_version_numbers(rows)
 
     by_id = {row["variant_id"]: row["version_number"] for row in result}
-    assert by_id[9] == 2
-    assert by_id[10] == 3
+    assert by_id[9] == 1
+    assert by_id[10] == 2
 
 
 def test_format_variant_display_label_uses_v_prefix():
-    assert format_variant_display_label(2, "1") == "V2"
+    assert format_variant_display_label(1, "1") == "V1"
     assert format_variant_display_label(None, "1") == "Variant 1"

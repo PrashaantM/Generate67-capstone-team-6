@@ -73,7 +73,9 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [submitting, setSubmitting] = useState(false)
 
   const [generateOpen, setGenerateOpen] = useState(false)
-  const [count, setCount] = useState('2')
+  // One generated variant is valid; the original exam is displayed separately
+  // as V0, so the first generated variant should default to V1.
+  const [count, setCount] = useState('1')
   const [countError, setCountError] = useState(null)
 
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -229,7 +231,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
       const result = await generateVariants(examId, payload)
       const newVariants = mergeUniqueVariants(result.variants).map((variant, index) => ({
         ...variant,
-        version_number: variant.version_number ?? priorCount + index + 2,
+        version_number: variant.version_number ?? priorCount + index + 1,
       }))
       const newCount = newVariants.length
 
@@ -245,8 +247,8 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         preferErrorFallback: true,
       })
 
-      const startLabel = priorCount + 2
-      const endLabel = priorCount + 1 + newCount
+      const startLabel = priorCount + 1
+      const endLabel = priorCount + newCount
       const labelText =
         newCount === 1
           ? `V${startLabel}`
@@ -332,7 +334,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
         <div>
           <h2 className={styles.panelTitle}>Exam Variants</h2>
           <p className={styles.scopeHint}>
-            The original exam is V1. Each generated variant is labeled V2, V3, … in order.
+            The original exam is V0. Each generated variant is labeled V1, V2, … in order.
           </p>
         </div>
         <div className={styles.actions}>
@@ -382,7 +384,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
             <tbody>
               <tr>
                 <td>
-                  <span className={styles.variantLabel}>V1</span>
+                  <span className={styles.variantLabel}>V0</span>
                 </td>
                 <td>—</td>
                 <td>—</td>
