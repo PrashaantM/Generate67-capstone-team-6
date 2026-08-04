@@ -233,11 +233,11 @@ beforeEach(() => {
 })
 
 describe('QuestionBankDetailPage', () => {
-  it('renders a breadcrumb to Courses and the bank\'s Question Banks list', async () => {
+  it('renders a breadcrumb to Course Details and the bank\'s Question Banks list', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks')
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
@@ -253,6 +253,7 @@ describe('QuestionBankDetailPage', () => {
     expect(fetchCourseOfferings).toHaveBeenCalledWith(3)
     const offeringCrumb = await screen.findByRole('link', { name: 'Fall 2026 · Section A' })
     expect(offeringCrumb).toHaveAttribute('href', '/?course=3')
+    expect(screen.queryByRole('link', { name: 'Course Details' })).not.toBeInTheDocument()
 
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks?offeringId=132')
   })

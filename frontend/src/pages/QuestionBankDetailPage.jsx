@@ -675,13 +675,12 @@ export default function QuestionBankDetailPage () {
                     { label: bankName },
                   ]
                 : [
-                    { label: 'Courses', to: '/' },
-                    ...(bank && offering
-                      ? [{
-                          label: `${offering.term} ${offering.year} · Section ${offering.section}`,
-                          to: `/?course=${bank.course_id}`,
-                        }]
-                      : []),
+                    {
+                      label: bank && offering
+                        ? `${offering.term} ${offering.year} · Section ${offering.section}`
+                        : 'Course Details',
+                      to: bank ? `/?course=${bank.course_id}` : '/',
+                    },
                     ...(bank
                       ? [{
                           label: 'Question Banks',
