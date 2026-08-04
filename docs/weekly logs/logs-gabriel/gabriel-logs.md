@@ -1,6 +1,90 @@
 # Individual Project Log
 #
 
+# Cycle Date Range: July 31, 2026 - August 3, 2026
+
+### Cycle Time Reporting (through August 3)
+
+* **Total Hours Recorded:** 14:00:00
+
+## August 3, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 07:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Teammate PR review, concurrent-user validation, TA/scoped access, and simplified exam workflow planning.
+* **Associated Pull Requests:** [Current teammate PR reviews and testing work]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Reviewed teammates’ pull requests and current integration work | [Current teammate PR reviews and testing work] | 03:00:00 | Completed | M | Reviewed implementation changes and identified integration concerns for follow-up. |
+| Reviewed TA/scoped-access requirements | [TA/scoped-access WIP] | 02:00:00 | In Progress | M | Reviewed the requirement that TAs see only exams and rosters shared with them. |
+| Planned the simplified exam workflow | [Simplified exam workflow WIP] | 02:00:00 | In Progress | M | Outlined the course/offering → roster → question bank → exam → variants → results → analytics flow. |
+
+---
+
+## August 2, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 04:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Final group presentation, peer-testing analysis, and end-to-end workflow testing.
+* **Associated Pull Requests:** [Presentation and workflow-testing work]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Met with Khushi and Kohei to create the first final-presentation draft | [Presentation work] | 04:00:00 | Completed | L | Decided which screenshots, styles, and project items to include; manually used Canva to create the draft and analyzed peer-testing results. |
+
+---
+
+## August 1, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 01:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Grafana k6 load testing and concurrent-user validation.
+* **Associated Pull Requests:** [Load-testing and capacity-validation work]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Compared authenticated-user tests at 2, 10, and 50 virtual users | [Load-testing and capacity-validation work] | 01:30:00 | Completed | M | Reviewed login p95, authenticated-read p95, checks, HTTP failures, request volume, and shared versus distinct instructor accounts. |
+
+---
+
+## July 31, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 01:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Concurrent-user validation planning and load-test coverage.
+* **Associated Pull Requests:** [Load-testing and capacity-validation work]
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Planned concurrent-user validation and reviewed load-test coverage | [Load-testing and capacity-validation work] | 01:30:00 | In Progress | M | Identified mixed interactive and heavy-workflow load as the next performance test and reviewed the metrics needed for comparison. |
+
+---
+
 
 
 <br><br>
