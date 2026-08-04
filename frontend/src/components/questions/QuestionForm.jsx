@@ -29,6 +29,17 @@ function blankLetter (index) {
   return String.fromCharCode(97 + index)
 }
 
+// Prefer the lowest unused a-z letter so removing a middle blank
+// (a,b,c → remove b → add) does not recreate a duplicate "c".
+function nextUnusedBlankLetter (blanks) {
+  const used = new Set((blanks || []).map((blank) => blank.letter))
+  for (let i = 0; i < 26; i++) {
+    const letter = blankLetter(i)
+    if (!used.has(letter)) return letter
+  }
+  return null
+}
+
 function defaultShortAnswerOptions () {
   return Array.from({ length: MIN_FILL_IN_OPTIONS }, () => '')
 }
@@ -594,13 +605,17 @@ export default function QuestionForm ({
                         type="button"
                         className={styles.addButton}
                         onClick={() =>
-                          setClozeBlanks((current) => [
-                            ...current,
-                            {
-                              letter: blankLetter(current.length),
-                              answers: defaultShortAnswerOptions(),
-                            },
-                          ])
+                          setClozeBlanks((current) => {
+                            const letter = nextUnusedBlankLetter(current)
+                            if (!letter) return current
+                            return [
+                              ...current,
+                              {
+                                letter,
+                                answers: defaultShortAnswerOptions(),
+                              },
+                            ]
+                          })
                         }
                       >
                         + Add blank

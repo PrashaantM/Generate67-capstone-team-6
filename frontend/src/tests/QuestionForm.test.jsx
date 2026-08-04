@@ -545,6 +545,31 @@ describe('QuestionForm', () => {
     })
   })
 
+  it('reuses the lowest unused cloze blank letter after removing a middle blank', () => {
+    renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
+    expect(screen.getByText('Blank (a)')).toBeInTheDocument()
+    expect(screen.getByText('Blank (b)')).toBeInTheDocument()
+    expect(screen.getByText('Blank (c)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove blank b' }))
+    expect(screen.queryByText('Blank (b)')).not.toBeInTheDocument()
+    expect(screen.getByText('Blank (a)')).toBeInTheDocument()
+    expect(screen.getByText('Blank (c)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
+    expect(screen.getByText('Blank (b)')).toBeInTheDocument()
+    expect(screen.getAllByText(/Blank \([abc]\)/)).toHaveLength(3)
+    expect(
+      screen.queryByText('Each cloze blank must use a unique letter.')
+    ).not.toBeInTheDocument()
+  })
+
   it('rejects cloze when a blank has fewer than two possible answers', () => {
     const { onSave } = renderForm()
 
