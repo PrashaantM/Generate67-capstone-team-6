@@ -4,6 +4,7 @@ param(
     [int[]]$RosterCounts = @(1, 5, 10, 50, 100),
     [int[]]$QuestionCounts = @(5, 10, 20, 50),
     [int[]]$ExamConfigCounts = @(1, 3, 5, 10, 20, 50),
+    [int[]]$GenericResultCounts = @(1, 3, 5, 10, 20, 50),
     [string[]]$QuestionFormats = @('respondus', 'aiken', 'blackboard'),
     [int[]]$ExamIds = @(),
     [switch]$AutoSelectCompletedExam,
@@ -18,6 +19,7 @@ $rosterScript = Join-Path $scriptDirectory 'New-WorkflowRosterFile.ps1'
 $questionScript = Join-Path $scriptDirectory 'New-WorkflowQuestionBankFile.ps1'
 $resultsScript = Join-Path $scriptDirectory 'New-WorkflowResultsFile.ps1'
 $configScript = Join-Path $scriptDirectory 'New-WorkflowExamConfigFile.ps1'
+$genericResultsScript = Join-Path $scriptDirectory 'New-GenericResultsFile.ps1'
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
 foreach ($count in $RosterCounts) {
@@ -32,6 +34,11 @@ foreach ($count in $QuestionCounts) {
 
 foreach ($count in $ExamConfigCounts) {
     & $configScript -QuestionCount $count -OutputDirectory $OutputDirectory
+}
+
+foreach ($count in $GenericResultCounts) {
+    & $genericResultsScript -QuestionCount $count -Answer A -OutputDirectory $OutputDirectory
+    & $genericResultsScript -QuestionCount $count -Answer B -OutputDirectory $OutputDirectory
 }
 
 foreach ($examId in $ExamIds) {

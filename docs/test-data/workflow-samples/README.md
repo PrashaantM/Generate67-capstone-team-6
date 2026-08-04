@@ -99,6 +99,18 @@ keys, and question count:
 For example, pass the IDs of your 3-, 5-, 10-, 20-, and 50-question exams.
 The generated results files are valid only for those specific exam IDs.
 
+The comprehensive command also creates generic parser-test result files for
+1, 3, 5, 10, 20, and 50 questions:
+
+```text
+generic-results-5-questions-all-A.csv
+generic-results-5-questions-all-B.csv
+```
+
+These use placeholder students and variant labels, with every answer set to A
+or B. They are useful for testing CSV parsing and question-column handling,
+but must be adapted to the target exam's roster and variants before upload.
+
 To let the script select an accessible completed exam automatically, use:
 
 ```powershell
