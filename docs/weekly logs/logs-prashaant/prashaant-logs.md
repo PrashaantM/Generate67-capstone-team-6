@@ -1,3 +1,78 @@
+## Date Range (7/31 - 8/3)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_(July31-Aug3).png)
+
+| Date | Est. Hours | Basis |
+|---|---|---|
+| Fri 7/31 | ~0.85 | Team meeting 8:00–8:50am; log-write-up commit at 08:53 immediately after |
+| Sat 8/1 | 0 | No commits or logged sessions found for this date |
+| Sun 8/2 | ~8.5 | Nav/dashboard redesign + onboarding-feature planning 4:00–7:30pm; implementation session 10:30pm–3:30am (commits at 22:28 and 23:09 fall inside this block), continuing into the early hours of 8/3 |
+| Mon 8/3 | ~1 | Tail of the 8/2 overnight session (00:12 commit) already counted above; route-fix commits at 19:11–19:12 just ahead of the 8:00–9:00pm team meeting (~1 hr) |
+| **Total** | **~10.35** | Rough lower bound; excludes uncommitted time (review, testing) |
+
+### Current Tasks (Provide sufficient detail)
+  * Instructor Dashboard Redesign — Self-Review Fix Batch (current branch)
+    * Breadcrumbs restored to real `<Link>` elements: `Breadcrumbs.jsx` and `Layout.jsx` had been rendering `<button onClick={navigate}>`, which silently broke cmd/ctrl-click, middle-click, "open in new tab," and native link a11y semantics. Swapped both back to `<Link>` (UI unchanged — CSS modules got `text-decoration: none`, plus `display: block` in Layout's, to keep the button look pixel-identical), updated ~10 test assertions from `role: 'button'` to `role: 'link'`, and reworked `QuestionBankDetailPage.test.jsx`'s click+mockNavigate assertions to check `href` directly since a real `Link` doesn't call the mocked `useNavigate`.
+    * Top bar reorder in `Layout.jsx`/`Layout.module.css`: Courses, hamburger menu, profile, and Log out are now grouped on the right in that order (removed the old center nav, kept an `aria-label="Primary"` landmark around Courses for a11y). Dropped the leading "+" from the "Create Exam" label in `CoursesDashboard.jsx`.
+    * Added a resizable split to `CoursesDashboard.jsx`: a drag handle between the course list and workspace, persisted to localStorage and clamped 240–560px, with a reset button (⟲, appears only when customized) and double-click-to-reset on the handle.
+    * Added a "Back to Exams" button that appears above the workspace content whenever Student Roster/Reports/Analytics is active, returning to the default exams view.
+    * Redesigned the shared `Breadcrumbs` component (outlined bar, buttons instead of plain links/text) and migrated the ~8 pages with hand-rolled duplicate breadcrumb markup (`QuestionBankDetailPage`, `QuestionBanks`, `OfferingRoster`, `StudentReportPage`, `StudentReportsPage`, `ExamAnalysisPage`, `LabelManagementPage`) onto it, so they now share one implementation with `ExamDetailPage`/`NewExamPage`. Applied the same outlined-button treatment to `Layout.jsx`'s own sidebar breadcrumb trail.
+    * Restored `QuestionForm`'s addOption/removeOption controls, the "+ Add option" button, the trash-icon column (with Tooltip), and the 26-option ceiling — a self-review catch that these had regressed. `removeOption` now refuses indices below `MIN_OPTION_SLOTS` (5) so A–E stay fixed while F+ remain freely addable/removable; restored the CSS grid's 4th column.
+    * Fixed a token-exposure and cross-tab "remember me" bug found in self-review: deleted `getExportUrl()` from `api/client.js` (dead code that put the bearer token in a query string — the real download path already uses a blob fetch with the Authorization header) and its test. Fixed `AuthContext.jsx`, where `login()`/`logout()` unconditionally cleared both storages, so any tab logging in or out wiped out a different tab's remembered (localStorage) session. Each `AuthProvider` instance now tracks which storage its own session lives in (`storageTypeRef`) and only touches that one; `readStored()` now checks sessionStorage before localStorage so a tab with its own session is never hijacked by another tab's later remembered login on refresh. Added 3 regression tests covering the cross-tab scenarios.
+    * Added autocomplete attributes to the login form fields in `LoginPage.jsx`.
+    * Route fixes from requested changes: added `/courses` and `/courses/:courseId` redirect routes in `App.jsx` (`RedirectToCourseDashboard`) so old bookmarks/links to the now-folded-in standalone Courses pages still land on the Courses Dashboard at `/` (with `?course=<id>` preserved). Updated `QuestionBanksOverview.jsx`'s "create a course" link to navigate to `/` instead of the removed `/courses` route. Added a `location.state.openCreate` handler in `CoursesDashboard.jsx` so pages that link in to prompt course creation (e.g. "Copy to My Course" when the instructor owns no courses) can trigger the create modal via nav state, clearing it after consuming so back/refresh doesn't reopen it. Added routing test coverage.
+    * Removed a `UI_REDESIGN_SPEC.md` planning doc and its accompanying screenshot that had been accidentally committed.
+
+  * Onboarding Feature Planning
+    * Spent part of the 8/2 afternoon session planning a future onboarding feature and workflow alongside the navigation/dashboard redesign work — no code landed yet, groundwork only.
+
+  * Team Meetings
+    * Attended a team meeting on 7/31 (8:00–8:50am) and a team meeting on 8/3 (8:00–9:00pm).
+
+### Progress Update (since 7/31/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Instructor dashboard redesign — self-review fix batch: breadcrumb Link restoration, top bar reorder, resizable split, back-to-exams button, QuestionForm regression fix, cross-tab auth/token-exposure fix, route redirects (current branch)</td>
+        <td>In progress</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Onboarding feature and workflow planning</td>
+        <td>In progress</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meetings (7/31, 8/3)</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This short cycle continued the in-progress instructor dashboard redesign carried over from 7/30, spent almost entirely on a self-review fix batch rather than new feature surface. The most significant catch was that breadcrumb/back-navigation links across the app had regressed from real `<Link>` elements to `<button onClick={navigate}>`, silently breaking cmd/ctrl-click, middle-click, and native link accessibility — reverted across `Breadcrumbs.jsx`, `Layout.jsx`, and the ~8 pages that had hand-rolled breadcrumb markup, which were also consolidated onto the shared `Breadcrumbs` component in the process. A second self-review catch found `QuestionForm`'s add/remove-option controls had regressed and needed restoring with a floor on removable indices. A third found a real bug: cross-tab "remember me" was broken because `login()`/`logout()` cleared both localStorage and sessionStorage unconditionally, and a dead `getExportUrl()` helper was leaking the bearer token into a query string. The cycle also picked up top-bar reordering, a resizable course-list/workspace split, a "Back to Exams" affordance, login autocomplete, and route-redirect fixes for the old standalone Courses pages following review feedback. Time was also spent planning a future onboarding feature and workflow alongside the 8/2 redesign session, and attending team meetings on 7/31 and 8/3. Saturday shows no logged activity, and most of the cycle's implementation time landed in a single overnight session spanning 8/2 into 8/3.
+
+### Next Cycle Goals
+
+  * Finish and merge the instructor dashboard redesign (default view, remaining polish).
+  * Pick up the postponed preset user-feedback items from PR#528's follow-up.
+  * Continue working through the shared bug fix backlog based on priority.
+  * Continue code reviews and support teammates finishing their in-flight work.
+  * Go through all testing report findings and finish fixes needed.
+
+
+
+  <br><br>
+
 ## Date Range (7/24 - 7/30)
 
 ### Timesheet
@@ -5,7 +80,6 @@ Clockify report
 
 ![alt text](prashaant_clockify_(July24-July30).png)
 
-*Note: estimated daily hours below are derived from commit timestamps (see table at the bottom of this section) since no Clockify export was available at time of writing — replace/cross-check against the actual Clockify report.*
 
 | Date | Est. Hours | Basis |
 |---|---|---|
