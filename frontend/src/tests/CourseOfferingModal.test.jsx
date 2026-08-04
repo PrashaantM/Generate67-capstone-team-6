@@ -19,6 +19,14 @@ const TEMPLATES_2026 = [
   { term: 'Summer Term 1 and Summer Term 2', start_date: '2026-05-01', end_date: '2026-08-31' },
 ]
 
+const TEMPLATES_2027 = [
+  { term: 'Winter Term 1', start_date: '2027-09-07', end_date: '2027-12-03' },
+  { term: 'Winter Term 2', start_date: '2028-01-04', end_date: '2028-04-12' },
+  { term: 'Summer Term 1', start_date: '2027-05-01', end_date: '2027-06-30' },
+  { term: 'Summer Term 2', start_date: '2027-07-01', end_date: '2027-08-31' },
+  { term: 'Summer Term 1 and Summer Term 2', start_date: '2027-05-01', end_date: '2027-08-31' },
+]
+
 const TEMPLATES_2025 = [
   { term: 'Winter Term 1', start_date: '2025-09-02', end_date: '2025-11-28' },
   { term: 'Winter Term 2', start_date: '2026-01-06', end_date: '2026-04-14' },
@@ -215,6 +223,35 @@ it('submits a create payload with the auto-filled dates', async () => {
   })
 })
 
+it('waits for a pending year lookup before submitting, instead of saving blank or stale dates', async () => {
+  const user = userEvent.setup()
+  const request = deferred()
+  fetchTermTemplates.mockReturnValueOnce(request.promise)
+  const { onSubmit } = renderModal()
+
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Winter Term 1')
+  await user.type(screen.getByLabelText(/section/i), '001')
+  await user.type(screen.getByLabelText(/year/i), '2026') // leaves focus in Year
+
+  // Clicking Create blurs Year — kicking off the lookup — and submits in
+  // the same interaction, before fetchTermTemplates has resolved.
+  await user.click(screen.getByRole('button', { name: /create offering/i }))
+
+  expect(fetchTermTemplates).toHaveBeenCalledWith(2026)
+  expect(onSubmit).not.toHaveBeenCalled()
+
+  request.resolve({ data: TEMPLATES_2026 })
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+    course_id: 1,
+    term: 'Winter Term 1',
+    year: 2026,
+    section: '001',
+    start_date: '2026-09-08',
+    end_date: '2026-12-04',
+  }))
+})
+
 it('submits the combined "Summer Term 1 + 2" option using its full backend term string', async () => {
   const user = userEvent.setup()
   const { onSubmit } = renderModal()
@@ -250,6 +287,28 @@ it('applies template dates once the instructor explicitly changes the term while
 
   expect(getStartDateInput()).toHaveValue('2026-05-01')
   expect(getEndDateInput()).toHaveValue('2026-06-30')
+})
+
+it('re-applies canonical dates when only the year is changed while editing, without touching the term', async () => {
+  const user = userEvent.setup()
+  fetchTermTemplates.mockReset()
+  fetchTermTemplates
+    .mockResolvedValueOnce({ data: TEMPLATES_2026 }) // initial mount fetch for the offering's recorded year
+    .mockResolvedValueOnce({ data: TEMPLATES_2027 }) // fetch triggered by the year edit below
+
+  renderModal({ offering })
+
+  await waitFor(() => expect(fetchTermTemplates).toHaveBeenNthCalledWith(1, 2026))
+  expect(getStartDateInput()).toHaveValue('2026-09-01') // untouched recorded dates
+
+  const yearInput = screen.getByLabelText(/year/i)
+  await user.clear(yearInput)
+  await user.type(yearInput, '2027')
+  fireEvent.blur(yearInput)
+
+  await waitFor(() => expect(fetchTermTemplates).toHaveBeenNthCalledWith(2, 2027))
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2027-09-07'))
+  expect(getEndDateInput()).toHaveValue('2027-12-03')
 })
 
 it('shows a non-canonical stored term (legacy/seed data) instead of silently replacing it', () => {

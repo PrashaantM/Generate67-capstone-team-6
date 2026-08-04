@@ -54,18 +54,26 @@ export default function CourseOfferingModal({
   onSubmit,
 }) {
   const [form, setForm] = useState(() => buildInitialForm(offering))
-  const [templates, setTemplates] = useState([])
+  const isEditing = Boolean(offering)
+  const currentYear = new Date().getFullYear()
+
+  // Mirrors of state kept in sync synchronously — not via useEffect, which
+  // would lag a render behind — so the async lookup and submit flows always
+  // read the truly latest values instead of ones captured in a stale
+  // closure from when they started. None of these drive rendering directly,
+  // so plain refs (not state) are enough.
+  const formRef = useRef(form)
   // For a brand-new offering, changing the year should auto-fill dates for
   // whichever term is already selected. For an existing offering, its
   // recorded dates shouldn't be overwritten until the instructor explicitly
-  // picks a (possibly different) term.
-  const [termTouched, setTermTouched] = useState(!offering)
-  const isEditing = Boolean(offering)
-  const currentYear = new Date().getFullYear()
-  // Guards against two races on the year request: a response arriving after
-  // the user has since picked a term (stale closure), and an older year's
-  // request resolving after a newer one (out-of-order response).
+  // picks a (possibly different) term or edits the year themselves.
+  const termTouchedRef = useRef(!offering)
+  const templatesRef = useRef([])
   const latestRequestIdRef = useRef(0)
+  // The most recent in-flight (or just-settled) template lookup. Submitting
+  // awaits this so Create/Save can't beat the lookup it just triggered.
+  const pendingLoadRef = useRef(null)
+  const submittingRef = useRef(false)
 
   // Offerings created before this dropdown existed (or seeded with an
   // arbitrary term string) may not match one of the 5 canonical options —
@@ -80,19 +88,15 @@ export default function CourseOfferingModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Applies template dates off the latest term/templates in state, rather
-  // than a value closed over when a fetch started, so a term picked while a
-  // request is still in flight still gets its dates once it resolves.
-  useEffect(() => {
-    if (!termTouched || !form.term) return
-    applyTemplateDates(form.term, templates)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templates, form.term, termTouched])
+  function mutateForm(updater) {
+    formRef.current = updater(formRef.current)
+    setForm(formRef.current)
+  }
 
   function applyTemplateDates(term, templateList) {
     const template = templateList.find((entry) => entry.term === term)
     if (!template) return
-    setForm((current) => ({ ...current, start_date: template.start_date, end_date: template.end_date }))
+    mutateForm((current) => ({ ...current, start_date: template.start_date, end_date: template.end_date }))
   }
 
   async function loadTemplates(year) {
@@ -100,38 +104,75 @@ export default function CourseOfferingModal({
     if (!numericYear || Number.isNaN(numericYear)) return
 
     const requestId = ++latestRequestIdRef.current
+    const request = (async () => {
+      try {
+        const response = await fetchTermTemplates(numericYear)
+        if (requestId !== latestRequestIdRef.current) return // superseded by a newer year request
+        templatesRef.current = response.data
+        if (termTouchedRef.current && formRef.current.term) {
+          applyTemplateDates(formRef.current.term, response.data)
+        }
+      } catch {
+        // Auto-fill is a convenience on top of manual date entry — if the
+        // lookup fails, the instructor can still type dates in directly.
+        if (requestId !== latestRequestIdRef.current) return
+        templatesRef.current = []
+      }
+    })()
+
+    pendingLoadRef.current = request
     try {
-      const response = await fetchTermTemplates(numericYear)
-      if (requestId !== latestRequestIdRef.current) return // superseded by a newer year request
-      setTemplates(response.data)
-    } catch {
-      // Auto-fill is a convenience on top of manual date entry — if the
-      // lookup fails, the instructor can still type dates in directly.
-      if (requestId !== latestRequestIdRef.current) return
-      setTemplates([])
+      await request
+    } finally {
+      if (pendingLoadRef.current === request) {
+        pendingLoadRef.current = null
+      }
     }
   }
 
   function updateForm(field, value) {
-    setForm((current) => ({ ...current, [field]: value }))
+    mutateForm((current) => ({ ...current, [field]: value }))
   }
 
   function handleTermChange(term) {
-    setTermTouched(true)
+    termTouchedRef.current = true
     updateForm('term', term)
+    applyTemplateDates(term, templatesRef.current)
   }
 
-  function handleSubmit(event) {
-    event.preventDefault()
+  function handleYearChange(year) {
+    // A deliberate year edit means the instructor wants this offering's
+    // dates to match the new year, even if they never touch the Term
+    // dropdown again — otherwise an edited year can be saved alongside the
+    // previous year's dates.
+    termTouchedRef.current = true
+    updateForm('year', year)
+  }
 
-    onSubmit({
-      course_id: Number(courseId),
-      term: form.term,
-      year: Number(form.year),
-      section: form.section.trim(),
-      start_date: form.start_date || null,
-      end_date: form.end_date || null,
-    })
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (submittingRef.current) return
+    submittingRef.current = true
+
+    try {
+      // Create/Save blurs the Year field first, which may have just kicked
+      // off a lookup — wait for it so we never submit blank or stale dates.
+      if (pendingLoadRef.current) {
+        await pendingLoadRef.current
+      }
+
+      const latest = formRef.current
+      onSubmit({
+        course_id: Number(courseId),
+        term: latest.term,
+        year: Number(latest.year),
+        section: latest.section.trim(),
+        start_date: latest.start_date || null,
+        end_date: latest.end_date || null,
+      })
+    } finally {
+      submittingRef.current = false
+    }
   }
 
   return (
@@ -163,7 +204,7 @@ export default function CourseOfferingModal({
               min={isEditing ? '2000' : currentYear}
               max="2100"
               value={form.year}
-              onChange={(event) => updateForm('year', event.target.value)}
+              onChange={(event) => handleYearChange(event.target.value)}
               onBlur={(event) => loadTemplates(event.target.value)}
               required
             />
