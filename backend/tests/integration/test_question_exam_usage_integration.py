@@ -337,6 +337,36 @@ def test_returns_404_when_not_owner(api_client, other_instructor, bank_and_quest
     assert response.status_code == 404
 
 
+def test_shared_view_only_instructor_does_not_see_exam_usage_from_a_course_they_cant_access(
+    api_client, db_connection, instructor_user, other_instructor, offering_id, bank_and_question
+):
+    """A bank share is a grant on the bank/question, not on the course whose
+    exams use them. other_instructor gets view access to the bank (so the
+    request isn't a 404 -- they can see the question) but was never added to
+    offering_id's course, so the exam's title/date/marks and student
+    response/correctness data must not leak through."""
+    bank_id, question_id = bank_and_question
+    headers = auth_headers(instructor_user)
+    exam = create_exam_via_api(api_client, headers, offering_id, title="Private Course Exam")
+    _add_question_to_exam(db_connection, exam["exam_id"], question_id)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question_bank_share (bank_id, user_id, permission) "
+            "VALUES (%s, %s, 'view')",
+            (bank_id, other_instructor),
+        )
+    db_connection.commit()
+
+    response = api_client.get(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/exam-usage",
+        headers=auth_headers(other_instructor),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
 def test_requires_authentication(api_client, bank_and_question):
     bank_id, question_id = bank_and_question
 

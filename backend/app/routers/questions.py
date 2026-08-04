@@ -1273,6 +1273,12 @@ async def get_question_exam_usage(
     as the exam_coverage_count in list_questions. Correctness is aggregated
     across all variants of an exam and is only meaningful once results have
     been uploaded -- correct_percentage is null when response_count is 0.
+
+    A question's bank can be shared into a course the caller has no
+    membership in (view/edit is a bank-level grant, not a course-level one),
+    so exam rows are additionally filtered to courses the caller can access
+    -- otherwise a bank share alone would expose another course's exam
+    metadata and student-performance analytics.
     """
 
     instructor_id = int(current_user["sub"])
@@ -1312,9 +1318,11 @@ async def get_question_exam_usage(
         WHERE eq.question_id = $1
           AND eq.is_excluded = FALSE
           AND e.status <> 'archived'
+          AND user_can_access_course(c.course_id, $2)
         ORDER BY e.exam_date DESC NULLS LAST, e.exam_id DESC
         """,
         question_id,
+        instructor_id,
     )
 
     return [

@@ -1,7 +1,7 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchQuestionExamUsage } from '../api/client'
 import ExamUsagePanel from '../components/questions/ExamUsagePanel'
@@ -73,12 +73,7 @@ describe('ExamUsagePanel', () => {
     expect(screen.getByText('CS201 · Data Structures & Algorithms')).toBeInTheDocument()
     expect(screen.getByText('2026 Winter')).toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
-    const expectedDate = new Date('2026-02-01').toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    })
-    expect(screen.getByText(expectedDate)).toBeInTheDocument()
+    expect(screen.getByText('Feb 1, 2026')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Midterm Exam/ })).toHaveAttribute(
       'href',
       '/exams/1'
@@ -128,6 +123,32 @@ describe('ExamUsagePanel', () => {
     await waitFor(() => {
       expect(screen.getByText('Exam 4')).toBeInTheDocument()
       expect(screen.getByText('Exam 5')).toBeInTheDocument()
+    })
+  })
+
+  describe('in a negative UTC offset timezone', () => {
+    const originalTZ = process.env.TZ
+
+    beforeEach(() => {
+      // exam_date is a date-only value ("2026-02-01", no time/offset).
+      // Parsing it with `new Date(value)` reads it as UTC midnight, which
+      // is still Jan 31 west of UTC -- this pins the regression to a real
+      // negative-offset zone (Pacific, matching this project's institution)
+      // instead of relying on the CI runner's default TZ.
+      process.env.TZ = 'America/Vancouver'
+    })
+
+    afterEach(() => {
+      process.env.TZ = originalTZ
+    })
+
+    it('shows the exam_date\'s own calendar day, not the day before', async () => {
+      fetchQuestionExamUsage.mockResolvedValue([makeEntry({ exam_date: '2026-02-01' })])
+
+      renderPanel()
+
+      expect(await screen.findByText('Feb 1, 2026')).toBeInTheDocument()
+      expect(screen.queryByText('Jan 31, 2026')).not.toBeInTheDocument()
     })
   })
 })

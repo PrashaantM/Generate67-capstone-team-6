@@ -5,9 +5,16 @@ import styles from './ExamUsagePanel.module.css'
 
 const INITIAL_VISIBLE = 3
 
+// exam_date is a calendar date ("YYYY-MM-DD", no time/timezone). `new
+// Date(value)` would parse that as UTC midnight, which renders as the
+// previous day for anyone west of UTC -- so build a local-time Date from
+// the parsed components instead of letting Date interpret the string.
 function formatExamDate (value) {
   if (!value) return '—'
-  const date = new Date(value)
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return '—'
+  const [, year, month, day] = match
+  const date = new Date(Number(year), Number(month) - 1, Number(day))
   if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
