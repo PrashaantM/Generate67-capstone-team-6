@@ -13,6 +13,18 @@ Daily breakdown (Clockify):
 
 ### Current Tasks (Provide sufficient detail)
 
+  * Review: Prashaant workspace views and question editor (PR#570)
+      * Jul 31 first pass. Flagged that QuestionBanksOverview still called navigate to `/courses` after those pages were removed, and that old `/courses` and `/courses/:courseId` bookmarks had no redirect onto the new Courses Dashboard at `/`. Requested changes so the shell redesign would not leave dead links.
+
+  * Review: Ishaan cohort score distribution chart (PR#579)
+      * Approved the chart readability fix for the analysis cohort view and left notes so the follow up stayed tied to issue #576.
+
+  * Review: teammate Week 13 logs
+      * Reviewed and approved Ishaan (#575), Kohei (#577), and the team log (#582) updates targeting `logs`.
+
+  * Team meeting and finishing (Jul 31)
+      * Wrapped freeze week follow ups, cleared the open log reviews, and aligned that the next individual push should close the missing FR items from the testing sheet once the new dashboard direction was clearer.
+
 ## 7/24 - 7/30
 
 ### Timesheet
