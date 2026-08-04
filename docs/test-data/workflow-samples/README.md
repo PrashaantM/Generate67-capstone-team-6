@@ -62,5 +62,6 @@ exam.
 
 The static `valid-results.csv` assumes one generation containing variants `1`
 and `2`, the three students in `valid-roster.csv`, and an exam with exactly
-three questions. It is useful only when the complete checked-in sample
-workflow is followed without regeneration.
+three questions. Student numbers in the samples are eight digits, matching
+the roster validation rule. The file is useful only when the complete
+checked-in sample workflow is followed without regeneration.
