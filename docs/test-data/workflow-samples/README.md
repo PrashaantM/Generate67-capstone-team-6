@@ -63,6 +63,18 @@ still reject them if those numbers already exist in the selected offering with
 different email addresses. The generator is preferred for repeated testing
 because it creates fresh unique records each time.
 
+Question-bank files can be generated in Respondus CSV, AIKEN, or Blackboard
+format. Supported sizes are 5, 10, 20, and 50 questions:
+
+```powershell
+.\scripts\New-WorkflowQuestionBankFile.ps1 -Count 5 -Format respondus
+.\scripts\New-WorkflowQuestionBankFile.ps1 -Count 10 -Format aiken
+.\scripts\New-WorkflowQuestionBankFile.ps1 -Count 20 -Format blackboard
+.\scripts\New-WorkflowQuestionBankFile.ps1 -Count 50 -Format respondus
+```
+
+Generated filenames include the question count and format.
+
 ## Why a result upload can still be rejected
 
 - The exam must be Completed or Analytics Available.
