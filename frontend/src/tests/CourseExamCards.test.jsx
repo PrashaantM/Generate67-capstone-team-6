@@ -43,30 +43,31 @@ describe('CourseExamCards override controls', () => {
   })
 
   it('replaces Mark Ongoing with Mark Complete once graded is set', () => {
-    renderCards({ overrides: { 1: { ongoing: false, graded: true, completed: false } } })
+    renderCards({ overrides: { 1: { ongoing: false, graded: true } } })
     const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
     expect(within(card).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: '✓ Graded' })).toBeInTheDocument()
   })
 
-  it('calls onToggleOverride with "completed" when Mark Complete is clicked', () => {
-    const onToggleOverride = vi.fn()
+  it('calls onMarkComplete with the exam when Mark Complete is clicked', () => {
+    const onMarkComplete = vi.fn()
     renderCards({
-      overrides: { 1: { ongoing: false, graded: true, completed: false } },
-      onToggleOverride,
+      overrides: { 1: { ongoing: false, graded: true } },
+      onMarkComplete,
     })
     const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
     fireEvent.click(within(card).getByRole('button', { name: 'Mark Complete' }))
-    expect(onToggleOverride).toHaveBeenCalledWith(EXAM_A, 'completed')
+    expect(onMarkComplete).toHaveBeenCalledWith(EXAM_A)
   })
 
-  it('shows Completed once completed is set, and the Graded badge reads Completed', () => {
-    renderCards({ overrides: { 1: { ongoing: false, graded: true, completed: true } } })
+  it('shows a static Completed indicator and no interactive controls once the exam is really completed', () => {
+    renderCards({ exams: [{ ...EXAM_A, status: 'completed' }, EXAM_B], overrides: {} })
     const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
-    expect(within(card).getByRole('button', { name: 'Completed' })).toBeInTheDocument()
-    expect(within(card).getByText('Completed', { selector: 'span' })).toBeInTheDocument()
-    expect(within(card).queryByText('Graded', { selector: 'span' })).not.toBeInTheDocument()
+    expect(card.querySelector('[class*="overrideTogglePurpleActive"]').textContent).toBe('Completed')
+    expect(within(card).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Mark Graded' })).not.toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
   })
 
   it('does not render override controls or a drag handle when showOverrideControls is false', () => {

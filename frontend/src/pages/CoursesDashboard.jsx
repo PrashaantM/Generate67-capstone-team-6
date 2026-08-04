@@ -25,6 +25,8 @@ import OverflowMenu from '../components/common/OverflowMenu'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
+import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
+import useExamCompletion from '../hooks/useExamCompletion'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
@@ -124,6 +126,7 @@ const emptyForm = { course_code: '', course_name: '' }
 export default function CoursesDashboard() {
   const { user } = useAuth()
   const notify = useNotify()
+  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -635,9 +638,7 @@ export default function CoursesDashboard() {
   }
 
   // Ongoing and Graded are mutually exclusive (an exam is one or the other,
-  // never both), so setting either one clears both other flags. Completed
-  // only means anything once Graded is set — it's cleared whenever Graded is
-  // turned off, and toggled on its own otherwise.
+  // never both), so setting either one clears the other.
   function handleToggleExamOverride(exam, key) {
     if (exam.status === 'draft') {
       notify.error('Finalize this exam before marking it Ongoing or Graded.')
@@ -645,22 +646,38 @@ export default function CoursesDashboard() {
     }
     setExamOverrides((current) => {
       const existing = current[exam.exam_id] || {}
-      let nextEntry
-      if (key === 'ongoing') {
-        nextEntry = existing.ongoing
-          ? { ongoing: false, graded: false, completed: false }
-          : { ongoing: true, graded: false, completed: false }
-      } else if (key === 'graded') {
-        nextEntry = existing.graded
-          ? { ongoing: false, graded: false, completed: false }
-          : { ongoing: false, graded: true, completed: false }
-      } else {
-        nextEntry = { ...existing, completed: !existing.completed }
-      }
+      const nextEntry = key === 'ongoing'
+        ? (existing.ongoing ? { ongoing: false, graded: false } : { ongoing: true, graded: false })
+        : (existing.graded ? { ongoing: false, graded: false } : { ongoing: false, graded: true })
       const next = { ...current, [exam.exam_id]: nextEntry }
       saveExamOverrides(next)
       return next
     })
+  }
+
+  // "Mark Complete" is the same backend action as "Exam Complete" on Manage
+  // Exams (PATCH status: 'completed', gated on having a generated variant) —
+  // shared via useExamCompletion so the two entry points can't drift.
+  async function handleMarkExamComplete(exam) {
+    try {
+      const updated = await completeExam(exam)
+      if (!updated) return
+      setCourseExams((current) =>
+        current.map((item) => (item.exam_id === exam.exam_id ? { ...item, ...updated } : item))
+      )
+      // The cosmetic Ongoing/Graded override no longer applies once the exam
+      // is really completed -- the status badge now reflects that directly.
+      setExamOverrides((current) => {
+        if (!current[exam.exam_id]) return current
+        const next = { ...current }
+        delete next[exam.exam_id]
+        saveExamOverrides(next)
+        return next
+      })
+      notify.success('Exam marked complete.')
+    } catch (err) {
+      notify.error(getBackendErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
+    }
   }
 
   function handleOpenExam(exam) {
@@ -1087,6 +1104,7 @@ export default function CoursesDashboard() {
                 performanceMap={performanceMap}
                 overrides={examOverrides}
                 onToggleOverride={handleToggleExamOverride}
+                onMarkComplete={handleMarkExamComplete}
                 onOpenExam={handleOpenExam}
                 order={examOrder[selectedCourseId] || []}
                 onReorder={handleReorderExams}
@@ -1152,6 +1170,12 @@ export default function CoursesDashboard() {
           onSubmit={handleSaveOffering}
         />
       )}
+
+      <ExamCompletionBlockedModal
+        exam={completionBlockedExam}
+        onClose={closeCompletionBlocked}
+        onOpenExam={(examId) => navigate(`/exams/${examId}`)}
+      />
     </div>
   )
 }

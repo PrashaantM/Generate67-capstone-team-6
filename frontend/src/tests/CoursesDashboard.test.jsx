@@ -23,7 +23,7 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
-import { fetchExams } from '../api/client'
+import { fetchExams, updateExam } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 
 vi.mock('../api/courses', () => ({
@@ -44,6 +44,7 @@ vi.mock('../api/courses', () => ({
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
+  updateExam: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => fallback),
 }))
 
@@ -165,6 +166,7 @@ function renderDashboard(initialEntries = ['/']) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('confirm', vi.fn(() => true))
   window.localStorage.clear()
   currentUser = { user_id: 1, email: 'owner@example.com' }
   fetchCourses.mockResolvedValue({ data: courses })
@@ -457,8 +459,21 @@ it('shows a Graded badge on a card marked Graded', async () => {
   expect(within(workspace).getByText('Graded')).toBeInTheDocument()
 })
 
-it('walks a finalized exam through the full Ongoing/Graded/Complete lifecycle', async () => {
+it('walks a finalized exam through Ongoing/Graded to a real completion', async () => {
   const user = userEvent.setup()
+  updateExam.mockResolvedValue({
+    data: {
+      exam_id: 502,
+      offering_id: 10,
+      created_by_user_id: 1,
+      exam_title: 'Quiz 3',
+      exam_date: '2026-10-24',
+      instructions: null,
+      total_marks: 20,
+      status: 'completed',
+      created_at: '2026-06-01T00:00:00Z',
+    },
+  })
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
@@ -478,17 +493,50 @@ it('walks a finalized exam through the full Ongoing/Graded/Complete lifecycle', 
   expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
   expect(within(quizCard).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
 
-  // Mark Complete -> Completed, and the badge follows suit.
+  // Mark Complete is the real backend action (same as Manage Exams' Exam
+  // Complete) -- it calls PATCH /exams/{id} with status: 'completed'.
   await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
-  expect(within(quizCard).getByRole('button', { name: 'Completed' })).toBeInTheDocument()
-  expect(within(quizCard).getByText('Completed', { selector: 'span' })).toBeInTheDocument()
-  expect(within(quizCard).queryByText('Graded', { selector: 'span' })).not.toBeInTheDocument()
+  expect(updateExam).toHaveBeenCalledWith(502, { status: 'completed' })
 
-  // Unmarking Graded clears Completed too and restores Mark Ongoing.
-  await user.click(within(quizCard).getByRole('button', { name: '✓ Graded' }))
-  expect(within(quizCard).queryByText('Completed')).not.toBeInTheDocument()
-  expect(within(quizCard).queryByText('Graded')).not.toBeInTheDocument()
-  expect(within(quizCard).getByRole('button', { name: 'Mark Ongoing' })).toBeInTheDocument()
+  // Once really completed, the card shows a static Completed indicator and
+  // drops the cosmetic Ongoing/Graded controls entirely (the exam is done).
+  await waitFor(() => {
+    expect(within(quizCard).queryByRole('button', { name: '✓ Graded' })).not.toBeInTheDocument()
+  })
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Graded' })).not.toBeInTheDocument()
+  expect(
+    quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
+  ).toBe('Completed')
+})
+
+it('blocks marking an exam complete when it has no generated variants', async () => {
+  const user = userEvent.setup()
+  // Quiz 3 (exam_id 502, finalized) is the only exam eligible for Mark
+  // Complete in this fixture set -- force its variant_count to 0.
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      { ...COURSE_1_EXAMS[1], variant_count: 0 },
+      COURSE_1_EXAMS[2],
+      OTHER_COURSE_EXAM,
+    ],
+  })
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Quiz 3')
+
+  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
+
+  expect(
+    await screen.findByText(/at least one exam variant must be generated/i)
+  ).toBeInTheDocument()
+  expect(updateExam).not.toHaveBeenCalled()
 })
 
 it('reorders exam cards via drag-and-drop and persists the order in localStorage', async () => {

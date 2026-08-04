@@ -19,9 +19,12 @@ function formatAvgScore (value) {
   return `${Number(value).toFixed(0)}%`
 }
 
-// Instructor-only, UI-level status overrides ("Ongoing" pins a card to the
-// top of the list, "Graded"/"Completed" add a badge) — cosmetic only, never
-// sent to the backend or read by exam workflow/permission checks.
+// Ongoing/Graded are instructor-only, UI-level status overrides ("Ongoing"
+// pins a card to the top of the list, "Graded" adds a badge) — cosmetic
+// only, never sent to the backend. "Mark Complete" is the one real action
+// here: it's the same PATCH-to-completed call as Manage Exams' "Exam
+// Complete" (see useExamCompletion), so it's gated by the real exam status
+// rather than by an override.
 export default function CourseExamCards ({
   exams,
   loading,
@@ -29,6 +32,7 @@ export default function CourseExamCards ({
   performanceMap = {},
   overrides = {},
   onToggleOverride,
+  onMarkComplete,
   onOpenExam,
   order = [],
   onReorder = () => {},
@@ -140,9 +144,7 @@ export default function CourseExamCards ({
                     <span className={`${styles.overridePill} ${styles.ongoingPill}`}>Ongoing</span>
                   )}
                   {override.graded && (
-                    <span className={`${styles.overridePill} ${styles.gradedPill}`}>
-                      {override.completed ? 'Completed' : 'Graded'}
-                    </span>
+                    <span className={`${styles.overridePill} ${styles.gradedPill}`}>Graded</span>
                   )}
                 </div>
               )}
@@ -160,16 +162,23 @@ export default function CourseExamCards ({
                 Open Exam
               </button>
 
-              {showOverrideControls && (
+              {showOverrideControls && exam.status === 'completed' && (
+                <div className={styles.overrideControls}>
+                  <span className={`${styles.overrideToggle} ${styles.overrideTogglePurpleActive}`}>
+                    Completed
+                  </span>
+                </div>
+              )}
+
+              {showOverrideControls && (exam.status === 'draft' || exam.status === 'finalized') && (
                 <div className={styles.overrideControls}>
                   {override.graded ? (
                     <button
                       type="button"
-                      className={`${styles.overrideToggle} ${override.completed ? styles.overrideTogglePurpleActive : styles.overrideTogglePurple}`}
-                      aria-pressed={Boolean(override.completed)}
-                      onClick={() => onToggleOverride(exam, 'completed')}
+                      className={`${styles.overrideToggle} ${styles.overrideTogglePurple}`}
+                      onClick={() => onMarkComplete(exam)}
                     >
-                      {override.completed ? 'Completed' : 'Mark Complete'}
+                      Mark Complete
                     </button>
                   ) : (
                     <button
