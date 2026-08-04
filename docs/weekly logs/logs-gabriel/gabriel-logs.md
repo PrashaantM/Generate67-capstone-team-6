@@ -1,6 +1,51 @@
 # Individual Project Log
 #
 
+## Testing and Workflow Integration Cycle: July 31 - August 3, 2026
+
+### Time Reporting
+
+* **Total Hours this Cycle:** 14:00:00
+
+| Date | Task / Activity | Associated Project Area | Time | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| July 31 | Planned concurrent-user validation and reviewed load-test coverage | Performance testing | 01:30 | In Progress |
+| August 1 | Compared authenticated-user load at 2, 10, and 50 virtual users | Grafana k6 / capacity validation | 01:30 | Completed baseline |
+| August 2 | Prepared workflow fixtures and held the final-presentation planning meeting with Khushi and Kohei | Presentation / end-to-end testing | 04:00 | Completed |
+| August 3 | Reviewed teammate PRs, TA/scoped-access requirements, and the simplified exam workflow | Code review / access control / workflow integration | 07:00 | WIP / starting next |
+
+### Daily Log Summary
+
+#### July 31
+
+- Planned concurrent-user validation and reviewed the load-test coverage.
+- Identified mixed interactive and heavy-workflow load as the next performance test.
+
+#### August 1
+
+- Reviewed 2-, 10-, and 50-VU Grafana k6 comparisons.
+- Compared login p95, authenticated-read p95, checks, HTTP failures, and request volume.
+
+#### August 2
+
+- Met with Khushi and Kohei for four hours to create the first draft of the final group presentation.
+- Decided the screenshots, styles, and project items to include.
+- Used Canva manually to create the draft and analyzed peer-testing results for the presentation.
+- Reviewed reusable roster, question-bank, exam-configuration, and results fixtures.
+
+#### August 3
+
+- Reviewed teammates’ pull requests.
+- Reviewed TA/scoped-access requirements and outlined the simplified exam workflow.
+- The simplified workflow is ready to start; TA access remains work in progress.
+
+### Next Cycle Goals
+
+- Run mixed interactive-load and heavy-workflow tests.
+- Continue evaluating worker processing under concurrent load.
+- Implement and verify TA/scoped-access restrictions.
+- Start the simplified exam workflow and validate it with the generated fixtures.
+
 
 
 <br><br>
@@ -519,113 +564,6 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 * **Total Hours this Cycle:** 33:58:00
 
 ### Cycle Goal Review (Retrospective)
-
----
-
-## Testing and Workflow Integration Cycle: July 31 - August 3, 2026
-
-### Time Reporting
-
-* **Total Hours this Cycle:** 14:00:00
-
-| Date | Task / Activity | Associated Project Area | Time | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| July 31 | Planned concurrent-user validation and reviewed load-test coverage | Performance testing | 01:30 | In Progress |
-| August 1 | Compared authenticated-user load at 2, 10, and 50 virtual users | Grafana k6 / capacity validation | 01:30 | Completed baseline |
-| August 2 | Prepared reusable workflow fixtures and held the final-presentation planning meeting | Presentation / end-to-end testing | 04:00 | Completed |
-| August 3 | Reviewed teammate PRs, TA/scoped-access requirements, and the simplified exam workflow | Code review / access control / workflow integration | 07:00 | WIP / starting next |
-
-### July 31, 2026 — Daily Log
-
-- **Focus:** Concurrent-user validation planning.
-- Reviewed the existing authenticated-user test flow and the metrics needed to
-  compare shared and distinct instructor accounts.
-- Identified mixed interactive and heavy-workflow load as the next performance
-  validation step.
-- **Status:** Work in Progress.
-- **Time:** 01:30.
-
-### August 1, 2026 — Daily Log
-
-- **Focus:** Grafana k6 load-test comparison.
-- Reviewed 2-, 10-, and 50-virtual-user results, including login p95,
-  authenticated-read p95, checks, HTTP failures, and request volume.
-- Confirmed that higher concurrency causes significant latency degradation and
-  that account distribution alone does not explain the capacity limit.
-- **Status:** Baseline completed; mixed-load follow-up remains.
-- **Time:** 01:30.
-
-### August 2, 2026 — Daily Log
-
-- **Focus:** End-to-end workflow test data.
-- Met with Khushi and Kohei for four hours to create the first draft of the
-  final group presentation.
-- Decided which screenshots, visual styles, and project items should be
-  included in the presentation.
-- Used Canva manually to assemble and refine the draft presentation.
-- Reviewed and analyzed the peer-testing results to select the most relevant
-  usability findings for the presentation.
-- Reviewed generators for rosters, question banks, exam configurations, and
-  exam-aware results files.
-- Verified support for multiple roster sizes, question counts, import formats,
-  exam names, variants, answer keys, and dynamic question columns.
-- **Status:** Completed.
-- **Time:** 04:00:00.
-
-### August 3, 2026 — Daily Log
-
-- **Focus:** TA/scoped access and simplified exam workflow planning.
-- Reviewed teammates’ pull requests as part of the current integration review.
-- Reviewed the requirement that TAs see only exams and rosters shared with
-  them, and scoped the related role and authorization work.
-- Outlined the simplified course/offering → roster → question bank → exam →
-  variants → results → analytics workflow.
-- **Status:** TA access is WIP; simplified workflow is ready to start.
-- **Time:** 07:00:00.
-
-### Individual Tasks and Progress
-
-- **Concurrent-user validation — Work in Progress**
-  - Reviewed load-test results for shared and distinct instructor accounts.
-  - Tracked login p95, authenticated-read p95, checks, HTTP failures, and request volume.
-  - Helped identify the need for a mixed-load test to measure worker-container impact while interactive users are active.
-
-- **TA/scoped access — Work in Progress**
-  - Reviewed the requirement that teaching assistants only see exams and rosters shared with them.
-  - Scoped the follow-up work around role-based visibility, shared resources, and backend authorization checks.
-
-- **Simplified exam workflow — About to Start**
-  - Outlined a shorter course/offering → roster → question bank → exam → variants → results → analytics path.
-  - Reviewed the supporting workflow guide and reusable fixtures for repeatable testing.
-
-- **End-to-end workflow support**
-  - Reviewed generated test data for different roster sizes, question counts, import formats, exam configurations, and exam-aware results.
-  - Confirmed that results files must use the selected exam’s roster, variants, answer keys, and question columns.
-
-### Progress Update
-
-| Task / Area | Status | Notes |
-| :--- | :--- | :--- |
-| Concurrent-user validation | In Progress | Baseline comparisons completed; mixed-load testing remains. |
-| TA/scoped access | In Progress | Requirements reviewed and implementation scope identified. |
-| Simplified exam workflow | Ready to Start | Workflow sequence and test fixtures prepared. |
-| End-to-end test-data review | Completed | Reusable generators and workflow documentation reviewed. |
-
-### Cycle Goal Review (Retrospective)
-
-This cycle connected performance validation with the complete exam workflow.
-The baseline tests showed that login and authenticated reads degrade at higher
-concurrency, while the isolated variant-generation, results-import, and
-analytics workflow remained usable. The next validation step is to run those
-operations alongside active users. TA/scoped access and the simplified exam
-workflow are the next priorities for improving usability and authorization.
-
-### Next Cycle Goals
-
-- Run mixed interactive-load and heavy-workflow tests.
-- Continue evaluating whether worker processing is needed under concurrent load.
-- Implement and verify TA/scoped-access restrictions.
-- Start the simplified exam workflow and validate it with the generated fixtures.
 
 * **What went well:** Successfully implemented and merged the question import file parser (PR #298); comprehensive code reviews helped identify critical transaction safety and edge case issues in teammates' work; AIKEN format parser implementation passed all tests and validation.
 * **What was done:** Implemented AIKEN question import parser, conducted thorough code reviews for variant assignment UI and question import features, addressed all review feedback with transaction safety improvements.
