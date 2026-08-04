@@ -177,7 +177,10 @@ export default function AuditLogs() {
               className={styles.input}
               type="text"
               value={customAction}
-              onChange={(e) => setCustomAction(e.target.value)}
+              onChange={(e) => {
+                setCustomAction(e.target.value)
+                setOffset(0)
+              }}
               placeholder="e.g. exam.delete"
               aria-label="Custom action filter"
             />

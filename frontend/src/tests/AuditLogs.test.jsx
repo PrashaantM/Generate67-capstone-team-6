@@ -158,6 +158,40 @@ it('pages forward with Next when more rows exist', async () => {
   expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
 })
 
+it('resets offset when custom action text changes on a later page', async () => {
+  client.get.mockResolvedValue(
+    mockLogsResponse(SAMPLE_LOGS, { total: 75, limit: 50, offset: 0 }),
+  )
+  renderPage()
+  await screen.findByText('1–2 of 75')
+
+  client.get.mockResolvedValue(
+    mockLogsResponse([SAMPLE_LOGS[0]], { total: 75, limit: 50, offset: 50 }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  await screen.findByText('51–51 of 75')
+
+  fireEvent.change(screen.getByLabelText('Filter by action'), {
+    target: { value: '__custom__' },
+  })
+  client.get.mockResolvedValue(
+    mockLogsResponse([SAMPLE_LOGS[0]], { total: 3, limit: 50, offset: 0 }),
+  )
+  fireEvent.change(await screen.findByLabelText('Custom action filter'), {
+    target: { value: 'exam.delete' },
+  })
+
+  await waitFor(
+    () => {
+      expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
+        params: { limit: 50, offset: 0, action: 'exam.delete' },
+        signal: expect.any(AbortSignal),
+      })
+    },
+    { timeout: 1500 },
+  )
+})
+
 it('shows an error state when the request fails', async () => {
   client.get.mockRejectedValue(new Error('network'))
   renderPage()
