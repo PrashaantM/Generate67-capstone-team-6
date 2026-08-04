@@ -40,6 +40,14 @@ function nextUnusedBlankLetter (blanks) {
   return null
 }
 
+// Cloze blanks must be referenced in the prompt (e.g. "(a)") so students
+// can tell which blank maps to which answer set.
+function promptReferencesBlank (promptText, letter) {
+  const escaped = String(letter || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!escaped) return false
+  return new RegExp(`\\(\\s*${escaped}\\s*\\)`, 'i').test(promptText || '')
+}
+
 function defaultShortAnswerOptions () {
   return Array.from({ length: MIN_FILL_IN_OPTIONS }, () => '')
 }
@@ -191,10 +199,14 @@ export default function QuestionForm ({
   })
   const clozeLetters = clozeBlanks.map((blank) => blank.letter)
   const clozeLettersUnique = new Set(clozeLetters).size === clozeLetters.length
+  const clozePromptGaps = clozeLetters.filter(
+    (letter) => !promptReferencesBlank(normalizedPrompt, letter)
+  )
   const clozeOK =
     clozeBlanks.length >= 1 &&
     clozeLettersUnique &&
-    clozeBlankErrors.every((error) => error == null)
+    clozeBlankErrors.every((error) => error == null) &&
+    clozePromptGaps.length === 0
 
   const filledAccepted =
     questionType === 'cloze'
@@ -221,6 +233,9 @@ export default function QuestionForm ({
       if (!clozeLettersUnique) return 'Each cloze blank must use a unique letter.'
       const firstBlankError = clozeBlankErrors.find(Boolean)
       if (firstBlankError) return firstBlankError
+      if (clozePromptGaps.length > 0) {
+        return `Blank (${clozePromptGaps[0]}) is defined but not referenced in the prompt`
+      }
     }
     return 'Add lettered options for this question.'
   })()

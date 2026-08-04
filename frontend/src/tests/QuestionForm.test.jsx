@@ -591,6 +591,29 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('rejects cloze when a blank letter is not referenced in the prompt', () => {
+    const { onSave } = renderForm()
+
+    fireEvent.change(screen.getByLabelText(/question type/i), {
+      target: { value: 'cloze' },
+    })
+    enterQuestion('What is the capital of France?')
+    fireEvent.change(screen.getByLabelText('Blank a answer A'), {
+      target: { value: 'Paris' },
+    })
+    fireEvent.change(screen.getByLabelText('Blank a answer B'), {
+      target: { value: 'paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(
+      screen.getByText('Blank (a) is defined but not referenced in the prompt')
+    ).toBeInTheDocument()
+  })
+
   it('requires at least two accepted answers for short_answer', () => {
     const { onSave } = renderForm()
 
