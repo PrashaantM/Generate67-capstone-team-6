@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addCourseMember,
   archiveCourse,
@@ -102,6 +102,7 @@ const emptyForm = { course_code: '', course_name: '' }
 export default function CoursesDashboard() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [courses, setCourses] = useState([])
@@ -223,6 +224,18 @@ export default function CoursesDashboard() {
   useEffect(() => {
     loadCourses()
   }, [loadCourses])
+
+  // Pages that link here to prompt course creation (e.g. "Copy to My
+  // Course" when the instructor owns no courses) pass this via nav state
+  // rather than a query param, since it's a one-time intent, not shareable
+  // URL state. Clear it after consuming so back/refresh doesn't reopen it.
+  useEffect(() => {
+    if (!location.state?.openCreate) return
+    setCreateForm(emptyForm)
+    setCreateError('')
+    setShowCreateModal(true)
+    navigate(location.pathname + location.search, { replace: true, state: {} })
+  }, [location, navigate])
 
   useEffect(() => {
     if (!selectedCourseId) {

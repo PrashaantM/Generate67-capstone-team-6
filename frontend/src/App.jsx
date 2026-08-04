@@ -60,6 +60,14 @@ function RedirectToExamDetails() {
   return <Navigate to={`/exams/${examId}`} replace />
 }
 
+// The standalone Courses list/detail pages were folded into the Courses
+// Dashboard at "/". These routes exist only so old links/bookmarks to
+// /courses and /courses/:courseId still land somewhere useful.
+function RedirectToCourseDashboard() {
+  const { courseId } = useParams()
+  return <Navigate to={`/?course=${courseId}`} replace />
+}
+
 export function AdminRoute() {
   const { token } = useAuth()
   if (!token) return <Navigate to="/login" replace />
@@ -101,6 +109,8 @@ export function AppRoutes() {
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
           <Route path="/exports" element={<ExportsPage />} />
 
+          <Route path="/courses" element={<Navigate to="/" replace />} />
+          <Route path="/courses/:courseId" element={<RedirectToCourseDashboard />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
           <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
           <Route

@@ -136,6 +136,32 @@ it('unauthenticated access to course question banks redirects to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
+// --- /courses compatibility redirects ---
+// The standalone Courses list/detail pages were folded into the Courses
+// Dashboard at "/". Old bookmarks/links to /courses and /courses/:courseId
+// should still land somewhere useful instead of falling through to the
+// catch-all (which bounces unauthenticated-looking paths to /login).
+
+it('/courses redirects authenticated instructors to the Courses Dashboard', () => {
+  renderAt('/courses', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+})
+
+it('/courses/:courseId redirects authenticated instructors to the Courses Dashboard with the course selected', () => {
+  renderAt('/courses/1', { token: makeJwt({ sub: '1' }), role: 'instructor' })
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to /courses redirects to login', () => {
+  renderAt('/courses')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
+it('unauthenticated access to /courses/:courseId redirects to login', () => {
+  renderAt('/courses/1')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
+
 it('unauthenticated access to admin redirects to login', () => {
   renderAt('/admin/instructors')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()

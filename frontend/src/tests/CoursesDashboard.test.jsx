@@ -150,9 +150,9 @@ const OTHER_COURSE_EXAM = {
   variant_count: 1,
 }
 
-function renderDashboard() {
+function renderDashboard(initialEntries = ['/']) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={initialEntries}>
       <CoursesDashboard />
     </MemoryRouter>
   )
@@ -364,6 +364,13 @@ it('creates a course from the sidebar and selects it', async () => {
   await waitFor(() =>
     expect(createCourse).toHaveBeenCalledWith({ course_code: 'COSC400', course_name: 'Advanced Topics' })
   )
+})
+
+it('opens the Create Course modal when arriving with an openCreate nav-state intent', async () => {
+  renderDashboard([{ pathname: '/', state: { openCreate: true } }])
+  await screen.findByText('COSC111')
+
+  expect(screen.getByRole('heading', { name: 'Create Course' })).toBeInTheDocument()
 })
 
 it('renders the course exams as cards scoped to the selected course, with date, question/variant counts, status, and avg score', async () => {
