@@ -901,104 +901,88 @@ export default function CoursesDashboard() {
           </div>
 
           {selectedCourseId && (
-            <div className={styles.offeringRow}>
-              <div className={styles.offeringRowTopLine}>
-                <span className={styles.collaboratorsLabel}>Offering</span>
-                {currentOffering && (
-                  <OverflowMenu label="Offering actions" items={offeringMenuItems} />
+            <div className={styles.detailsBodyRow}>
+              <div className={styles.offeringRow}>
+                <div className={styles.offeringRowTopLine}>
+                  <span className={styles.collaboratorsLabel}>Offering</span>
+                  {currentOffering && (
+                    <OverflowMenu label="Offering actions" items={offeringMenuItems} />
+                  )}
+                </div>
+                {offeringsLoading ? (
+                  <span className={styles.collaboratorsHint}>Loading offerings...</span>
+                ) : (
+                  <div className={styles.offeringCards}>
+                    {offerings.length === 0 && (
+                      <span className={styles.collaboratorsHint}>No offerings yet.</span>
+                    )}
+                    {offerings.map((offering) => {
+                      const isSelected = String(offering.offering_id) === String(selectedOfferingId)
+                      return (
+                        <button
+                          key={offering.offering_id}
+                          type="button"
+                          className={`${styles.offeringCard}${isSelected ? ' ' + styles.selected : ''}`}
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedOfferingId(offering.offering_id)}
+                        >
+                          <div className={styles.offeringCardTerm}>
+                            {offering.term} {offering.year}
+                          </div>
+                          <div className={styles.offeringCardSection}>
+                            Section {offering.section}
+                            {offering.status === 'archived' ? ' · Archived' : ''}
+                          </div>
+                        </button>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      className={`${styles.offeringCard} ${styles.offeringCardNew}`}
+                      onClick={openCreateOfferingModal}
+                      disabled={isCourseArchived}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                      New Offering
+                    </button>
+                  </div>
+                )}
+                {offeringActionError && (
+                  <p className={styles.collaboratorsHint} role="alert">{offeringActionError}</p>
                 )}
               </div>
-              {offeringsLoading ? (
-                <span className={styles.collaboratorsHint}>Loading offerings...</span>
-              ) : (
-                <div className={styles.offeringCards}>
-                  {offerings.length === 0 && (
-                    <span className={styles.collaboratorsHint}>No offerings yet.</span>
-                  )}
-                  {offerings.map((offering) => {
-                    const isSelected = String(offering.offering_id) === String(selectedOfferingId)
-                    return (
-                      <button
-                        key={offering.offering_id}
-                        type="button"
-                        className={`${styles.offeringCard}${isSelected ? ' ' + styles.selected : ''}`}
-                        aria-pressed={isSelected}
-                        onClick={() => setSelectedOfferingId(offering.offering_id)}
-                      >
-                        <div className={styles.offeringCardTerm}>
-                          {offering.term} {offering.year}
-                        </div>
-                        <div className={styles.offeringCardSection}>
-                          Section {offering.section}
-                          {offering.status === 'archived' ? ' · Archived' : ''}
-                        </div>
-                      </button>
-                    )
-                  })}
-                  <button
-                    type="button"
-                    className={`${styles.offeringCard} ${styles.offeringCardNew}`}
-                    onClick={openCreateOfferingModal}
-                    disabled={isCourseArchived}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                      <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-                    </svg>
-                    New Offering
-                  </button>
-                </div>
-              )}
-              {offeringActionError && (
-                <p className={styles.collaboratorsHint} role="alert">{offeringActionError}</p>
-              )}
-            </div>
-          )}
 
-          {selectedCourseId && (
-            <div className={styles.featureCards}>
-              <button
-                type="button"
-                className={styles.featureCard}
-                aria-label="Analytics"
-                onClick={() => setActiveView('analytics')}
-              >
-                <div className={styles.featureIcon} aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" />
-                  </svg>
-                </div>
-                <div className={styles.featureText}>
-                  <div className={styles.featureTitle}>Analytics</div>
-                  <div className={styles.featureDesc}>Trends across quizzes, midterms and finals</div>
-                </div>
-                <span className={styles.featureArrow} aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </span>
-              </button>
-              <button
-                type="button"
-                className={styles.featureCard}
-                aria-label="Student Roster"
-                onClick={() => setActiveView('roster')}
-              >
-                <div className={styles.featureIcon} aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                  </svg>
-                </div>
-                <div className={styles.featureText}>
-                  <div className={styles.featureTitle}>Student Roster</div>
-                  <div className={styles.featureDesc}>Manage the students enrolled in this offering</div>
-                </div>
-                <span className={styles.featureArrow} aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </span>
-              </button>
+              <div className={styles.featureCards}>
+                <button
+                  type="button"
+                  className={styles.featureCard}
+                  aria-label="Analytics"
+                  onClick={() => setActiveView('analytics')}
+                >
+                  <span className={styles.featureIcon} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureTitle}>Analytics</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.featureCard}
+                  aria-label="Student Roster"
+                  onClick={() => setActiveView('roster')}
+                >
+                  <span className={styles.featureIcon} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureTitle}>Student Roster</span>
+                </button>
+              </div>
             </div>
           )}
 
