@@ -67,15 +67,26 @@ vi.mock('react-router-dom', async () => {
 
 // Roster/Reports are embedded via prop-driven components with their own
 // dedicated test suites (OfferingRoster.test.jsx, StudentReportsPage.test.jsx)
-// — here we only assert that CoursesDashboard wires them up correctly.
+// — here we only assert that CoursesDashboard wires them up correctly. The
+// stub also exposes the onOpenReports callback via a button so the
+// Roster -> Reports handoff (owned by CoursesDashboard) can be exercised.
 vi.mock('../pages/OfferingRoster', () => ({
   default: (props) =>
-    React.createElement('div', {
-      'data-testid': 'offering-roster-stub',
-      'data-embedded': String(props.embedded),
-      'data-offering-id': String(props.offeringId),
-      'data-course-id': String(props.courseId),
-    }),
+    React.createElement(
+      'div',
+      {
+        'data-testid': 'offering-roster-stub',
+        'data-embedded': String(props.embedded),
+        'data-offering-id': String(props.offeringId),
+        'data-course-id': String(props.courseId),
+      },
+      props.onOpenReports &&
+        React.createElement(
+          'button',
+          { type: 'button', onClick: props.onOpenReports },
+          'Open Student Reports (stub)'
+        )
+    ),
 }))
 
 vi.mock('../pages/StudentReportsPage', () => ({
@@ -241,16 +252,15 @@ it('shows an info tooltip trigger explaining course selection', async () => {
   ).toBeInTheDocument()
 })
 
-it('disables the workspace view buttons until a course is selected', async () => {
+it('hides the Analytics and Student Roster cards until a course is selected', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
 
-  expect(screen.getByRole('button', { name: 'Student Roster' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Student Reports' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Analytics' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Student Roster' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
 })
 
-it('selecting a course shows its details, enables the view tabs, and marks the card selected', async () => {
+it('selecting a course shows its details, the Analytics/Student Roster cards, and marks the card selected', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -258,21 +268,26 @@ it('selecting a course shows its details, enables the view tabs, and marks the c
   await user.click(screen.getByText('COSC111'))
 
   expect(await screen.findByText(/COSC111.*Introduction to Programming/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Student Roster' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Student Roster' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Analytics' })).toBeInTheDocument()
   expect(screen.getByText('COSC111').closest('button')).toHaveAttribute('aria-current', 'true')
 })
 
-it('toggles a view tab as active when clicked', async () => {
+it('shows a Back to Course breadcrumb when a big card switches the workspace away from Exams', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
-  await waitFor(() => expect(rosterBtn).toBeEnabled())
   await user.click(rosterBtn)
 
-  expect(rosterBtn).toHaveAttribute('aria-pressed', 'true')
+  const backCrumb = await screen.findByRole('button', { name: 'Back to Course' })
+  expect(backCrumb).toBeInTheDocument()
+  expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
+
+  await user.click(backCrumb)
+  expect(screen.queryByTestId('offering-roster-stub')).not.toBeInTheDocument()
 })
 
 it('shows a prompt to select a course before any course is chosen', async () => {
@@ -423,10 +438,11 @@ it('creates a course from the sidebar and selects it', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
 
-  await user.click(screen.getByRole('button', { name: '+ Create Course' }))
-  await user.type(screen.getByLabelText('Course code'), 'COSC400')
-  await user.type(screen.getByLabelText('Course name'), 'Advanced Topics')
   await user.click(screen.getByRole('button', { name: 'Create Course' }))
+  const dialog = screen.getByRole('dialog')
+  await user.type(within(dialog).getByLabelText('Course code'), 'COSC400')
+  await user.type(within(dialog).getByLabelText('Course name'), 'Advanced Topics')
+  await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
 
   await waitFor(() =>
     expect(createCourse).toHaveBeenCalledWith({ course_code: 'COSC400', course_name: 'Advanced Topics' })
@@ -654,7 +670,6 @@ it('embeds the existing Student Roster component with the selected course and it
   await user.click(screen.getByText('COSC111'))
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
-  await waitFor(() => expect(rosterBtn).toBeEnabled())
   await user.click(rosterBtn)
 
   const stub = await screen.findByTestId('offering-roster-stub')
@@ -663,20 +678,27 @@ it('embeds the existing Student Roster component with the selected course and it
   expect(stub).toHaveAttribute('data-course-id', '1')
 })
 
-it('embeds the existing Student Reports & Export page with the selected course and its current offering', async () => {
+it('embeds the existing Student Reports & Export page when Student Reports is opened from the Roster stub, with Back to Roster / Back to Course breadcrumbs', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  const reportsBtn = await screen.findByRole('button', { name: 'Student Reports' })
-  await waitFor(() => expect(reportsBtn).toBeEnabled())
-  await user.click(reportsBtn)
+  const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
+  await user.click(rosterBtn)
+  await screen.findByTestId('offering-roster-stub')
+
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
 
   const stub = await screen.findByTestId('student-reports-stub')
   expect(stub).toHaveAttribute('data-embedded', 'true')
   expect(stub).toHaveAttribute('data-offering-id', '10')
   expect(stub).toHaveAttribute('data-course-id', '1')
+  expect(screen.getByRole('button', { name: 'Back to Course' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Back to Roster' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Back to Roster' }))
+  expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
 })
 
 it('shows the not-implemented Analytics placeholder plus only the exams with analytics available', async () => {
@@ -686,7 +708,6 @@ it('shows the not-implemented Analytics placeholder plus only the exams with ana
   await user.click(screen.getByText('COSC111'))
 
   const analyticsBtn = await screen.findByRole('button', { name: 'Analytics' })
-  await waitFor(() => expect(analyticsBtn).toBeEnabled())
   await user.click(analyticsBtn)
 
   const workspace = screen.getByLabelText('Course workspace')
@@ -703,9 +724,9 @@ it('creates a course offering from the offering row and selects it', async () =>
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: '+ New Offering' }))
+  await user.click(screen.getByRole('button', { name: 'New Offering' }))
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
   await user.selectOptions(within(modal).getByLabelText(/term/i), 'Winter Term 1')
@@ -731,7 +752,6 @@ it('offers a + New Offering action from the Student Roster empty state when the 
   await user.click(screen.getByText('COSC111'))
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
-  await waitFor(() => expect(rosterBtn).toBeEnabled())
   await user.click(rosterBtn)
 
   const workspace = screen.getByLabelText('Course workspace')
@@ -741,7 +761,7 @@ it('offers a + New Offering action from the Student Roster empty state when the 
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
 })
 
-it('shows an offering switcher and lets the user pick between multiple offerings', async () => {
+it('shows offering cards and lets the user pick between multiple offerings', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
       { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
@@ -754,11 +774,17 @@ it('shows an offering switcher and lets the user pick between multiple offerings
   await user.click(screen.getByText('COSC111'))
 
   // pickCurrentOffering prefers the latest year among active offerings, so
-  // the 2027 offering (id 11) is selected by default.
-  const select = await screen.findByRole('combobox', { name: 'Offering' })
-  expect(select).toHaveValue('11')
+  // the 2027 offering (id 11) is selected by default. Locate cards by their
+  // term/year text (not accessible name) since a course card in the
+  // sidebar also carries the current offering's label as a substring.
+  await screen.findByText('Fall 2026')
+  const fallCard = screen.getByText('Fall 2026').closest('button')
+  const winterCard = screen.getByText('Winter Term 1 2027').closest('button')
+  expect(winterCard).toHaveAttribute('aria-pressed', 'true')
+  expect(fallCard).toHaveAttribute('aria-pressed', 'false')
 
-  await user.selectOptions(select, screen.getByRole('option', { name: /Fall 2026/ }))
+  await user.click(fallCard)
+  expect(fallCard).toHaveAttribute('aria-pressed', 'true')
 
   const rosterBtn = screen.getByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
@@ -772,7 +798,7 @@ it('edits the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
   await user.click(screen.getByRole('button', { name: 'Offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
@@ -785,7 +811,7 @@ it('archives the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
   await user.click(screen.getByRole('button', { name: 'Offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
@@ -800,8 +826,8 @@ it('creates an exam scoped to the selected course and its current offering', asy
   await user.click(screen.getByText('COSC111'))
 
   const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByRole('button', { name: 'Create Exam' })
-  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
+  await within(workspace).findByRole('button', { name: '+ Create Exam' })
+  await user.click(within(workspace).getByRole('button', { name: '+ Create Exam' }))
 
   expect(mockNavigate).toHaveBeenCalledWith(
     '/exams/new',
@@ -818,7 +844,7 @@ it('prompts to create an offering first when a course has no offerings, instead 
 
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Create a course offering first to add exams.')
-  expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
+  expect(within(workspace).queryByRole('button', { name: '+ Create Exam' })).not.toBeInTheDocument()
 })
 
 it('archives the selected course from the course actions menu and clears the selection', async () => {
@@ -826,7 +852,7 @@ it('archives the selected course from the course actions menu and clears the sel
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
   await user.click(screen.getByRole('button', { name: 'Course actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Course' }))

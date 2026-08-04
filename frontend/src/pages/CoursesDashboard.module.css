@@ -76,18 +76,30 @@
   margin: 0;
 }
 
-.createLink {
-  border: none;
+/* Half the height of a .courseCard below, and deliberately neutral (no
+   brand blue) so it reads as an empty "add a course here" slot rather than
+   competing with the primary actions in the workspace. */
+.createCourseCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
   background: none;
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
   padding: 4px 0;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
-.createLink:hover {
-  color: var(--primary-h);
-  text-decoration: underline;
+.createCourseCard:hover {
+  border-color: var(--text-3);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 .searchInput {
@@ -233,38 +245,6 @@
   color: var(--text-2);
 }
 
-.viewTabs {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.viewTabBtn {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  font-family: var(--font);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 7px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-.viewTabBtn:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-.viewTabBtn.active {
-  background: var(--primary-light);
-  border-color: var(--primary);
-  color: var(--primary-h);
-}
-.viewTabBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .offeringRow {
   border-top: 1px solid var(--border);
   padding-top: 12px;
@@ -273,22 +253,126 @@
   gap: 8px;
 }
 
-.offeringRowControls {
+.offeringRowTopLine {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.offeringSelect {
+.offeringCards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.offeringCard {
   border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: var(--surface);
+  padding: 9px 14px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 150px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.offeringCard:hover {
+  border-color: var(--border-strong);
+}
+.offeringCard.selected {
+  border-color: var(--primary);
+  background: var(--surface-selected);
+}
+
+.offeringCardTerm {
+  font-size: 0.82rem;
+  font-weight: 700;
   color: var(--text);
+}
+.offeringCard.selected .offeringCardTerm {
+  color: var(--primary-h);
+}
+
+.offeringCardSection {
+  font-size: 0.76rem;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+.offeringCardNew {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-style: dashed;
+  color: var(--text-3);
   font-family: var(--font);
   font-size: 0.8rem;
-  padding: 6px 8px;
-  max-width: 260px;
+  font-weight: 600;
+  min-width: 130px;
+}
+.offeringCardNew:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.offeringCardNew:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ==================== BIG FEATURE CARDS (Analytics / Student Roster) ==================== */
+.featureCards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.featureCard {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 18px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.featureCard:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow);
+}
+
+.featureIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.featureTitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+
+.featureDesc {
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+
+.featureArrow {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  color: var(--text-3);
+  display: flex;
 }
 
 .collaboratorsRow {
@@ -421,10 +505,46 @@
   flex: 1;
   min-height: 200px;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Card shell for whichever single embedded panel (empty state, Roster,
+   Reports, Analytics) currently occupies the workspace. */
+.embeddedCard {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   padding: 18px 20px;
+}
+
+/* Default "Exams" view: two side-by-side cards instead of one, so exams and
+   question banks each get half the workspace width. */
+.bottomSplit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.splitCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 18px 20px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.splitCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .workspaceEmptyState {
@@ -453,42 +573,6 @@
   margin: 0;
   max-width: 360px;
   font-size: 0.85rem;
-}
-
-.backToExamsRow {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
-
-.backToExamsBtn {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 7px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 140ms ease;
-}
-.backToExamsBtn:hover {
-  background: var(--surface-hover);
-}
-
-.examsView {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.examsViewHeader {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
 }
 
 .createExamBtn {
@@ -665,5 +749,9 @@
   }
   .resizer {
     display: none;
+  }
+  .bottomSplit,
+  .featureCards {
+    grid-template-columns: 1fr;
   }
 }
