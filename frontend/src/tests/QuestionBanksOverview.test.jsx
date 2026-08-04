@@ -690,6 +690,27 @@ describe('QuestionBanksOverview manual bank creation', () => {
     ).toHaveValue('100')
   })
 
+  it('shows a Back to Course Details breadcrumb when arriving via a deep link, and navigates back on click', async () => {
+    const user = userEvent.setup()
+    fetchCourseOfferings.mockResolvedValue({ data: [] })
+
+    renderPageWithState({ openCreateBank: true, courseId: 1 })
+    await screen.findAllByText('Midterm Bank')
+
+    const backLink = screen.getByRole('link', { name: 'Back to Course Details' })
+    expect(backLink).toHaveAttribute('href', '/?course=1')
+
+    await user.click(backLink)
+    expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  })
+
+  it('does not show a Back to Course Details breadcrumb on a normal visit', async () => {
+    renderPage()
+    await screen.findAllByText('Midterm Bank')
+
+    expect(screen.queryByRole('link', { name: 'Back to Course Details' })).not.toBeInTheDocument()
+  })
+
   it('does not preselect an offering that does not belong to the deep-linked course', async () => {
     fetchCourseOfferings.mockResolvedValue({ data: [] })
 

@@ -234,6 +234,17 @@
   align-items: center;
   gap: 6px;
   font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+/* Matches .detailsTitle so every section heading in the workspace ("Course
+   Details", "Exams", "Question Banks", ...) reads as the same type scale. */
+.sectionTitle {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
   margin: 0;
 }
 
@@ -346,6 +357,67 @@
   background: var(--primary-h);
 }
 .offeringCardNew:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Small, deliberately understated trigger -- archived offerings are a
+   rarely-used escape hatch (unarchive only), not a peer of the New
+   Offering action. */
+.archivedOfferingsTrigger {
+  align-self: center;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.archivedOfferingsTrigger:hover {
+  color: var(--text-2);
+  text-decoration: underline;
+}
+
+.archivedOfferingsPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+}
+
+.archivedOfferingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.archivedOfferingLabel {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.archivedOfferingUnarchiveBtn {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.archivedOfferingUnarchiveBtn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.archivedOfferingUnarchiveBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

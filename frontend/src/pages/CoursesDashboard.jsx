@@ -23,6 +23,7 @@ import { useNotify } from '../context/NotificationContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
+import Dropdown from '../components/common/Dropdown'
 import PopoverCard from '../components/common/PopoverCard'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
@@ -389,6 +390,18 @@ export default function CoursesDashboard() {
       offerings.find((offering) => String(offering.offering_id) === String(selectedOfferingId)) ||
       null,
     [offerings, selectedOfferingId]
+  )
+
+  // Archived offerings live in a compact "Archived (N)" dropdown next to New
+  // Offering rather than as full cards, since the only action available on
+  // them is unarchiving.
+  const activeOfferings = useMemo(
+    () => offerings.filter((offering) => offering.status !== 'archived'),
+    [offerings]
+  )
+  const archivedOfferings = useMemo(
+    () => offerings.filter((offering) => offering.status === 'archived'),
+    [offerings]
   )
 
   const loadMembers = useCallback(() => {
@@ -785,17 +798,19 @@ export default function CoursesDashboard() {
           </button>
         </div>
 
-        <button
-          type="button"
-          className={styles.createCourseCard}
-          onClick={() => {
-            setCreateForm(emptyForm)
-            setCreateError('')
-            setShowCreateModal(true)
-          }}
-        >
-          Create Course
-        </button>
+        {statusFilter === 'active' && (
+          <button
+            type="button"
+            className={styles.createCourseCard}
+            onClick={() => {
+              setCreateForm(emptyForm)
+              setCreateError('')
+              setShowCreateModal(true)
+            }}
+          >
+            Create Course
+          </button>
+        )}
 
         {coursesError && <p role="alert">{coursesError}</p>}
 
@@ -1039,7 +1054,7 @@ export default function CoursesDashboard() {
                     {offerings.length === 0 && (
                       <span className={styles.collaboratorsHint}>No offerings yet.</span>
                     )}
-                    {offerings.map((offering) => {
+                    {activeOfferings.map((offering) => {
                       const isSelected = String(offering.offering_id) === String(selectedOfferingId)
                       return (
                         <div
@@ -1057,7 +1072,6 @@ export default function CoursesDashboard() {
                             </div>
                             <div className={styles.offeringCardSection}>
                               Section {offering.section}
-                              {offering.status === 'archived' ? ' · Archived' : ''}
                             </div>
                           </button>
                           <div className={styles.offeringCardMenu}>
@@ -1077,6 +1091,43 @@ export default function CoursesDashboard() {
                     >
                       New Offering
                     </button>
+                    {archivedOfferings.length > 0 && (
+                      <Dropdown
+                        trigger={({ open, toggle }) => (
+                          <button
+                            type="button"
+                            className={styles.archivedOfferingsTrigger}
+                            aria-expanded={open}
+                            onClick={toggle}
+                          >
+                            Archived ({archivedOfferings.length})
+                          </button>
+                        )}
+                      >
+                        {({ close }) => (
+                          <div className={styles.archivedOfferingsPanel}>
+                            {archivedOfferings.map((offering) => (
+                              <div key={offering.offering_id} className={styles.archivedOfferingRow}>
+                                <span className={styles.archivedOfferingLabel}>
+                                  {offering.term} {offering.year} · Section {offering.section}
+                                </span>
+                                <button
+                                  type="button"
+                                  className={styles.archivedOfferingUnarchiveBtn}
+                                  disabled={savingOffering || isCourseArchived}
+                                  onClick={() => {
+                                    close()
+                                    handleUnarchiveOffering(offering.offering_id)
+                                  }}
+                                >
+                                  Unarchive
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </Dropdown>
+                    )}
                   </div>
                 )}
                 {offeringActionError && (
@@ -1128,21 +1179,24 @@ export default function CoursesDashboard() {
               <p>Choose a course from the list on the left to view details, manage exams, students, and more.</p>
             </div>
           ) : activeView === 'roster' ? (
-            currentOffering ? (
-              <OfferingRoster
-                embedded
-                offeringId={currentOffering.offering_id}
-                courseId={selectedCourseId}
-                onOpenReports={() => setActiveView('reports')}
-              />
-            ) : (
-              <EmptyState
-                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
-                actionLabel={offeringsLoading ? undefined : 'New Offering'}
-                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
-              />
-            )
+            <>
+              <h2 className={styles.sectionTitle}>Student Roster</h2>
+              {currentOffering ? (
+                <OfferingRoster
+                  embedded
+                  offeringId={currentOffering.offering_id}
+                  courseId={selectedCourseId}
+                  onOpenReports={() => setActiveView('reports')}
+                />
+              ) : (
+                <EmptyState
+                  title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
+                  description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
+                  actionLabel={offeringsLoading ? undefined : 'New Offering'}
+                  onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+                />
+              )}
+            </>
           ) : activeView === 'reports' ? (
             currentOffering ? (
               <StudentReportsPage
@@ -1160,6 +1214,7 @@ export default function CoursesDashboard() {
             )
           ) : activeView === 'analytics' ? (
             <div className={styles.analyticsView}>
+              <h2 className={styles.sectionTitle}>Analytics</h2>
               <p className={styles.analyticsBanner} role="status">
                 Not Implemented Feature. Will show collective analytics of exams in the course i.e. the
                 trends on all quizzes, midterms, and final.
@@ -1181,7 +1236,7 @@ export default function CoursesDashboard() {
             <div className={styles.bottomSplit}>
               <div className={styles.bottomSplitPane}>
                 <div className={styles.splitCardHeader}>
-                  <span className={styles.collaboratorsLabel}>Exams</span>
+                  <h3 className={styles.sectionTitle}>Exams</h3>
                   {currentOffering ? (
                     <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
                       Create Exam
@@ -1215,7 +1270,7 @@ export default function CoursesDashboard() {
 
               <div className={`${styles.bottomSplitPane} ${styles.bottomSplitPaneDivider}`}>
                 <div className={styles.splitCardHeader}>
-                  <span className={styles.collaboratorsLabel}>Question Banks</span>
+                  <h3 className={styles.sectionTitle}>Question Banks</h3>
                   <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
                     Create Question Bank
                   </button>

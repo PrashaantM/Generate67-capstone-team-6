@@ -191,7 +191,7 @@ export default function CourseExamCards ({
               </div>
             )}
 
-            {showOverrideControls && exam.status === 'finalized' && (
+            {showOverrideControls && isOngoing && (
               <div className={styles.cardFooter}>
                 <div className={styles.overrideControls}>
                   <button

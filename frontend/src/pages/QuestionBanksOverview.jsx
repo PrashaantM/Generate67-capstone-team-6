@@ -15,6 +15,7 @@ import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import Dropdown from '../components/common/Dropdown'
 import CollapsedLabels from '../components/questions/CollapsedLabels'
 import BankActionsMenu from '../components/questions/BankActionsMenu'
@@ -1056,6 +1057,10 @@ export default function QuestionBanksOverview () {
   // deep link (e.g. from the Courses Dashboard) so the offering can be
   // preselected once its options finish loading below.
   const pendingCreateOfferingIdRef = useRef(null)
+  // Also from that same deep link -- kept around (unlike the one-time nav
+  // state) so a "Back to Course Details" breadcrumb can stay available for
+  // the whole visit to this page, not just the initial render.
+  const [backToCourseId, setBackToCourseId] = useState(null)
 
   const [assignModalState, setAssignModalState] = useState(null)
 
@@ -1162,6 +1167,7 @@ export default function QuestionBanksOverview () {
     const state = location.state
     if (!state?.openCreateBank || !state?.courseId) return
     pendingCreateOfferingIdRef.current = state.offeringId ?? null
+    setBackToCourseId(String(state.courseId))
     setActiveTab('mine')
     setShowCreateForm(true)
     setCreateMode('manual')
@@ -1428,6 +1434,14 @@ export default function QuestionBanksOverview () {
 
   return (
     <div className={styles.page}>
+      {backToCourseId && (
+        <Breadcrumbs
+          items={[
+            { label: 'Back to Course Details', to: `/?course=${backToCourseId}` },
+            { label: 'Question Banks' },
+          ]}
+        />
+      )}
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>

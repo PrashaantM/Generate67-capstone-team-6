@@ -77,12 +77,19 @@ describe('CourseExamCards automatic status and controls', () => {
     expect(screen.queryByRole('button', { name: /Open Exam/ })).not.toBeInTheDocument()
   })
 
-  it('shows Mark Complete for a finalized exam and calls onMarkComplete when clicked', () => {
+  it('shows Mark Complete for an ongoing (finalized, dated today) exam and calls onMarkComplete when clicked', () => {
     const onMarkComplete = vi.fn()
-    renderCards({ onMarkComplete })
+    const ongoingExam = { ...EXAM_A, exam_date: todayStr() }
+    renderCards({ exams: [ongoingExam, EXAM_B], onMarkComplete })
     const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
     fireEvent.click(within(card).getByRole('button', { name: 'Mark Complete' }))
-    expect(onMarkComplete).toHaveBeenCalledWith(EXAM_A)
+    expect(onMarkComplete).toHaveBeenCalledWith(ongoingExam)
+  })
+
+  it('does not show Mark Complete for a finalized exam that is not ongoing', () => {
+    renderCards({})
+    const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
+    expect(within(card).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
   })
 
   it('shows a static Completed indicator and no interactive controls once the exam is really completed', () => {

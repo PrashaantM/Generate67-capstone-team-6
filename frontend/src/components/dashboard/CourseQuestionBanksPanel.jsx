@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { fetchQuestionBanks } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import StatusBadge from '../common/StatusBadge'
+import EmptyState from '../common/EmptyState'
 import styles from './CourseQuestionBanksPanel.module.css'
 
 export default function CourseQuestionBanksPanel({ courseId }) {
@@ -38,7 +39,12 @@ export default function CourseQuestionBanksPanel({ courseId }) {
   }
 
   if (banks.length === 0) {
-    return null
+    return (
+      <EmptyState
+        title="No question banks yet"
+        description="Create a question bank for this course to see it here."
+      />
+    )
   }
 
   return (

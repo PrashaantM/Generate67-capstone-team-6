@@ -234,6 +234,20 @@ it('switches to archived courses via the status toggle', async () => {
   expect(screen.queryByText('COSC111')).not.toBeInTheDocument()
 })
 
+it('hides the Create Course button while viewing archived courses', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+
+  expect(screen.getByRole('button', { name: 'Create Course' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'Archived' }))
+  expect(screen.queryByRole('button', { name: 'Create Course' })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'Active' }))
+  expect(screen.getByRole('button', { name: 'Create Course' })).toBeInTheDocument()
+})
+
 it('filters courses by the search box', async () => {
   const user = userEvent.setup()
   renderDashboard()
@@ -614,7 +628,7 @@ it('blocks marking an exam complete when it has no generated variants', async ()
   fetchExams.mockResolvedValue({
     data: [
       COURSE_1_EXAMS[0],
-      { ...COURSE_1_EXAMS[1], variant_count: 0 },
+      { ...COURSE_1_EXAMS[1], exam_date: todayStr(), variant_count: 0 },
       COURSE_1_EXAMS[2],
       OTHER_COURSE_EXAM,
     ],
@@ -678,6 +692,9 @@ it('embeds the existing Student Roster component with the selected course and it
   expect(stub).toHaveAttribute('data-embedded', 'true')
   expect(stub).toHaveAttribute('data-offering-id', '10')
   expect(stub).toHaveAttribute('data-course-id', '1')
+  expect(
+    within(screen.getByLabelText('Course workspace')).getByRole('heading', { name: 'Student Roster' })
+  ).toBeInTheDocument()
 })
 
 it('embeds the existing Student Reports & Export page when Student Reports is opened from the Roster stub, with Back to Roster / Back to Course breadcrumbs', async () => {
@@ -716,6 +733,7 @@ it('shows the not-implemented Analytics placeholder plus only the exams with ana
   expect(
     await within(workspace).findByText(/Not Implemented Feature/)
   ).toBeInTheDocument()
+  expect(within(workspace).getByRole('heading', { name: 'Analytics' })).toBeInTheDocument()
   expect(within(workspace).getByText('Midterm 2')).toBeInTheDocument()
   expect(within(workspace).queryByText('Midterm 1')).not.toBeInTheDocument()
   expect(within(workspace).queryByText('Quiz 3')).not.toBeInTheDocument()
@@ -819,6 +837,29 @@ it('archives the selected offering via the offering actions menu', async () => {
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
+})
+
+it('lists archived offerings in a compact dropdown next to New Offering, and unarchives from it', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2025, section: '002', status: 'archived' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  // The archived offering isn't rendered as its own card.
+  expect(screen.queryByText('Winter Term 1 2025')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Archived (1)' }))
+  expect(screen.getByText(/Winter Term 1 2025.*Section 002/)).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Unarchive' }))
+  await waitFor(() => expect(unarchiveCourseOffering).toHaveBeenCalledWith('1', 11))
 })
 
 it('creates an exam scoped to the selected course and its current offering', async () => {
