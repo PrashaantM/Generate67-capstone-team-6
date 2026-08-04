@@ -272,10 +272,62 @@ describe('ExamAutoGenerationPanel', () => {
 
     await waitFor(() => {
       expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
-        questions: [{ question_id: 50, question_number: 6, marks: 1, is_mandatory: true }],
+        questions: [{ question_id: 50, question_number: 6, is_mandatory: true }],
       })
     })
     expect(onCommitQuestionNumbers).toHaveBeenCalledWith(6)
+  })
+
+  it('does not send marks_by_difficulty when the marks inputs are left at their defaults', async () => {
+    renderPanel()
+
+    await screen.findByText(/Generating from/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(autoGenerateExamQuestions).toHaveBeenCalledWith(
+        '5',
+        expect.objectContaining({ marks_by_difficulty: null })
+      )
+    })
+  })
+
+  it('sends only the marks level the instructor actually edited', async () => {
+    renderPanel()
+
+    await screen.findByText(/Generating from/i)
+    fireEvent.change(document.getElementById('marks-easy'), { target: { value: '7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(autoGenerateExamQuestions).toHaveBeenCalledWith(
+        '5',
+        expect.objectContaining({ marks_by_difficulty: { easy: 7 } })
+      )
+    })
+  })
+
+  it('includes points-eligible marks fallback for a mandatory question in an untouched difficulty', async () => {
+    renderPanel({
+      availableQuestions: [
+        { question_id: 50, bank_id: 3, question_text: 'Pool question', difficulty: 'easy', bank_name: 'Bank A' },
+      ],
+      attachedQuestions: [],
+      onPeekNextQuestionNumberBase: () => 0,
+    })
+
+    await screen.findByText(/Generating from/i)
+    // Touch only "medium" -- "easy" (this mandatory question's difficulty)
+    // stays untouched, so its marks must still be omitted.
+    fireEvent.change(document.getElementById('marks-medium'), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory: Pool question' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+
+    await waitFor(() => {
+      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
+        questions: [{ question_id: 50, question_number: 1, is_mandatory: true }],
+      })
+    })
   })
 
   it('does not surface a blocking error just from loading a known-invalid availability', async () => {

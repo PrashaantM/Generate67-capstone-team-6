@@ -71,6 +71,13 @@ export default function ExamAutoGenerationPanel({
 }) {
   const [config, setConfig] = useState(BLANK_CONFIG)
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
+  // Which difficulty levels the instructor has actually edited -- the
+  // marks inputs start pre-filled with DEFAULT_MARKS_BY_DIFFICULTY so the
+  // panel has something to show, but an untouched default must not be sent
+  // as an explicit override, or a question's own points (e.g. imported
+  // from Respondus) would never get a chance to apply. Only touched
+  // levels are included in the generate/attach payloads below.
+  const [touchedMarksLevels, setTouchedMarksLevels] = useState(() => new Set())
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
   const [availability, setAvailability] = useState(null)
@@ -376,6 +383,7 @@ export default function ExamAutoGenerationPanel({
       ...current,
       [level]: value,
     }))
+    setTouchedMarksLevels((current) => new Set(current).add(level))
   }
 
   function toggleMandatoryQuestion(questionId) {
@@ -418,10 +426,18 @@ export default function ExamAutoGenerationPanel({
       await bulkAttachExamQuestions(examId, {
         questions: toAttach.map((questionId, index) => {
           const question = poolQuestions.find((item) => item.question_id === questionId)
+          const difficulty = question?.difficulty
+          // Same rule as buildGenerationPayload: only send marks when the
+          // instructor actually edited this difficulty's value, so an
+          // untouched default doesn't outrank the question's own points.
+          const marksOverride =
+            difficulty && touchedMarksLevels.has(difficulty)
+              ? { marks: Number(marksByDifficulty[difficulty]) }
+              : {}
           return {
             question_id: questionId,
             question_number: startNumber + index,
-            marks: Number(marksByDifficulty[question?.difficulty] || 1),
+            ...marksOverride,
             is_mandatory: true,
           }
         }),
@@ -435,14 +451,18 @@ export default function ExamAutoGenerationPanel({
   }
 
   function buildGenerationPayload(clearExistingNonMandatory = false) {
+    // Only levels the instructor actually edited are sent as an explicit
+    // override -- an untouched level falls back to each question's own
+    // points, then the difficulty default, entirely server-side.
+    const marksOverride = {}
+    for (const level of touchedMarksLevels) {
+      marksOverride[level] = Number(marksByDifficulty[level])
+    }
+
     return {
       randomization_seed: null,
       clear_existing_non_mandatory: clearExistingNonMandatory,
-      marks_by_difficulty: {
-        easy: Number(marksByDifficulty.easy),
-        medium: Number(marksByDifficulty.medium),
-        hard: Number(marksByDifficulty.hard),
-      },
+      marks_by_difficulty: touchedMarksLevels.size > 0 ? marksOverride : null,
     }
   }
 
