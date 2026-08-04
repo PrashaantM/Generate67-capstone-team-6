@@ -14,7 +14,7 @@ labels.
 | AIKEN question-bank import | `valid-question-bank-aiken.txt` | `invalid-question-bank-aiken.txt` | Missing answer marker / invalid answer label is rejected. |
 | Respondus question-bank import | `valid-question-bank-respondus.csv` | `invalid-question-bank-respondus.csv` | Unsupported type and malformed correct-answer field are rejected. |
 | Blackboard question-bank import | `valid-question-bank-blackboard.txt` | `invalid-question-bank-blackboard.txt` | Missing correctness marker is rejected. |
-| Roster import | `valid-roster.csv` | `invalid-roster.csv` | Duplicate student number and invalid email are rejected atomically. |
+| Roster import | `valid-roster.csv`, `valid-roster-1.csv`, `valid-roster-2.csv`, `valid-roster-3.csv` | `invalid-roster.csv` | Duplicate student number and invalid email are rejected atomically. |
 | Exam configuration | `valid-exam-config.json` | `invalid-exam-config.json` | Difficulty totals do not equal the requested question count. |
 | Results import | `valid-results.csv` | `invalid-results.csv` | Unknown student, ambiguous variant label, and invalid answer are reported by row. |
 
@@ -48,6 +48,11 @@ answers from each variant's answer key.
 Generated files are written under `workflow-samples/generated/`, which is
 ignored by Git. Upload the generated file from the Results page for the same
 exam.
+
+For a minimal setup, use `valid-roster-1.csv`, `valid-roster-2.csv`, or
+`valid-roster-3.csv`. These samples use distinct eight-digit student numbers,
+but the application will still reject them if those numbers already exist in
+the selected offering with different email addresses.
 
 ## Why a result upload can still be rejected
 
