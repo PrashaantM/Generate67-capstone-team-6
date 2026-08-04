@@ -348,12 +348,12 @@ export default function QuestionBanks() {
           <Breadcrumbs
             items={[
               { label: 'Courses', to: '/' },
-              ...(selectedOffering
-                ? [{
-                    label: `${selectedOffering.term} ${selectedOffering.year} · Section ${selectedOffering.section}`,
-                    to: `/?course=${courseId}`,
-                  }]
-                : []),
+              {
+                label: selectedOffering
+                  ? `${selectedOffering.term} ${selectedOffering.year} · Section ${selectedOffering.section}`
+                  : 'Course Details',
+                to: `/?course=${courseId}`,
+              },
               { label: 'Question Banks' },
             ]}
           />
