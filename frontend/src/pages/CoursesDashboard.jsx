@@ -11,7 +11,10 @@ import {
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
+  fetchTaAssignments,
+  inviteTeachingAssistant,
   removeCourseMember,
+  replaceTaAssignments,
   unarchiveCourse,
   unarchiveCourseOffering,
   updateCourseOffering,
@@ -38,6 +41,12 @@ import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
 const EXAM_PINNED_STORAGE_KEY = 'courseDashboard.examPinned'
+const TA_PERMISSION_OPTIONS = [
+  ['can_view_exams', 'Exams'],
+  ['can_view_roster', 'Roster'],
+  ['can_view_results', 'Results'],
+  ['can_view_analytics', 'Analytics'],
+]
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
@@ -149,7 +158,8 @@ function getInitials(member) {
 const emptyForm = { course_code: '', course_name: '' }
 
 export default function CoursesDashboard() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const isTa = role === 'ta'
   const notify = useNotify()
   const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   const navigate = useNavigate()
@@ -226,6 +236,10 @@ export default function CoursesDashboard() {
   const [showAddForm, setShowAddForm] = useState(false)
   const [memberEmail, setMemberEmail] = useState('')
   const [addingMember, setAddingMember] = useState(false)
+  const [taInvite, setTaInvite] = useState({ first_name: '', last_name: '', email: '' })
+  const [invitingTa, setInvitingTa] = useState(false)
+  const [taAssignments, setTaAssignments] = useState({})
+  const [savingTaId, setSavingTaId] = useState(null)
   const [removingMemberId, setRemovingMemberId] = useState(null)
   const [historyAnchor, setHistoryAnchor] = useState(null)
   const [addCollaboratorAnchor, setAddCollaboratorAnchor] = useState(null)
@@ -293,12 +307,12 @@ export default function CoursesDashboard() {
   // rather than a query param, since it's a one-time intent, not shareable
   // URL state. Clear it after consuming so back/refresh doesn't reopen it.
   useEffect(() => {
-    if (!location.state?.openCreate) return
+    if (!location.state?.openCreate || isTa) return
     setCreateForm(emptyForm)
     setCreateError('')
     setShowCreateModal(true)
     navigate(location.pathname + location.search, { replace: true, state: {} })
-  }, [location, navigate])
+  }, [location, navigate, isTa])
 
   useEffect(() => {
     if (!selectedCourseId) {
@@ -430,24 +444,59 @@ export default function CoursesDashboard() {
     [offerings]
   )
 
-  const loadMembers = useCallback(() => {
-    if (!selectedCourseId) {
+  const canViewRoster = !isTa || Boolean(currentOffering?.can_view_roster)
+  const canViewReports = !isTa || Boolean(currentOffering?.can_view_results)
+  const canViewAnalytics = !isTa || Boolean(currentOffering?.can_view_analytics)
+
+  useEffect(() => {
+    if (!isTa) return
+    const allowed = {
+      exams: Boolean(currentOffering?.can_view_exams),
+      roster: canViewRoster,
+      reports: canViewReports,
+      analytics: canViewAnalytics,
+    }
+    if (!allowed[activeView]) {
+      setActiveView(Object.keys(allowed).find((view) => allowed[view]) || 'exams')
+    }
+  }, [isTa, currentOffering, activeView, canViewRoster, canViewReports, canViewAnalytics])
+
+  const loadMembers = useCallback(async () => {
+    if (!selectedCourseId || isTa) {
       setMembers([])
+      setTaAssignments({})
       return
     }
     setMembersLoading(true)
     setMembersError('')
-    fetchCourseMembers(selectedCourseId)
-      .then((response) => setMembers(response.data || []))
-      .catch((err) => {
-        setMembersError(getBackendErrorMessage(err, 'Failed to load collaborators.'))
-        setMembers([])
-      })
-      .finally(() => setMembersLoading(false))
-  }, [selectedCourseId])
+    try {
+      const response = await fetchCourseMembers(selectedCourseId)
+      const nextMembers = response.data || []
+      setMembers(nextMembers)
+      const taMembers = nextMembers.filter((member) => member.role === 'ta')
+      const responses = await Promise.all(
+        taMembers.map((member) => fetchTaAssignments(selectedCourseId, member.user_id))
+      )
+      setTaAssignments(Object.fromEntries(
+        taMembers.map((member, index) => [
+          member.user_id,
+          Object.fromEntries((responses[index].data || []).map((assignment) => [
+            String(assignment.offering_id),
+            assignment,
+          ])),
+        ])
+      ))
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to load collaborators.'))
+      setMembers([])
+      setTaAssignments({})
+    } finally {
+      setMembersLoading(false)
+    }
+  }, [selectedCourseId, isTa])
 
   const loadMemberHistory = useCallback(() => {
-    if (!selectedCourseId) {
+    if (!selectedCourseId || isTa) {
       setMemberHistory([])
       return
     }
@@ -462,7 +511,7 @@ export default function CoursesDashboard() {
         setMemberHistory([])
       })
       .finally(() => setMemberHistoryLoading(false))
-  }, [selectedCourseId])
+  }, [selectedCourseId, isTa])
 
   useEffect(() => {
     loadMembers()
@@ -657,6 +706,63 @@ export default function CoursesDashboard() {
       setMembersError(getBackendErrorMessage(err, 'Failed to add collaborator.'))
     } finally {
       setAddingMember(false)
+    }
+  }
+
+  async function handleInviteTa(event) {
+    event.preventDefault()
+    if (!selectedCourseId) return
+    setInvitingTa(true)
+    setMembersError('')
+    try {
+      await inviteTeachingAssistant(selectedCourseId, taInvite)
+      setTaInvite({ first_name: '', last_name: '', email: '' })
+      await loadMembers()
+      if (showMemberHistory) await loadMemberHistory()
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to invite teaching assistant.'))
+    } finally {
+      setInvitingTa(false)
+    }
+  }
+
+  function toggleTaPermission(taUserId, offeringId, permission) {
+    setTaAssignments((current) => {
+      const currentForTa = current[taUserId] || {}
+      const offeringKey = String(offeringId)
+      const assignment = currentForTa[offeringKey] || { offering_id: Number(offeringId) }
+      const nextValue = !assignment[permission]
+      const nextAssignment = { ...assignment, [permission]: nextValue }
+      if (nextValue && (permission === 'can_view_results' || permission === 'can_view_analytics')) {
+        nextAssignment.can_view_exams = true
+      }
+      return {
+        ...current,
+        [taUserId]: {
+          ...currentForTa,
+          [offeringKey]: nextAssignment,
+        },
+      }
+    })
+  }
+
+  async function saveTaPermissions(taUserId) {
+    setSavingTaId(taUserId)
+    setMembersError('')
+    try {
+      const assignments = Object.values(taAssignments[taUserId] || {}).map((assignment) => ({
+        offering_id: Number(assignment.offering_id),
+        can_view_exams: Boolean(assignment.can_view_exams),
+        can_view_roster: Boolean(assignment.can_view_roster),
+        can_view_results: Boolean(assignment.can_view_results),
+        can_view_analytics: Boolean(assignment.can_view_analytics),
+      }))
+      await replaceTaAssignments(selectedCourseId, taUserId, assignments)
+      await loadMembers()
+    } catch (err) {
+      setMembersError(getBackendErrorMessage(err, 'Failed to update TA access.'))
+    } finally {
+      setSavingTaId(null)
     }
   }
 
@@ -1020,7 +1126,7 @@ export default function CoursesDashboard() {
               <h2 className={styles.detailsTitle}>
                 Course Details
                 <InfoTooltip text="Select a course to view details" />
-                {course && (
+                {course && isCourseOwner && !isTa && (
                   <OverflowMenu
                     label="Course actions"
                     items={[
@@ -1054,7 +1160,7 @@ export default function CoursesDashboard() {
               )}
             </div>
 
-            {selectedCourseId && (
+            {selectedCourseId && !isTa && (
               <div className={styles.collaboratorsInline}>
                 <span className={styles.collaboratorsLabel}>Collaborators</span>
 
@@ -1065,10 +1171,12 @@ export default function CoursesDashboard() {
                 ) : (
                   <div className={styles.chipRow}>
                     {visibleMembers.map((member) => (
-                      <span key={`${member.role}-${member.user_id}`} className={styles.chip}>
-                        <span className={styles.chipAvatar}>{getInitials(member)}</span>
-                        {member.first_name} {member.last_name}
-                        {isCourseOwner && member.role === 'co_instructor' && (
+                      <div key={`${member.role}-${member.user_id}`} className={styles.memberAccessGroup}>
+                        <span className={styles.chip}>
+                          <span className={styles.chipAvatar}>{getInitials(member)}</span>
+                          {member.first_name} {member.last_name}
+                          {member.role === 'ta' && <span className={styles.memberRole}>TA</span>}
+                        {isCourseOwner && member.role !== 'owner' && (
                           <button
                             type="button"
                             className={styles.chipRemove}
@@ -1079,7 +1187,44 @@ export default function CoursesDashboard() {
                             ×
                           </button>
                         )}
-                      </span>
+                        </span>
+                        {member.role === 'ta' && isCourseOwner && (
+                          <details className={styles.taAccessDropdown}>
+                            <summary>Offering access</summary>
+                            <div className={styles.taAccessPanel}>
+                              {offerings.map((offering) => (
+                                <fieldset key={offering.offering_id} className={styles.taAccessOffering}>
+                                  <legend>{offering.term} {offering.year} · Section {offering.section}</legend>
+                                  {TA_PERMISSION_OPTIONS.map(([permission, label]) => (
+                                    <label key={permission}>
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(
+                                          taAssignments[member.user_id]?.[String(offering.offering_id)]?.[permission]
+                                        )}
+                                        onChange={() => toggleTaPermission(
+                                          member.user_id,
+                                          offering.offering_id,
+                                          permission
+                                        )}
+                                      />
+                                      {label}
+                                    </label>
+                                  ))}
+                                </fieldset>
+                              ))}
+                              <button
+                                type="button"
+                                className={styles.addCollaboratorBtn}
+                                disabled={savingTaId === member.user_id}
+                                onClick={() => saveTaPermissions(member.user_id)}
+                              >
+                                {savingTaId === member.user_id ? 'Saving...' : 'Save access'}
+                              </button>
+                            </div>
+                          </details>
+                        )}
+                      </div>
                     ))}
                     {!collaboratorsExpanded && hiddenMemberCount > 0 && (
                       <button
@@ -1148,6 +1293,14 @@ export default function CoursesDashboard() {
                 disabled={addingMember || !memberEmail.trim()}
               >
                 {addingMember ? 'Adding...' : 'Add'}
+              </button>
+            </form>
+            <form className={styles.addCollaboratorForm} onSubmit={handleInviteTa}>
+              <input value={taInvite.first_name} onChange={(event) => setTaInvite({ ...taInvite, first_name: event.target.value })} placeholder="TA first name" aria-label="TA first name" required />
+              <input value={taInvite.last_name} onChange={(event) => setTaInvite({ ...taInvite, last_name: event.target.value })} placeholder="TA last name" aria-label="TA last name" required />
+              <input type="email" value={taInvite.email} onChange={(event) => setTaInvite({ ...taInvite, email: event.target.value })} placeholder="ta@example.com" aria-label="TA email" required />
+              <button type="submit" className={styles.addCollaboratorAction} disabled={invitingTa}>
+                {invitingTa ? 'Inviting...' : 'Invite TA'}
               </button>
             </form>
           </PopoverCard>
@@ -1270,24 +1423,24 @@ export default function CoursesDashboard() {
                               Section {offering.section}
                             </div>
                           </button>
-                          <div className={styles.offeringCardMenu}>
+                          {!isTa && <div className={styles.offeringCardMenu}>
                             <OverflowMenu
                               label={`${offering.term} ${offering.year} offering actions`}
                               items={getOfferingMenuItems(offering)}
                             />
-                          </div>
+                          </div>}
                         </div>
                       )
                     })}
-                    <button
+                    {!isTa && <button
                       type="button"
                       className={`${styles.offeringCard} ${styles.offeringCardNew}`}
                       onClick={openCreateOfferingModal}
                       disabled={isCourseArchived}
                     >
                       New Offering
-                    </button>
-                    {archivedOfferings.length > 0 && (
+                    </button>}
+                    {!isTa && archivedOfferings.length > 0 && (
                       <Dropdown
                         trigger={({ open, toggle }) => (
                           <button
@@ -1332,6 +1485,7 @@ export default function CoursesDashboard() {
               </div>
 
               <div className={styles.featureCards}>
+                {canViewAnalytics && (
                 <button
                   type="button"
                   className={`${styles.featureCard} ${styles.featureCardAnalytics}`}
@@ -1345,6 +1499,8 @@ export default function CoursesDashboard() {
                   </span>
                   <span className={styles.featureTitle}>Analytics</span>
                 </button>
+                )}
+                {canViewRoster && (
                 <button
                   type="button"
                   className={`${styles.featureCard} ${styles.featureCardRoster}`}
@@ -1359,6 +1515,7 @@ export default function CoursesDashboard() {
                   </span>
                   <span className={styles.featureTitle}>Student Roster</span>
                 </button>
+                )}
               </div>
             </div>
           )}
@@ -1433,17 +1590,17 @@ export default function CoursesDashboard() {
               <div className={styles.bottomSplitPane}>
                 <div className={styles.splitCardHeader}>
                   <h3 className={styles.sectionTitle}>Exams</h3>
-                  {currentOffering ? (
+                  {!isTa && currentOffering ? (
                     <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
                       Create Exam
                     </button>
-                  ) : (
+                  ) : !isTa ? (
                     <p className={styles.collaboratorsHint}>
                       {offeringsLoading
                         ? 'Loading offerings…'
                         : 'Create a course offering first to add exams.'}
                     </p>
-                  )}
+                  ) : null}
                 </div>
                 <CourseExamCards
                   exams={courseExams}
@@ -1451,14 +1608,15 @@ export default function CoursesDashboard() {
                   error={examsError}
                   performanceMap={performanceMap}
                   pinnedIds={examPinned}
-                  onPinExam={handlePinExam}
-                  onMarkComplete={handleMarkExamComplete}
+                  onPinExam={isTa ? undefined : handlePinExam}
+                  onMarkComplete={isTa ? undefined : handleMarkExamComplete}
                   onOpenExam={handleOpenExam}
                   order={examOrder[selectedCourseId] || []}
-                  onReorder={handleReorderExams}
+                  onReorder={isTa ? undefined : handleReorderExams}
                 />
               </div>
 
+              {!isTa && (
               <div className={`${styles.bottomSplitPane} ${styles.bottomSplitPaneDivider}`}>
                 <div className={styles.splitCardHeader}>
                   <h3 className={styles.sectionTitle}>Question Banks</h3>
@@ -1468,12 +1626,13 @@ export default function CoursesDashboard() {
                 </div>
                 <CourseQuestionBanksPanel courseId={selectedCourseId} />
               </div>
+              )}
             </div>
           )}
         </div>
       </section>
 
-      {showCreateModal && (
+      {showCreateModal && !isTa && (
         <div className={styles.overlay} role="dialog" aria-modal="true">
           <div className={styles.modal}>
             <h2>Create Course</h2>
@@ -1514,7 +1673,7 @@ export default function CoursesDashboard() {
         </div>
       )}
 
-      {showOfferingModal && (
+      {showOfferingModal && !isTa && (
         <CourseOfferingModal
           courseId={selectedCourseId}
           offering={editingOffering}

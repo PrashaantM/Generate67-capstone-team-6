@@ -30,7 +30,7 @@ from reportlab.platypus import (
 )
 from reportlab.lib import colors
 
-from app.auth_utils import get_current_user
+from app.auth_utils import require_instructor
 from app.database import get_db
 from app.services.variant_labels import fetch_variant_version_map, format_variant_display_label
 
@@ -337,7 +337,7 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
 async def export_variant_pdf(
     exam_id: int,
     variant_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """Download an instructor PDF copy for one exam variant, including answer key."""
@@ -358,7 +358,7 @@ async def export_variant_pdf(
 async def export_variant_docx(
     exam_id: int,
     variant_id: int,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """Download an instructor DOCX copy for one exam variant, including answer key."""

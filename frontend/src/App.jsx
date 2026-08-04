@@ -13,6 +13,7 @@ import ActivateAccountPage from './pages/ActivateAccountPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
+import TaAccounts from './pages/TaAccounts'
 import AdminAccounts from './pages/AdminAccounts'
 import Permissions from './pages/Permissions'
 import AuditLogs from './pages/AuditLogs'
@@ -51,6 +52,11 @@ function AuthSetup() {
 export function ProtectedRoute() {
   const { token } = useAuth()
   return token ? <Outlet /> : <Navigate to="/login" replace />
+}
+
+export function InstructorOnlyRoute() {
+  const { role } = useAuth()
+  return role === 'instructor' ? <Outlet /> : <Navigate to="/" replace />
 }
 
 // The metadata + question-building wizard was consolidated into a single
@@ -107,21 +113,22 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/" element={<CoursesDashboard />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/question-banks" element={<QuestionBanksOverview />} />
-          <Route path="/exports" element={<ExportsPage />} />
+          <Route element={<InstructorOnlyRoute />}>
+            <Route path="/question-banks" element={<QuestionBanksOverview />} />
+            <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
+            <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
+            <Route path="/banks/:bankId" element={<QuestionBankDetailPage />} />
+            <Route path="/exams/new" element={<NewExamPage />} />
+            <Route path="/exports" element={<ExportsPage />} />
+            <Route path="/exams/:examId/edit" element={<RedirectToExamDetails />} />
+            <Route path="/exams/:examId/build" element={<RedirectToExamDetails />} />
+          </Route>
 
           <Route path="/courses" element={<Navigate to="/" replace />} />
           <Route path="/courses/:courseId" element={<RedirectToCourseDashboard />} />
-          <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
-          <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
-          <Route
-            path="/banks/:bankId"
-            element={<QuestionBankDetailPage />} />
 
           {/* NEW EXAM MANAGEMENT ROUTES */}
           <Route path="/exams" element={<ExamListView />} />
-          <Route path="/exams/new" element={<NewExamPage />} />
-          <Route path="/exams/:examId/edit" element={<RedirectToExamDetails />} />
           <Route path="/offerings/:offeringId/roster" element={<OfferingRoster />} />
           <Route path="/offerings/:offeringId/reports" element={<StudentReportsPage />} />
           <Route
@@ -129,13 +136,13 @@ export function AppRoutes() {
             element={<StudentReportPage />}
           />
           <Route path="/exams/:examId" element={<ExamDetailPage />} />
-          <Route path="/exams/:examId/build" element={<RedirectToExamDetails />} />
           <Route path="/exams/:examId/analysis" element={<ExamAnalysisPage />} />
           <Route path="/exams/:examId/results/upload" element={<ResultsUploadPage />} />
           <Route path="/results/upload" element={<Navigate to="/exams" replace />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/admin/instructors" element={<InstructorAccounts />} />
+            <Route path="/admin/tas" element={<TaAccounts />} />
             <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/audit-logs" element={<AuditLogs />} />
             <Route path="/admin/permissions" element={<Permissions />} />

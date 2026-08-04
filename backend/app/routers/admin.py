@@ -205,6 +205,169 @@ def _admin_account_payload(row) -> dict:
 
 
 @router.post(
+    "/tas",
+    response_model=CreateInstructorResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_ta(
+    payload: CreateInstructorRequest,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    """Create a TA account that receives no course data until assigned."""
+    existing = await db.fetchrow('SELECT user_id FROM "user" WHERE email = $1', payload.email)
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    admin_id = int(current_user["sub"])
+    async with db.transaction():
+        row = await db.fetchrow(
+            """
+            INSERT INTO "user" (
+                first_name, last_name, email, password_hash, role,
+                is_active, department, created_by_user_id, activated_at
+            )
+            VALUES ($1, $2, $3, $4, 'ta', $5, $6, $7, NULL)
+            RETURNING user_id, first_name, last_name, email, role,
+                      is_active, department, last_login, created_at, activated_at
+            """,
+            payload.first_name,
+            payload.last_name,
+            payload.email,
+            hash_password(secrets.token_urlsafe(32)),
+            payload.is_active,
+            payload.department,
+            admin_id,
+        )
+        otp_code = await _write_activation_code(db, row["user_id"])
+    sent = _email_activation_code(row["email"], otp_code, account_role="ta")
+    await write_audit_log(
+        db,
+        action="admin.ta.create",
+        success=True,
+        actor_user_id=admin_id,
+        target_type="user",
+        target_id=row["user_id"],
+        target_label=row["email"],
+    )
+    return {**dict(row), "activation_email_sent": sent}
+
+
+@router.get("/tas", response_model=list[InstructorResponse])
+async def list_tas(
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    rows = await db.fetch(
+        """
+        SELECT user_id, first_name, last_name, email, role,
+               is_active, department, last_login, created_at, activated_at
+        FROM "user"
+        WHERE role = 'ta'
+        ORDER BY created_at DESC
+        """
+    )
+    return [dict(row) for row in rows]
+
+
+@router.patch("/tas/{user_id}", response_model=InstructorResponse)
+async def update_ta(
+    user_id: int,
+    payload: UpdateInstructorRequest,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    existing = await db.fetchrow(
+        'SELECT user_id FROM "user" WHERE user_id = $1 AND role = \'ta\'',
+        user_id,
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="Teaching assistant not found")
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    set_parts = [f"{key} = ${index + 2}" for index, key in enumerate(updates)]
+    row = await db.fetchrow(
+        f"""
+        UPDATE "user" SET {', '.join(set_parts)} WHERE user_id = $1
+        RETURNING user_id, first_name, last_name, email, role,
+                  is_active, department, last_login, created_at, activated_at
+        """,
+        user_id,
+        *updates.values(),
+    )
+    action = "admin.ta.update"
+    if updates.get("is_active") is False:
+        action = "admin.ta.deactivate"
+    elif updates.get("is_active") is True:
+        action = "admin.ta.activate"
+    await write_audit_log(
+        db,
+        action=action,
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type="user",
+        target_id=user_id,
+        target_label=row["email"],
+        details=",".join(sorted(updates)),
+    )
+    return dict(row)
+
+
+@router.post("/tas/{user_id}/resend-activation", response_model=ResendActivationResponse)
+async def resend_ta_activation(
+    user_id: int,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    row = await db.fetchrow(
+        """
+        SELECT user_id, email FROM "user"
+        WHERE user_id = $1 AND role = 'ta' AND activated_at IS NULL
+        """,
+        user_id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Pending teaching assistant not found")
+    otp_code = await _write_activation_code(db, user_id)
+    sent = _email_activation_code(row["email"], otp_code, account_role="ta")
+    await write_audit_log(
+        db,
+        action="admin.ta.resend_activation",
+        success=sent,
+        actor_user_id=int(current_user["sub"]),
+        target_type="user",
+        target_id=user_id,
+        target_label=row["email"],
+    )
+    return {"activation_email_sent": sent}
+
+
+@router.delete("/tas/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_ta(
+    user_id: int,
+    current_user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    row = await db.fetchrow(
+        'SELECT email FROM "user" WHERE user_id = $1 AND role = \'ta\'',
+        user_id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Teaching assistant not found")
+    async with db.transaction():
+        await write_audit_log(
+            db,
+            action="admin.ta.delete",
+            success=True,
+            actor_user_id=int(current_user["sub"]),
+            target_type="user",
+            target_id=user_id,
+            target_label=row["email"],
+        )
+        await db.execute('DELETE FROM "user" WHERE user_id = $1', user_id)
+
+
+@router.post(
     "/admins",
     response_model=CreateAdminResponse,
     status_code=status.HTTP_201_CREATED,

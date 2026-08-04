@@ -33,6 +33,7 @@ from app.services.variant_generation import (
 )
 from app.services.variant_labels import attach_sequential_version_numbers, fetch_variant_version_map
 from app.services.audit_log import write_audit_log
+from app.services.course_access import record_ta_access
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
@@ -525,7 +526,7 @@ async def list_exams(
               ON qb.bank_id = qbq.bank_id
             WHERE eq.exam_id = e.exam_id
         ) bl ON TRUE
-        WHERE user_can_access_course(c.course_id, $1)
+        WHERE user_can_access_offering(e.offering_id, $1, 'exams')
           AND ($2::text IS NULL OR e.status = $2::text)
           AND ($3::int IS NULL OR co.course_id = $3::int)
           AND ($4::int IS NULL OR e.offering_id = $4::int)
@@ -544,9 +545,19 @@ async def list_exams(
     results = []
     for row in rows:
         item = dict(row)
-        item["banks"] = json.loads(item["banks"]) if item["banks"] else []
+        item["banks"] = (
+            []
+            if current_user.get("role") == "ta"
+            else json.loads(item["banks"]) if item["banks"] else []
+        )
         results.append(item)
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exams.list",
+        target_type="exam",
+    )
     return results
 
 
@@ -658,11 +669,14 @@ async def get_exam(
             course.course_name,
             course_offering.section AS offering_section,
             course_offering.term AS offering_term,
-            course_offering.year AS offering_year
+            course_offering.year AS offering_year,
+            user_can_access_offering(exam.offering_id, $2, 'results') AS can_view_results,
+            user_can_access_offering(exam.offering_id, $2, 'analytics') AS can_view_analytics
         FROM exam
         JOIN course_offering ON course_offering.offering_id = exam.offering_id
         JOIN course ON course.course_id = course_offering.course_id
-        WHERE exam.exam_id = $1 AND user_can_access_course(course.course_id, $2)
+        WHERE exam.exam_id = $1
+          AND user_can_access_offering(exam.offering_id, $2, 'exams')
         """,
         exam_id,
         user_id,
@@ -671,6 +685,13 @@ async def get_exam(
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found")
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
     return dict(row)
 
 

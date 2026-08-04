@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
-from app.auth_utils import require_course_staff
+from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.schemas.results import (
     ResultDeletionResponse,
@@ -17,6 +17,7 @@ from app.schemas.results import (
     build_validation_summary,
     validation_failure_detail,
 )
+from app.services.course_access import record_ta_access, require_exam_access
 from app.services.audit_log import write_audit_log
 from app.services.exam_history_lock import lock_exam_history
 
@@ -675,7 +676,7 @@ async def _find_question_answers(
 async def upload_exam_results(
     exam_id: int,
     file: UploadFile = File(...),
-    current_user: dict = Depends(require_course_staff),
+    current_user: dict = Depends(require_instructor),
     db: Any = Depends(get_db),
 ):
     if not file.filename or not file.filename.endswith(".csv"):
@@ -1275,7 +1276,22 @@ async def list_result_uploads(
     current_user: dict = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
-    await _verify_exam_owner(db, exam_id, int(current_user["sub"]))
+    if current_user.get("role") == "ta":
+        await require_exam_access(
+            db,
+            exam_id,
+            int(current_user["sub"]),
+            "results",
+        )
+    else:
+        await _verify_exam_owner(db, exam_id, int(current_user["sub"]))
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.results.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     uploads = await db.fetch(
         """

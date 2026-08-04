@@ -16,6 +16,7 @@ from app.services.exam_analytics import (
     percentage_from_row,
     summarize_percentages,
 )
+from app.services.course_access import record_ta_access
 from app.services.variant_labels import fetch_variant_version_map
 
 
@@ -47,7 +48,7 @@ async def _verify_owned_exam(db, exam_id: int, user_id: int):
         JOIN course_offering co ON co.offering_id = e.offering_id
         JOIN course c ON c.course_id = co.course_id
         WHERE e.exam_id = $1
-          AND user_can_access_course(c.course_id, $2)
+          AND user_can_access_offering(e.offering_id, $2, 'analytics')
         """,
         exam_id,
         user_id,
@@ -113,6 +114,13 @@ async def get_exam_similarity(
     user_id = int(current_user["sub"])
 
     await _verify_owned_exam(db, exam_id, user_id)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.analytics.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     rows = await db.fetch(
         """
@@ -251,6 +259,13 @@ async def get_exam_summary(
 
     user_id = int(current_user["sub"])
     await _verify_owned_exam(db, exam_id, user_id)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.analytics.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     if variant_id is not None:
         await _verify_exam_variant(db, exam_id, variant_id)
@@ -457,9 +472,24 @@ async def get_course_performance(
 
     user_id = int(current_user["sub"])
     await _verify_owned_course(db, course_id, user_id)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.analytics.view",
+        target_type="course",
+        target_id=course_id,
+    )
+
+    ta_offering_filter = ""
+    query_args: list[Any] = [course_id, section, term, year, exam_title]
+    if current_user.get("role") == "ta":
+        ta_offering_filter = (
+            "AND user_can_access_offering(co.offering_id, $6, 'analytics')"
+        )
+        query_args.append(user_id)
 
     rows = await db.fetch(
-        """
+        f"""
         SELECT
             e.exam_id,
             e.exam_title,
@@ -478,6 +508,7 @@ async def get_course_performance(
         LEFT JOIN student_exam_result ser
             ON ser.upload_id = ru.upload_id
         WHERE co.course_id = $1
+        {ta_offering_filter}
         AND (
             $2::text IS NULL
             OR co.section = $2
@@ -507,11 +538,7 @@ async def get_course_performance(
             e.exam_date,
             e.exam_id
         """,
-        course_id,
-        section,
-        term,
-        year,
-        exam_title,
+        *query_args,
     )
 
     exam_results = {}

@@ -182,6 +182,10 @@ class CourseOfferingResponse(BaseModel):
     term: str
     year: int
     status: Literal["active", "archived"]
+    can_view_exams: bool = True
+    can_view_roster: bool = True
+    can_view_results: bool = True
+    can_view_analytics: bool = True
 
 
 class CourseMemberResponse(BaseModel):
@@ -225,3 +229,32 @@ class TAInviteCreate(BaseModel):
 
 class TAInviteResponse(CourseMemberResponse):
     activation_email_sent: bool
+
+
+class TAOfferingPermission(BaseModel):
+    offering_id: int = Field(..., ge=1)
+    can_view_exams: bool = False
+    can_view_roster: bool = False
+    can_view_results: bool = False
+    can_view_analytics: bool = False
+
+
+class TAOfferingPermissionResponse(TAOfferingPermission):
+    section: str
+    term: str
+    year: int
+
+
+class TAAssignmentsUpdate(BaseModel):
+    assignments: list[TAOfferingPermission] = Field(default_factory=list)
+
+    @field_validator("assignments")
+    @classmethod
+    def offering_ids_must_be_unique(
+        cls,
+        value: list[TAOfferingPermission],
+    ) -> list[TAOfferingPermission]:
+        offering_ids = [assignment.offering_id for assignment in value]
+        if len(offering_ids) != len(set(offering_ids)):
+            raise ValueError("each offering may appear only once")
+        return value

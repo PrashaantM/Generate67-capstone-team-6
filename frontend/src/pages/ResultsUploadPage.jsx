@@ -9,6 +9,7 @@ import CsvValidationSummary from "../components/common/CsvValidationSummary"
 import ResultImportValidationSummary from "../components/common/ResultImportValidationSummary"
 import StatusBadge from "../components/common/StatusBadge"
 import { useSetPageMeta } from "../components/Layout"
+import { useAuth } from "../context/AuthContext"
 import { validateCsvPreview } from "../utils/csvPreviewValidation"
 import styles from "./ResultsUploadPage.module.css"
 
@@ -40,6 +41,8 @@ export default function ResultsUploadPage() {
   const { examId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
+  const { role } = useAuth() || {}
+  const canUpload = role !== "ta"
   const [exam, setExam] = useState(null)
   const [examLoading, setExamLoading] = useState(Boolean(examId))
   const [contextError, setContextError] = useState("")
@@ -179,8 +182,8 @@ export default function ResultsUploadPage() {
           <span aria-hidden="true">←</span>
           {backLabel}
         </button>
-        <h1>Result Upload</h1>
-        <p>Upload a CSV of student answers for the selected exam so they can be graded against its finalized variants and turned into analysis.</p>
+        <h1>{canUpload ? "Result Upload" : "Exam Results"}</h1>
+        <p>{canUpload ? "Upload a CSV of student answers for the selected exam so they can be graded against its finalized variants and turned into analysis." : "View processed result uploads for this assigned exam."}</p>
       </header>
       <section className={styles.uploadCard} aria-labelledby="selected-exam-heading">
         <h2 id="selected-exam-heading">Selected Exam</h2>
@@ -188,7 +191,7 @@ export default function ResultsUploadPage() {
         {offeringLabel && <p><strong>Offering:</strong> {offeringLabel}</p>}
       </section>
       <div className={styles.grid}>
-        <section className={styles.uploadCard}>
+        {canUpload && <section className={styles.uploadCard}>
           <form onSubmit={handleSubmit} className={styles.form}>
             <div className={styles.stepHeading}><span className={styles.stepNum}>1</span><h2>Upload the results CSV</h2></div>
             <p className={styles.stepHint}>Every row needs a <code>variant_label</code>. If that label is reused across generations, also include <code>generation_id</code> or the unique <code>variant_id</code>.</p>
@@ -222,7 +225,7 @@ export default function ResultsUploadPage() {
               <button type="button" onClick={() => uploadResult?.analyze_url && navigate(uploadResult.analyze_url)}>Analyze Results</button>
             </section>
           )}
-        </section>
+        </section>}
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}><h2>Upload History</h2>{uploadHistory.length === 0 && <p className={styles.infoCardText}>No uploads yet for this exam.</p>}{uploadHistory.length > 0 && <table className={styles.historyTable}><thead><tr><th>File Name</th><th>Uploaded At</th><th>Status</th></tr></thead><tbody>{uploadHistory.map((upload) => <tr key={upload.upload_id}><td>{upload.file_name}</td><td>{formatUploadDate(upload.upload_date)}</td><td><StatusBadge status={upload.status} /></td></tr>)}</tbody></table>}</section>
           <section className={styles.infoCard}>

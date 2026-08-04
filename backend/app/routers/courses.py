@@ -29,6 +29,8 @@ from app.schemas.courses import (
     TermTemplateResponse,
     TAInviteCreate,
     TAInviteResponse,
+    TAAssignmentsUpdate,
+    TAOfferingPermissionResponse,
 )
 from app.security.passwords import hash_password
 from app.services.account_activation import (
@@ -37,7 +39,12 @@ from app.services.account_activation import (
     build_activation_url,
 )
 from app.services.audit_log import write_audit_log
-from app.services.course_access import ensure_course_owner
+from app.services.course_access import (
+    ensure_course_owner,
+    record_ta_access,
+    require_course_manage,
+    require_offering_access,
+)
 from app.services.email_service import send_account_activation_email
 from app.services.otp import generate_otp_code, hash_otp_code
 from app.services.term_dates import CANONICAL_TERMS, compute_term_dates
@@ -261,6 +268,12 @@ async def list_courses(
         user_id,
     )
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.courses.list",
+        target_type="course",
+    )
     return [dict(row) for row in rows]
 
 
@@ -695,14 +708,27 @@ async def list_course_offerings(
             section,
             term,
             year,
-            status
+            status,
+            user_can_access_offering(offering_id, $2, 'exams') AS can_view_exams,
+            user_can_access_offering(offering_id, $2, 'roster') AS can_view_roster,
+            user_can_access_offering(offering_id, $2, 'results') AS can_view_results,
+            user_can_access_offering(offering_id, $2, 'analytics') AS can_view_analytics
         FROM course_offering
         WHERE course_id = $1
+          AND user_can_access_offering(offering_id, $2, NULL)
         ORDER BY year DESC, start_date DESC NULLS LAST, term ASC, section ASC
         """,
         course_id,
+        user_id,
     )
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.offerings.list",
+        target_type="course",
+        target_id=course_id,
+    )
     return [dict(row) for row in rows]
 
 
@@ -714,7 +740,21 @@ async def get_course_offering(
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
-    offering = await get_owned_offering_or_404(offering_id, user_id, db)
+    await require_offering_access(db, offering_id, user_id)
+    offering = await db.fetchrow(
+        """
+        SELECT
+            offering_id, course_id, start_date, end_date, section, term, year, status,
+            user_can_access_offering(offering_id, $2, 'exams') AS can_view_exams,
+            user_can_access_offering(offering_id, $2, 'roster') AS can_view_roster,
+            user_can_access_offering(offering_id, $2, 'results') AS can_view_results,
+            user_can_access_offering(offering_id, $2, 'analytics') AS can_view_analytics
+        FROM course_offering
+        WHERE offering_id = $1
+        """,
+        offering_id,
+        user_id,
+    )
 
     if offering["course_id"] != course_id:
         raise HTTPException(
@@ -722,6 +762,13 @@ async def get_course_offering(
             detail="Course offering not found",
         )
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.offering.view",
+        target_type="offering",
+        target_id=offering_id,
+    )
     return dict(offering)
 
 
@@ -913,7 +960,7 @@ async def unarchive_course_offering(
 @router.get("/{course_id}/members", response_model=list[CourseMemberResponse])
 async def list_course_members(
     course_id: int,
-    current_user: dict = Depends(require_course_staff),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -1161,6 +1208,142 @@ async def invite_teaching_assistant(
     return {**dict(invitee), "role": "ta", "activation_email_sent": activation_email_sent}
 
 
+@router.get(
+    "/{course_id}/tas/{ta_user_id}/assignments",
+    response_model=list[TAOfferingPermissionResponse],
+)
+async def list_ta_assignments(
+    course_id: int,
+    ta_user_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """List one TA's offering-level read permissions for this course."""
+    actor_id = get_current_user_id(current_user)
+    await require_course_manage(db, course_id, actor_id)
+    rows = await db.fetch(
+        """
+        SELECT
+            ota.offering_id,
+            ota.can_view_exams,
+            ota.can_view_roster,
+            ota.can_view_results,
+            ota.can_view_analytics,
+            co.section,
+            co.term,
+            co.year
+        FROM offering_ta_assignment ota
+        JOIN course_offering co ON co.offering_id = ota.offering_id
+        WHERE co.course_id = $1 AND ota.ta_user_id = $2
+        ORDER BY co.year DESC, co.term, co.section
+        """,
+        course_id,
+        ta_user_id,
+    )
+    return [dict(row) for row in rows]
+
+
+@router.put(
+    "/{course_id}/tas/{ta_user_id}/assignments",
+    response_model=list[TAOfferingPermissionResponse],
+)
+async def replace_ta_assignments(
+    course_id: int,
+    ta_user_id: int,
+    payload: TAAssignmentsUpdate,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Atomically replace a TA's offering and workflow permissions."""
+    actor_id = get_current_user_id(current_user)
+    await require_course_manage(db, course_id, actor_id)
+    ta_member = await db.fetchrow(
+        """
+        SELECT 1
+        FROM course_member cm
+        JOIN "user" u ON u.user_id = cm.user_id
+        WHERE cm.course_id = $1 AND cm.user_id = $2
+          AND cm.role = 'ta' AND u.role = 'ta'
+        """,
+        course_id,
+        ta_user_id,
+    )
+    if ta_member is None:
+        raise HTTPException(status_code=404, detail="Teaching assistant not found")
+
+    assignments = [
+        assignment
+        for assignment in payload.assignments
+        if any(
+            (
+                assignment.can_view_exams,
+                assignment.can_view_roster,
+                assignment.can_view_results,
+                assignment.can_view_analytics,
+            )
+        )
+    ]
+    offering_ids = [assignment.offering_id for assignment in assignments]
+    if offering_ids:
+        valid_ids = set(
+            await db.fetchval(
+                "SELECT COALESCE(array_agg(offering_id), ARRAY[]::integer[]) FROM course_offering WHERE course_id = $1 AND offering_id = ANY($2::int[])",
+                course_id,
+                offering_ids,
+            )
+            or []
+        )
+        if valid_ids != set(offering_ids):
+            raise HTTPException(status_code=404, detail="Course offering not found")
+
+    async with db.transaction():
+        await db.execute(
+            """
+            DELETE FROM offering_ta_assignment ota
+            USING course_offering co
+            WHERE ota.offering_id = co.offering_id
+              AND co.course_id = $1
+              AND ota.ta_user_id = $2
+            """,
+            course_id,
+            ta_user_id,
+        )
+        for assignment in assignments:
+            can_view_exams = (
+                assignment.can_view_exams
+                or assignment.can_view_results
+                or assignment.can_view_analytics
+            )
+            await db.execute(
+                """
+                INSERT INTO offering_ta_assignment (
+                    offering_id, ta_user_id, assigned_by_user_id,
+                    can_view_exams, can_view_roster,
+                    can_view_results, can_view_analytics
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                """,
+                assignment.offering_id,
+                ta_user_id,
+                actor_id,
+                can_view_exams,
+                assignment.can_view_roster,
+                assignment.can_view_results,
+                assignment.can_view_analytics,
+            )
+
+    await write_audit_log(
+        db,
+        action="course.ta.assignments.replace",
+        success=True,
+        actor_user_id=actor_id,
+        target_type="course",
+        target_id=course_id,
+        details=f"ta_user_id={ta_user_id}; offering_ids={offering_ids}",
+    )
+    return await list_ta_assignments(course_id, ta_user_id, current_user, db)
+
+
 @router.delete(
     "/{course_id}/members/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -1190,6 +1373,23 @@ async def remove_course_member(
         'SELECT email FROM "user" WHERE user_id = $1',
         user_id,
     )
+
+    member = await db.fetchrow(
+        "SELECT role FROM course_member WHERE course_id = $1 AND user_id = $2",
+        course_id,
+        user_id,
+    )
+    if member is not None and member["role"] == "ta":
+        await db.execute(
+            """
+            DELETE FROM offering_ta_assignment ota
+            USING course_offering co
+            WHERE ota.offering_id = co.offering_id
+              AND co.course_id = $1 AND ota.ta_user_id = $2
+            """,
+            course_id,
+            user_id,
+        )
 
     deleted = await db.fetchrow(
         """

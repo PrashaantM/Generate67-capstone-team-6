@@ -14,6 +14,10 @@ Use `require_course_owner`/`is_course_owner` for those.
 
 from fastapi import HTTPException, status
 
+from app.services.audit_log import write_audit_log
+
+TA_PERMISSIONS = frozenset({"exams", "roster", "results", "analytics"})
+
 #: Drop-in WHERE-clause fragment for queries that already join a `course c`
 #: (or otherwise have a course_id in scope) and want to allow both the
 #: course owner and any course_member instructor through. `{param}` is the
@@ -57,6 +61,79 @@ async def require_course_manage(db, course_id: int, user_id: int) -> None:
     """Raises 404 unless the user owns or co-instructs the course."""
     if not await user_can_manage_course(db, course_id, user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+
+
+async def user_can_access_offering(
+    db,
+    offering_id: int,
+    user_id: int,
+    permission: str | None = None,
+) -> bool:
+    """Return whether a manager or assigned TA can read an offering workflow."""
+    if permission is not None and permission not in TA_PERMISSIONS:
+        raise ValueError(f"Unsupported TA permission: {permission}")
+    return bool(
+        await db.fetchval(
+            "SELECT user_can_access_offering($1, $2, $3)",
+            offering_id,
+            user_id,
+            permission,
+        )
+    )
+
+
+async def require_offering_access(
+    db,
+    offering_id: int,
+    user_id: int,
+    permission: str | None = None,
+) -> None:
+    """Raise 404 for unassigned offerings or denied workflow permissions."""
+    if not await user_can_access_offering(db, offering_id, user_id, permission):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course offering not found",
+        )
+
+
+async def require_exam_access(
+    db,
+    exam_id: int,
+    user_id: int,
+    permission: str,
+) -> None:
+    """Resolve an exam to its offering and enforce a TA workflow permission."""
+    offering_id = await db.fetchval(
+        "SELECT offering_id FROM exam WHERE exam_id = $1",
+        exam_id,
+    )
+    if offering_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
+    try:
+        await require_offering_access(db, int(offering_id), user_id, permission)
+    except HTTPException as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found") from exc
+
+
+async def record_ta_access(
+    db,
+    current_user: dict,
+    *,
+    action: str,
+    target_type: str,
+    target_id: int | None = None,
+) -> None:
+    """Audit successful TA reads without adding noise for instructor reads."""
+    if current_user.get("role") != "ta":
+        return
+    await write_audit_log(
+        db,
+        action=action,
+        success=True,
+        actor_user_id=int(current_user["sub"]),
+        target_type=target_type,
+        target_id=target_id,
+    )
 
 
 async def is_course_owner(db, course_id: int, user_id: int) -> bool:

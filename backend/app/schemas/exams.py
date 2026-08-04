@@ -63,6 +63,8 @@ class ExamDetailResponse(ExamResponse):
     offering_section: str
     offering_term: str
     offering_year: int
+    can_view_results: bool = True
+    can_view_analytics: bool = True
 
 
 class ExamBankSummary(BaseModel):
