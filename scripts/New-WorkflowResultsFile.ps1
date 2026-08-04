@@ -80,7 +80,7 @@ if ($ExamId -le 0) {
 }
 
 $exam = Invoke-WorkflowApi -Uri "$api/exams/$ExamId" -Headers $headers
-if ($exam.status -notin @("completed", "analytics_available")) {
+if ($exam.status -notin @("finalized", "completed", "analytics_available")) {
     throw "Exam $ExamId has status '$($exam.status)'. Results require a completed exam."
 }
 
@@ -189,7 +189,7 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $timestamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMddHHmmss")
 $safeExamTitle = (($exam.exam_title -replace '[^A-Za-z0-9]+', '-').Trim('-'))
-$outputPath = Join-Path $OutputDirectory "valid-results-exam-$ExamId-$safeExamTitle-$timestamp.csv"
+$outputPath = Join-Path $OutputDirectory "valid-results-$safeExamTitle-$timestamp.csv"
 $rows | Export-Csv -Path $outputPath -NoTypeInformation -Encoding UTF8
 
 Write-Output "Exam: $ExamId ($($exam.exam_title))"

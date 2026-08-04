@@ -120,9 +120,19 @@ To generate results for every accessible completed exam:
 .\scripts\New-WorkflowTestData.ps1 -AllCompletedExams
 ```
 
-Each output filename includes the exam ID and exam name. Exams without a
+Each output filename includes the exam name. Exams without a
 usable roster or generated variants will fail validation and should be skipped
 or completed before rerunning.
+
+To generate named results files for all finalized-or-later exams, use:
+
+```powershell
+.\scripts\New-WorkflowTestData.ps1 -AllFinalizedExams
+```
+
+This includes finalized, completed, and analytics-available exams. The files
+are structurally matched to each exam; result upload may still require the
+exam to be moved to its result-accepting lifecycle state.
 
 ## Why a result upload can still be rejected
 

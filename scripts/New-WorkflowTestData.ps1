@@ -8,6 +8,7 @@ param(
     [int[]]$ExamIds = @(),
     [switch]$AutoSelectCompletedExam,
     [switch]$AllCompletedExams,
+    [switch]$AllFinalizedExams,
     [string]$Email = 'instructor@example.com',
     [string]$Password = 'password123',
     [string]$BaseUrl = 'http://localhost:8000'
@@ -57,10 +58,58 @@ if ($AutoSelectCompletedExam) {
 if ($AllCompletedExams) {
     $loginBody = @{ email = $Email; password = $Password } | ConvertTo-Json
     $login = Invoke-RestMethod -Method Post -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/auth/login" -ContentType 'application/json' -Body $loginBody
-    $headers = @{ Authorization = "Bearer $($login.access_token)" }
-    $exams = @(Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams?limit=200" -Headers $headers)
-    foreach ($exam in $exams | Where-Object { $_.status -in @('completed', 'analytics_available') }) {
-        & $resultsScript -ExamId ([int]$exam.exam_id) -BaseUrl $BaseUrl -Email $Email -Password $Password -OutputDirectory $OutputDirectory
+    $authHeaders = @{ Authorization = "Bearer $($login.access_token)" }
+    $examHttpResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams?limit=200" -Headers $authHeaders
+    $examResponse = $examHttpResponse.Content | ConvertFrom-Json
+    $examProperties = @($examResponse.PSObject.Properties.Name)
+    if ($examResponse -is [System.Array]) { $exams = @($examResponse) }
+    elseif ($examProperties -contains 'items') { $exams = @($examResponse.items) }
+    elseif ($examProperties -contains 'data') { $exams = @($examResponse.data) }
+    else { $exams = @($examResponse) }
+    $exams = @($exams | Where-Object { $null -ne $_ })
+    Write-Output "Found $($exams.Count) accessible exams."
+    Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
+    $examDetails = @()
+    foreach ($listedExam in $exams) {
+        $examDetails += Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams/$($listedExam.exam_id)" -Headers $authHeaders
+    }
+    $exams = $examDetails
+    $eligibleExams = @($exams | Where-Object { $_.status -in @('completed', 'analytics_available') })
+    Write-Output "Found $($eligibleExams.Count) completed/analytics-available exams."
+    foreach ($exam in $eligibleExams) {
+        try {
+            & $resultsScript -ExamId ([int]$exam.exam_id) -BaseUrl $BaseUrl -Email $Email -Password $Password -OutputDirectory $OutputDirectory
+        } catch {
+            Write-Warning "Skipping exam $($exam.exam_id) ($($exam.exam_title)): $($_.Exception.Message)"
+        }
+    }
+}
+
+if ($AllFinalizedExams) {
+    $loginBody = @{ email = $Email; password = $Password } | ConvertTo-Json
+    $login = Invoke-RestMethod -Method Post -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/auth/login" -ContentType 'application/json' -Body $loginBody
+    $authHeaders = @{ Authorization = "Bearer $($login.access_token)" }
+    $examHttpResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams?limit=200" -Headers $authHeaders
+    $examResponse = $examHttpResponse.Content | ConvertFrom-Json
+    $examProperties = @($examResponse.PSObject.Properties.Name)
+    if ($examResponse -is [System.Array]) { $exams = @($examResponse) }
+    elseif ($examProperties -contains 'items') { $exams = @($examResponse.items) }
+    elseif ($examProperties -contains 'data') { $exams = @($examResponse.data) }
+    else { $exams = @($examResponse) }
+    $exams = @($exams | Where-Object { $null -ne $_ })
+    Write-Output "Found $($exams.Count) accessible exams."
+    Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
+    $eligibleExams = @($exams | Where-Object {
+        $_.status -in @('finalized', 'completed', 'analytics_available') -and
+        $_.status -ne 'archived'
+    })
+    Write-Output "Found $($eligibleExams.Count) finalized-or-later exams."
+    foreach ($exam in $eligibleExams) {
+        try {
+            & $resultsScript -ExamId ([int]$exam.exam_id) -BaseUrl $BaseUrl -Email $Email -Password $Password -OutputDirectory $OutputDirectory
+        } catch {
+            Write-Warning "Skipping exam $($exam.exam_id) ($($exam.exam_title)): $($_.Exception.Message)"
+        }
     }
 }
 
