@@ -84,6 +84,10 @@ banks for 5, 10, 20, and 50 questions in all three supported formats.
 
 Generated filenames include the question count and format.
 
+The comprehensive command also creates valid exam configuration files for 1,
+3, 5, 10, 20, and 50 questions. Each file's difficulty distribution totals its
+`questions_per_exam` value.
+
 To include valid results files for existing completed exams, pass their IDs in
 the same command. The script reads each exam's actual roster, variants, answer
 keys, and question count:
