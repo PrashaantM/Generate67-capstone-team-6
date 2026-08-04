@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildCsvPreviewQuestions,
   buildCsvRowFromValues,
   buildQuestionStructuralChecks,
+  collectCsvLabelNames,
   getDuplicateHeaders,
   getMissingQuestionColumns,
+  parseLabelsCell,
   validateQuestionRows,
 } from '../utils/csvQuestionValidation'
 
@@ -151,5 +154,63 @@ describe('validateQuestionRows', () => {
     ]
     const [result] = validateQuestionRows(rows, headers)
     expect(result.errors).toEqual([])
+  })
+})
+
+describe('parseLabelsCell', () => {
+  it('trims, drops blanks, and dedups case-insensitively keeping first-seen casing', () => {
+    expect(parseLabelsCell(' Algebra ; algebra ;Geometry;;')).toEqual(['Algebra', 'Geometry'])
+  })
+})
+
+describe('collectCsvLabelNames', () => {
+  it('collects distinct label names across rows from the labels column', () => {
+    const headers = ['prompt', 'labels']
+    const rows = [
+      buildCsvRowFromValues(headers, ['Q1?', 'Algebra;Geometry']),
+      buildCsvRowFromValues(headers, ['Q2?', 'algebra;Trig']),
+    ]
+    expect(collectCsvLabelNames(headers, rows)).toEqual(['Algebra', 'Geometry', 'Trig'])
+  })
+
+  it('returns an empty list when there is no labels column', () => {
+    expect(collectCsvLabelNames(HEADERS, [])).toEqual([])
+  })
+})
+
+describe('buildCsvPreviewQuestions', () => {
+  it('maps a valid row into the shared preview-row shape with a read-only difficulty', () => {
+    const headers = ['prompt', 'option_a', 'option_b', 'correct', 'difficulty', 'labels']
+    const rows = [
+      buildCsvRowFromValues(headers, ['What is 2+2?', '3', '4', 'B', 'easy', 'Arithmetic']),
+    ]
+    const rowResults = validateQuestionRows(rows, headers)
+
+    const [question] = buildCsvPreviewQuestions(headers, rows, rowResults)
+
+    expect(question).toEqual({
+      row: 2,
+      questionText: 'What is 2+2?',
+      questionType: 'mc',
+      options: [{ label: 'A', text: '3' }, { label: 'B', text: '4' }],
+      correctLabels: ['B'],
+      difficulty: 'easy',
+      labels: ['Arithmetic'],
+      issues: [],
+      warnings: [],
+    })
+  })
+
+  it('still derives options/correctLabels for an invalid row, driven by issues from rowResults', () => {
+    const headers = ['prompt', 'option_a', 'option_b', 'correct', 'difficulty']
+    const rows = [
+      buildCsvRowFromValues(headers, ['Q?', '3', '4', 'Z', 'easy']),
+    ]
+    const rowResults = validateQuestionRows(rows, headers)
+
+    const [question] = buildCsvPreviewQuestions(headers, rows, rowResults)
+
+    expect(question.options).toEqual([{ label: 'A', text: '3' }, { label: 'B', text: '4' }])
+    expect(question.issues).toContain('Correct answer Z does not match any option')
   })
 })

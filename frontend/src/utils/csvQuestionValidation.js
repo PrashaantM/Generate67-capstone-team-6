@@ -123,6 +123,42 @@ function extractOptions (normalizedRow) {
   return { options, error: null }
 }
 
+// Mirrors the backend's semicolon-separated label parsing (see
+// app/parsers/question_csv.py::_parse_labels): trims each name, drops blanks,
+// and dedups case-insensitively while keeping first-seen casing.
+export function parseLabelsCell (raw) {
+  const seen = new Set()
+  const names = []
+  String(raw ?? '').split(';').forEach((part) => {
+    const name = part.trim()
+    if (!name) return
+    const key = name.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    names.push(name)
+  })
+  return names
+}
+
+// Finds the CSV column matching "labels" case-insensitively and collects
+// every distinct label name referenced across all preview rows.
+export function collectCsvLabelNames (headers, rows) {
+  const labelsHeader = (headers || []).find((header) => header.trim().toLowerCase() === 'labels')
+  if (!labelsHeader) return []
+
+  const seen = new Set()
+  const names = []
+  rows.forEach((row) => {
+    parseLabelsCell(row[labelsHeader]).forEach((name) => {
+      const key = name.toLowerCase()
+      if (seen.has(key)) return
+      seen.add(key)
+      names.push(name)
+    })
+  })
+  return names
+}
+
 function hasDuplicateOptionText (options) {
   const seen = new Set()
   for (const text of options) {
@@ -196,5 +232,43 @@ export function validateQuestionRows (rows, headers) {
     }
 
     return { rowNumber, data: row, errors }
+  })
+}
+
+// Maps CSV rows into the same preview-row shape QuestionImportPreviewTable
+// expects from every other import format (AIKEN/Blackboard/Respondus),
+// reusing `rowResults` (validateQuestionRows's output) rather than
+// re-validating. `options`/`correctLabels` are derived best-effort even for
+// invalid rows, purely for display -- `issues` (from rowResults) is what
+// actually drives invalid-row styling/submit-blocking, unchanged from
+// today. Unlike the other formats, CSV rows already carry their own
+// `difficulty` -- QuestionImportPreviewTable renders it read-only.
+export function buildCsvPreviewQuestions (headers, rows, rowResults) {
+  return rows.map((row, index) => {
+    const rowHeaders = headers ?? Object.keys(row)
+    const normalizedRow = normalizeRow(row, rowHeaders)
+
+    const { options: optionTexts } = extractOptions(normalizedRow)
+    const options = optionTexts.map((text, optionIndex) => ({
+      label: String.fromCharCode(65 + optionIndex),
+      text,
+    }))
+
+    const correctLabels = String(normalizedRow.correct ?? '')
+      .split(',')
+      .map((part) => part.trim().toUpperCase())
+      .filter((label) => label.length === 1 && /[A-Z]/.test(label))
+
+    return {
+      row: rowResults[index]?.rowNumber ?? index + 2,
+      questionText: String(normalizedRow.prompt ?? '').trim(),
+      questionType: 'mc',
+      options,
+      correctLabels,
+      difficulty: String(normalizedRow.difficulty ?? '').trim().toLowerCase(),
+      labels: parseLabelsCell(normalizedRow.labels),
+      issues: rowResults[index]?.errors ?? [],
+      warnings: [],
+    }
   })
 }

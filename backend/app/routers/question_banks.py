@@ -1,4 +1,3 @@
-import json
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -13,16 +12,13 @@ from app.services.bank_access import (
     can_edit_bank,
     get_bank_access_summary,
 )
-from app.parsers.common import UNKNOWN_FORMAT_MESSAGE, detect_import_format
-from app.parsers.question_aiken import parse_question_aiken
-from app.parsers.question_blackboard import parse_question_blackboard
-from app.parsers.question_respondus import parse_question_respondus
 from app.parsers.question_respondus_csv import parse_question_respondus_csv
-from app.parsers.respondus_binary import (
-    DOC_UNSUPPORTED_MESSAGE,
-    extract_docx_text,
-    extract_rtf_text,
-    renumber_blocks_by_position,
+from app.parsers.question_import_dispatch import (
+    MAX_IMPORT_FILE_SIZE_BYTES,
+    MAX_IMPORT_QUESTION_BLOCKS,
+    dispatch_non_csv_import,
+    extension_of as _extension_of,
+    parse_difficulties_field as _parse_difficulties_field,
 )
 
 from app.schemas.question_banks import (
@@ -799,47 +795,6 @@ async def update_question_bank_status(
     return dict(row)
 
 
-def _extension_of(filename: Optional[str]) -> str:
-    if not filename or "." not in filename:
-        return ""
-    return filename.rsplit(".", 1)[-1].lower()
-
-
-_DIFFICULTY_VALUES = ("easy", "medium", "hard")
-_MANUAL_FORMAT_VALUES = ("aiken", "blackboard", "respondus")
-
-
-def _parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "hard"]]:
-    """Parses the `difficulties` form field: a JSON object mapping each
-    AIKEN block's 1-based position (as a string key) to its difficulty,
-    e.g. {"1": "easy", "2": "medium"}."""
-    try:
-        parsed = json.loads(raw)
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise HTTPException(
-            status_code=400, detail="difficulties must be a JSON object"
-        ) from exc
-
-    if not isinstance(parsed, dict):
-        raise HTTPException(status_code=400, detail="difficulties must be a JSON object")
-
-    result: dict[int, Literal["easy", "medium", "hard"]] = {}
-    for key, value in parsed.items():
-        try:
-            position = int(key)
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(
-                status_code=400, detail="difficulties keys must be integers"
-            ) from exc
-        if value not in _DIFFICULTY_VALUES:
-            raise HTTPException(
-                status_code=400, detail="difficulties values must be easy, medium, or hard"
-            )
-        result[position] = value
-
-    return result
-
-
 # Import a new question bank from an AIKEN, Blackboard tab-delimited, or
 # Respondus (text, CSV, RTF, or DOCX) file.
 #
@@ -901,71 +856,13 @@ async def import_question_bank(
 
     extension = _extension_of(file.filename)
 
-    if extension == "doc":
-        return JSONResponse(
-            status_code=400,
-            content=QuestionImportResponse(
-                added=0,
-                errors=[QuestionImportRowError(row=1, message=DOC_UNSUPPORTED_MESSAGE)],
-            ).model_dump(),
-        )
-
-    file_warnings: list[QuestionImportRowError] = []
-
     if extension == "csv":
         blocks, file_errors = parse_question_respondus_csv(content, parsed_difficulties)
-    elif extension in ("rtf", "docx"):
-        try:
-            extracted_text = (
-                extract_rtf_text(content) if extension == "rtf" else extract_docx_text(content)
-            )
-        except Exception as exc:
-            return JSONResponse(
-                status_code=400,
-                content=QuestionImportResponse(
-                    added=0,
-                    errors=[
-                        QuestionImportRowError(
-                            row=1, message=f"Could not read {extension.upper()} file: {exc}"
-                        )
-                    ],
-                ).model_dump(),
-            )
-        blocks, file_errors, file_warnings = parse_question_respondus(
-            extracted_text.encode("utf-8"), parsed_difficulties
-        )
-        if not file_errors:
-            blocks = renumber_blocks_by_position(blocks)
+        file_warnings: list[QuestionImportRowError] = []
     else:
-        if manual_format is not None:
-            normalized_manual_format = manual_format.strip().lower()
-            if normalized_manual_format not in _MANUAL_FORMAT_VALUES:
-                raise HTTPException(
-                    status_code=400,
-                    detail="format must be aiken, blackboard, or respondus",
-                )
-            detected_format = normalized_manual_format
-        else:
-            detected_format = detect_import_format(content)
-
-        if detected_format == "blackboard":
-            blocks, file_errors = parse_question_blackboard(content, parsed_difficulties)
-        elif detected_format == "respondus":
-            blocks, file_errors, file_warnings = parse_question_respondus(content, parsed_difficulties)
-        elif detected_format == "unknown":
-            # An empty file has no signal for any format -- there's nothing
-            # to disambiguate, so say so directly rather than asking the
-            # user to pick a format that can't change the outcome.
-            message = "File is empty" if not content.strip() else UNKNOWN_FORMAT_MESSAGE
-            return JSONResponse(
-                status_code=400,
-                content=QuestionImportResponse(
-                    added=0,
-                    errors=[QuestionImportRowError(row=1, message=message)],
-                ).model_dump(),
-            )
-        else:
-            blocks, file_errors = parse_question_aiken(content, parsed_difficulties)
+        blocks, file_errors, file_warnings = dispatch_non_csv_import(
+            content, extension, manual_format, parsed_difficulties
+        )
 
     if file_errors:
         return JSONResponse(

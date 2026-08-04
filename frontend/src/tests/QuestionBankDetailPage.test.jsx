@@ -24,7 +24,7 @@ import {
   updateQuestion,
 } from '../api/client'
 import QuestionBankDetailPage from '../pages/QuestionBankDetailPage'
-import { duplicateQuestionBank, fetchQuestionBank } from '../api/question_bank'
+import { duplicateQuestionBank, fetchQuestionBank, updateBankStatus, updateQuestionBank } from '../api/question_bank'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 
@@ -50,6 +50,8 @@ vi.mock('../api/client', () => ({
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBank: vi.fn(),
   duplicateQuestionBank: vi.fn(),
+  updateQuestionBank: vi.fn(),
+  updateBankStatus: vi.fn(),
 }))
 
 // UR2.27: the detail endpoint now reports the caller's rights alongside
@@ -195,6 +197,13 @@ function NavLinkToBank () {
   return <Link to="/banks/99">Go to bank 99</Link>
 }
 
+// Export CSV / Copy to another course / Share with instructors all live
+// behind the header's "More" dropdown -- open it before looking for one of
+// those items.
+function openMoreMenu () {
+  fireEvent.click(screen.getByRole('button', { name: /^More/ }))
+}
+
 function renderPage (path = '/banks/7') {
   return render(
     <NotificationProvider>
@@ -219,7 +228,7 @@ beforeEach(() => {
   archiveQuestion.mockResolvedValue({ data: null })
   importQuestionsCsv.mockResolvedValue({ added: 2, errors: [] })
   fetchQuestionBank.mockResolvedValue({
-    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, ...FULL_ACCESS },
+    data: { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, question_count: 1, status: 'active', ...FULL_ACCESS },
   })
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchCourseLabels.mockResolvedValue([])
@@ -227,6 +236,8 @@ beforeEach(() => {
   fetchQuestionExamUsage.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
+  updateQuestionBank.mockResolvedValue({ data: {} })
+  updateBankStatus.mockResolvedValue({ data: {} })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
   mockNavigate.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
@@ -578,25 +589,10 @@ describe('QuestionBankDetailPage', () => {
       expect(archiveQuestion).toHaveBeenCalledWith('7', 10)
     })
 
-    expect(window.confirm).toHaveBeenCalledOnce()
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
     expect(
       await screen.findByText('Question archived successfully.')
     ).toBeInTheDocument()
-  })
-
-  it('does not archive when confirmation is declined', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
-
-    renderPage()
-    await screen.findByText('Existing question')
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Archive' })
-    )
-
-    expect(archiveQuestion).not.toHaveBeenCalled()
-    expect(fetchQuestions).toHaveBeenCalledTimes(1)
   })
 
   it('disables all question actions when the question bank itself is archived', async () => {
@@ -607,7 +603,7 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
@@ -666,15 +662,15 @@ describe('QuestionBankDetailPage', () => {
       screen.getByRole('button', { name: 'New Question' })
     ).toBeDisabled()
     expect(
-      screen.getByRole('button', { name: 'Import CSV File' })
+      screen.getByRole('button', { name: 'Import Questions' })
     ).toBeDisabled()
   })
 
-  it('places Import CSV File to the left of New Question', async () => {
+  it('places Import Questions to the left of New Question', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    const importButton = screen.getByRole('button', { name: 'Import CSV File' })
+    const importButton = screen.getByRole('button', { name: 'Import Questions' })
     const createButton = screen.getByRole('button', { name: 'New Question' })
     const buttons = screen.getAllByRole('button')
     const headerButtons = buttons.filter(
@@ -686,13 +682,59 @@ describe('QuestionBankDetailPage', () => {
     expect(headerButtons[1]).toBe(createButton)
   })
 
+  it('shows N questions under the title', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByText('1 question')).toBeInTheDocument()
+  })
+
+  it('renames the bank and reflects the new name immediately', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename bank' }))
+    const nameInput = await screen.findByLabelText('Bank name')
+    fireEvent.change(nameInput, { target: { value: 'Renamed Bank' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateQuestionBank).toHaveBeenCalledWith('7', 3, { bank_name: 'Renamed Bank' })
+    })
+    expect(await screen.findByText('Renamed Bank', { selector: 'h1' })).toBeInTheDocument()
+  })
+
+  it('archives the bank after confirmation and flips the icon to unarchive', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive bank' }))
+
+    await waitFor(() => {
+      expect(updateBankStatus).toHaveBeenCalledWith('7', 3, 'archived')
+    })
+    expect(await screen.findByRole('button', { name: 'Unarchive bank' })).toBeInTheDocument()
+  })
+
+  it('does not archive the bank when the confirmation is declined', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive bank' }))
+
+    expect(updateBankStatus).not.toHaveBeenCalled()
+  })
+
   it('opens the export modal from the Export button', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
     expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export CSV' }))
 
     expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
   })
@@ -710,7 +752,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
 
     expect(await screen.findByText('Copy Question Bank')).toBeInTheDocument()
 
@@ -730,7 +773,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     // Regression test: Modal used to re-run its focus effect whenever the
@@ -752,7 +796,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
+    openMoreMenu()
+    expect(screen.queryByRole('button', { name: 'Copy to another course' })).not.toBeInTheDocument()
   })
 
   it('shows Copy and edit controls for an edit share recipient, but not Share', async () => {
@@ -771,8 +816,9 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('button', { name: 'Copy to Another Course' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share / Manage' })).not.toBeInTheDocument()
+    openMoreMenu()
+    expect(screen.getByRole('menuitem', { name: 'Copy to another course' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share with instructors' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New Question' })).toBeInTheDocument()
   })
 
@@ -793,7 +839,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.queryByRole('button', { name: 'New Question' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Import CSV File' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import Questions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy to Another Course' })).not.toBeInTheDocument()
@@ -875,6 +921,75 @@ describe('QuestionBankDetailPage', () => {
     })
   })
 
+  it('bulk-archives selected questions from the Active tab', async () => {
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+
+    // The active row itself also renders a per-row "Archive" button, so two
+    // match this name -- the toolbar's bulk one renders first in the DOM.
+    const [bulkArchiveButton] = screen.getAllByRole('button', { name: 'Archive' })
+    fireEvent.click(bulkArchiveButton)
+
+    await waitFor(() => {
+      expect(archiveQuestion).toHaveBeenCalledWith('7', 10)
+    })
+    expect(
+      await screen.findByText('Archived 1 question(s).')
+    ).toBeInTheDocument()
+  })
+
+  it('reloads the list even when a bulk archive fails, so any partial successes are not left stale', async () => {
+    archiveQuestion.mockRejectedValueOnce(new Error('boom'))
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+
+    const [bulkArchiveButton] = screen.getAllByRole('button', { name: 'Archive' })
+    fireEvent.click(bulkArchiveButton)
+
+    // One initial load on mount, one more after the failed bulk archive.
+    await waitFor(() => {
+      expect(fetchQuestions).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('disables bulk Add/Remove Labels on the Archived tab, offering Activate instead', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [{ ...QUESTION, status: 'archived' }],
+    })
+
+    renderPage()
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Archived' }))
+    await screen.findByText('Existing question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Questions' }))
+    fireEvent.click(screen.getByLabelText('Select question 1'))
+
+    expect(screen.getByRole('button', { name: 'Add Labels' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove Labels' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+
+    // The archived row itself also renders a per-row "Activate" button, so
+    // two match this name -- the toolbar's bulk one renders first in the DOM.
+    const [bulkActivateButton] = screen.getAllByRole('button', { name: 'Activate' })
+    fireEvent.click(bulkActivateButton)
+
+    await waitFor(() => {
+      expect(updateQuestion).toHaveBeenCalledWith('7', 10, { status: 'active' })
+    })
+    expect(
+      await screen.findByText('Activated 1 question(s).')
+    ).toBeInTheDocument()
+  })
+
   it('submits a copy and navigates to the newly created bank', async () => {
     fetchCourses.mockResolvedValue({
       data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
@@ -883,7 +998,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
@@ -913,7 +1029,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     const offeringSelect = screen.getByLabelText(/Course offering/)
@@ -951,7 +1068,8 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to Another Course' }))
+    openMoreMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
     await screen.findByText('Copy Question Bank')
 
     fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
@@ -965,7 +1083,7 @@ describe('QuestionBankDetailPage', () => {
 
   function selectQuestionFile(content, filename = 'questions.csv') {
     const file = new File([content], filename, { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('Question import CSV file'), {
+    fireEvent.change(screen.getByLabelText('Question import file'), {
       target: { files: [file] },
     })
     return file
@@ -975,41 +1093,43 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(screen.getByText(/Importing into:/)).toHaveTextContent('Midterm Bank')
-    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
+    // The footer's Import button is always visible, but disabled until a
+    // file has been chosen and previewed.
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
   it('shows a preview of the parsed question fields after a file is selected', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
 
     expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Questions' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
   })
 
   it('marks invalid rows with an explanation and does not silently import them', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\n,3,4,Z,easy\n')
 
     expect(await screen.findByText(/Missing required field: prompt/)).toBeInTheDocument()
     expect(screen.getByText(/Correct answer Z does not match any option/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
   it('lets a user cancel the import without saving by closing the modal', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
@@ -1017,14 +1137,14 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
     expect(screen.queryByText('What is 2+2?')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import CSV File' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import Questions' })).toBeInTheDocument()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
 
   it('does not render a redundant Cancel Import button', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     expect(screen.queryByRole('button', { name: 'Cancel Import' })).not.toBeInTheDocument()
   })
@@ -1032,7 +1152,7 @@ describe('QuestionBankDetailPage', () => {
   it('imports csv successfully, reloads questions, and reports imported/rejected counts', async () => {
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     const file = selectQuestionFile(
       'prompt,option_a,option_b,correct,difficulty\n' +
@@ -1040,7 +1160,7 @@ describe('QuestionBankDetailPage', () => {
       'What is 3+3?,5,6,B,medium\n'
     )
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     await waitFor(() => {
       expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
@@ -1048,7 +1168,7 @@ describe('QuestionBankDetailPage', () => {
 
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
     expect(
-      await screen.findByText('Imported 2 question(s), 0 rejected.')
+      await screen.findByText('Imported 2 question(s) into "Midterm Bank".')
     ).toBeInTheDocument()
   })
 
@@ -1064,11 +1184,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findByText(/Row 3: A question with this prompt already exists/)
@@ -1085,11 +1205,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findByText(/Question bank not found/i)
@@ -1114,11 +1234,11 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(
       await screen.findAllByText(/A question with this prompt already exists/)
@@ -1129,9 +1249,11 @@ describe('QuestionBankDetailPage', () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByText('MC CSV')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
-    expect(screen.getByText(/Required columns: prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
+    expect(screen.getByText(/prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+    expect(screen.getByText('AIKEN')).toBeInTheDocument()
+    expect(screen.getByText('Blackboard')).toBeInTheDocument()
+    expect(screen.getByText('Respondus')).toBeInTheDocument()
   })
 
   it('shows which CSV labels already exist and which will be created', async () => {
@@ -1139,7 +1261,7 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
     await waitFor(() => expect(fetchCourseLabels).toHaveBeenCalledWith(3))
 
     selectQuestionFile(

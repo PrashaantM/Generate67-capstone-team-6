@@ -26,6 +26,13 @@
   width: min(760px, 100%);
 }
 
+/* For content with a wide, mostly-fixed-width table (e.g. the question
+   import preview) that would otherwise scroll horizontally inside a
+   narrower card even at .wide. */
+.modal.xwide {
+  width: min(1200px, 100%);
+}
+
 .header {
   display: flex;
   align-items: flex-start;

@@ -368,9 +368,18 @@ class QuestionImportRowError(BaseModel):
     message: str
 
 
+class QuestionImportSkipped(BaseModel):
+    question_number: int
+    row: int
+    message: str
+
+
 class QuestionImportResponse(BaseModel):
     added: int
     errors: list[QuestionImportRowError]
+    skipped: list[QuestionImportSkipped] = []
+    warnings: list[QuestionImportSkipped] = []
+    file_warnings: list[QuestionImportRowError] = []
 
 
 class QuestionTagCreate(BaseModel):

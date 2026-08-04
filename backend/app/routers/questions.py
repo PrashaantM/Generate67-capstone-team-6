@@ -12,18 +12,26 @@ Future compatibility:
   label text.
 """
 
-from typing import Literal
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.parsers.question_csv import parse_question_csv
+from app.parsers.question_import_dispatch import (
+    MAX_IMPORT_FILE_SIZE_BYTES,
+    MAX_IMPORT_QUESTION_BLOCKS,
+    dispatch_non_csv_import,
+    extension_of,
+    parse_difficulties_field,
+)
 from app.schemas.questions import (
     ExamUsageEntry,
     QuestionCreate,
     QuestionImportResponse,
     QuestionImportRowError,
+    QuestionImportSkipped,
     QuestionResponse,
     QuestionTagCreate,
     QuestionTagHistoryEntry,
@@ -651,63 +659,168 @@ async def create_question(
 async def import_questions(
     bank_id: int,
     file: UploadFile = File(...),
+    difficulties: Optional[str] = Form(default=None),
+    manual_format: Optional[str] = Form(default=None, alias="format"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
-    Import MCQ questions from a CSV file.
+    Import MCQ questions into an existing bank from a CSV, AIKEN, Blackboard,
+    Respondus (text/.rtf/.docx) file.
 
-    Validates every row/question before inserting. On any error, nothing is imported.
+    The CSV format (prompt/option_a/option_b/correct/difficulty/... columns)
+    is validated strictly: any row error blocks the whole import, and nothing
+    is inserted. AIKEN/Blackboard/Respondus/RTF/DOCX are parsed leniently,
+    matching the /banks/import (new-bank) endpoint -- invalid question blocks
+    are skipped and reported, valid ones are still imported. `difficulties`
+    and `format` are only used by the non-CSV formats, which carry no
+    in-file difficulty; a CSV upload ignores them.
     """
     instructor_id = int(current_user["sub"])
 
     bank = await _get_active_owned_bank(db, bank_id, instructor_id)
 
-    content = await file.read()
-    filename = (file.filename or "").lower()
+    # Cap the read itself so an oversized upload isn't fully buffered in
+    # memory just to be rejected afterward. Applies regardless of format.
+    content = await file.read(MAX_IMPORT_FILE_SIZE_BYTES + 1)
+    if len(content) > MAX_IMPORT_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {MAX_IMPORT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit",
+        )
 
-    if filename.endswith(".csv"):
+    extension = extension_of(file.filename)
+
+    if extension == "csv":
         rows, errors = parse_question_csv(content)
-    else:
-        rows = []
-        errors = [
-            QuestionImportRowError(
-                row=1,
-                message="Unsupported import format. Upload a CSV file.",
-            )
-        ]
 
-    if errors:
+        if errors:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content=QuestionImportResponse(added=0, errors=errors).model_dump(),
+            )
+
+        if len(rows) > MAX_IMPORT_QUESTION_BLOCKS:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"This file has {len(rows)} row(s), which exceeds the "
+                    f"{MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files."
+                ),
+            )
+
+        async with db.transaction():
+            for _, payload, source_meta, label_names in rows:
+                await _persist_question(
+                    db,
+                    bank_id,
+                    bank.get("course_id"),
+                    payload,
+                    source_meta=source_meta,
+                    instructor_id=instructor_id,
+                    label_names=label_names,
+                )
+
+        if rows:
+            await _recalculate_bank_stats(db, bank_id)
+            await write_audit_log(
+                db,
+                action="question.import",
+                success=True,
+                actor_user_id=instructor_id,
+                target_type="question_bank",
+                target_id=bank_id,
+                details=f"added={len(rows)}",
+            )
+
+        return QuestionImportResponse(added=len(rows), errors=[])
+
+    parsed_difficulties = parse_difficulties_field(difficulties if difficulties is not None else "{}")
+    blocks, file_errors, file_warnings = dispatch_non_csv_import(
+        content, extension, manual_format, parsed_difficulties
+    )
+
+    if file_errors:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content=QuestionImportResponse(added=0, errors=file_errors).model_dump(),
+        )
+
+    if len(blocks) > MAX_IMPORT_QUESTION_BLOCKS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"This file has {len(blocks)} question blocks, which exceeds the "
+                f"{MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files."
+            ),
+        )
+
+    numbered_blocks = list(enumerate(blocks, start=1))
+    valid_blocks = [block for _, block in numbered_blocks if block.payload is not None]
+    skipped_blocks = [
+        (question_number, block)
+        for question_number, block in numbered_blocks
+        if block.payload is None
+    ]
+    warned_blocks = [
+        (question_number, block)
+        for question_number, block in numbered_blocks
+        if block.payload is not None and block.warnings
+    ]
+
+    if not valid_blocks:
+        errors = [
+            QuestionImportRowError(row=block.row, message="; ".join(block.issues))
+            for _, block in skipped_blocks
+        ]
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
             content=QuestionImportResponse(added=0, errors=errors).model_dump(),
         )
 
     async with db.transaction():
-        for _, payload, source_meta, label_names in rows:
+        for block in valid_blocks:
             await _persist_question(
                 db,
                 bank_id,
                 bank.get("course_id"),
-                payload,
-                source_meta=source_meta,
+                block.payload,
+                source_meta=block.source_meta,
                 instructor_id=instructor_id,
-                label_names=label_names,
             )
 
-    if rows:
-        await _recalculate_bank_stats(db, bank_id)
-        await write_audit_log(
-            db,
-            action="question.import",
-            success=True,
-            actor_user_id=instructor_id,
-            target_type="question_bank",
-            target_id=bank_id,
-            details=f"added={len(rows)}",
-        )
+    await _recalculate_bank_stats(db, bank_id)
+    await write_audit_log(
+        db,
+        action="question.import",
+        success=True,
+        actor_user_id=instructor_id,
+        target_type="question_bank",
+        target_id=bank_id,
+        details=f"added={len(valid_blocks)}",
+    )
 
-    return QuestionImportResponse(added=len(rows), errors=[])
+    return QuestionImportResponse(
+        added=len(valid_blocks),
+        errors=[],
+        skipped=[
+            QuestionImportSkipped(
+                question_number=question_number,
+                row=block.row,
+                message="; ".join(block.issues),
+            )
+            for question_number, block in skipped_blocks
+        ],
+        warnings=[
+            QuestionImportSkipped(
+                question_number=question_number,
+                row=block.row,
+                message="; ".join(block.warnings),
+            )
+            for question_number, block in warned_blocks
+        ],
+        file_warnings=file_warnings,
+    )
 
 
 @router.patch(

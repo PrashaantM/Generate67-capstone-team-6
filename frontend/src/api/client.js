@@ -136,9 +136,14 @@ export function reorderExamQuestions (examId, payload) {
   return client.patch(`/exams/${examId}/questions/reorder`, payload)
 }
 
-export function importQuestionsCsv (bankId, file) {
+export function importQuestionsCsv (bankId, file, { difficulties, format } = {}) {
   const form = new FormData()
   form.append('file', file)
+  // Only relevant for non-CSV formats (AIKEN/Blackboard/Respondus/RTF/DOCX),
+  // which carry no in-file difficulty -- a plain CSV upload sends neither,
+  // so the request shape is unchanged from before these existed.
+  if (difficulties) form.append('difficulties', JSON.stringify(difficulties))
+  if (format) form.append('format', format)
   return client
     .post(`/banks/${bankId}/questions/import`, form)
     .then((res) => res.data)

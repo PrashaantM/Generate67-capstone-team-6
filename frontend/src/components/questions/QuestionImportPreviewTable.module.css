@@ -1,0 +1,122 @@
+.tableWrapper {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.tableScroll {
+  width: 100%;
+  max-width: 100%;
+  max-height: 26rem;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.table {
+  width: 100%;
+  min-width: 60rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+/* Q#, Answer, and Difficulty get fixed rem widths sized to their content
+   (three difficulty buttons must never wrap or overlap into Issues), so
+   they hold their ground under table-layout: fixed. Question/Options
+   share the remaining space by percentage and Issues takes whatever's
+   left; below the table's min-width the wrapper scrolls horizontally
+   instead of squeezing any column further. Still user-resizable via the
+   drag handle on each header. */
+.colQuestionNumber { width: 3rem; }
+.colType { width: 7rem; }
+.colQuestion { width: 22%; }
+.colOptions { width: 22%; }
+.colAnswer { width: 7rem; }
+.colLabels { width: 10rem; }
+
+.typeCell {
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.colDifficulty { width: 13rem; }
+.colIssues { width: auto; }
+
+.table th,
+.table td {
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.table th {
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  padding: 0;
+}
+
+.thResizer {
+  padding: 0.6rem 0.85rem;
+  resize: horizontal;
+  overflow: auto;
+  min-width: 2.5rem;
+  max-width: 100%;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.questionCell,
+.optionsCell {
+  white-space: normal;
+}
+
+.correctOption {
+  color: var(--green, #1a7f37);
+  font-weight: 700;
+}
+
+.invalidRow td {
+  background: var(--red-light);
+}
+
+.issueCell {
+  color: var(--red);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.warningRow td {
+  background: var(--amber-light);
+}
+
+.warningCell {
+  color: var(--amber-h, var(--amber));
+  font-weight: 600;
+  white-space: normal;
+}
+
+.tableMeta {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  color: var(--text-2);
+  font-size: 0.8rem;
+  background: var(--surface);
+}
+
+.readonlyDifficulty {
+  color: var(--text-2);
+}
