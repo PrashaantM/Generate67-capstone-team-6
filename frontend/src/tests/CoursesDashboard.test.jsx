@@ -1,6 +1,6 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -455,6 +455,70 @@ it('shows a Graded badge on a card marked Graded', async () => {
   await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[1])
 
   expect(within(workspace).getByText('Graded')).toBeInTheDocument()
+})
+
+it('walks a finalized exam through the full Ongoing/Graded/Complete lifecycle', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
+
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Ongoing' }))
+  expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
+
+  // Marking it Graded clears the Ongoing mark (mutually exclusive) and
+  // replaces the Ongoing toggle slot with Mark Complete.
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
+  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
+  expect(within(quizCard).getByText('Graded')).toBeInTheDocument()
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
+  expect(within(quizCard).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
+
+  // Mark Complete -> Completed, and the badge follows suit.
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
+  expect(within(quizCard).getByRole('button', { name: 'Completed' })).toBeInTheDocument()
+  expect(within(quizCard).getByText('Completed', { selector: 'span' })).toBeInTheDocument()
+  expect(within(quizCard).queryByText('Graded', { selector: 'span' })).not.toBeInTheDocument()
+
+  // Unmarking Graded clears Completed too and restores Mark Ongoing.
+  await user.click(within(quizCard).getByRole('button', { name: '✓ Graded' }))
+  expect(within(quizCard).queryByText('Completed')).not.toBeInTheDocument()
+  expect(within(quizCard).queryByText('Graded')).not.toBeInTheDocument()
+  expect(within(quizCard).getByRole('button', { name: 'Mark Ongoing' })).toBeInTheDocument()
+})
+
+it('reorders exam cards via drag-and-drop and persists the order in localStorage', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  const initialOrder = ['Midterm 1', 'Quiz 3', 'Midterm 2']
+    .map((title) => workspace.textContent.indexOf(title))
+  expect(initialOrder).toEqual([...initialOrder].sort((a, b) => a - b))
+
+  const handles = within(workspace).getAllByLabelText('Drag to reorder')
+  expect(handles).toHaveLength(3)
+
+  const midterm1Card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
+  fireEvent.dragStart(handles[0])
+  fireEvent.dragOver(screen.getByText('Quiz 3').closest('div[class^="_card_"]'))
+  fireEvent.drop(screen.getByText('Quiz 3').closest('div[class^="_card_"]'))
+
+  expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
+    workspace.textContent.indexOf('Midterm 1')
+  )
+  expect(midterm1Card).toBeInTheDocument()
+
+  const stored = JSON.parse(window.localStorage.getItem('courseDashboard.examOrder'))
+  expect(stored['1']).toEqual([502, 501, 503])
 })
 
 it('blocks marking a draft exam Ongoing or Graded until it is finalized', async () => {

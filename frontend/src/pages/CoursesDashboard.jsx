@@ -32,6 +32,7 @@ import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
 const EXAM_OVERRIDES_STORAGE_KEY = 'courseDashboard.examStatusOverrides'
+const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
 const MAX_SIDEBAR_WIDTH = 560
@@ -78,6 +79,25 @@ function saveExamOverrides(overrides) {
   } catch {
     // Ignore storage failures (private browsing, quota, etc.) — overrides
     // simply won't persist across reloads.
+  }
+}
+
+// Manual drag order per course, keyed by course_id -> ordered exam_id list.
+// Same cosmetic, localStorage-only treatment as examOverrides above.
+function loadExamOrder() {
+  try {
+    const raw = window.localStorage.getItem(EXAM_ORDER_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveExamOrder(order) {
+  try {
+    window.localStorage.setItem(EXAM_ORDER_STORAGE_KEY, JSON.stringify(order))
+  } catch {
+    // Ignore storage failures — the custom order just won't persist across reloads.
   }
 }
 
@@ -186,6 +206,7 @@ export default function CoursesDashboard() {
   const [examsError, setExamsError] = useState('')
   const [performanceMap, setPerformanceMap] = useState({})
   const [examOverrides, setExamOverrides] = useState(() => loadExamOverrides())
+  const [examOrder, setExamOrder] = useState(() => loadExamOrder())
 
   const [offerings, setOfferings] = useState([])
   const [offeringsLoading, setOfferingsLoading] = useState(false)
@@ -613,6 +634,10 @@ export default function CoursesDashboard() {
     navigate(`/courses/${selectedCourseId}/banks`)
   }
 
+  // Ongoing and Graded are mutually exclusive (an exam is one or the other,
+  // never both), so setting either one clears both other flags. Completed
+  // only means anything once Graded is set — it's cleared whenever Graded is
+  // turned off, and toggled on its own otherwise.
   function handleToggleExamOverride(exam, key) {
     if (exam.status === 'draft') {
       notify.error('Finalize this exam before marking it Ongoing or Graded.')
@@ -620,7 +645,19 @@ export default function CoursesDashboard() {
     }
     setExamOverrides((current) => {
       const existing = current[exam.exam_id] || {}
-      const next = { ...current, [exam.exam_id]: { ...existing, [key]: !existing[key] } }
+      let nextEntry
+      if (key === 'ongoing') {
+        nextEntry = existing.ongoing
+          ? { ongoing: false, graded: false, completed: false }
+          : { ongoing: true, graded: false, completed: false }
+      } else if (key === 'graded') {
+        nextEntry = existing.graded
+          ? { ongoing: false, graded: false, completed: false }
+          : { ongoing: false, graded: true, completed: false }
+      } else {
+        nextEntry = { ...existing, completed: !existing.completed }
+      }
+      const next = { ...current, [exam.exam_id]: nextEntry }
       saveExamOverrides(next)
       return next
     })
@@ -628,6 +665,15 @@ export default function CoursesDashboard() {
 
   function handleOpenExam(exam) {
     navigate(`/exams/${exam.exam_id}`)
+  }
+
+  function handleReorderExams(nextExamIds) {
+    if (!selectedCourseId) return
+    setExamOrder((current) => {
+      const next = { ...current, [selectedCourseId]: nextExamIds }
+      saveExamOrder(next)
+      return next
+    })
   }
 
   const analyticsExams = useMemo(
@@ -1042,6 +1088,8 @@ export default function CoursesDashboard() {
                 overrides={examOverrides}
                 onToggleOverride={handleToggleExamOverride}
                 onOpenExam={handleOpenExam}
+                order={examOrder[selectedCourseId] || []}
+                onReorder={handleReorderExams}
               />
               {!examsLoading && !examsError && courseExams.length > 0 && (
                 <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate('/exams')}>
