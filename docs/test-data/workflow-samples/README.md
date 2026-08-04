@@ -66,6 +66,15 @@ because it creates fresh unique records each time.
 Question-bank files can be generated in Respondus CSV, AIKEN, or Blackboard
 format. Supported sizes are 5, 10, 20, and 50 questions:
 
+To generate all standard roster and question-bank fixtures with one command:
+
+```powershell
+.\scripts\New-WorkflowTestData.ps1
+```
+
+This creates roster files for 1, 5, 10, 50, and 100 students, plus question
+banks for 5, 10, 20, and 50 questions in all three supported formats.
+
 ```powershell
 .\scripts\New-WorkflowQuestionBankFile.ps1 -Count 5 -Format respondus
 .\scripts\New-WorkflowQuestionBankFile.ps1 -Count 10 -Format aiken

@@ -27,7 +27,7 @@ for ($index = 1; $index -le $Count; $index++) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$outputPath = Join-Path $OutputDirectory "valid-roster-$runId.csv"
+$outputPath = Join-Path $OutputDirectory "valid-roster-$Count-students-$runId.csv"
 $rows | Export-Csv -Path $outputPath -NoTypeInformation -Encoding UTF8
 
 Write-Output (Resolve-Path $outputPath).Path
