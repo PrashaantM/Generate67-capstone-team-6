@@ -6,6 +6,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import CoursesDashboard from '../pages/CoursesDashboard'
+import { NotificationProvider } from '../context/NotificationContext'
+import NotificationViewport from '../components/common/NotificationViewport'
 import {
   addCourseMember,
   archiveCourse,
@@ -153,7 +155,10 @@ const OTHER_COURSE_EXAM = {
 function renderDashboard(initialEntries = ['/']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
-      <CoursesDashboard />
+      <NotificationProvider>
+        <CoursesDashboard />
+        <NotificationViewport />
+      </NotificationProvider>
     </MemoryRouter>
   )
 }
@@ -445,9 +450,29 @@ it('shows a Graded badge on a card marked Graded', async () => {
 
   expect(within(workspace).queryByText('Graded')).not.toBeInTheDocument()
 
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[0])
+  // Quiz 3 (finalized) is the second card — Midterm 1 is still a draft and
+  // can't be marked Graded until it's finalized (see test below).
+  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[1])
 
   expect(within(workspace).getByText('Graded')).toBeInTheDocument()
+})
+
+it('blocks marking a draft exam Ongoing or Graded until it is finalized', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  // Midterm 1 (the first card) is still a draft.
+  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Ongoing' })[0])
+
+  expect(
+    await screen.findByText('Finalize this exam before marking it Ongoing or Graded.')
+  ).toBeInTheDocument()
+  expect(within(workspace).queryByText('Ongoing')).not.toBeInTheDocument()
 })
 
 it('embeds the existing Student Roster component with the selected course and its current offering', async () => {

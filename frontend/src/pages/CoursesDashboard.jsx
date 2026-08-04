@@ -18,6 +18,7 @@ import {
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
+import { useNotify } from '../context/NotificationContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
@@ -102,6 +103,7 @@ const emptyForm = { course_code: '', course_name: '' }
 
 export default function CoursesDashboard() {
   const { user } = useAuth()
+  const notify = useNotify()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -611,10 +613,14 @@ export default function CoursesDashboard() {
     navigate(`/courses/${selectedCourseId}/banks`)
   }
 
-  function handleToggleExamOverride(examId, key) {
+  function handleToggleExamOverride(exam, key) {
+    if (exam.status === 'draft') {
+      notify.error('Finalize this exam before marking it Ongoing or Graded.')
+      return
+    }
     setExamOverrides((current) => {
-      const existing = current[examId] || {}
-      const next = { ...current, [examId]: { ...existing, [key]: !existing[key] } }
+      const existing = current[exam.exam_id] || {}
+      const next = { ...current, [exam.exam_id]: { ...existing, [key]: !existing[key] } }
       saveExamOverrides(next)
       return next
     })

@@ -99,7 +99,7 @@ export default function CourseExamCards ({
                     type="button"
                     className={`${styles.overrideToggle}${override.ongoing ? ` ${styles.overrideToggleActive}` : ''}`}
                     aria-pressed={Boolean(override.ongoing)}
-                    onClick={() => onToggleOverride(exam.exam_id, 'ongoing')}
+                    onClick={() => onToggleOverride(exam, 'ongoing')}
                   >
                     {override.ongoing ? '✓ Ongoing' : 'Mark Ongoing'}
                   </button>
@@ -107,7 +107,7 @@ export default function CourseExamCards ({
                     type="button"
                     className={`${styles.overrideToggle}${override.graded ? ` ${styles.overrideToggleActive}` : ''}`}
                     aria-pressed={Boolean(override.graded)}
-                    onClick={() => onToggleOverride(exam.exam_id, 'graded')}
+                    onClick={() => onToggleOverride(exam, 'graded')}
                   >
                     {override.graded ? '✓ Graded' : 'Mark Graded'}
                   </button>
