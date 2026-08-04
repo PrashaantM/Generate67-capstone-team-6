@@ -10,13 +10,18 @@ labels.
 | Workflow step | Valid input | Invalid input | Expected invalid result |
 |---|---|---|---|
 | Course metadata | `valid-course.json` | `invalid-course.json` | Name contains unsupported `<` and exceeds the display-name limit. |
-| Question-bank import | `valid-question-bank.csv` | `invalid-question-bank.csv` | Duplicate option text and an invalid correct label are rejected. |
+| Question-bank import | `valid-question-bank.csv` | `invalid-question-bank.csv` | Respondus CSV duplicate option text and invalid correct label are rejected. |
 | AIKEN question-bank import | `valid-question-bank-aiken.txt` | `invalid-question-bank-aiken.txt` | Missing answer marker / invalid answer label is rejected. |
 | Respondus question-bank import | `valid-question-bank-respondus.csv` | `invalid-question-bank-respondus.csv` | Unsupported type and malformed correct-answer field are rejected. |
 | Blackboard question-bank import | `valid-question-bank-blackboard.txt` | `invalid-question-bank-blackboard.txt` | Missing correctness marker is rejected. |
 | Roster import | `valid-roster.csv` | `invalid-roster.csv` | Duplicate student number and invalid email are rejected atomically. |
 | Exam configuration | `valid-exam-config.json` | `invalid-exam-config.json` | Difficulty totals do not equal the requested question count. |
 | Results import | `valid-results.csv` | `invalid-results.csv` | Unknown student, ambiguous variant label, and invalid answer are reported by row. |
+
+The `.csv` question-bank samples use the application's Respondus CSV format
+(for example, rows begin with `MC` or `TF`). The generic `prompt,option_a,...`
+layout is not accepted by the CSV importer; use AIKEN or another supported
+format when importing a text file instead.
 
 ## Recommended repeatable workflow
 
