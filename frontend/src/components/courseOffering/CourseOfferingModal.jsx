@@ -1,22 +1,20 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import MiniCalendar from '../common/MiniCalendar'
+import { fetchTermTemplates } from '../../api/courses'
 import styles from './CourseOfferingModal.module.css'
 
-const TERM_OPTIONS = [
-  'Winter Term 1',
-  'Winter Term 2',
-  'Summer Term 1',
-  'Summer Term 2',
+const TERM_SELECT_OPTIONS = [
+  { value: 'Winter Term 1', label: 'Winter Term 1' },
+  { value: 'Winter Term 2', label: 'Winter Term 2' },
+  { value: 'Summer Term 1', label: 'Summer Term 1' },
+  { value: 'Summer Term 2', label: 'Summer Term 2' },
+  { value: 'Summer Term 1 and Summer Term 2', label: 'Summer Term 1 + 2' },
 ]
-
-function getInitialTerms(offering) {
-  if (!offering?.term) return []
-  return TERM_OPTIONS.filter((term) => offering.term.includes(term))
-}
 
 function buildInitialForm(offering) {
   return {
     section: offering?.section || '',
-    terms: getInitialTerms(offering),
+    term: offering?.term || '',
     year: offering?.year ? String(offering.year) : '',
     start_date: offering?.start_date || '',
     end_date: offering?.end_date || '',
@@ -32,20 +30,59 @@ export default function CourseOfferingModal({
   onSubmit,
 }) {
   const [form, setForm] = useState(() => buildInitialForm(offering))
+  const [templates, setTemplates] = useState([])
+  // For a brand-new offering, changing the year should auto-fill dates for
+  // whichever term is already selected. For an existing offering, its
+  // recorded dates shouldn't be overwritten until the instructor explicitly
+  // picks a (possibly different) term.
+  const [termTouched, setTermTouched] = useState(!offering)
   const isEditing = Boolean(offering)
   const currentYear = new Date().getFullYear()
+
+  // Offerings created before this dropdown existed (or seeded with an
+  // arbitrary term string) may not match one of the 5 canonical options —
+  // show the true stored value instead of silently coercing it.
+  const termOptions = !form.term || TERM_SELECT_OPTIONS.some((option) => option.value === form.term)
+    ? TERM_SELECT_OPTIONS
+    : [{ value: form.term, label: `${form.term} (as recorded)` }, ...TERM_SELECT_OPTIONS]
+
+  useEffect(() => {
+    loadTemplates(form.year)
+    // Only ever run once, for offerings that already have a year on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function applyTemplateDates(term, templateList) {
+    const template = templateList.find((entry) => entry.term === term)
+    if (!template) return
+    setForm((current) => ({ ...current, start_date: template.start_date, end_date: template.end_date }))
+  }
+
+  async function loadTemplates(year) {
+    const numericYear = Number(year)
+    if (!numericYear || Number.isNaN(numericYear)) return
+
+    try {
+      const response = await fetchTermTemplates(numericYear)
+      setTemplates(response.data)
+      if (termTouched && form.term) {
+        applyTemplateDates(form.term, response.data)
+      }
+    } catch {
+      // Auto-fill is a convenience on top of manual date entry — if the
+      // lookup fails, the instructor can still type dates in directly.
+      setTemplates([])
+    }
+  }
 
   function updateForm(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
   }
 
-  function toggleTerm(term) {
-    setForm((current) => ({
-      ...current,
-      terms: current.terms.includes(term)
-        ? current.terms.filter((item) => item !== term)
-        : [...current.terms, term],
-    }))
+  function handleTermChange(term) {
+    setTermTouched(true)
+    updateForm('term', term)
+    applyTemplateDates(term, templates)
   }
 
   function handleSubmit(event) {
@@ -53,7 +90,7 @@ export default function CourseOfferingModal({
 
     onSubmit({
       course_id: Number(courseId),
-      term: form.terms.join(' and '),
+      term: form.term,
       year: Number(form.year),
       section: form.section.trim(),
       start_date: form.start_date || null,
@@ -67,28 +104,31 @@ export default function CourseOfferingModal({
         <h2>{isEditing ? 'Edit Course Offering' : 'Create Course Offering'}</h2>
 
         <form onSubmit={handleSubmit} className={styles.form}>
-          <fieldset className={styles.termFieldset}>
-            <legend>Term</legend>
-            {TERM_OPTIONS.map((term) => (
-              <label key={term} className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={form.terms.includes(term)}
-                  onChange={() => toggleTerm(term)}
-                />
-                {term}
-              </label>
-            ))}
-          </fieldset>
+          <label>
+            Term
+            <select
+              className={styles.textInput}
+              value={form.term}
+              onChange={(event) => handleTermChange(event.target.value)}
+              required
+            >
+              <option value="" disabled>Select a term</option>
+              {termOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
 
           <label>
             Year
             <input
+              className={styles.textInput}
               type="number"
               min={isEditing ? '2000' : currentYear}
               max="2100"
               value={form.year}
               onChange={(event) => updateForm('year', event.target.value)}
+              onBlur={(event) => loadTemplates(event.target.value)}
               required
             />
           </label>
@@ -96,6 +136,7 @@ export default function CourseOfferingModal({
           <label>
             Section
             <input
+              className={styles.textInput}
               value={form.section}
               onChange={(event) => updateForm('section', event.target.value)}
               placeholder="001"
@@ -105,19 +146,18 @@ export default function CourseOfferingModal({
 
           <label>
             Start date
-            <input
-              type="date"
+            <MiniCalendar
               value={form.start_date}
-              onChange={(event) => updateForm('start_date', event.target.value)}
+              onChange={(value) => updateForm('start_date', value)}
             />
           </label>
 
           <label>
             End date
-            <input
-              type="date"
+            <MiniCalendar
               value={form.end_date}
-              onChange={(event) => updateForm('end_date', event.target.value)}
+              onChange={(value) => updateForm('end_date', value)}
+              min={form.start_date || undefined}
             />
           </label>
 
@@ -127,7 +167,7 @@ export default function CourseOfferingModal({
             <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={saving}>
               Cancel
             </button>
-            <button type="submit" className={styles.primaryButton} disabled={saving || form.terms.length === 0}>
+            <button type="submit" className={styles.primaryButton} disabled={saving || !form.term}>
               {saving ? 'Saving...' : isEditing ? 'Save Offering' : 'Create Offering'}
             </button>
           </div>

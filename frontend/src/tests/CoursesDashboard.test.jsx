@@ -19,6 +19,7 @@ import {
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
+  fetchTermTemplates,
   removeCourseMember,
   unarchiveCourse,
   unarchiveCourseOffering,
@@ -31,6 +32,7 @@ vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
   fetchCourse: vi.fn(),
   fetchCourseOfferings: vi.fn(),
+  fetchTermTemplates: vi.fn(),
   createCourse: vi.fn(),
   archiveCourse: vi.fn(),
   unarchiveCourse: vi.fn(),
@@ -186,6 +188,7 @@ beforeEach(() => {
   })
   fetchCourseMembers.mockResolvedValue({ data: [] })
   fetchCourseMemberHistory.mockResolvedValue({ data: [] })
+  fetchTermTemplates.mockResolvedValue({ data: [] })
   createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
   updateCourseOffering.mockResolvedValue({ data: {} })
   archiveCourseOffering.mockResolvedValue({ data: {} })
@@ -705,7 +708,7 @@ it('creates a course offering from the offering row and selects it', async () =>
   await user.click(screen.getByRole('button', { name: '+ New Offering' }))
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
-  await user.click(within(modal).getByLabelText('Winter Term 1'))
+  await user.selectOptions(within(modal).getByLabelText(/term/i), 'Winter Term 1')
   await user.type(within(modal).getByLabelText(/year/i), '2027')
   await user.type(within(modal).getByLabelText(/section/i), '002')
 

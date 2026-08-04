@@ -24,9 +24,11 @@ from app.schemas.courses import (
     CourseOfferingUpdate,
     CourseResponse,
     CourseUpdate,
+    TermTemplateResponse,
 )
 from app.services.audit_log import write_audit_log
 from app.services.course_access import ensure_course_owner
+from app.services.term_dates import CANONICAL_TERMS, compute_term_dates
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -229,6 +231,27 @@ async def list_courses(
     )
 
     return [dict(row) for row in rows]
+
+
+@router.get("/term-templates", response_model=list[TermTemplateResponse])
+async def list_term_templates(
+    year: int,
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    Returns the platform's 5 canonical course offering terms with their
+    auto-computed Start/End dates for the given session year, so the New
+    Offering UI can auto-fill dates instead of requiring instructors to type
+    them. Declared ahead of GET /{course_id} since it's a literal path.
+    """
+    try:
+        templates = []
+        for term in CANONICAL_TERMS:
+            start_date, end_date = compute_term_dates(term, year)
+            templates.append(TermTemplateResponse(term=term, start_date=start_date, end_date=end_date))
+        return templates
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
 
 @router.get("/{course_id}", response_model=CourseResponse)

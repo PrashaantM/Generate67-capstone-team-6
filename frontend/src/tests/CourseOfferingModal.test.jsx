@@ -1,10 +1,23 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
+import { fetchTermTemplates } from '../api/courses'
+
+vi.mock('../api/courses', () => ({
+  fetchTermTemplates: vi.fn(),
+}))
+
+const TEMPLATES_2026 = [
+  { term: 'Winter Term 1', start_date: '2026-09-08', end_date: '2026-12-04' },
+  { term: 'Winter Term 2', start_date: '2027-01-05', end_date: '2027-04-13' },
+  { term: 'Summer Term 1', start_date: '2026-05-01', end_date: '2026-06-30' },
+  { term: 'Summer Term 2', start_date: '2026-07-01', end_date: '2026-08-31' },
+  { term: 'Summer Term 1 and Summer Term 2', start_date: '2026-05-01', end_date: '2026-08-31' },
+]
 
 const offering = {
   offering_id: 10,
@@ -16,6 +29,11 @@ const offering = {
   end_date: '2026-12-15',
   status: 'active',
 }
+
+beforeEach(() => {
+  fetchTermTemplates.mockReset()
+  fetchTermTemplates.mockResolvedValue({ data: TEMPLATES_2026 })
+})
 
 function renderModal(props = {}) {
   const onSubmit = props.onSubmit ?? vi.fn()
@@ -33,6 +51,17 @@ function renderModal(props = {}) {
   return { onSubmit, onClose }
 }
 
+// MiniCalendar renders both a text input and an "Open calendar" button inside
+// the wrapping <label>, so getByLabelText matches both — scope to the text
+// input specifically.
+function getStartDateInput() {
+  return within(screen.getByText('Start date').closest('label')).getByPlaceholderText('YYYY-MM-DD')
+}
+
+function getEndDateInput() {
+  return within(screen.getByText('End date').closest('label')).getByPlaceholderText('YYYY-MM-DD')
+}
+
 it('shows Create Course Offering as the heading when creating', () => {
   renderModal()
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
@@ -42,20 +71,64 @@ it('shows Edit Course Offering and pre-fills fields when editing', () => {
   renderModal({ offering })
 
   expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
-  expect(screen.getByLabelText('Winter Term 1')).toBeChecked()
+  expect(screen.getByLabelText(/term/i)).toHaveValue('Winter Term 1')
   expect(screen.getByLabelText(/year/i)).toHaveValue(2026)
   expect(screen.getByLabelText(/section/i)).toHaveValue('001')
+  expect(getStartDateInput()).toHaveValue('2026-09-01')
+  expect(getEndDateInput()).toHaveValue('2026-12-15')
 })
 
-it('submits a create payload built from the form fields', async () => {
+it('auto-fills Start/End dates from the term template once a term and year are chosen', async () => {
+  const user = userEvent.setup()
+  renderModal()
+
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Winter Term 1')
+  await user.type(screen.getByLabelText(/year/i), '2026')
+  await user.type(screen.getByLabelText(/section/i), '001') // moves focus off Year, firing its onBlur
+
+  expect(fetchTermTemplates).toHaveBeenCalledWith(2026)
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2026-09-08'))
+  expect(getEndDateInput()).toHaveValue('2026-12-04')
+})
+
+it('auto-fills dates immediately when a term is chosen after the year is already known', async () => {
+  const user = userEvent.setup()
+  renderModal()
+
+  await user.type(screen.getByLabelText(/year/i), '2026')
+  await user.type(screen.getByLabelText(/section/i), '001')
+  await waitFor(() => expect(fetchTermTemplates).toHaveBeenCalledWith(2026))
+
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Summer Term 1')
+
+  expect(getStartDateInput()).toHaveValue('2026-05-01')
+  expect(getEndDateInput()).toHaveValue('2026-06-30')
+})
+
+it('keeps Start/End dates manually editable after auto-fill', async () => {
+  const user = userEvent.setup()
+  renderModal()
+
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Winter Term 1')
+  await user.type(screen.getByLabelText(/year/i), '2026')
+  await user.type(screen.getByLabelText(/section/i), '001')
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2026-09-08'))
+
+  const startInput = getStartDateInput()
+  fireEvent.change(startInput, { target: { value: '2026-09-10' } })
+  fireEvent.blur(startInput)
+
+  expect(startInput).toHaveValue('2026-09-10')
+})
+
+it('submits a create payload with the auto-filled dates', async () => {
   const user = userEvent.setup()
   const { onSubmit } = renderModal()
 
-  await user.click(screen.getByLabelText('Winter Term 1'))
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Winter Term 1')
   await user.type(screen.getByLabelText(/year/i), '2026')
   await user.type(screen.getByLabelText(/section/i), '001')
-  await user.type(screen.getByLabelText(/start date/i), '2026-09-01')
-  await user.type(screen.getByLabelText(/end date/i), '2026-12-15')
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2026-09-08'))
 
   await user.click(screen.getByRole('button', { name: /create offering/i }))
 
@@ -64,25 +137,53 @@ it('submits a create payload built from the form fields', async () => {
     term: 'Winter Term 1',
     year: 2026,
     section: '001',
-    start_date: '2026-09-01',
-    end_date: '2026-12-15',
+    start_date: '2026-09-08',
+    end_date: '2026-12-04',
   })
 })
 
-it('joins multiple selected terms with "and"', async () => {
+it('submits the combined "Summer Term 1 + 2" option using its full backend term string', async () => {
   const user = userEvent.setup()
   const { onSubmit } = renderModal()
 
-  await user.click(screen.getByLabelText('Winter Term 1'))
-  await user.click(screen.getByLabelText('Winter Term 2'))
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Summer Term 1 and Summer Term 2')
   await user.type(screen.getByLabelText(/year/i), '2026')
   await user.type(screen.getByLabelText(/section/i), '001')
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2026-05-01'))
 
   await user.click(screen.getByRole('button', { name: /create offering/i }))
 
   expect(onSubmit).toHaveBeenCalledWith(
-    expect.objectContaining({ term: 'Winter Term 1 and Winter Term 2' })
+    expect.objectContaining({ term: 'Summer Term 1 and Summer Term 2' })
   )
+})
+
+it('does not overwrite an existing offering\'s recorded dates on load, even once templates arrive', async () => {
+  renderModal({ offering })
+
+  await waitFor(() => expect(fetchTermTemplates).toHaveBeenCalledWith(2026))
+
+  expect(getStartDateInput()).toHaveValue('2026-09-01')
+  expect(getEndDateInput()).toHaveValue('2026-12-15')
+})
+
+it('applies template dates once the instructor explicitly changes the term while editing', async () => {
+  const user = userEvent.setup()
+  renderModal({ offering })
+
+  await waitFor(() => expect(fetchTermTemplates).toHaveBeenCalledWith(2026))
+
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Summer Term 1')
+
+  expect(getStartDateInput()).toHaveValue('2026-05-01')
+  expect(getEndDateInput()).toHaveValue('2026-06-30')
+})
+
+it('shows a non-canonical stored term (legacy/seed data) instead of silently replacing it', () => {
+  renderModal({ offering: { ...offering, term: 'Fall' } })
+
+  expect(screen.getByLabelText(/term/i)).toHaveValue('Fall')
+  expect(screen.getByText('Fall (as recorded)')).toBeInTheDocument()
 })
 
 it('submits an update payload when editing', async () => {
@@ -105,14 +206,14 @@ it('submits an update payload when editing', async () => {
   })
 })
 
-it('disables the submit button until at least one term is selected', async () => {
+it('disables the submit button until a term is selected', async () => {
   const user = userEvent.setup()
   renderModal()
 
   const submitButton = screen.getByRole('button', { name: /create offering/i })
   expect(submitButton).toBeDisabled()
 
-  await user.click(screen.getByLabelText('Winter Term 1'))
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Winter Term 1')
   expect(submitButton).not.toBeDisabled()
 })
 
