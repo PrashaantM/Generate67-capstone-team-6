@@ -1,5 +1,61 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Frontend Fixes, Testing Report, and PR Review Cycle: July 31 - August 3, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-aug3-1.png)
+![Clockify report](ishaan-clockify-aug3-2.png)
+
+Total tracked time: **07:18:00**
+
+| Date | Task / Activity | Time |
+|---|---|---:|
+| Fri, July 31 | Participated in the team meeting and planned remaining frontend, testing, and project-completion work. | 01:05:00 |
+| Fri, July 31 | Reviewed pull requests, updated the Testing Report, and continued frontend fixes identified during peer testing. | 02:42:00 |
+| Sun, August 2 | Reviewed and re-reviewed teammate pull requests, continued frontend fixes, and updated project report material. | 03:31:00 |
+| **Total** |  | **07:18:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Continued small frontend fixes and usability improvements identified during peer testing.
+- Updated the Testing Report and reviewed remaining incomplete or partially verified requirements.
+- Reviewed and re-reviewed teammate PRs **#584, #587, #588, and #589**.
+- Followed up on the Student Reports chart improvements in **PR #579**.
+
+---
+
+### Completed Since Last Reporting Date
+
+- Reviewed **PR #584**, identified authorization and date-display issues, and approved it after the corrections were verified.
+- Reviewed **PRs #587–#589**:
+  - requested changes on **PR #587** for duplicate cloze blank lettering;
+  - approved **PR #588** audit-log pagination;
+  - approved **PR #589** collaborator history.
+- Continued frontend corrections and Testing Report updates.
+- Used exact PR-head verification, focused tests, full test suites, and production builds before review decisions.
+
+---
+
+### Work In Progress
+
+Current WIP: **1**
+
+- Remaining frontend fixes and final Testing Report verification.
+
+---
+
+### Next Cycle Goals
+
+- Complete the remaining frontend fixes.
+- Re-test requirements still marked partial or incomplete.
+- Follow up on requested PR changes.
+- Update final project documentation and testing evidence.
+
 ## Student Reporting, PR Review, Testing, and Peer Feedback Cycle: July 24 - July 30, 2026
 
 ### Timesheet
