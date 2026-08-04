@@ -70,6 +70,7 @@
 
 .questionsPerExamGroup .configurationFieldGrid {
   grid-template-columns: max-content;
+  padding-top: 1.2rem;
 }
 
 .visuallyHidden {
