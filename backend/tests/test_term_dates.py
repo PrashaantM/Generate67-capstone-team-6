@@ -43,11 +43,38 @@ def test_winter_term_2_falls_in_the_following_year(year):
 
 
 @pytest.mark.parametrize("year", SAMPLE_YEARS)
-def test_winter_term_2_starts_on_a_tuesday_with_a_break_after_new_years(year):
+def test_winter_term_2_starts_on_a_tuesday(year):
     start, _ = compute_term_dates("Winter Term 2", year)
 
     assert start.weekday() == TUESDAY
-    assert (start - date(year + 1, 1, 1)).days >= 3
+
+
+# One (year, expected January 1 weekday) pair per weekday, chosen so that
+# `date(year + 1, 1, 1).weekday()` covers every day Monday through Sunday.
+# Expected start dates are derived directly from Issue #609's rule: use the
+# first Tuesday after January 1, but if January 1 falls Friday-Sunday, shift
+# to the Tuesday of the following week.
+JAN_1_WEEKDAY_CASES = [
+    (2023, "Monday", date(2024, 1, 2)),  # Jan 1, 2024 is a Monday
+    (2018, "Tuesday", date(2019, 1, 8)),  # Jan 1, 2019 is a Tuesday
+    (2019, "Wednesday", date(2020, 1, 7)),  # Jan 1, 2020 is a Wednesday
+    (2014, "Thursday", date(2015, 1, 6)),  # Jan 1, 2015 is a Thursday
+    (2020, "Friday", date(2021, 1, 12)),  # Jan 1, 2021 is a Friday
+    (2021, "Saturday", date(2022, 1, 11)),  # Jan 1, 2022 is a Saturday
+    (2016, "Sunday", date(2017, 1, 10)),  # Jan 1, 2017 is a Sunday
+]
+
+
+@pytest.mark.parametrize("year, weekday_name, expected_start", JAN_1_WEEKDAY_CASES)
+def test_winter_term_2_start_date_for_every_january_1_weekday(
+    year, weekday_name, expected_start
+):
+    start, _ = compute_term_dates("Winter Term 2", year)
+
+    assert start == expected_start, (
+        f"January 1 of {year + 1} is a {weekday_name}: "
+        f"expected start {expected_start}, got {start}"
+    )
 
 
 @pytest.mark.parametrize("year", SAMPLE_YEARS)

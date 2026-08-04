@@ -28,6 +28,7 @@ from datetime import date, timedelta
 
 MONDAY = 0
 TUESDAY = 1
+FRIDAY = 4
 
 WINTER_TERM_1 = "Winter Term 1"
 WINTER_TERM_2 = "Winter Term 2"
@@ -70,9 +71,9 @@ def _winter_term_1_dates(year: int) -> tuple[date, date]:
 
 def _winter_term_2_dates(year: int) -> tuple[date, date]:
     next_year = year + 1
-    jan_2 = date(next_year, 1, 2)
-    start = _first_weekday_on_or_after(jan_2, TUESDAY)
-    if (start - date(next_year, 1, 1)).days < 3:
+    jan_1 = date(next_year, 1, 1)
+    start = _first_weekday_on_or_after(jan_1 + timedelta(days=1), TUESDAY)
+    if jan_1.weekday() >= FRIDAY:
         start += timedelta(weeks=1)
     end = _roll_back_to_weekday(start + timedelta(weeks=14, days=-1))
     return start, end
