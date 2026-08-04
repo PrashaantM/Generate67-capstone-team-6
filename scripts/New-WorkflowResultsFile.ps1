@@ -7,11 +7,18 @@ param(
     [string]$Email = "instructor@example.com",
 
     [string]$Password = "password123",
+    [string]$OutputDirectory = "docs/test-data/workflow-samples/generated",
 
-    [string]$OutputDirectory = "docs/test-data/workflow-samples/generated"
+    [ValidateRange(0, 100)][int]$MinCorrectPercent = 36,
+
+    [ValidateRange(0, 100)][int]$MaxCorrectPercent = 96
 )
 
 $ErrorActionPreference = "Stop"
+if ($MinCorrectPercent -gt $MaxCorrectPercent) {
+    throw "MinCorrectPercent cannot be greater than MaxCorrectPercent."
+}
+$random = [System.Random]::new()
 $api = $BaseUrl.TrimEnd("/") + "/api/v1"
 
 function Invoke-WorkflowApi {
@@ -141,9 +148,21 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
     $variant = $variants[$index % $variants.Count]
     $answerKey = $answerKeys[[int]$variant.variant_id]
     $answersByQuestion = @{}
+    $targetCorrectPercent = $random.Next($MinCorrectPercent, $MaxCorrectPercent + 1)
+    $questionIndex = 0
 
     foreach ($question in $answerKey.questions) {
-        $answersByQuestion[[int]$question.question_number] = @($question.correct_labels) -join " "
+        $correctLabels = @($question.correct_labels)
+        $allLabels = @($question.answer_options | ForEach-Object { $_.option_label })
+        $isCorrect = (($questionIndex * 100) -lt ($answerKey.questions.Count * $targetCorrectPercent))
+        if ($isCorrect -or $allLabels.Count -le $correctLabels.Count) {
+            $selectedLabels = $correctLabels
+        } else {
+            $wrongLabels = @($allLabels | Where-Object { $correctLabels -notcontains $_ })
+            $selectedLabels = @($wrongLabels | Get-Random)
+        }
+        $answersByQuestion[[int]$question.question_number] = $selectedLabels -join " "
+        $questionIndex++
     }
 
     $row = [ordered]@{
