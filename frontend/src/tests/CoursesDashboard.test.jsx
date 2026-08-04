@@ -862,6 +862,75 @@ it('lists archived offerings in a compact dropdown next to New Offering, and una
   await waitFor(() => expect(unarchiveCourseOffering).toHaveBeenCalledWith('1', 11))
 })
 
+it('opens the collaborator History popover sized to fit the Course Details panel, and resizes it by dragging an edge', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 500, top: 0, bottom: 400, width: 500, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 200, right: 240, top: 40, bottom: 70, width: 40, height: 30, x: 200, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+
+  // Default width is clamped to the Course Details panel's right edge
+  // (panel right 500, anchor left 200, minus margin = 290) rather than the
+  // full 420 default, since the anchor sits close to that edge here.
+  expect(historyDialog.style.width).toBe('290px')
+
+  const eastHandle = historyDialog.querySelector('[class*="historyResizeE"]')
+  fireEvent.mouseDown(eastHandle, { clientX: 240, clientY: 55 })
+
+  // Dragging further right than the panel allows stays clamped at the
+  // border, and the cursor falls back to the plain arrow to signal that.
+  fireEvent.mouseMove(window, { clientX: 800, clientY: 55 })
+  expect(historyDialog.style.width).toBe('290px')
+  expect(document.body.style.cursor).toBe('default')
+
+  fireEvent.mouseUp(window)
+  expect(document.body.style.cursor).toBe('')
+
+  rectSpy.mockRestore()
+})
+
+it('shrinks the collaborator History popover by dragging its west edge, without exceeding the Course Details panel on the right', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 500, top: 0, bottom: 400, width: 500, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 200, right: 240, top: 40, bottom: 70, width: 40, height: 30, x: 200, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(historyDialog.style.width).toBe('290px')
+
+  const westHandle = historyDialog.querySelector('[class*="historyResizeW"]')
+  fireEvent.mouseDown(westHandle, { clientX: 200, clientY: 55 })
+  // Dragging the west edge right by 20px shrinks the box by 20px and shifts
+  // its left edge right by the same amount (not left, which would grow it).
+  fireEvent.mouseMove(window, { clientX: 220, clientY: 55 })
+  expect(historyDialog.style.width).toBe('270px')
+  expect(historyDialog.style.transform).toBe('translate(20px, 0px)')
+
+  fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
+})
+
 it('creates an exam scoped to the selected course and its current offering', async () => {
   const user = userEvent.setup()
   renderDashboard()

@@ -831,8 +831,83 @@
   color: #fff;
 }
 
+/* PopoverCard's own padding is zeroed for this instance (see
+   .historyPopoverCard) so this panel owns it instead -- that keeps the
+   resize handles flush with the popover's true outer edge. Overflow is
+   forced back to visible (PopoverCard defaults to auto, which per the CSS
+   overflow spec would also clip the x-axis) so the resize handles, which
+   sit a few px outside the box on purpose, stay reachable; the inner
+   .memberHistoryPanel does its own scrolling instead. */
+.historyPopoverCard {
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
 .memberHistoryPanel {
   min-width: 220px;
+  height: 100%;
+  padding: 0.9rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.historyResizeHandle {
+  position: absolute;
+  z-index: 2;
+}
+.historyResizeN,
+.historyResizeS {
+  left: 6px;
+  right: 6px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.historyResizeN {
+  top: -4px;
+}
+.historyResizeS {
+  bottom: -4px;
+}
+.historyResizeE,
+.historyResizeW {
+  top: 6px;
+  bottom: 6px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.historyResizeE {
+  right: -4px;
+}
+.historyResizeW {
+  left: -4px;
+}
+.historyResizeNE,
+.historyResizeSW {
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+.historyResizeNE {
+  top: -4px;
+  right: -4px;
+}
+.historyResizeSW {
+  bottom: -4px;
+  left: -4px;
+}
+.historyResizeNW,
+.historyResizeSE {
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.historyResizeNW {
+  top: -4px;
+  left: -4px;
+}
+.historyResizeSE {
+  bottom: -4px;
+  right: -4px;
 }
 
 .memberHistoryList {

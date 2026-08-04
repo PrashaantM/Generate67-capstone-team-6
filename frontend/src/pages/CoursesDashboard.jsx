@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addCourseMember,
@@ -41,6 +41,25 @@ const EXAM_PINNED_STORAGE_KEY = 'courseDashboard.examPinned'
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
+
+// Collaborator history popover: wide enough that a typical entry doesn't
+// wrap, tall enough for ~4 entries (and no shorter than that even with
+// fewer), then freely resizable by hand from there.
+const HISTORY_DEFAULT_WIDTH = 420
+const HISTORY_MIN_WIDTH = 260
+const HISTORY_DEFAULT_HEIGHT = 220
+const HISTORY_MIN_HEIGHT = 140
+const HISTORY_MARGIN = 10
+const HISTORY_RESIZE_CURSORS = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+}
 const MAX_SIDEBAR_WIDTH = 560
 
 // The default split (28%/72%, via CSS) is represented by a null width —
@@ -210,6 +229,11 @@ export default function CoursesDashboard() {
   const [removingMemberId, setRemovingMemberId] = useState(null)
   const [historyAnchor, setHistoryAnchor] = useState(null)
   const [addCollaboratorAnchor, setAddCollaboratorAnchor] = useState(null)
+  const detailsPanelRef = useRef(null)
+  // Width/height/offset (px) for the resizable history popover. Null until
+  // the popover opens and its default size is computed from content/space
+  // available, then reset to null on close so the next open recomputes it.
+  const [historyBox, setHistoryBox] = useState(null)
 
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createForm, setCreateForm] = useState(emptyForm)
@@ -453,6 +477,97 @@ export default function CoursesDashboard() {
     if (!showMemberHistory) return
     loadMemberHistory()
   }, [showMemberHistory, loadMemberHistory])
+
+  // Reset so the next open recomputes a fresh default size/position instead
+  // of reopening at wherever the user last resized/dragged it to.
+  useEffect(() => {
+    if (!showMemberHistory) setHistoryBox(null)
+  }, [showMemberHistory])
+
+  // Default size: wide enough that entries don't need to wrap, capped so
+  // the right edge doesn't pass the Course Details panel's own border; tall
+  // enough for ~4 entries regardless of how many are actually loaded yet.
+  useLayoutEffect(() => {
+    if (!showMemberHistory || historyBox || !historyAnchor || !detailsPanelRef.current) return
+    const anchorRect = historyAnchor.getBoundingClientRect()
+    const panelRect = detailsPanelRef.current.getBoundingClientRect()
+    const maxWidth = Math.max(HISTORY_MIN_WIDTH, panelRect.right - anchorRect.left - HISTORY_MARGIN)
+    setHistoryBox({
+      width: Math.min(HISTORY_DEFAULT_WIDTH, maxWidth),
+      height: HISTORY_DEFAULT_HEIGHT,
+      offsetX: 0,
+      offsetY: 0,
+    })
+  }, [showMemberHistory, historyAnchor, historyBox])
+
+  // Drag-to-resize from any of the popover's 8 edges/corners. North/west
+  // handles grow the box "in place" from the fixed anchor corner by pairing
+  // a size change with an equal-and-opposite translate offset, so the edge
+  // under the cursor actually moves instead of only the opposite edge.
+  function beginHistoryResize(event, direction) {
+    event.preventDefault()
+    if (!historyBox || !historyAnchor || !detailsPanelRef.current) return
+    const anchorRect = historyAnchor.getBoundingClientRect()
+    const panelRect = detailsPanelRef.current.getBoundingClientRect()
+    const startX = event.clientX
+    const startY = event.clientY
+    const { width: startWidth, height: startHeight, offsetX: startOffsetX, offsetY: startOffsetY } = historyBox
+    const maxRight = panelRect.right - HISTORY_MARGIN
+    const minLeft = panelRect.left + HISTORY_MARGIN
+    const anchorLeft = anchorRect.left
+
+    document.body.style.cursor = HISTORY_RESIZE_CURSORS[direction]
+    document.body.style.userSelect = 'none'
+
+    function handleMove(moveEvent) {
+      const dx = moveEvent.clientX - startX
+      const dy = moveEvent.clientY - startY
+      let width = startWidth
+      let height = startHeight
+      let offsetX = startOffsetX
+      let offsetY = startOffsetY
+      let clampedRight = false
+
+      if (direction.includes('e')) {
+        const boxLeft = anchorLeft + startOffsetX
+        const maxW = Math.max(HISTORY_MIN_WIDTH, maxRight - boxLeft)
+        const raw = startWidth + dx
+        width = Math.min(Math.max(raw, HISTORY_MIN_WIDTH), maxW)
+        clampedRight = raw >= maxW
+      } else if (direction.includes('w')) {
+        const boxRight = anchorLeft + startOffsetX + startWidth
+        const maxW = Math.max(HISTORY_MIN_WIDTH, boxRight - minLeft)
+        const raw = startWidth - dx
+        width = Math.min(Math.max(raw, HISTORY_MIN_WIDTH), maxW)
+        offsetX = startOffsetX - (width - startWidth)
+      }
+
+      if (direction.includes('s')) {
+        height = Math.max(startHeight + dy, HISTORY_MIN_HEIGHT)
+      } else if (direction.includes('n')) {
+        const raw = startHeight - dy
+        height = Math.max(raw, HISTORY_MIN_HEIGHT)
+        offsetY = startOffsetY - (height - startHeight)
+      }
+
+      setHistoryBox({ width, height, offsetX, offsetY })
+      // Once resizing east and the container's right border is reached,
+      // fall back to the plain arrow cursor to signal there's no more room
+      // to grow -- rather than continuing to show a resize cursor that
+      // implies the drag would still do something.
+      document.body.style.cursor = clampedRight ? 'default' : HISTORY_RESIZE_CURSORS[direction]
+    }
+
+    function handleUp() {
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', handleUp)
+    }
+
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', handleUp)
+  }
 
   const isCourseOwner = Boolean(
     course && user?.user_id != null && Number(course.created_by_user_id) === Number(user.user_id)
@@ -867,7 +982,7 @@ export default function CoursesDashboard() {
       </div>
 
       <section className={styles.workspace}>
-        <div className={styles.detailsPanel}>
+        <div className={styles.detailsPanel} ref={detailsPanelRef}>
           <div className={styles.detailsHeaderRow}>
             <div className={styles.detailsTitleGroup}>
               <h2 className={styles.detailsTitle}>
@@ -1009,6 +1124,19 @@ export default function CoursesDashboard() {
             open={showMemberHistory}
             onClose={() => setShowMemberHistory(false)}
             anchorEl={historyAnchor}
+            className={styles.historyPopoverCard}
+            style={
+              historyBox
+                ? {
+                    width: historyBox.width,
+                    height: historyBox.height,
+                    transform:
+                      historyBox.offsetX || historyBox.offsetY
+                        ? `translate(${historyBox.offsetX}px, ${historyBox.offsetY}px)`
+                        : undefined,
+                  }
+                : undefined
+            }
           >
             <div className={styles.memberHistoryPanel} aria-label="Collaborator history">
               {memberHistoryError && <p role="alert">{memberHistoryError}</p>}
@@ -1039,6 +1167,42 @@ export default function CoursesDashboard() {
                 </ul>
               )}
             </div>
+            {historyBox && (
+              <>
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeN}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'n')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeS}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 's')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeE}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'e')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeW}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'w')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeNE}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'ne')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeNW}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'nw')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeSE}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'se')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeSW}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'sw')}
+                />
+              </>
+            )}
           </PopoverCard>
 
           {selectedCourseId && (
