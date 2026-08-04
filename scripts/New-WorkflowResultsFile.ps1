@@ -35,6 +35,15 @@ function Invoke-WorkflowApi {
     }
 }
 
+function Get-ExamListItems {
+    param([Parameter(Mandatory = $true)]$Response)
+    if ($Response -is [System.Array]) { return @($Response) }
+    $properties = @($Response.PSObject.Properties.Name)
+    if ($properties -contains 'items') { return @($Response.items) }
+    if ($properties -contains 'data') { return @($Response.data) }
+    return @($Response)
+}
+
 $loginBody = @{
     email    = $Email
     password = $Password
@@ -57,7 +66,7 @@ if ($ExamId -le 0) {
     $candidateResponse = Invoke-WorkflowApi `
         -Uri "$api/exams?status=completed&limit=200" `
         -Headers $headers
-    $candidates = @($candidateResponse)
+    $candidates = @(Get-ExamListItems $candidateResponse | Sort-Object -Property @{Expression={ if ($_.created_at) { [datetime]$_.created_at } elseif ($_.exam_id) { [int]$_.exam_id } else { [datetime]::MinValue } }} -Descending)
 
     foreach ($candidate in $candidates) {
         if ([int]$candidate.variant_count -lt 1) {
@@ -81,7 +90,7 @@ if ($ExamId -le 0) {
 
 $exam = Invoke-WorkflowApi -Uri "$api/exams/$ExamId" -Headers $headers
 if ($exam.status -notin @("finalized", "completed", "analytics_available")) {
-    throw "Exam $ExamId has status '$($exam.status)'. Results require a completed exam."
+    throw "Exam $ExamId has status '$($exam.status)'. Results require a finalized, completed, or analytics_available exam."
 }
 
 $rosterResponse = Invoke-WorkflowApi `
@@ -148,13 +157,25 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
     $variant = $variants[$index % $variants.Count]
     $answerKey = $answerKeys[[int]$variant.variant_id]
     $answersByQuestion = @{}
-    $targetCorrectPercent = $random.Next($MinCorrectPercent, $MaxCorrectPercent + 1)
+    $questionCount = @($answerKey.questions).Count
+    $minCorrect = [math]::Ceiling($questionCount * $MinCorrectPercent / 100)
+    $maxCorrect = [math]::Floor($questionCount * $MaxCorrectPercent / 100)
+    if ($minCorrect -gt $maxCorrect) {
+        throw "Exam $ExamId cannot produce a score between $MinCorrectPercent% and $MaxCorrectPercent% with $questionCount questions."
+    }
+    $correctCount = $random.Next($minCorrect, $maxCorrect + 1)
+    if ($correctCount -gt 0) {
+        $correctIndexes = @(0..($questionCount - 1) | Get-Random -Count $correctCount)
+        $correctIndexes = @($correctIndexes | ForEach-Object { [int]$_ })
+    } else {
+        $correctIndexes = @()
+    }
     $questionIndex = 0
 
     foreach ($question in $answerKey.questions) {
         $correctLabels = @($question.correct_labels)
         $allLabels = @($question.answer_options | ForEach-Object { $_.option_label })
-        $isCorrect = (($questionIndex * 100) -lt ($answerKey.questions.Count * $targetCorrectPercent))
+        $isCorrect = $correctIndexes -contains $questionIndex
         if ($isCorrect -or $allLabels.Count -le $correctLabels.Count) {
             $selectedLabels = $correctLabels
         } else {
@@ -187,10 +208,17 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$timestamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMddHHmmss")
+$timestamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMddHHmmssfff")
 $safeExamTitle = (($exam.exam_title -replace '[^A-Za-z0-9]+', '-').Trim('-'))
-$outputPath = Join-Path $OutputDirectory "valid-results-$safeExamTitle-$timestamp.csv"
-$rows | Export-Csv -Path $outputPath -NoTypeInformation -Encoding UTF8
+if ([string]::IsNullOrWhiteSpace($safeExamTitle)) { $safeExamTitle = 'exam' }
+$baseName = "valid-results-exam-$ExamId-$safeExamTitle-$timestamp.csv"
+$outputPath = Join-Path $OutputDirectory $baseName
+$suffix = 1
+while (Test-Path -LiteralPath $outputPath) {
+    $outputPath = Join-Path $OutputDirectory ("valid-results-exam-$ExamId-$safeExamTitle-$timestamp-$suffix.csv")
+    $suffix++
+}
+$rows | Export-Csv -Path $outputPath -NoClobber -ErrorAction Stop -NoTypeInformation -Encoding UTF8
 
 Write-Output "Exam: $ExamId ($($exam.exam_title))"
 Write-Output "Offering: $($exam.offering_id)"

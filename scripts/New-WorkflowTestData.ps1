@@ -22,6 +22,29 @@ $resultsScript = Join-Path $scriptDirectory 'New-WorkflowResultsFile.ps1'
 $configScript = Join-Path $scriptDirectory 'New-WorkflowExamConfigFile.ps1'
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
+function Get-ExamListItems {
+    param([Parameter(Mandatory = $true)]$Response)
+    if ($Response -is [System.Array]) { return @($Response) }
+    $properties = @($Response.PSObject.Properties.Name)
+    if ($properties -contains 'items') { return @($Response.items) }
+    if ($properties -contains 'data') { return @($Response.data) }
+    return @($Response)
+}
+
+function Get-AllExams {
+    param([Parameter(Mandatory = $true)][hashtable]$Headers)
+    $all = @()
+    $offset = 0
+    do {
+        $response = Invoke-WebRequest -UseBasicParsing -Method Get `
+            -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams?limit=200&offset=$offset" -Headers $Headers
+        $page = @(Get-ExamListItems ($response.Content | ConvertFrom-Json) | Where-Object { $null -ne $_ })
+        $all += $page
+        $offset += $page.Count
+    } while ($page.Count -eq 200)
+    return @($all | Sort-Object exam_id -Unique)
+}
+
 foreach ($count in $RosterCounts) {
     & $rosterScript -Count $count -OutputDirectory $OutputDirectory
 }
@@ -59,14 +82,7 @@ if ($AllCompletedExams) {
     $loginBody = @{ email = $Email; password = $Password } | ConvertTo-Json
     $login = Invoke-RestMethod -Method Post -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/auth/login" -ContentType 'application/json' -Body $loginBody
     $authHeaders = @{ Authorization = "Bearer $($login.access_token)" }
-    $examHttpResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams?limit=200" -Headers $authHeaders
-    $examResponse = $examHttpResponse.Content | ConvertFrom-Json
-    $examProperties = @($examResponse.PSObject.Properties.Name)
-    if ($examResponse -is [System.Array]) { $exams = @($examResponse) }
-    elseif ($examProperties -contains 'items') { $exams = @($examResponse.items) }
-    elseif ($examProperties -contains 'data') { $exams = @($examResponse.data) }
-    else { $exams = @($examResponse) }
-    $exams = @($exams | Where-Object { $null -ne $_ })
+    $exams = @(Get-AllExams $authHeaders)
     Write-Output "Found $($exams.Count) accessible exams."
     Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
     $examDetails = @()
@@ -89,14 +105,7 @@ if ($AllFinalizedExams) {
     $loginBody = @{ email = $Email; password = $Password } | ConvertTo-Json
     $login = Invoke-RestMethod -Method Post -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/auth/login" -ContentType 'application/json' -Body $loginBody
     $authHeaders = @{ Authorization = "Bearer $($login.access_token)" }
-    $examHttpResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams?limit=200" -Headers $authHeaders
-    $examResponse = $examHttpResponse.Content | ConvertFrom-Json
-    $examProperties = @($examResponse.PSObject.Properties.Name)
-    if ($examResponse -is [System.Array]) { $exams = @($examResponse) }
-    elseif ($examProperties -contains 'items') { $exams = @($examResponse.items) }
-    elseif ($examProperties -contains 'data') { $exams = @($examResponse.data) }
-    else { $exams = @($examResponse) }
-    $exams = @($exams | Where-Object { $null -ne $_ })
+    $exams = @(Get-AllExams $authHeaders)
     Write-Output "Found $($exams.Count) accessible exams."
     Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
     $eligibleExams = @($exams | Where-Object {

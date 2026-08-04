@@ -45,7 +45,8 @@ uses only the latest variant generation, includes both `variant_id` and
 `generation_id`, detects the real question columns, and obtains valid shuffled
 answers from each variant's answer key.
 
-Generated files are written under `workflow-samples/generated/`, which is
+Generated files use the exam ID, sanitized title, and millisecond timestamp in
+their names, and are written under `workflow-samples/generated/`, which is
 ignored by Git. Upload the generated file from the Results page for the same
 exam.
 
@@ -146,7 +147,7 @@ exam to be moved to its result-accepting lifecycle state.
 - The `q1...qN` columns and answer labels must match the selected variant.
 
 The static `valid-results.csv` assumes one generation containing variants `1`
-and `2`, the three students in `valid-roster.csv`, and an exam with exactly
+and `2`, two of the three students in `valid-roster.csv`, and an exam with exactly
 three questions. Student numbers in the samples are eight digits, matching
 the roster validation rule. The file is useful only when the complete
 checked-in sample workflow is followed without regeneration.
