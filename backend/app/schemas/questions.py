@@ -12,7 +12,7 @@ Design notes:
   is_displayed=false (never printed as MC choices). cloze may set blank_key.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -390,3 +390,17 @@ class QuestionTagHistoryEntry(BaseModel):
     action: TagAction
     changed_by_user_id: Optional[int] = None
     changed_at: datetime
+
+
+class ExamUsageEntry(BaseModel):
+    exam_id: int
+    exam_title: str
+    exam_date: Optional[date] = None
+    term: str
+    year: int
+    course_code: str
+    course_name: str
+    marks: float
+    is_mandatory: bool
+    response_count: int
+    correct_percentage: Optional[float] = None

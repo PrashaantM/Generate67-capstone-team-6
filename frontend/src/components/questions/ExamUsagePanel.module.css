@@ -1,0 +1,155 @@
+.panel {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.75rem;
+}
+
+.heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.loading,
+.empty,
+.error {
+  font-size: 0.85rem;
+  color: var(--text-2);
+  margin: 0;
+}
+
+.error {
+  color: var(--red);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.table th {
+  text-align: left;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+  font-weight: 600;
+  padding: 0.25rem 0.5rem 0.4rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.term {
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.examDate {
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.examLine {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.examLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--primary-h);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.examLink:hover {
+  text-decoration: underline;
+}
+
+.linkIcon {
+  flex-shrink: 0;
+}
+
+.mandatory {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--red);
+  background: var(--red-light);
+  border-radius: var(--radius-sm);
+  padding: 0.1rem 0.4rem;
+}
+
+.courseLine {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  margin-top: 0.1rem;
+}
+
+.marks {
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.correctCell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 6rem;
+}
+
+.bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 99px;
+}
+
+.percentage {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.noData {
+  color: var(--text-3);
+  font-size: 0.8rem;
+}
+
+.showMore {
+  margin-top: 0.5rem;
+  border: none;
+  background: none;
+  color: var(--primary-h);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.showMore:hover {
+  text-decoration: underline;
+}

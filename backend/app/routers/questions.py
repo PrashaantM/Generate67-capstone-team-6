@@ -20,6 +20,7 @@ from app.auth_utils import require_instructor
 from app.database import get_db
 from app.parsers.question_csv import parse_question_csv
 from app.schemas.questions import (
+    ExamUsageEntry,
     QuestionCreate,
     QuestionImportResponse,
     QuestionImportRowError,
@@ -1254,3 +1255,93 @@ async def get_question_tag_history(
     )
 
     return [dict(row) for row in rows]
+
+
+@router.get(
+    "/{bank_id}/questions/{question_id}/exam-usage",
+    response_model=list[ExamUsageEntry],
+)
+async def get_question_exam_usage(
+    bank_id: int,
+    question_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """List the exams this question has been placed on, newest first.
+
+    Excludes archived exams and exclusions from an exam's question pool, same
+    as the exam_coverage_count in list_questions. Correctness is aggregated
+    across all variants of an exam and is only meaningful once results have
+    been uploaded -- correct_percentage is null when response_count is 0.
+
+    A question's bank can be shared into a course the caller has no
+    membership in (view/edit is a bank-level grant, not a course-level one),
+    so exam rows are additionally filtered to courses the caller can access
+    -- otherwise a bank share alone would expose another course's exam
+    metadata and student-performance analytics.
+    """
+
+    instructor_id = int(current_user["sub"])
+
+    await _get_owned_question(db, bank_id, question_id, instructor_id, require_edit=False)
+
+    rows = await db.fetch(
+        """
+        SELECT
+            e.exam_id,
+            e.exam_title,
+            e.exam_date,
+            co.term,
+            co.year,
+            c.course_code,
+            c.course_name,
+            eq.marks,
+            eq.is_mandatory,
+            COALESCE(stats.response_count, 0) AS response_count,
+            stats.correct_count
+        FROM exam_question eq
+        JOIN exam e
+          ON e.exam_id = eq.exam_id
+        JOIN course_offering co
+          ON co.offering_id = e.offering_id
+        JOIN course c
+          ON c.course_id = co.course_id
+        LEFT JOIN LATERAL (
+            SELECT
+                COUNT(*) AS response_count,
+                COUNT(*) FILTER (WHERE sqr.is_correct) AS correct_count
+            FROM variant_question vq
+            JOIN student_question_response sqr
+              ON sqr.variant_question_id = vq.variant_question_id
+            WHERE vq.exam_question_id = eq.exam_question_id
+        ) stats ON TRUE
+        WHERE eq.question_id = $1
+          AND eq.is_excluded = FALSE
+          AND e.status <> 'archived'
+          AND user_can_access_course(c.course_id, $2)
+        ORDER BY e.exam_date DESC NULLS LAST, e.exam_id DESC
+        """,
+        question_id,
+        instructor_id,
+    )
+
+    return [
+        {
+            "exam_id": row["exam_id"],
+            "exam_title": row["exam_title"],
+            "exam_date": row["exam_date"],
+            "term": row["term"],
+            "year": row["year"],
+            "course_code": row["course_code"],
+            "course_name": row["course_name"],
+            "marks": float(row["marks"]),
+            "is_mandatory": row["is_mandatory"],
+            "response_count": row["response_count"],
+            "correct_percentage": (
+                round(row["correct_count"] / row["response_count"] * 100, 1)
+                if row["response_count"]
+                else None
+            ),
+        }
+        for row in rows
+    ]

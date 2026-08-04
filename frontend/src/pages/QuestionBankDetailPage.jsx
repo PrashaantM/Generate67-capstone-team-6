@@ -16,6 +16,7 @@ import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionLabels from '../components/questions/QuestionLabels'
+import ExamUsagePanel from '../components/questions/ExamUsagePanel'
 import QuestionLabelPicker from '../components/questions/QuestionLabelPicker'
 import CollapsedLabels from '../components/questions/CollapsedLabels'
 import DifficultyBadge from '../components/questions/DifficultyBadge'
@@ -1242,68 +1243,75 @@ export default function QuestionBankDetailPage () {
                         <tr className={styles.questionDetailRow}>
                           <td colSpan={100}>
                             <div className={styles.questionDetail} data-row-selection-ignore>
-                              {(() => {
-                                const questionType = question.question_type || 'mc'
-                                const isFillIn = questionType === 'short_answer' || questionType === 'cloze'
-                                const displayedOptions = (question.answer_options || []).filter(
-                                  (option) => option.is_displayed !== false
-                                )
-                                const acceptedOptions = (question.answer_options || []).filter(
-                                  (option) => option.is_displayed === false || option.is_correct
-                                )
-                                if (isFillIn) {
-                                  return (
-                                    <div className={styles.acceptedAnswers}>
-                                      <p className={styles.answerHeading}>Accepted answers</p>
-                                      <ul className={styles.acceptedList}>
-                                        {acceptedOptions.map((option) => (
-                                          <li key={option.answer_option_id}>
-                                            {option.blank_key ? (
-                                              <span className={styles.blankKey}>{option.blank_key}: </span>
-                                            ) : null}
-                                            {option.option_text}
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    </div>
+                              <div className={styles.detailLeftColumn}>
+                                {(() => {
+                                  const questionType = question.question_type || 'mc'
+                                  const isFillIn = questionType === 'short_answer' || questionType === 'cloze'
+                                  const displayedOptions = (question.answer_options || []).filter(
+                                    (option) => option.is_displayed !== false
                                   )
-                                }
-                                return (
-                                  <ol className={styles.options} type="A">
-                                    {displayedOptions.map(option => (
-                                      <li
-                                        key={option.answer_option_id}
-                                        className={option.is_correct ? styles.correct : undefined}
-                                      >
-                                        {option.option_text}
-                                        {option.is_correct && ' (correct)'}
-                                      </li>
-                                    ))}
-                                  </ol>
-                                )
-                              })()}
+                                  const acceptedOptions = (question.answer_options || []).filter(
+                                    (option) => option.is_displayed === false || option.is_correct
+                                  )
+                                  if (isFillIn) {
+                                    return (
+                                      <div className={styles.acceptedAnswers}>
+                                        <p className={styles.answerHeading}>Accepted answers</p>
+                                        <ul className={styles.acceptedList}>
+                                          {acceptedOptions.map((option) => (
+                                            <li key={option.answer_option_id}>
+                                              {option.blank_key ? (
+                                                <span className={styles.blankKey}>{option.blank_key}: </span>
+                                              ) : null}
+                                              {option.option_text}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )
+                                  }
+                                  return (
+                                    <ol className={styles.options} type="A">
+                                      {displayedOptions.map(option => (
+                                        <li
+                                          key={option.answer_option_id}
+                                          className={option.is_correct ? styles.correct : undefined}
+                                        >
+                                          {option.option_text}
+                                          {option.is_correct && ' (correct)'}
+                                        </li>
+                                      ))}
+                                    </ol>
+                                  )
+                                })()}
 
-                              {question.learning_outcome && (
-                                <p className={styles.outcome}>
-                                  Learning outcome: {question.learning_outcome}
-                                </p>
-                              )}
+                                {question.learning_outcome && (
+                                  <p className={styles.outcome}>
+                                    Learning outcome: {question.learning_outcome}
+                                  </p>
+                                )}
 
-                              <QuestionLabels
-                                courseId={bank?.course_id}
+                                <QuestionLabels
+                                  courseId={bank?.course_id}
+                                  bankId={bankId}
+                                  questionId={question.question_id}
+                                  labels={question.labels || []}
+                                  disabled={!canEditBank}
+                                  onLabelsChange={newLabels => {
+                                    setQuestions(current =>
+                                      current.map(q =>
+                                        q.question_id === question.question_id
+                                          ? { ...q, labels: newLabels }
+                                          : q
+                                      )
+                                    )
+                                  }}
+                                />
+                              </div>
+
+                              <ExamUsagePanel
                                 bankId={bankId}
                                 questionId={question.question_id}
-                                labels={question.labels || []}
-                                disabled={!canEditBank}
-                                onLabelsChange={newLabels => {
-                                  setQuestions(current =>
-                                    current.map(q =>
-                                      q.question_id === question.question_id
-                                        ? { ...q, labels: newLabels }
-                                        : q
-                                    )
-                                  )
-                                }}
                               />
                             </div>
                           </td>

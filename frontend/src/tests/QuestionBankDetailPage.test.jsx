@@ -16,6 +16,7 @@ import {
   assignQuestionLabels,
   createQuestion,
   fetchCourseLabels,
+  fetchQuestionExamUsage,
   fetchQuestionLabelHistory,
   fetchQuestions,
   importQuestionsCsv,
@@ -40,6 +41,7 @@ vi.mock('../api/client', () => ({
   assignQuestionLabels: vi.fn(),
   removeQuestionLabel: vi.fn(),
   fetchQuestionLabelHistory: vi.fn(),
+  fetchQuestionExamUsage: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => fallback),
   downloadQuestionBankExport: vi.fn(),
   downloadQuestionBankExportBulk: vi.fn(),
@@ -222,6 +224,7 @@ beforeEach(() => {
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   fetchCourseLabels.mockResolvedValue([])
   fetchQuestionLabelHistory.mockResolvedValue([])
+  fetchQuestionExamUsage.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
   useAuth.mockReturnValue({ user: { user_id: 1 } })
