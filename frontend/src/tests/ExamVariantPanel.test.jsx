@@ -168,7 +168,7 @@ describe('ExamVariantPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
 
     expect(screen.getByRole('dialog', { name: 'Generate Exam Variants' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Number of Variants to Generate')).toHaveValue(2)
+    expect(screen.getByLabelText('Number of Variants to Generate')).toHaveValue(1)
     expect(screen.queryByRole('radio', { name: 'Shuffle questions and answers' })).not.toBeInTheDocument()
   })
 

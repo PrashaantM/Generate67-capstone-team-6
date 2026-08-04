@@ -73,7 +73,9 @@ export default function ExamVariantPanel({ examId, examStatus }) {
   const [submitting, setSubmitting] = useState(false)
 
   const [generateOpen, setGenerateOpen] = useState(false)
-  const [count, setCount] = useState('2')
+  // One generated variant is valid; the original exam is displayed separately
+  // as V0, so the first generated variant should default to V1.
+  const [count, setCount] = useState('1')
   const [countError, setCountError] = useState(null)
 
   const [previewOpen, setPreviewOpen] = useState(false)
