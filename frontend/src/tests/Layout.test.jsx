@@ -5,7 +5,6 @@ import { MemoryRouter, Routes, Route, useOutletContext } from 'react-router-dom'
 import { it, expect, beforeEach } from 'vitest'
 
 import { AuthProvider } from '../context/AuthContext'
-import { NotificationProvider } from '../context/NotificationContext'
 import Layout, { useSetPageMeta } from '../components/Layout'
 
 function CurrentPath() {
@@ -53,27 +52,24 @@ function renderLayout(path = '/', { token, role, user } = {}) {
 
   render(
     <MemoryRouter initialEntries={[path]}>
-      <NotificationProvider>
-        <AuthProvider>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route path="/" element={<h1>Home</h1>} />
-              <Route path="/dashboard" element={<CurrentPath />} />
-              <Route path="/courses" element={<h1>Courses</h1>} />
-              <Route path="/courses/:courseId" element={<PageWithContext />} />
-              <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
-              <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
-              <Route path="/exams" element={<h1>Exams</h1>} />
-              <Route path="/exports" element={<h1>Exports</h1>} />
-              <Route path="/results/upload" element={<h1>Results Upload</h1>} />
-              <Route path="/pair2" element={<h1>Pair 2</h1>} />
-              <Route path="/exams/:examId" element={<ExamPage />} />
-            </Route>
+      <AuthProvider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/dashboard" element={<CurrentPath />} />
+            <Route path="/courses" element={<h1>Courses</h1>} />
+            <Route path="/courses/:courseId" element={<PageWithContext />} />
+            <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
+            <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
+            <Route path="/exams" element={<h1>Exams</h1>} />
+            <Route path="/exports" element={<h1>Exports</h1>} />
+            <Route path="/results/upload" element={<h1>Results Upload</h1>} />
+            <Route path="/pair2" element={<h1>Pair 2</h1>} />
+            <Route path="/exams/:examId" element={<ExamPage />} />
+          </Route>
 
-            <Route path="/login" element={<div>Login</div>} />
-          </Routes>
-        </AuthProvider>
-      </NotificationProvider>
+          <Route path="/login" element={<div>Login</div>} />
+        </Routes>
+      </AuthProvider>
     </MemoryRouter>
   )
 }
@@ -123,11 +119,8 @@ it('nested pages get a back button and a generic breadcrumb even before they opt
   const sidebar = screen.getByRole('complementary', { name: /section navigation/i })
   expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
   expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
-
-  const courseDetailsCrumb = within(sidebar).getByRole('link', { name: 'Course Details' })
-  expect(courseDetailsCrumb).toBeInTheDocument()
-  fireEvent.click(courseDetailsCrumb)
-  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/courses/1')
+  expect(within(sidebar).getByText('Offering Details')).toBeInTheDocument()
 })
 
 
@@ -142,16 +135,16 @@ it('document title reflects the active page', async () => {
 
 // --- navigation links ---
 
-it('the Courses link resets to the home dashboard', () => {
+it('navigation links route correctly', () => {
   renderLayout('/dashboard')
 
   fireEvent.click(screen.getByRole('link', { name: 'Courses' }))
 
-  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('active navigation state updates correctly', () => {
-  renderLayout('/')
+  renderLayout('/courses')
 
   expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute(
     'aria-current',
@@ -159,56 +152,14 @@ it('active navigation state updates correctly', () => {
   )
 })
 
-it('the Courses link is not marked active on other pages', () => {
-  renderLayout('/dashboard')
+it('highlights Question Banks (not Courses) on a course-scoped banks page', () => {
+  renderLayout('/courses/2/banks')
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
 
-  expect(screen.getByRole('link', { name: 'Courses' })).not.toHaveAttribute('aria-current')
-})
-
-// --- hamburger menu ---
-
-function openHamburgerMenu() {
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-}
-
-it('hamburger menu is closed until the trigger is clicked', () => {
-  renderLayout('/dashboard', {
-    token: makeJwt({ sub: '1', role: 'instructor' }),
-    role: 'instructor',
-  })
-
-  expect(screen.queryByRole('menu')).toBeNull()
-})
-
-it('hamburger menu contains Exams, Question Banks, Exports, and Help & Onboarding for instructors', () => {
-  renderLayout('/dashboard', {
-    token: makeJwt({ sub: '1', role: 'instructor' }),
-    role: 'instructor',
-  })
-
-  openHamburgerMenu()
-  const menu = screen.getByRole('menu')
-
-  expect(within(menu).getByRole('menuitem', { name: 'Exams' })).toHaveAttribute('href', '/exams')
-  expect(within(menu).getByRole('menuitem', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
-  expect(within(menu).getByRole('menuitem', { name: 'Exports' })).toHaveAttribute('href', '/exports')
-  expect(within(menu).getByRole('menuitem', { name: 'Help & Onboarding' })).toBeInTheDocument()
-})
-
-it('highlights Question Banks in the hamburger menu (not Courses) on a course-scoped banks page', () => {
-  renderLayout('/courses/2/banks', {
-    token: makeJwt({ sub: '1', role: 'instructor' }),
-    role: 'instructor',
-  })
-
-  openHamburgerMenu()
-  const menu = screen.getByRole('menu')
-
-  expect(within(menu).getByRole('menuitem', { name: 'Question Banks' })).toHaveAttribute(
+  expect(within(primaryNav).getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
     'aria-current',
     'page'
   )
-  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
   expect(within(primaryNav).getByRole('link', { name: 'Courses' })).not.toHaveAttribute('aria-current')
 })
 
@@ -222,8 +173,7 @@ it('admin menu visible for admin users', () => {
     token,
   })
 
-  openHamburgerMenu()
-  expect(screen.getByRole('menuitem', { name: 'Instructor Accounts' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Instructor Accounts' })).toBeInTheDocument()
 })
 
 it('admin menu hidden for non-admin users', () => {
@@ -234,8 +184,7 @@ it('admin menu hidden for non-admin users', () => {
     token,
   })
 
-  openHamburgerMenu()
-  expect(screen.queryByRole('menuitem', { name: 'Instructor Accounts' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
 })
 
 // --- logout ---
@@ -262,30 +211,69 @@ it('logout action clears session and redirects', () => {
 
 // --- link presence ---
 
+it('renders Dashboard nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
 it('renders Courses nav link', () => {
   renderLayout('/dashboard')
   expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
 })
 
-it('does not render Results Upload anywhere in navigation', () => {
-  renderLayout('/dashboard', {
-    token: makeJwt({ sub: '1', role: 'instructor' }),
-    role: 'instructor',
-  })
-  openHamburgerMenu()
+it('renders Exams nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+})
+
+it('renders Exports nav link', () => {
+  renderLayout('/dashboard')
+  expect(screen.getByRole('link', { name: 'Exports' })).toBeInTheDocument()
+})
+
+it('does not render Results Upload as global primary navigation', () => {
+  renderLayout('/dashboard')
   expect(
-    screen.queryByRole('menuitem', { name: 'Results Upload' })
+    screen.queryByRole('link', { name: 'Results Upload' })
   ).not.toBeInTheDocument()
 })
 
+
 // --- href attributes ---
+
+it('Dashboard link has correct href', () => {
+  renderLayout('/dashboard')
+
+  expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+    'href',
+    '/dashboard'
+  )
+})
 
 it('Courses link has correct href', () => {
   renderLayout('/dashboard')
 
   expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute(
     'href',
-    '/'
+    '/courses'
+  )
+})
+
+it('Exams link has correct href', () => {
+  renderLayout('/dashboard')
+
+  expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute(
+    'href',
+    '/exams'
+  )
+})
+
+it('Exports link has correct href', () => {
+  renderLayout('/dashboard')
+
+  expect(screen.getByRole('link', { name: 'Exports' })).toHaveAttribute(
+    'href',
+    '/exports'
   )
 })
 

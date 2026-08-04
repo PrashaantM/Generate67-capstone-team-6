@@ -32,7 +32,6 @@ function renderLoginPage() {
 
 beforeEach(() => {
   sessionStorage.clear()
-  localStorage.clear()
   vi.clearAllMocks()
 })
 
@@ -104,49 +103,4 @@ it('server errors display error message', async () => {
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
   fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
   expect(await screen.findByText('Server error. Please try again.')).toBeInTheDocument()
-})
-
-// --- remember me ---
-
-it('remember me checkbox renders unchecked by default', () => {
-  renderLoginPage()
-  expect(screen.getByRole('checkbox', { name: 'Remember me' })).not.toBeChecked()
-})
-
-it('remember me can be toggled', () => {
-  renderLoginPage()
-  const checkbox = screen.getByRole('checkbox', { name: 'Remember me' })
-  fireEvent.click(checkbox)
-  expect(checkbox).toBeChecked()
-})
-
-it('login passes rememberMe through to persist the session', async () => {
-  client.post.mockResolvedValueOnce({ data: { access_token: 'jwt', role: 'instructor' } })
-  renderLoginPage()
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Remember me' }))
-  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@test.com' } })
-  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
-  await waitFor(() => expect(localStorage.getItem('token')).toBe('jwt'))
-  expect(sessionStorage.getItem('token')).toBeNull()
-})
-
-// --- password visibility toggle ---
-
-it('password is masked by default', () => {
-  renderLoginPage()
-  expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
-})
-
-it('clicking the show password toggle reveals the password', () => {
-  renderLoginPage()
-  fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
-  expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text')
-})
-
-it('clicking the toggle again re-masks the password', () => {
-  renderLoginPage()
-  fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
-  expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
 })

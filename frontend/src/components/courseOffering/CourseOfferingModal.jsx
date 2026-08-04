@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import styles from './CourseOfferingModal.module.css'
+import styles from '../../pages/CourseDetail.module.css'
 
 const TERM_OPTIONS = [
   'Winter Term 1',

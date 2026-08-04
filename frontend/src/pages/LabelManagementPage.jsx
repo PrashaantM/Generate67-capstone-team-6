@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { NavLink, useParams } from 'react-router-dom'
 import {
   createQuestionLabel,
   deleteQuestionLabel,
@@ -9,7 +9,6 @@ import {
 } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
 import Modal from '../components/common/Modal'
-import Breadcrumbs from '../components/common/Breadcrumbs'
 import { countUsageByPaletteColor, LABEL_COLOR_PALETTE } from '../utils/labelColor'
 import styles from './LabelManagementPage.module.css'
 
@@ -179,13 +178,13 @@ export default function LabelManagementPage () {
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
-          <Breadcrumbs
-            items={[
-              { label: 'Courses', to: '/' },
-              { label: 'Question Banks', to: `/courses/${courseId}/banks` },
-              { label: 'Manage Labels' },
-            ]}
-          />
+          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <NavLink to="/courses" className={styles.breadcrumbLink}>Courses</NavLink>
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <NavLink to={`/courses/${courseId}/banks`} className={styles.breadcrumbLink}>Question Banks</NavLink>
+            <span className={styles.breadcrumbSeparator}>{'>'}</span>
+            <span className={styles.breadcrumbCurrent}>Manage Labels</span>
+          </nav>
           <h1>Manage Labels</h1>
           <p className={styles.description}>
             Reusable labels replace free-text topics: create, rename, recolor, or retire them here.

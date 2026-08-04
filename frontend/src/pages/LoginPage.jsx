@@ -8,14 +8,12 @@ import styles from './LoginPage.module.css'
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
-  const { login, token, role } = useAuth()
+  const { login, token } = useAuth()
   const navigate = useNavigate()
 
-  if (token) return <Navigate to={role === 'admin' ? '/dashboard' : '/'} replace />
+  if (token) return <Navigate to="/dashboard" replace />
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -34,8 +32,8 @@ export default function LoginPage() {
     try {
       const response = await client.post('/auth/login', { email, password })
       const { access_token, role, user } = response.data
-      login(access_token, role, user, rememberMe)
-      navigate(role === 'admin' ? '/dashboard' : '/')
+      login(access_token, role, user)
+      navigate('/dashboard')
     } catch (err) {
       if (err.response?.status === 401) {
         setServerError('Invalid email or password')
@@ -67,9 +65,7 @@ export default function LoginPage() {
             <label htmlFor="email">Email</label>
             <input
               id="email"
-              name="username"
               type="email"
-              autoComplete="username"
               aria-label="Email"
               placeholder="you@university.edu"
               value={email}
@@ -82,58 +78,26 @@ export default function LoginPage() {
 
           <div className={styles.formGroup}>
             <label htmlFor="password">Password</label>
-            <div className={styles.passwordField}>
-              <input
-                id="password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                aria-label="Password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                className={styles.passwordToggle}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword((current) => !current)}
-              >
-                {showPassword ? (
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                    <path d="M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z" strokeLinecap="round" strokeLinejoin="round" />
-                    <circle cx="10" cy="10" r="2.4" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                    <path d="M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z" strokeLinecap="round" strokeLinejoin="round" />
-                    <circle cx="10" cy="10" r="2.4" />
-                    <path d="M3 3l14 14" strokeLinecap="round" />
-                  </svg>
-                )}
-              </button>
-            </div>
+            <input
+              id="password"
+              type="password"
+              aria-label="Password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
             {errors.password && (
               <span role="alert" className={styles.fieldError}>{errors.password}</span>
             )}
           </div>
 
-          <div className={styles.rememberRow}>
-            <label className={styles.rememberLabel}>
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
-              Remember me
-            </label>
-            <Link to="/forgot-password">Forgot your password?</Link>
-          </div>
-
           {serverError && (
             <p role="alert" className={styles.serverError}>{serverError}</p>
           )}
+
+          <p className={styles.forgotPassword}>
+            <Link to="/forgot-password">Forgot your password?</Link>
+          </p>
 
           <button type="submit" className={styles.submitBtn}>
             Sign In

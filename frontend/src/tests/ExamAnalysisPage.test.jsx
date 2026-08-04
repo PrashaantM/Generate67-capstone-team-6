@@ -480,13 +480,16 @@ describe("ExamAnalysisPage", () => {
       within(breadcrumb).getByRole("link", {
         name: "Courses",
       })
-    ).toBeInTheDocument();
+    ).toHaveAttribute("href", "/courses");
 
     expect(
       within(breadcrumb).getByRole("link", {
         name: "Fall 2026 · Section 001",
       })
-    ).toBeInTheDocument();
+    ).toHaveAttribute(
+      "href",
+      "/courses/7?offering=12"
+    );
 
     expect(
       within(breadcrumb).getByText("Analysis")

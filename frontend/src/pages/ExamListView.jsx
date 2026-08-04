@@ -609,7 +609,7 @@ export default function ExamListView () {
         <button
           type="button"
           className={styles.backLink}
-          onClick={() => navigate(`/?course=${courseId}`)}
+          onClick={() => navigate(`/courses/${courseId}/offerings/${offeringId}`)}
         >
           Back to Course Offering
         </button>

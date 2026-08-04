@@ -192,7 +192,7 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
     expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
   })
 

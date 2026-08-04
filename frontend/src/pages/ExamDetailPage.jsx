@@ -742,7 +742,7 @@ export default function ExamDetailPage () {
       <Breadcrumbs
         items={[
           { label: 'Exams', to: '/exams' },
-          { label: `${exam.offering_term || ''} ${exam.offering_year || ''} · Section ${exam.offering_section || ''}`, to: `/?course=${exam.course_id}` },
+          { label: `${exam.offering_term || ''} ${exam.offering_year || ''} · Section ${exam.offering_section || ''}`, to: `/courses/${exam.course_id}?offering=${exam.offering_id}` },
           { label: exam.exam_title },
         ]}
       />

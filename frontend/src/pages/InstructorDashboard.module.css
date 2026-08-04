@@ -1,0 +1,253 @@
+/* ── page shell ── */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── header row ── */
+.headerRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: var(--text-3);
+  margin-top: 4px;
+}
+
+/* ── stat strip ── */
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.statCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent-color);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.statLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+
+.statValue {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1;
+  letter-spacing: -0.5px;
+}
+
+/* ── error banner ── */
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--red-light);
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  font-size: 14px;
+  color: var(--red);
+}
+
+.retryBtn {
+  border: 1px solid var(--red);
+  background: none;
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  padding: 4px 14px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.retryBtn:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+/* ── main grid: recent exams | upcoming exams | active courses ──
+   three equal-width columns that grow to fill whatever vertical space
+   is left in the window, each scrolling its own contents internally
+   instead of the page growing past the viewport. */
+.mainGrid {
+  display: flex;
+  gap: 20px;
+  flex: 1;
+  min-height: 420px;
+}
+
+.mainGrid > * {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── getting started ── */
+.gettingStarted {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 28px 32px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.gsTitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.gsDesc {
+  font-size: 14px;
+  color: var(--text-3);
+  margin-top: -12px;
+}
+
+.gsSteps {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.gsStep {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  margin: -8px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.gsStep:hover {
+  background: var(--surface-hover);
+}
+
+.gsDivider {
+  width: 32px;
+  height: 2px;
+  background: var(--border);
+  margin-top: 26px;
+  flex-shrink: 0;
+}
+
+.gsStepNum {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gsStepTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.gsStepDesc {
+  font-size: 13px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+/* ── loading indicator ── */
+.loadingRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loadingText {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ── data freshness timestamp ── */
+.freshness {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ── responsive ── */
+@media (max-width: 1100px) {
+  .statGrid { grid-template-columns: repeat(2, 1fr); }
+  /* Stacked layout: let the page scroll naturally instead of forcing
+     each card into its own constrained, internally-scrolling box. */
+  .mainGrid { flex-direction: column; flex: none; min-height: 0; }
+  .mainGrid > * { flex: none; min-height: 320px; height: auto; }
+}
+
+@media (max-width: 600px) {
+  .statGrid  { grid-template-columns: 1fr; }
+  .gsSteps   { flex-direction: column; }
+  .gsDivider { width: 2px; height: 20px; margin: 0 0 0 15px; }
+}

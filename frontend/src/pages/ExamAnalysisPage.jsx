@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
-import { useParams } from "react-router-dom";
+import { NavLink, useParams } from "react-router-dom";
 import {
   getCoursePerformance,
   getExamSimilarity,
@@ -17,7 +17,6 @@ import {
   VariantPerformanceChart,
 } from "../components/analysis/AnalysisCharts";
 import { useSetPageMeta } from "../components/Layout";
-import Breadcrumbs from "../components/common/Breadcrumbs";
 import styles from "./ExamAnalysisPage.module.css";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -669,16 +668,46 @@ async function handleExport() {
     <main className={styles.page}>
       <header className={styles.header}>
         {exam && (
-          <Breadcrumbs
-            items={[
-              { label: 'Courses', to: '/' },
-              {
-                label: `${exam.offering_term} ${exam.offering_year} · Section ${exam.offering_section}`,
-                to: `/?course=${exam.course_id}`,
-              },
-              { label: 'Analysis' },
-            ]}
-          />
+          <nav
+            className={styles.breadcrumb}
+            aria-label="Breadcrumb"
+          >
+            <NavLink
+              to="/courses"
+              className={styles.breadcrumbLink}
+            >
+              Courses
+            </NavLink>
+
+            <span
+              className={styles.breadcrumbSeparator}
+              aria-hidden="true"
+            >
+              &gt;
+            </span>
+
+            <NavLink
+              to={`/courses/${exam.course_id}?offering=${exam.offering_id}`}
+              className={styles.breadcrumbLink}
+            >
+              {exam.offering_term} {exam.offering_year} · Section{" "}
+              {exam.offering_section}
+            </NavLink>
+
+            <span
+              className={styles.breadcrumbSeparator}
+              aria-hidden="true"
+            >
+              &gt;
+            </span>
+
+            <span
+              className={styles.breadcrumbCurrent}
+              aria-current="page"
+            >
+              Analysis
+            </span>
+          </nav>
         )}
 
         <div className={styles.headerRow}>

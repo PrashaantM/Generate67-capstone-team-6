@@ -11,11 +11,12 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
 import Layout from './components/Layout'
 import AdminDashboard from './pages/AdminDashboard'
+import InstructorDashboard from './pages/InstructorDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import AdminAccounts from './pages/AdminAccounts'
 import Permissions from './pages/Permissions'
 import AuditLogs from './pages/AuditLogs'
-import CoursesDashboard from './pages/CoursesDashboard'
+import Courses from './pages/Courses'
 import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
@@ -25,6 +26,8 @@ import ExamListView from './pages/ExamListView'
 import NewExamPage from './pages/NewExamPage'
 import ExamDetailPage from './pages/ExamDetailPage'
 import ExportsPage from './pages/ExportsPage'
+import CourseDetail from './pages/CourseDetail'
+import CourseOfferingDetail from './pages/CourseOfferingDetail'
 import ExamAnalysisPage from "./pages/ExamAnalysisPage";
 import ResultsUploadPage from "./pages/ResultsUploadPage";
 import StudentReportsPage from "./pages/StudentReportsPage";
@@ -60,14 +63,6 @@ function RedirectToExamDetails() {
   return <Navigate to={`/exams/${examId}`} replace />
 }
 
-// The standalone Courses list/detail pages were folded into the Courses
-// Dashboard at "/". These routes exist only so old links/bookmarks to
-// /courses and /courses/:courseId still land somewhere useful.
-function RedirectToCourseDashboard() {
-  const { courseId } = useParams()
-  return <Navigate to={`/?course=${courseId}`} replace />
-}
-
 export function AdminRoute() {
   const { token } = useAuth()
   if (!token) return <Navigate to="/login" replace />
@@ -81,13 +76,10 @@ export function AdminRoute() {
 /* ------------------------------------------------------------------ */
 /*                            dashboards                              */
 /* ------------------------------------------------------------------ */
-// Instructors no longer have a separate /dashboard home — the Courses
-// Dashboard at "/" replaced it. This route now only serves admins; an
-// instructor landing here (e.g. a stale bookmark) is sent to "/" instead.
 function Dashboard() {
   const { role } = useAuth()
   if (role === 'admin') return <AdminDashboard />
-  return <Navigate to="/" replace />
+  return <InstructorDashboard />
 }
 
 /* ------------------------------------------------------------------ */
@@ -104,15 +96,15 @@ export function AppRoutes() {
       {/* protected */}
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route path="/" element={<CoursesDashboard />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/question-banks" element={<QuestionBanksOverview />} />
           <Route path="/exports" element={<ExportsPage />} />
 
-          <Route path="/courses" element={<Navigate to="/" replace />} />
-          <Route path="/courses/:courseId" element={<RedirectToCourseDashboard />} />
+          <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
           <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
+          <Route path="/courses/:courseId" element={<CourseDetail />} />
+          <Route path="/courses/:courseId/offerings/:offeringId" element={<CourseOfferingDetail />} />
           <Route
             path="/banks/:bankId"
             element={<QuestionBankDetailPage />} />

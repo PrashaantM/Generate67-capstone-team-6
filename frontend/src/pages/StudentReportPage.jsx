@@ -12,7 +12,6 @@ import {
 } from "../api/reports";
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
-import Breadcrumbs from "../components/common/Breadcrumbs";
 import styles from "./StudentReportPage.module.css";
 
 
@@ -334,7 +333,9 @@ export default function StudentReportPage() {
   const reportsUrl = `/offerings/${offeringId}/reports?courseId=${courseId}${
     selectedExamId ? `&examId=${selectedExamId}` : ""
   }`;
-  const courseUrl = courseId ? `/?course=${courseId}` : "/";
+  const courseUrl = courseId
+    ? `/courses/${courseId}?offering=${offeringId}`
+    : "/courses";
 
   function handleExamChange(event) {
     const examId = event.target.value;
@@ -371,23 +372,27 @@ export default function StudentReportPage() {
 
   return (
     <main className={styles.page}>
-      <Breadcrumbs
-        items={[
-          { label: 'Courses', to: '/' },
-          {
-            label: availability
-              ? `${availability.term} ${availability.year} · Section ${availability.section}`
-              : 'Course offering',
-            to: courseUrl,
-          },
-          { label: 'Student Reports', to: reportsUrl },
-          {
-            label: report
-              ? `${report.student.first_name} ${report.student.last_name}`
-              : 'Student',
-          },
-        ]}
-      />
+      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+        <NavLink to="/courses" className={styles.breadcrumbLink}>
+          Courses
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{">"}</span>
+        <NavLink to={courseUrl} className={styles.breadcrumbLink}>
+          {availability
+            ? `${availability.term} ${availability.year} · Section ${availability.section}`
+            : "Course offering"}
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{">"}</span>
+        <NavLink to={reportsUrl} className={styles.breadcrumbLink}>
+          Student Reports
+        </NavLink>
+        <span className={styles.breadcrumbSeparator}>{">"}</span>
+        <span className={styles.breadcrumbCurrent}>
+          {report
+            ? `${report.student.first_name} ${report.student.last_name}`
+            : "Student"}
+        </span>
+      </nav>
 
       <header className={styles.header}>
         <div>

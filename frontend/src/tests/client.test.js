@@ -8,24 +8,14 @@ const resError    = client.interceptors.response.handlers[0].rejected
 
 beforeEach(() => {
   sessionStorage.clear()
-  localStorage.clear()
   setUnauthorizedHandler(null)
 })
 
 // --- request interceptor ---
-it('authorization header attached when token exists in sessionStorage', () => {
+it('authorization header attached when token exists', () => {
   sessionStorage.setItem('token', 'my-token')
   const result = reqHandler({ headers: {} })
   expect(result.headers.Authorization).toBe('Bearer my-token')
-})
-
-// "Remember me" persists the session in localStorage instead — the request
-// interceptor must check both storages, or every API call after a
-// remembered login silently goes out with no Authorization header.
-it('authorization header attached when token exists in localStorage (remember me)', () => {
-  localStorage.setItem('token', 'remembered-token')
-  const result = reqHandler({ headers: {} })
-  expect(result.headers.Authorization).toBe('Bearer remembered-token')
 })
 
 it('authorization header not attached when token absent', () => {
@@ -43,18 +33,6 @@ it('200 responses handled correctly', async () => {
 it('401 responses trigger logout', async () => {
   const handler = vi.fn()
   sessionStorage.setItem('token', 'my-token')
-  setUnauthorizedHandler(handler)
-
-  await expect(
-    resError({ response: { status: 401 } })
-  ).rejects.toBeDefined()
-
-  expect(handler).toHaveBeenCalledOnce()
-})
-
-it('401 responses trigger logout for a remembered (localStorage) session', async () => {
-  const handler = vi.fn()
-  localStorage.setItem('token', 'remembered-token')
   setUnauthorizedHandler(handler)
 
   await expect(

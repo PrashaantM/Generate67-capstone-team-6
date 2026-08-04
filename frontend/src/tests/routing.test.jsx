@@ -76,7 +76,6 @@ vi.mock('../api/variants', () => ({
 
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '../context/AuthContext'
-import { NotificationProvider } from '../context/NotificationContext'
 import { AppRoutes } from '../App'
 
 function makeJwt(payload) {
@@ -89,11 +88,9 @@ function renderAt(path, { token, role, state } = {}) {
   if (role) sessionStorage.setItem('role', role)
   render(
     <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
-      <NotificationProvider>
-        <AuthProvider>
-          <AppRoutes />
-        </AuthProvider>
-      </NotificationProvider>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </MemoryRouter>
   )
 }
@@ -119,11 +116,9 @@ it('activate account route renders successfully', () => {
 
 // --- protected routes ---
 
-it('instructors visiting /dashboard are redirected to the Courses Dashboard', () => {
-  // /dashboard now only serves admins — the Courses Dashboard at "/"
-  // replaced the old instructor home page.
+it('authenticated users can access protected routes', () => {
   renderAt('/dashboard', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('unauthenticated users are redirected to login', () => {
@@ -131,34 +126,13 @@ it('unauthenticated users are redirected to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthenticated access to course question banks redirects to login', () => {
-  renderAt('/courses/1/banks')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
-})
-
-// --- /courses compatibility redirects ---
-// The standalone Courses list/detail pages were folded into the Courses
-// Dashboard at "/". Old bookmarks/links to /courses and /courses/:courseId
-// should still land somewhere useful instead of falling through to the
-// catch-all (which bounces unauthenticated-looking paths to /login).
-
-it('/courses redirects authenticated instructors to the Courses Dashboard', () => {
-  renderAt('/courses', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
-})
-
-it('/courses/:courseId redirects authenticated instructors to the Courses Dashboard with the course selected', () => {
-  renderAt('/courses/1', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
-})
-
-it('unauthenticated access to /courses redirects to login', () => {
+it('unauthenticated access to courses redirects to login', () => {
   renderAt('/courses')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthenticated access to /courses/:courseId redirects to login', () => {
-  renderAt('/courses/1')
+it('unauthenticated access to course question banks redirects to login', () => {
+  renderAt('/courses/1/banks')
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
@@ -176,10 +150,9 @@ it('admin users can access admin routes', () => {
 })
 
 it('non-admin users are denied access to admin routes', () => {
-  // AdminRoute redirects non-admins from /admin/instructors to /dashboard,
-  // which for non-admins now redirects again to the Courses Dashboard.
+  // AdminRoute redirects non-admins from /admin/instructors back to /dashboard
   renderAt('/admin/instructors', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('admin route with malformed JWT redirects to login', () => {
@@ -189,19 +162,14 @@ it('admin route with malformed JWT redirects to login', () => {
 
 // --- already-authenticated login redirect ---
 
-it('authenticated instructors visiting /login are redirected to the Courses Dashboard', () => {
+it('authenticated users visiting /login are redirected to dashboard', () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
-it('authenticated admins visiting /login are redirected to dashboard', () => {
-  renderAt('/login', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
-  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
-})
-
-it('unknown /banks route redirects authenticated instructors to the Courses Dashboard', () => {
+it('unknown /banks route redirects authenticated users to dashboard', () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /good (morning|afternoon|evening)/i })).toBeInTheDocument()
 })
 
 it('exam management route renders for authenticated instructors', async () => {

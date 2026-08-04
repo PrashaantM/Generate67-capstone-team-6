@@ -1866,7 +1866,7 @@ export default function QuestionBanksOverview () {
               <button
                 type="button"
                 className={styles.linkButton}
-                onClick={() => navigate('/', { state: { openCreate: true } })}
+                onClick={() => navigate('/courses', { state: { openCreate: true } })}
               >
                 create a course
               </button>{' '}
