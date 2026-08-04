@@ -34,6 +34,18 @@ Daily breakdown (Clockify):
   * Feat: collaborator history on Courses Dashboard (UR2.20 / PR#589)
       * Added `GET /courses/{id}/members/history` and a History toggle on the new Courses Dashboard so instructors can see past collaborator membership, not only the live roster. Opened against `dev` with the same #570 dependency callout.
 
+  * Review: Prashaant workspace views and question editor follow up (PR#570)
+      * Aug 3 retested after the route fix commit. Confirmed `/courses` redirects to `/`, `/courses/:courseId` lands on `/?course=<id>`, create course from banks overview uses `/` with `openCreate`, and focused frontend tests (223) passed. Approved #570 as the base shell for #587 / #588 / #589.
+
+  * Review: Kohei exam usage / history question (PR#584)
+      * Approved after checking the #571 follow up against the focused backend and frontend suites (9 backend + 53 frontend tests in the review notes).
+
+  * Review: Ishaan cohort chart reaffirm (PR#579)
+      * Reaffirmed the earlier approval on Aug 3 so the readability fix stayed unblocked while other analysis work continued.
+
+  * Local stack testing of new UI plus missing FR partials (Aug 3)
+      * Combined #570 with #587 / #588 / #589 on a local test branch, ran focused QuestionForm, routing, dashboard, and audit API tests, and checked that Exam usage coverage plus short answer / cloze bank storage still behave under the new dashboard shell. Spent the rest of the block on video and testing review against the peer testing leftovers sheet.
+
 ## 7/24 - 7/30
 
 ### Timesheet
