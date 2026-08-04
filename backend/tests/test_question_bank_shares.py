@@ -1,5 +1,7 @@
 """UR2.27 question bank sharing API tests (fake DB)."""
 
+from contextlib import asynccontextmanager
+
 import asyncpg
 import pytest
 from fastapi import FastAPI
@@ -8,6 +10,11 @@ from fastapi.testclient import TestClient
 from app.auth_utils import require_instructor
 from app.database import get_db
 from app.routers import question_bank_shares
+
+
+@asynccontextmanager
+async def _fake_transaction():
+    yield
 
 
 class FakeDB:
@@ -56,6 +63,9 @@ class FakeDB:
         }
         self.executed = []
 
+    def transaction(self):
+        return _fake_transaction()
+
     def _permission_for(self, bank_id, user_id):
         if bank_id != self.bank["bank_id"]:
             return None
@@ -81,6 +91,16 @@ class FakeDB:
         if 'FROM "user" WHERE user_id = $1' in q:
             return self.users.get(args[0])
 
+        if "SELECT permission, can_manage_shares FROM question_bank_share" in q and "FOR UPDATE" in q:
+            bank_id, user_id = args
+            for share in self.shares:
+                if share["bank_id"] == bank_id and share["user_id"] == user_id:
+                    return {
+                        "permission": share["permission"],
+                        "can_manage_shares": share.get("can_manage_shares", False),
+                    }
+            return None
+
         if "SELECT 1 FROM question_bank_share" in q:
             bank_id, user_id = args
             return (
@@ -98,17 +118,27 @@ class FakeDB:
                         share["can_manage_shares"] = can_manage_shares
                     return {
                         "user_id": user_id,
+                        "permission": share["permission"],
                         "can_manage_shares": share.get("can_manage_shares", False),
                     }
             return None
 
         if "DELETE FROM question_bank_share" in q and "RETURNING share_id" in q:
             bank_id, user_id = args
-            before = len(self.shares)
+            deleted_share = next(
+                (s for s in self.shares if s["bank_id"] == bank_id and s["user_id"] == user_id),
+                None,
+            )
+            if deleted_share is None:
+                return None
             self.shares = [
                 s for s in self.shares if not (s["bank_id"] == bank_id and s["user_id"] == user_id)
             ]
-            return {"share_id": 1} if len(self.shares) != before else None
+            return {
+                "share_id": 1,
+                "permission": deleted_share["permission"],
+                "can_manage_shares": deleted_share.get("can_manage_shares", False),
+            }
 
         return None
 

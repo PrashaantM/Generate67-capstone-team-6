@@ -366,6 +366,9 @@ def test_list_question_banks_valid_empty():
 
 
 class QuestionBankFakePoolUpdate:
+    def transaction(self):
+        return _fake_transaction()
+
     async def fetchrow(self, query, *args):
         if "FROM course" in query:
             return {
@@ -375,6 +378,15 @@ class QuestionBankFakePoolUpdate:
             }
         if "LOWER(TRIM(bank_name))" in query:
             return None
+        if "FOR UPDATE" in query:
+            # Pre-update snapshot fetched by update_question_bank for history diffing.
+            return {
+                "bank_name": "Existing Name",
+                "description": None,
+                "status": "active",
+            }
+        if 'FROM "user"' in query:
+            return {"email": "actor@example.com"}
         bank_name, description, status, bank_id, user_id, course_id = args
         return {
             "bank_id": bank_id,
@@ -396,7 +408,8 @@ class QuestionBankFakePoolUpdate:
         return None
 
     async def execute(self, query, *args):
-        # audit_log writes use execute after successful bank updates.
+        # audit_log and question_bank_history writes use execute after
+        # successful bank updates.
         return "INSERT 1"
 
 
@@ -545,6 +558,9 @@ class QuestionBankFakePoolStatusUpdate:
         self.last_query = None
         self.last_args = None
 
+    def transaction(self):
+        return _fake_transaction()
+
     async def fetchrow(self, query, *args):
         if "UPDATE question_bank" in query:
             self.last_query = query
@@ -555,6 +571,12 @@ class QuestionBankFakePoolStatusUpdate:
                 "created_by_user_id": args[1],
                 "status": "active",
             }
+        if "FOR UPDATE" in query:
+            # Pre-update snapshot fetched by update_question_bank_status for
+            # history diffing: args = (bank_id, course_id).
+            return {"bank_name": "Bank Name1", "status": "active"}
+        if 'FROM "user"' in query:
+            return {"email": "actor@example.com"}
         return {
             "bank_id": args[1],
             "status": args[0],
@@ -624,6 +646,9 @@ def test_update_question_bank_status_invalid_course_id():
     assert response.status_code == 422
 
 class QuestionBankFakePoolStatusUpdateInvalidBankOwner:
+    def transaction(self):
+        return _fake_transaction()
+
     async def fetchrow(self, query, *args):
         if "FROM course" in query:
             return {
@@ -674,6 +699,9 @@ class QuestionBankFakePoolCrossCourse:
     # Course ownership passes (instructor really owns the supplied course),
     # but the bank's WHERE (... AND course_id = $n) finds no row because the
     # bank belongs to a different course. Mirrors the real SQL returning None.
+    def transaction(self):
+        return _fake_transaction()
+
     async def fetchrow(self, query, *args):
         if "FROM course" in query:
             return {
@@ -944,6 +972,9 @@ def test_list_question_banks_combined_filters_exclude_non_matching():
 class QuestionBankAlreadyArchivedPool:
     def __init__(self):
         self.audit_writes = 0
+
+    def transaction(self):
+        return _fake_transaction()
 
     async def fetchrow(self, query, *args):
         if "from course" in query.lower():

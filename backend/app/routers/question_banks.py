@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.auth_utils import require_instructor
@@ -10,6 +10,7 @@ from app.services.bank_access import (
     can_copy_bank,
     can_delete_bank,
     can_edit_bank,
+    can_view_bank,
     get_bank_access_summary,
 )
 from app.parsers.question_respondus_csv import parse_question_respondus_csv
@@ -25,6 +26,7 @@ from app.schemas.question_banks import (
     QuestionBankCreate,
     QuestionBankDetailResponse,
     QuestionBankDuplicateRequest,
+    QuestionBankHistoryEntry,
     QuestionBankImportResponse,
     QuestionBankImportSkipped,
     QuestionBankResponse,
@@ -37,6 +39,7 @@ from app.schemas.question_banks import (
 from app.schemas.questions import QuestionImportResponse, QuestionImportRowError
 from app.database import get_db
 from app.services.audit_log import write_audit_log
+from app.services.question_bank_history import get_actor_email, record_field_diffs, record_history
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
@@ -235,6 +238,17 @@ async def create_question_bank(
                 question_bank.offering_id,
                 row["bank_id"],
             )
+
+        actor_email = await get_actor_email(db, user_id)
+        await record_history(
+            db,
+            bank_id=row["bank_id"],
+            entity_type="bank",
+            action="bank.create",
+            new_value=row["bank_name"],
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
+        )
 
     await write_audit_log(
         db,
@@ -516,6 +530,18 @@ async def duplicate_question_bank(
                     tag_row["tag"],
                 )
 
+        actor_email = await get_actor_email(db, user_id)
+        await record_history(
+            db,
+            bank_id=new_bank["bank_id"],
+            entity_type="bank",
+            action="bank.duplicate",
+            entity_label=source_bank["bank_name"],
+            new_value=new_bank["bank_name"],
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
+        )
+
     await _recalculate_bank_stats(db, new_bank["bank_id"])
 
     refreshed = await db.fetchrow(
@@ -634,27 +660,53 @@ async def update_question_bank(
             bank_id,
         )
 
-    row = await db.fetchrow(
-        """
-        UPDATE question_bank
-        SET bank_name = COALESCE($1, bank_name),
-            description = COALESCE($2, description),
-            status = COALESCE($3, status)
-        WHERE bank_id = $4 AND course_id = $5
-          AND user_can_access_course(course_id, $6)
-        RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
-                  difficulty, topics, learning_outcomes
-        """,
-        payload.bank_name,
-        payload.description,
-        payload.status,
-        bank_id,
-        course_id,
-        user_id,
-    )
+    async with db.transaction():
+        old_row = await db.fetchrow(
+            """
+            SELECT bank_name, description, status
+            FROM question_bank
+            WHERE bank_id = $1 AND course_id = $2
+            FOR UPDATE
+            """,
+            bank_id,
+            course_id,
+        )
 
-    if row is None:
-        raise HTTPException(status_code=404,detail="Question bank not found")
+        row = await db.fetchrow(
+            """
+            UPDATE question_bank
+            SET bank_name = COALESCE($1, bank_name),
+                description = COALESCE($2, description),
+                status = COALESCE($3, status)
+            WHERE bank_id = $4 AND course_id = $5
+              AND user_can_access_course(course_id, $6)
+            RETURNING bank_id, course_id, created_by_user_id, bank_name, description, status,
+                      difficulty, topics, learning_outcomes
+            """,
+            payload.bank_name,
+            payload.description,
+            payload.status,
+            bank_id,
+            course_id,
+            user_id,
+        )
+
+        if row is None:
+            raise HTTPException(status_code=404, detail="Question bank not found")
+
+        actor_email = await get_actor_email(db, user_id)
+        await record_field_diffs(
+            db,
+            bank_id=row["bank_id"],
+            entity_type="bank",
+            action="bank.update",
+            old_row=dict(old_row),
+            new_row=dict(row),
+            fields=["bank_name", "description", "status"],
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
+        )
+
     await write_audit_log(
         db,
         action="question_bank.update",
@@ -692,41 +744,56 @@ async def delete_question_bank(
     if not await can_delete_bank(db, bank_id, user_id, course_id):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    row = await db.fetchrow(
-        """
-        UPDATE question_bank
-        SET status = 'archived'
-        WHERE bank_id = $1
-          AND course_id = $2
-          AND user_can_access_course(course_id, $3)
-          AND status <> 'archived'
-        RETURNING bank_id, bank_name, status
-        """,
-        bank_id,
-        course_id,
-        user_id,
-    )
-
-    if row is None:
-        existing = await db.fetchrow(
+    async with db.transaction():
+        row = await db.fetchrow(
             """
-            SELECT bank_id, status
-            FROM question_bank
+            UPDATE question_bank
+            SET status = 'archived'
             WHERE bank_id = $1
               AND course_id = $2
               AND user_can_access_course(course_id, $3)
+              AND status <> 'archived'
+            RETURNING bank_id, bank_name, status
             """,
             bank_id,
             course_id,
             user_id,
         )
 
-        if existing is None:
-            raise HTTPException(status_code=404, detail="Question bank not found")
+        if row is None:
+            existing = await db.fetchrow(
+                """
+                SELECT bank_id, status
+                FROM question_bank
+                WHERE bank_id = $1
+                  AND course_id = $2
+                  AND user_can_access_course(course_id, $3)
+                """,
+                bank_id,
+                course_id,
+                user_id,
+            )
 
-        raise HTTPException(
-            status_code=409,
-            detail="Question bank is already archived",
+            if existing is None:
+                raise HTTPException(status_code=404, detail="Question bank not found")
+
+            raise HTTPException(
+                status_code=409,
+                detail="Question bank is already archived",
+            )
+
+        actor_email = await get_actor_email(db, user_id)
+        await record_history(
+            db,
+            bank_id=row["bank_id"],
+            entity_type="bank",
+            action="bank.archive",
+            entity_label=row["bank_name"],
+            field_name="status",
+            old_value="active",
+            new_value="archived",
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
         )
 
     await write_audit_log(
@@ -757,21 +824,48 @@ async def update_question_bank_status(
     )
     if not await can_delete_bank(db, bank_id, user_id, course_id):
         raise HTTPException(status_code=404, detail="Question bank not found")
-    row = await db.fetchrow(
-        """
-        UPDATE question_bank
-        SET status = $1
-        WHERE bank_id = $2 AND course_id = $3
-          AND user_can_access_course(course_id, $4)
-        RETURNING bank_id, status, course_id
-        """,
-        status.status,
-        bank_id,
-        course_id,
-        user_id,
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    async with db.transaction():
+        old_row = await db.fetchrow(
+            """
+            SELECT bank_name, status
+            FROM question_bank
+            WHERE bank_id = $1 AND course_id = $2
+            FOR UPDATE
+            """,
+            bank_id,
+            course_id,
+        )
+
+        row = await db.fetchrow(
+            """
+            UPDATE question_bank
+            SET status = $1
+            WHERE bank_id = $2 AND course_id = $3
+              AND user_can_access_course(course_id, $4)
+            RETURNING bank_id, status, course_id
+            """,
+            status.status,
+            bank_id,
+            course_id,
+            user_id,
+        )
+        if row is None:
+            raise HTTPException(status_code=404, detail="Question bank not found")
+
+        actor_email = await get_actor_email(db, user_id)
+        await record_history(
+            db,
+            bank_id=row["bank_id"],
+            entity_type="bank",
+            action="bank.archive" if status.status == "archived" else "bank.unarchive",
+            entity_label=old_row["bank_name"] if old_row else None,
+            field_name="status",
+            old_value=old_row["status"] if old_row else None,
+            new_value=status.status,
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
+        )
 
     if status.status == "archived":
         await write_audit_log(
@@ -793,6 +887,40 @@ async def update_question_bank_status(
         )
 
     return dict(row)
+
+
+@router.get("/{bank_id}/history", response_model=list[QuestionBankHistoryEntry])
+async def get_bank_history(
+    bank_id: int,
+    course_id: int,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Paginated, newest-first. The caller can tell there's another page by
+    getting back exactly `limit` rows (no separate has_more/total_count -- no
+    existing endpoint in this codebase carries either, so this doesn't
+    introduce one either)."""
+    user_id = int(current_user["sub"])
+    if not await can_view_bank(db, bank_id, user_id, course_id):
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    rows = await db.fetch(
+        """
+        SELECT history_id, bank_id, entity_type, entity_id, entity_label_snapshot,
+               action, field_name, old_value, new_value,
+               changed_by_user_id, changed_by_email_snapshot, changed_at
+        FROM question_bank_history
+        WHERE bank_id = $1
+        ORDER BY changed_at DESC, history_id DESC
+        LIMIT $2 OFFSET $3
+        """,
+        bank_id,
+        limit,
+        offset,
+    )
+    return [dict(row) for row in rows]
 
 
 # Import a new question bank from an AIKEN, Blackboard tab-delimited, or
@@ -951,6 +1079,20 @@ async def import_question_bank(
         # back the whole import rather than leave a committed bank behind
         # while the client is told the import failed.
         await _recalculate_bank_stats(db, bank_id)
+
+        actor_email = await get_actor_email(db, user_id)
+        await record_history(
+            db,
+            bank_id=bank_id,
+            entity_type="bank",
+            action="bank.import",
+            new_value=trimmed_name,
+            field_name=None,
+            old_value=None,
+            entity_label=f"questions={len(valid_blocks)}",
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
+        )
 
     await write_audit_log(
         db,
