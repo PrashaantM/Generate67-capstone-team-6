@@ -36,6 +36,13 @@
 .colOptions { width: 22%; }
 .colAnswer { width: 7rem; }
 .colLabels { width: 10rem; }
+.colPoints { width: 5rem; }
+.colFeedback { width: 4.5rem; }
+
+.feedbackBadge {
+  display: inline-block;
+  cursor: help;
+}
 
 .typeCell {
   white-space: nowrap;
