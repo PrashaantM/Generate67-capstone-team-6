@@ -6,6 +6,7 @@ param(
     [int[]]$ExamConfigCounts = @(1, 3, 5, 10, 20, 50),
     [string[]]$QuestionFormats = @('respondus', 'aiken', 'blackboard'),
     [int[]]$ExamIds = @(),
+    [switch]$AutoSelectCompletedExam,
     [string]$Email = 'instructor@example.com',
     [string]$Password = 'password123',
     [string]$BaseUrl = 'http://localhost:8000'
@@ -36,6 +37,15 @@ foreach ($count in $ExamConfigCounts) {
 foreach ($examId in $ExamIds) {
     & $resultsScript `
         -ExamId $examId `
+        -BaseUrl $BaseUrl `
+        -Email $Email `
+        -Password $Password `
+        -OutputDirectory $OutputDirectory
+}
+
+if ($AutoSelectCompletedExam) {
+    & $resultsScript `
+        -ExamId 0 `
         -BaseUrl $BaseUrl `
         -Email $Email `
         -Password $Password `

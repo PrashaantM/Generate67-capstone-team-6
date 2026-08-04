@@ -99,6 +99,16 @@ keys, and question count:
 For example, pass the IDs of your 3-, 5-, 10-, 20-, and 50-question exams.
 The generated results files are valid only for those specific exam IDs.
 
+To let the script select an accessible completed exam automatically, use:
+
+```powershell
+.\scripts\New-WorkflowTestData.ps1 -AutoSelectCompletedExam
+```
+
+The selected exam must have generated variants and a non-empty roster. A
+generic results file cannot work across arbitrary exams because question count,
+roster identity, variant IDs, generation IDs, and answer keys differ.
+
 ## Why a result upload can still be rejected
 
 - The exam must be Completed or Analytics Available.
