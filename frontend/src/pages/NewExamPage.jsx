@@ -18,7 +18,9 @@ export default function NewExamPage () {
   useSetPageMeta({ hideSidebar: true })
 
   const offeringId = location.state?.offeringId
+  const courseId = location.state?.courseId
   const offeringLabel = location.state?.offeringLabel || ''
+  const backTo = courseId ? `/?course=${courseId}` : '/exams'
 
   const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [creating, setCreating] = useState(false)
@@ -76,7 +78,13 @@ export default function NewExamPage () {
 
   return (
     <div className={styles.page}>
-      <Breadcrumbs items={[{ label: 'Exams', to: '/exams' }, { label: 'New Exam' }]} />
+      <Breadcrumbs
+        items={[
+          { label: 'Exams', to: '/exams' },
+          { label: offeringLabel || 'Course', to: backTo },
+          { label: 'New Exam' },
+        ]}
+      />
       <div className={styles.titleRow}>
         <h1 className={styles.title}>New Exam</h1>
       </div>
@@ -96,7 +104,7 @@ export default function NewExamPage () {
         onFieldChange={updateField}
         onDateChange={updateExamDate}
         onSave={handleCreate}
-        onCancel={() => navigate('/exams')}
+        onCancel={() => navigate(backTo)}
         onRetryTotalMarksSync={() => {}}
       />
     </div>

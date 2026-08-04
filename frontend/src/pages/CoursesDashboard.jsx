@@ -598,11 +598,16 @@ export default function CoursesDashboard() {
     navigate('/exams/new', {
       state: {
         offeringId: currentOffering.offering_id,
+        courseId: selectedCourseId,
         offeringLabel: course
           ? `${course.course_code} · ${currentOffering.term} ${currentOffering.year} · Section ${currentOffering.section}`
           : '',
       },
     })
+  }
+
+  function handleAssignQuestionBank() {
+    navigate(`/courses/${selectedCourseId}/banks`)
   }
 
   function handleToggleExamOverride(examId, key) {
@@ -996,6 +1001,9 @@ export default function CoursesDashboard() {
           ) : (
             <div className={styles.examsView}>
               <div className={styles.examsViewHeader}>
+                <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
+                  Assign Question Bank
+                </button>
                 {currentOffering ? (
                   <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
                     Create Exam
