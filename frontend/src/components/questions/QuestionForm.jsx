@@ -169,6 +169,9 @@ export default function QuestionForm ({
       ? (initial?.options ?? ['True', 'False'])
       : padToMinOptions(initial?.options)
   )
+  const [optionFeedback, setOptionFeedback] = useState(
+    initial?.optionFeedback ?? ['', '', '', '']
+  )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
   const [shortAnswerOptions, setShortAnswerOptions] = useState(() =>
     shortAnswersFromInitial(initial?.acceptedAnswers)
@@ -182,6 +185,15 @@ export default function QuestionForm ({
   const [labels, setLabels] = useState(initial?.labels ?? [])
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
+  const [generalFeedbackCorrect, setGeneralFeedbackCorrect] = useState(
+    initial?.generalFeedbackCorrect ?? ''
+  )
+  const [generalFeedbackIncorrect, setGeneralFeedbackIncorrect] = useState(
+    initial?.generalFeedbackIncorrect ?? ''
+  )
+  const [points, setPoints] = useState(
+    initial?.points != null ? String(initial.points) : ''
+  )
 
   // Keep cloze blank cards in sync with (a)/(b)/… markers in the prompt so
   // instructors cannot define answers for blanks the question text never shows.
@@ -271,9 +283,13 @@ export default function QuestionForm ({
 
   const difficultyOK = difficulty !== ''
 
+  const trimmedPoints = points.trim()
+  const pointsValue = trimmedPoints === '' ? null : Number(trimmedPoints)
+  const pointsOK = trimmedPoints === '' || (Number.isFinite(pointsValue) && pointsValue > 0)
+
   const canSave = isFillIn
-    ? promptOK && acceptedOK && difficultyOK
-    : promptOK && optionsOK && correctOK && difficultyOK
+    ? promptOK && acceptedOK && difficultyOK && pointsOK
+    : promptOK && optionsOK && correctOK && difficultyOK && pointsOK
 
   const acceptedAnswersError = (() => {
     if (!saveAttempted || !isFillIn || acceptedOK) return null
@@ -301,6 +317,7 @@ export default function QuestionForm ({
   function addOption () {
     if (options.length >= 26) return
     setOptions(current => [...current, ''])
+    setOptionFeedback(current => [...current, ''])
   }
 
   function updateOption (index, value) {
@@ -317,11 +334,22 @@ export default function QuestionForm ({
     }
   }
 
+  function updateOptionFeedback (index, value) {
+    setOptionFeedback(current =>
+      current.map((feedback, feedbackIndex) =>
+        feedbackIndex === index ? value : feedback
+      )
+    )
+  }
+
   function removeOption (index) {
     if (index < MIN_OPTION_SLOTS) return
 
     setOptions(current =>
       current.filter((_, optionIndex) => optionIndex !== index)
+    )
+    setOptionFeedback(current =>
+      current.filter((_, feedbackIndex) => feedbackIndex !== index)
     )
 
     setCorrect(current =>
@@ -373,17 +401,24 @@ export default function QuestionForm ({
       : correct
         .map(index => filledIndices.indexOf(index))
         .filter(index => index !== -1)
+    const savedOptionFeedback = isFillIn
+      ? optionFeedback.map(feedback => feedback.trim())
+      : filledIndices.map(index => optionFeedback[index].trim())
 
     onSave({
       prompt: normalizedPrompt,
       questionType,
       options: savedOptions,
+      optionFeedback: savedOptionFeedback,
       correct: savedCorrect,
       acceptedAnswers: filledAccepted,
       difficulty,
       labels,
       outcome: outcome.trim(),
       status,
+      generalFeedbackCorrect: generalFeedbackCorrect.trim(),
+      generalFeedbackIncorrect: generalFeedbackIncorrect.trim(),
+      points: pointsValue,
     })
   }
 
@@ -469,6 +504,7 @@ export default function QuestionForm ({
                   }
                   if (nextType === 'tf') {
                     setOptions(['True', 'False'])
+                    setOptionFeedback(current => [current[0] ?? '', current[1] ?? ''])
                     setCorrect([0])
                   } else if (questionType === 'tf') {
                     // Leaving the fixed True/False layout — start fresh with
@@ -745,8 +781,8 @@ export default function QuestionForm ({
                 const cannotDelete = index < MIN_OPTION_SLOTS
 
                 return (
+                  <React.Fragment key={index}>
                   <div
-                    key={index}
                     className={`${styles.optionRow}${
                       correct.includes(index)
                         ? ` ${styles.selectedOption}`
@@ -804,6 +840,18 @@ export default function QuestionForm ({
                     )}
                     {questionType === 'tf' && <span />}
                   </div>
+                  <div className={styles.optionFeedbackRow}>
+                    <input
+                      className={`${styles.input} ${styles.optionFeedbackInput}`}
+                      placeholder={`Feedback for option ${label} (optional)`}
+                      value={optionFeedback[index] ?? ''}
+                      aria-label={`Feedback for option ${label}`}
+                      onChange={event =>
+                        updateOptionFeedback(index, event.target.value)
+                      }
+                    />
+                  </div>
+                  </React.Fragment>
                 )
               })}
 
@@ -854,6 +902,42 @@ export default function QuestionForm ({
               )}
             </div>
             )}
+
+            {!isFillIn && (
+              <div className={styles.section}>
+                <label className={styles.label}>
+                  GENERAL FEEDBACK (OPTIONAL)
+                </label>
+                <p className={styles.helpText}>
+                  Shown for the whole question, based on whether the answer
+                  given was correct or incorrect.
+                </p>
+
+                <label className={styles.label} htmlFor="general-feedback-correct">
+                  If correct
+                </label>
+                <textarea
+                  id="general-feedback-correct"
+                  rows={2}
+                  className={styles.textarea}
+                  maxLength={5000}
+                  value={generalFeedbackCorrect}
+                  onChange={event => setGeneralFeedbackCorrect(event.target.value)}
+                />
+
+                <label className={styles.label} htmlFor="general-feedback-incorrect">
+                  If incorrect
+                </label>
+                <textarea
+                  id="general-feedback-incorrect"
+                  rows={2}
+                  className={styles.textarea}
+                  maxLength={5000}
+                  value={generalFeedbackIncorrect}
+                  onChange={event => setGeneralFeedbackIncorrect(event.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <div className={styles.metaColumn}>
@@ -873,6 +957,36 @@ export default function QuestionForm ({
                 {saveAttempted && !difficultyOK && (
                   <p className={styles.error} role="alert">
                     Select a difficulty.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className={styles.card}>
+              <label className={styles.label} htmlFor="points">
+                POINTS (OPTIONAL)
+              </label>
+
+              <input
+                id="points"
+                type="number"
+                min="0"
+                step="0.01"
+                className={styles.input}
+                placeholder="e.g. 2"
+                value={points}
+                onChange={event => setPoints(event.target.value)}
+                aria-invalid={saveAttempted && !pointsOK}
+              />
+              <p className={styles.helpText}>
+                Suggested point value; the marks used on a specific exam
+                are set separately when building that exam.
+              </p>
+
+              <div className={styles.errorSlot}>
+                {saveAttempted && !pointsOK && (
+                  <p className={styles.error} role="alert">
+                    Points must be a positive number, if set.
                   </p>
                 )}
               </div>
@@ -947,6 +1061,9 @@ export default function QuestionForm ({
               <span>
                 Status: <strong>{status.toUpperCase()}</strong>
               </span>
+              <span>
+                Points: <strong>{pointsValue != null ? pointsValue : 'NONE'}</strong>
+              </span>
             </div>
 
             <div className={styles.previewRecap}>
@@ -1015,29 +1132,59 @@ export default function QuestionForm ({
               </p>
 
               <div className={styles.previewOptions}>
-                {previewOptions.map(({ text, index }) => (
-                  <div
-                    key={index}
-                    className={`${styles.previewOption}${
-                      correct.includes(index)
-                        ? ` ${styles.correctOption}`
-                        : ''
-                    }`}
-                  >
-                    <span className={styles.previewLetter}>
-                      {String.fromCharCode(65 + index)}.
-                    </span>
+                {previewOptions.map(({ text, index }) => {
+                  const feedback = (optionFeedback[index] || '').trim()
+                  return (
+                    <React.Fragment key={index}>
+                      <div
+                        className={`${styles.previewOption}${
+                          correct.includes(index)
+                            ? ` ${styles.correctOption}`
+                            : ''
+                        }`}
+                      >
+                        <span className={styles.previewLetter}>
+                          {String.fromCharCode(65 + index)}.
+                        </span>
 
-                    <span>{text}</span>
+                        <span>{text}</span>
 
-                    {correct.includes(index) && (
-                      <span className={styles.correctMark}>
-                        ✓
-                      </span>
-                    )}
-                  </div>
-                ))}
+                        {correct.includes(index) && (
+                          <span className={styles.correctMark}>
+                            ✓
+                          </span>
+                        )}
+                      </div>
+
+                      {feedback && (
+                        <div
+                          className={`${styles.previewOption} ${styles.previewOptionFeedbackRow}`}
+                        >
+                          <span />
+                          <span className={styles.previewOptionFeedback}>
+                            {feedback}
+                          </span>
+                        </div>
+                      )}
+                    </React.Fragment>
+                  )
+                })}
               </div>
+
+              {(generalFeedbackCorrect.trim() || generalFeedbackIncorrect.trim()) && (
+                <div className={styles.previewGeneralFeedback}>
+                  {generalFeedbackCorrect.trim() && (
+                    <p>
+                      <strong>If correct:</strong> {generalFeedbackCorrect.trim()}
+                    </p>
+                  )}
+                  {generalFeedbackIncorrect.trim() && (
+                    <p>
+                      <strong>If incorrect:</strong> {generalFeedbackIncorrect.trim()}
+                    </p>
+                  )}
+                </div>
+              )}
                 </>
               )}
             </div>

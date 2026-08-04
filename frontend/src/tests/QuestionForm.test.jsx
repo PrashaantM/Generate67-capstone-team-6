@@ -380,6 +380,7 @@ describe('QuestionForm', () => {
     expect(onSave).toHaveBeenCalledWith({
       prompt: 'What is the sum?',
       options: ['Three', 'Four', 'Five', 'Six'],
+      optionFeedback: ['', '', '', ''],
       correct: [1],
       difficulty: 'medium',
       labels: [{ label_id: 1, name: 'Arithmetic', color: null }],
@@ -387,6 +388,9 @@ describe('QuestionForm', () => {
       status: 'draft',
       questionType: 'mc',
       acceptedAnswers: [],
+      generalFeedbackCorrect: '',
+      generalFeedbackIncorrect: '',
+      points: null,
     })
   })
 
@@ -489,6 +493,7 @@ describe('QuestionForm', () => {
       prompt: 'Capital of France?',
       questionType: 'short_answer',
       options: ['', '', '', '', ''],
+      optionFeedback: ['', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: '' },
@@ -499,6 +504,9 @@ describe('QuestionForm', () => {
       labels: [],
       outcome: '',
       status: 'active',
+      generalFeedbackCorrect: '',
+      generalFeedbackIncorrect: '',
+      points: null,
     })
     expect(screen.queryByLabelText('Option A')).not.toBeInTheDocument()
   })
@@ -532,6 +540,7 @@ describe('QuestionForm', () => {
       prompt: '(a) is the capital of (b).',
       questionType: 'cloze',
       options: ['', '', '', '', ''],
+      optionFeedback: ['', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: 'a' },
@@ -543,6 +552,9 @@ describe('QuestionForm', () => {
       labels: [],
       outcome: '',
       status: 'active',
+      generalFeedbackCorrect: '',
+      generalFeedbackIncorrect: '',
+      points: null,
     })
   })
 

@@ -60,6 +60,7 @@ function toApiPayload (formData) {
     status: formData.status,
     question_type: questionType,
     label_ids: (formData.labels || []).map(label => label.label_id),
+    points: formData.points ?? null,
   }
 
   if (questionType === 'short_answer' || questionType === 'cloze') {
@@ -79,8 +80,11 @@ function toApiPayload (formData) {
 
   return {
     ...base,
-    answer_options: formData.options.map(option => ({
+    general_feedback_correct: formData.generalFeedbackCorrect || null,
+    general_feedback_incorrect: formData.generalFeedbackIncorrect || null,
+    answer_options: formData.options.map((option, index) => ({
       option_text: option,
+      feedback: (formData.optionFeedback || [])[index] || null,
     })),
     correct_option_indices: formData.correct,
   }
@@ -98,6 +102,9 @@ function toFormValues (question) {
     options: isFillIn
       ? ['', '', '', '']
       : options.filter((o) => o.is_displayed !== false).map((option) => option.option_text),
+    optionFeedback: isFillIn
+      ? ['', '', '', '']
+      : options.filter((o) => o.is_displayed !== false).map((option) => option.feedback || ''),
     correct: isFillIn
       ? []
       : options.reduce(
@@ -118,6 +125,9 @@ function toFormValues (question) {
     labels: question.labels || [],
     outcome: question.learning_outcome || '',
     status: question.status,
+    generalFeedbackCorrect: question.general_feedback_correct || '',
+    generalFeedbackIncorrect: question.general_feedback_incorrect || '',
+    points: question.points ?? null,
   }
 }
 
@@ -1326,6 +1336,11 @@ export default function QuestionBankDetailPage () {
                                         >
                                           {option.option_text}
                                           {option.is_correct && ' (correct)'}
+                                          {option.feedback && (
+                                            <span className={styles.optionFeedback}>
+                                              {option.feedback}
+                                            </span>
+                                          )}
                                         </li>
                                       ))}
                                     </ol>
@@ -1335,6 +1350,24 @@ export default function QuestionBankDetailPage () {
                                 {question.learning_outcome && (
                                   <p className={styles.outcome}>
                                     Learning outcome: {question.learning_outcome}
+                                  </p>
+                                )}
+
+                                {question.points != null && (
+                                  <p className={styles.pointsLine}>
+                                    Points: {question.points}
+                                  </p>
+                                )}
+
+                                {question.general_feedback_correct && (
+                                  <p className={styles.generalFeedback}>
+                                    Feedback (correct): {question.general_feedback_correct}
+                                  </p>
+                                )}
+
+                                {question.general_feedback_incorrect && (
+                                  <p className={styles.generalFeedback}>
+                                    Feedback (incorrect): {question.general_feedback_incorrect}
                                   </p>
                                 )}
 

@@ -688,6 +688,25 @@
   color: var(--text-2);
 }
 
+.pointsLine {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.optionFeedback {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.generalFeedback {
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
 .empty {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
