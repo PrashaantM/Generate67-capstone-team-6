@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import MiniCalendar from '../common/MiniCalendar'
 import { fetchTermTemplates } from '../../api/courses'
 import styles from './CourseOfferingModal.module.css'
@@ -10,6 +10,30 @@ const TERM_SELECT_OPTIONS = [
   { value: 'Summer Term 2', label: 'Summer Term 2' },
   { value: 'Summer Term 1 and Summer Term 2', label: 'Summer Term 1 + 2' },
 ]
+
+const SUMMER_TERMS = new Set([
+  'Summer Term 1',
+  'Summer Term 2',
+  'Summer Term 1 and Summer Term 2',
+])
+
+// Deliberately avoids the word "term" — this hint is rendered inside the
+// Year <label>, and tests locate the Term <select> via getByLabelText(/term/i);
+// that regex would otherwise also match this label's accessible text.
+function yearFieldHint(term, year) {
+  const numericYear = Number(year)
+  const hasYear = Number.isFinite(numericYear) && numericYear > 0
+
+  if (SUMMER_TERMS.has(term)) {
+    return hasYear
+      ? `Runs within calendar year ${numericYear}.`
+      : 'Enter the calendar year this offering runs in.'
+  }
+
+  return hasYear
+    ? `Winter session start year — January dates fall in ${numericYear + 1}.`
+    : "Enter the Winter session's September start year (January dates fall in the following year)."
+}
 
 function buildInitialForm(offering) {
   return {
@@ -38,6 +62,10 @@ export default function CourseOfferingModal({
   const [termTouched, setTermTouched] = useState(!offering)
   const isEditing = Boolean(offering)
   const currentYear = new Date().getFullYear()
+  // Guards against two races on the year request: a response arriving after
+  // the user has since picked a term (stale closure), and an older year's
+  // request resolving after a newer one (out-of-order response).
+  const latestRequestIdRef = useRef(0)
 
   // Offerings created before this dropdown existed (or seeded with an
   // arbitrary term string) may not match one of the 5 canonical options —
@@ -52,6 +80,15 @@ export default function CourseOfferingModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Applies template dates off the latest term/templates in state, rather
+  // than a value closed over when a fetch started, so a term picked while a
+  // request is still in flight still gets its dates once it resolves.
+  useEffect(() => {
+    if (!termTouched || !form.term) return
+    applyTemplateDates(form.term, templates)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templates, form.term, termTouched])
+
   function applyTemplateDates(term, templateList) {
     const template = templateList.find((entry) => entry.term === term)
     if (!template) return
@@ -62,15 +99,15 @@ export default function CourseOfferingModal({
     const numericYear = Number(year)
     if (!numericYear || Number.isNaN(numericYear)) return
 
+    const requestId = ++latestRequestIdRef.current
     try {
       const response = await fetchTermTemplates(numericYear)
+      if (requestId !== latestRequestIdRef.current) return // superseded by a newer year request
       setTemplates(response.data)
-      if (termTouched && form.term) {
-        applyTemplateDates(form.term, response.data)
-      }
     } catch {
       // Auto-fill is a convenience on top of manual date entry — if the
       // lookup fails, the instructor can still type dates in directly.
+      if (requestId !== latestRequestIdRef.current) return
       setTemplates([])
     }
   }
@@ -82,7 +119,6 @@ export default function CourseOfferingModal({
   function handleTermChange(term) {
     setTermTouched(true)
     updateForm('term', term)
-    applyTemplateDates(term, templates)
   }
 
   function handleSubmit(event) {
@@ -131,6 +167,7 @@ export default function CourseOfferingModal({
               onBlur={(event) => loadTemplates(event.target.value)}
               required
             />
+            <span className={styles.fieldHint}>{yearFieldHint(form.term, form.year)}</span>
           </label>
 
           <label>

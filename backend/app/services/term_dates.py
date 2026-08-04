@@ -1,11 +1,27 @@
 """
 Computes default start/end dates for the platform's 5 canonical course
-offering terms, given a "session" year, so the New Offering UI can auto-fill
+offering terms, given a `year`, so the New Offering UI can auto-fill
 Start/End dates instead of requiring instructors to type them.
 
-Year semantics: `year` is the session-start year (the September of Winter
-Term 1). Winter Term 2 therefore falls in `year + 1`. Summer terms don't
-cross a year boundary and fall entirely within `year`.
+Year semantics mirror how UBC itself labels these sessions, and deliberately
+differ by term family because the two families' real-world labels do:
+
+- Winter (Winter Term 1 / Winter Term 2): `year` is the Winter session's
+  September start year, e.g. entering 2026 for the "2026W" session returns
+  Winter Term 1 in September-December 2026 and Winter Term 2 in
+  January-April `year + 1` (2027). Winter Term 2 never shares a calendar
+  year with Winter Term 1 of the same session.
+- Summer (Summer Term 1 / Summer Term 2 / the combined option): `year` is
+  the Summer session's own calendar year, e.g. entering 2027 for the
+  "2027S" session returns dates entirely within May-August 2027. A Summer
+  session is not part of the preceding Winter session's year numbering —
+  it is a separate session labelled by the calendar year it actually runs
+  in, so `year` is never shifted for Summer terms.
+
+In short: `year` is always "the year printed in that session's own label"
+(2026W or 2027S), not a single academic-year anchor shared across every
+term. Callers (e.g. the term-templates endpoint) pass whatever `year` the
+instructor entered for the specific term they're creating.
 """
 
 from datetime import date, timedelta

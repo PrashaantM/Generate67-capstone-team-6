@@ -240,9 +240,11 @@ async def list_term_templates(
 ):
     """
     Returns the platform's 5 canonical course offering terms with their
-    auto-computed Start/End dates for the given session year, so the New
-    Offering UI can auto-fill dates instead of requiring instructors to type
-    them. Declared ahead of GET /{course_id} since it's a literal path.
+    auto-computed Start/End dates for the given `year`, so the New Offering
+    UI can auto-fill dates instead of requiring instructors to type them.
+    See app.services.term_dates for `year`'s per-term-family semantics (it
+    means a different thing for Winter vs. Summer terms). Declared ahead of
+    GET /{course_id} since it's a literal path.
     """
     try:
         templates = []

@@ -19,6 +19,24 @@ const TEMPLATES_2026 = [
   { term: 'Summer Term 1 and Summer Term 2', start_date: '2026-05-01', end_date: '2026-08-31' },
 ]
 
+const TEMPLATES_2025 = [
+  { term: 'Winter Term 1', start_date: '2025-09-02', end_date: '2025-11-28' },
+  { term: 'Winter Term 2', start_date: '2026-01-06', end_date: '2026-04-14' },
+  { term: 'Summer Term 1', start_date: '2025-05-01', end_date: '2025-06-30' },
+  { term: 'Summer Term 2', start_date: '2025-07-01', end_date: '2025-08-31' },
+  { term: 'Summer Term 1 and Summer Term 2', start_date: '2025-05-01', end_date: '2025-08-31' },
+]
+
+// Lets a test control exactly when a mocked fetchTermTemplates call resolves,
+// so responses can be resolved out of the order their requests were sent in.
+function deferred() {
+  let resolve
+  const promise = new Promise((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
 const offering = {
   offering_id: 10,
   course_id: 1,
@@ -103,6 +121,61 @@ it('auto-fills dates immediately when a term is chosen after the year is already
 
   expect(getStartDateInput()).toHaveValue('2026-05-01')
   expect(getEndDateInput()).toHaveValue('2026-06-30')
+})
+
+it('applies template dates for a term picked while the year lookup is still in flight', async () => {
+  const user = userEvent.setup()
+  const request = deferred()
+  fetchTermTemplates.mockReturnValueOnce(request.promise)
+  renderModal()
+
+  await user.type(screen.getByLabelText(/year/i), '2026')
+  await user.type(screen.getByLabelText(/section/i), '001') // moves focus off Year, firing its onBlur
+  expect(fetchTermTemplates).toHaveBeenCalledWith(2026)
+
+  // The term is only chosen after the year request has already gone out —
+  // the response must still be applied against this, not an empty term.
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Summer Term 1')
+
+  request.resolve({ data: TEMPLATES_2026 })
+
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2026-05-01'))
+  expect(getEndDateInput()).toHaveValue('2026-06-30')
+})
+
+it('ignores an older year request that resolves after a newer one', async () => {
+  const user = userEvent.setup()
+  const olderRequest = deferred()
+  const newerRequest = deferred()
+  fetchTermTemplates.mockReturnValueOnce(olderRequest.promise)
+  fetchTermTemplates.mockReturnValueOnce(newerRequest.promise)
+  renderModal()
+
+  await user.selectOptions(screen.getByLabelText(/term/i), 'Winter Term 1')
+
+  const yearInput = screen.getByLabelText(/year/i)
+  await user.type(yearInput, '2025')
+  fireEvent.blur(yearInput) // kicks off the older, slower request for 2025
+
+  await user.clear(yearInput)
+  await user.type(yearInput, '2026')
+  fireEvent.blur(yearInput) // kicks off the newer request for 2026
+
+  expect(fetchTermTemplates).toHaveBeenNthCalledWith(1, 2025)
+  expect(fetchTermTemplates).toHaveBeenNthCalledWith(2, 2026)
+
+  // Newer request resolves first.
+  newerRequest.resolve({ data: TEMPLATES_2026 })
+  await waitFor(() => expect(getStartDateInput()).toHaveValue('2026-09-08'))
+  expect(getEndDateInput()).toHaveValue('2026-12-04')
+
+  // Older, slower request resolves after — it must not clobber the newer
+  // templates that are already applied.
+  olderRequest.resolve({ data: TEMPLATES_2025 })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(getStartDateInput()).toHaveValue('2026-09-08')
+  expect(getEndDateInput()).toHaveValue('2026-12-04')
 })
 
 it('keeps Start/End dates manually editable after auto-fill', async () => {

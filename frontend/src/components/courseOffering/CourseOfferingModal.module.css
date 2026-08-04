@@ -33,6 +33,12 @@
   font-weight: 700;
 }
 
+.fieldHint {
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--text-muted, #6b7280);
+}
+
 .textInput {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
