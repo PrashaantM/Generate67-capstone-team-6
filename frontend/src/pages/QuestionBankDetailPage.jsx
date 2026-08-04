@@ -196,7 +196,6 @@ export default function QuestionBankDetailPage () {
   // breadcrumb back to wherever the user actually came from.
   const cameFromOverview = searchParams.has('courseId')
   const [bank, setBank] = useState(null)
-  const [offering, setOffering] = useState(null)
   const [questions, setQuestions] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -291,27 +290,6 @@ export default function QuestionBankDetailPage () {
       document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [bankId, validBankId])
-
-  useEffect(() => {
-    if (!bank || !offeringId) {
-      setOffering(null)
-      return
-    }
-    let stale = false
-    fetchCourseOfferings(bank.course_id)
-      .then((res) => {
-        if (stale) return
-        const match = res.data.find(
-          (o) => String(o.offering_id) === String(offeringId)
-        )
-        setOffering(match ?? null)
-      })
-      .catch(() => {
-        if (stale) return
-        setOffering(null)
-      })
-    return () => { stale = true }
-  }, [bank, offeringId])
 
   const loadQuestions = useCallback(async () => {
     if (!validBankId) {
@@ -676,9 +654,7 @@ export default function QuestionBankDetailPage () {
                   ]
                 : [
                     {
-                      label: bank && offering
-                        ? `${offering.term} ${offering.year} · Section ${offering.section}`
-                        : 'Course Details',
+                      label: 'Course Details',
                       to: bank ? `/?course=${bank.course_id}` : '/',
                     },
                     ...(bank

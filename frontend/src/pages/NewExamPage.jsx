@@ -79,11 +79,18 @@ export default function NewExamPage () {
   return (
     <div className={styles.page}>
       <Breadcrumbs
-        items={[
-          { label: 'Exams', to: '/exams' },
-          { label: offeringLabel || 'Course', to: backTo },
-          { label: 'New Exam' },
-        ]}
+        items={
+          courseId
+            ? [
+                { label: 'Course Details', to: backTo },
+                { label: 'New Exam' },
+              ]
+            : [
+                { label: 'Exams', to: '/exams' },
+                { label: offeringLabel || 'Course', to: backTo },
+                { label: 'New Exam' },
+              ]
+        }
       />
       <div className={styles.titleRow}>
         <h1 className={styles.title}>New Exam</h1>
